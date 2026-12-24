@@ -41,9 +41,14 @@ try {
 
 | API | Endpoint |
 |---|---|
-| `auth.signup(email, password)` / `auth.login(...)` → `{ user, token }` (signup: no `token` when the backend requires a confirmed address) | `POST /auth/signup` / `POST /auth/login` |
+| `auth.signup(email, password, { name })` / `auth.login(...)` → `{ user, token }` (signup: no `token` when the backend requires a confirmed address) | `POST /auth/signup` / `POST /auth/login` |
 | `auth.logout()` | `POST /auth/logout` |
-| `auth.me()` → user (`{ id, email, emailVerified, roles }`) or `null` | `GET /auth/me` |
+| `auth.me()` → user (`{ id, email, emailVerified, name, image, roles, twoFactor }`) or `null` | `GET /auth/me` |
+| `auth.updateUser({ name, image })` → user | `PATCH /auth/me` |
+| `auth.changePassword({ password, newPassword })` | `POST /auth/change-password` ([account.md](../auth/account.md)) |
+| `auth.changeEmail({ email, password })` | `POST /auth/change-email` |
+| `auth.sessions()`, `auth.endSession(id)`, `auth.endOtherSessions()` | `/auth/sessions` |
+| `auth.deleteAccount({ password, code })` | `POST /auth/delete-account` |
 | `auth.onLoggedOut(handler)` → remover: the session ended without `logout()` (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
 | `auth.verifyEmail(token)` → user | `POST /auth/verify-email` |
 | `auth.resendVerification()` | `POST /auth/resend-verification` |

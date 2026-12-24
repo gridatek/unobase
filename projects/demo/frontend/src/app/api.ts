@@ -3,7 +3,7 @@ import { createClient, UnobaseClient } from '@unobase/client';
 
 import { type DemoEndpoints, type DemoFunctions, values } from '../../../shared/types';
 
-export type { LoginMethod, Passkey, StoredFile, User } from '@unobase/client';
+export type { LoginMethod, Passkey, StoredFile, User, UserSession } from '@unobase/client';
 // The project's types, shared with the backend (shared/types.ts): unobase types, from the database and the backend's
 // spec (backend/openapi.yaml).
 export type {

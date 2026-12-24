@@ -38,6 +38,7 @@ export {
   type UnobaseConfig,
 } from './config.ts';
 export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
+export { OAUTH_PROVIDERS, type OAuthProvider, type OAuthProviderId, oauthProviders } from './login-providers.ts';
 export { requestContext, mountRuntime, nodeMiddleware } from './request.ts';
 export { type RequestDb, type UnobaseRequestContext } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
@@ -59,10 +60,12 @@ export { BodyTooLargeError, Context, RequestReader, type RequestState } from './
 export {
   type CookieOptions,
   deleteCookie,
+  deleteSessionCookie,
   getCookie,
   parseCookies,
   serializeCookie,
   setCookie,
+  setSessionCookie,
 } from './http/cookie.ts';
 export { sendResponse, toRequest } from './http/node.ts';
 export { type Handler, type Next, type RouteInfo, Router } from './http/router.ts';
@@ -84,4 +87,4 @@ export { flywayChecksum } from './migrations/checksum.ts';
 export { compareVersions, findScripts, locations, type Script, versionKey } from './migrations/scripts.ts';
 export { checkFnSchema } from './fn-schema-guard.ts';
 export { type FoundSession, type Sessions } from './sessions.ts';
-export { hashToken, hasBearer, newToken, readToken, sessionKey } from './tokens.ts';
+export { hashToken, hasBearer, newToken, plainToken, readToken, sessionKey } from './tokens.ts';

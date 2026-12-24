@@ -79,7 +79,7 @@ async function requestCode(email: string, target = server): Promise<{ code: stri
 /** Lets the next code be sent at once (one email a minute per address). */
 const aMinuteLater = (email: string) =>
   db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'
-           WHERE identifier = ${'sign-in-otp-' + email}`;
+           WHERE identifier = ${'sent:email-login:' + email}`;
 
 const verify = (email: string, code: string, target = server) =>
   call(target, '/auth/email-login/verify', { email, code });
@@ -220,4 +220,21 @@ describe("the project's email texts: ub.auth_email(kind, link, code)", () => {
       await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
     }
   });
+});
+
+test('more requests at once than the pool has connections: every email leaves', { timeout: 20_000 }, async () => {
+  const small = await start({
+    env: { ...db.env(), 'db.pool-size': '2', 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'true' },
+  });
+  const emails = Array.from({ length: 6 }, uniqueEmail);
+  const answers = Promise.all(emails.map((email) => call(small, '/auth/email-login', { email })));
+  const late = new Promise<'waiting'>((resolve) => setTimeout(() => resolve('waiting'), 10_000).unref());
+  const done = await Promise.race([answers, late]);
+  if (done === 'waiting') {
+    // Free the connections, or closing would wait too.
+    await db.owner`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle in transaction'`;
+  }
+  await small.close();
+  assert.notEqual(done, 'waiting', 'the backend waits for its own connections');
+  for (const email of emails) assert.equal((await emailsTo(email)).length, 1);
 });

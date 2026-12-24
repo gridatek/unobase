@@ -8,6 +8,10 @@ export interface CurrentUser {
   email: string;
   /** The user confirmed their email address (docs/auth/authentication.md). */
   emailVerified: boolean;
+  /** Theirs to change (docs/auth/account.md), or a login provider's; empty when not given. */
+  name: string;
+  /** The picture's address, or null. External mode: null. */
+  image: string | null;
   /** The user's app roles (ub.user_roles, e.g. `admin`), sorted. Given from SQL only (docs/auth/authentication.md). */
   roles: string[];
   /** Two-factor authentication is on for the account: logins ask for a code (docs/auth/two-factor.md). */

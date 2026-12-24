@@ -1,8 +1,19 @@
 import { ApiError, type UnobaseConfig } from '@unobase/core';
-import { type Context, deleteCookie, readToken, requireUser, type Router, setCookie } from '@unobase/core/internal';
+import {
+  type Context,
+  deleteSessionCookie,
+  getCookie,
+  type Handler,
+  plainToken,
+  readToken,
+  requireUser,
+  type Router,
+  setSessionCookie,
+} from '@unobase/core/internal';
+import { APIError } from 'better-auth/api';
 
 import { clientAddress } from './address.ts';
-import { providerList } from './better-auth.ts';
+import { CLIENT_ADDRESS_HEADER, providerList } from './better-auth.ts';
 import type { AuthService, LoginResult } from './service.ts';
 
 /**
@@ -11,8 +22,26 @@ import type { AuthService, LoginResult } from './service.ts';
  * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
+export function authRoutes(router: Router, auth: AuthService, unobase: UnobaseConfig): void {
+  // A refusal of one of the project's plugins (a banned user, a leaked password) is an answer of ours, not a 500.
+  const refusing =
+    (handler: Handler): Handler =>
+    async (c, next) => {
+      try {
+        return await handler(c, next);
+      } catch (e) {
+        throw e instanceof APIError ? refusal(e.statusCode, e.body, e) : e;
+      }
+    };
+  const app = {
+    get: (path: string, handler: Handler) => router.get(path, refusing(handler)),
+    post: (path: string, handler: Handler) => router.post(path, refusing(handler)),
+    patch: (path: string, handler: Handler) => router.patch(path, refusing(handler)),
+    delete: (path: string, handler: Handler) => router.delete(path, refusing(handler)),
+  };
   const config = unobase.auth;
+  /** The logged-in user's session token, as `ub.sessions` has it. */
+  const token = (c: Context) => plainToken(readToken(c, config.cookieName)!);
   /**
    * The limits per address on the backend's own routes (docs/auth/login-server.md, "Limits per address"): login attempts,
    * and accounts made and emails asked; each route its own count. Off: nothing counted.
@@ -20,6 +49,15 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   const limit = async (c: Context, kind: 'login' | 'signup') => {
     if (!config.rateLimit.enabled) return;
     await auth.countRequest(clientAddress(c, unobase.clientAddressHeader), c.req.path, config.rateLimit[kind]);
+  };
+  /** The browser or app that logs in, and its address: the session keeps them, for the user's list (docs/auth/account.md). */
+  const device = (c: Context) => {
+    const headers = new Headers();
+    const agent = c.req.header('User-Agent');
+    const address = clientAddress(c, unobase.clientAddressHeader);
+    if (agent) headers.set('User-Agent', agent);
+    if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
+    return headers;
   };
   const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
     if ('ticket' in session) {
@@ -30,15 +68,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
       // 'auth.require-verified-email': the account exists, the session comes after the email is confirmed.
       return c.json({ user: session.user }, status);
     }
-    const maxAge = config.sessionDays * 24 * 60 * 60;
-    setCookie(c, config.cookieName, session.token, {
-      httpOnly: true,
-      secure: config.cookieSecure,
-      sameSite: 'Lax',
-      path: '/',
-      maxAge,
-      expires: new Date(Date.now() + maxAge * 1000),
-    });
+    setSessionCookie(c, config, session.token);
     return c.json({ user: session.user, token: session.token }, status);
   };
 
@@ -65,15 +95,13 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     app.post('/auth/email-login/verify', async (c) => {
       await limit(c, 'login');
       const { email, code } = await body(c, 'email and code');
-      return withCookie(c, await auth.verifyEmailLogin(email, code), 200);
+      return withCookie(c, await auth.verifyEmailLogin(email, code, device(c)), 200);
     });
   }
 
   // Passkeys (docs/auth/passwordless.md): adding one (logged in), logging in with one, listing, renaming, removing. Each
   // ceremony is two calls: the options for the browser with a flow, then the device's answer with the flow. Off: 404.
   if (config.passkeys) {
-    const token = (c: Context) => readToken(c, config.cookieName)!;
-
     app.post('/auth/passkeys/register/options', async (c) =>
       c.json(await auth.passkeyRegisterOptions(requireUser(c), token(c))),
     );
@@ -88,7 +116,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     app.post('/auth/passkeys/login', async (c) => {
       await limit(c, 'login');
       const input = await body(c, 'response and flow');
-      return withCookie(c, await auth.passkeyLogin(input), 200);
+      return withCookie(c, await auth.passkeyLogin(input, device(c)), 200);
     });
 
     app.get('/auth/passkeys', async (c) => c.json(await auth.passkeys(requireUser(c))));
@@ -107,31 +135,35 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   // Two-factor (docs/auth/two-factor.md): setting it up, the second step of a login (or of a session that needs it),
   // turning it off, new recovery codes. Off: 404.
   if (config.twoFactor) {
-    const token = (c: Context) => readToken(c, config.cookieName)!;
-
     app.post('/auth/two-factor/setup', async (c) => {
+      await limit(c, 'login');
       const { password } = await body(c, 'password (when the account has one)');
       return c.json(await auth.twoFactorSetup(requireUser(c), token(c), password));
     });
 
     app.post('/auth/two-factor/enable', async (c) => {
       const { code } = await body(c, 'code');
-      return c.json(await auth.twoFactorEnable(requireUser(c), token(c), code));
+      return c.json(await auth.twoFactorEnable(requireUser(c), token(c), code, device(c)));
     });
 
     app.post('/auth/two-factor/verify', async (c) => {
       await limit(c, 'login');
       const input = await body(c, 'ticket and code or recoveryCode');
       const user = c.get('user');
-      return withCookie(c, await auth.twoFactorVerify(input, user && { user, token: token(c) }), 200);
+      // A login by a plugin (a username's) has its ticket in Better Auth's cookie.
+      const waiting = !user && input.ticket === undefined && getCookie(c, await auth.twoFactorCookie());
+      if (waiting) input.ticket = encodeURIComponent(waiting);
+      return withCookie(c, await auth.twoFactorVerify(input, user && { user, token: token(c) }, device(c)), 200);
     });
 
     app.post('/auth/two-factor/disable', async (c) => {
-      await auth.twoFactorDisable(requireUser(c), token(c), await body(c, 'code or recoveryCode'));
+      await limit(c, 'login');
+      await auth.twoFactorDisable(requireUser(c), token(c), await body(c, 'code or recoveryCode'), device(c));
       return c.body(null, 204);
     });
 
     app.post('/auth/two-factor/recovery-codes', async (c) => {
+      await limit(c, 'login');
       return c.json(await auth.newRecoveryCodes(requireUser(c), token(c), await body(c, 'code')));
     });
   }
@@ -167,7 +199,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
       return c.redirect(`${unobase.appUrl}/login?error=no_session`, 302);
     }
     // The session goes to the client with the code: none stays in this browser.
-    deleteCookie(c, config.cookieName, { httpOnly: true, secure: config.cookieSecure, sameSite: 'Lax', path: '/' });
+    deleteSessionCookie(c, config);
     const target = new URL(`${unobase.appUrl}${frontendPath(c.req.query('redirect'))}`);
     target.searchParams.set('login_code', code);
     return c.redirect(target.toString(), 302);
@@ -188,16 +220,43 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
 
   app.post('/auth/logout', async (c) => {
     await auth.logout(readToken(c, config.cookieName));
-    deleteCookie(c, config.cookieName, {
-      httpOnly: true,
-      secure: config.cookieSecure,
-      sameSite: 'Lax',
-      path: '/',
-    });
+    deleteSessionCookie(c, config);
     return c.body(null, 204);
   });
 
   app.get('/auth/me', (c) => c.json(requireUser(c)));
+
+  // The user's own account (docs/auth/account.md).
+  app.patch('/auth/me', async (c) =>
+    c.json(await auth.updateUser(requireUser(c), token(c), await body(c, 'name, image or both'))),
+  );
+
+  app.post('/auth/change-email', async (c) => {
+    const user = requireUser(c);
+    await limit(c, 'signup');
+    await auth.changeEmail(user, token(c), await body(c, 'email, and password when the account has one'));
+    return c.body(null, 204);
+  });
+
+  app.get('/auth/sessions', async (c) => c.json(await auth.sessions(requireUser(c), token(c))));
+
+  app.delete('/auth/sessions', async (c) => {
+    await auth.endOtherSessions(requireUser(c), token(c));
+    return c.body(null, 204);
+  });
+
+  app.delete('/auth/sessions/:id', async (c) => {
+    await auth.endSession(requireUser(c), token(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  app.post('/auth/delete-account', async (c) => {
+    const user = requireUser(c);
+    await limit(c, 'login');
+    await auth.deleteAccount(user, token(c), await body(c, 'password when the account has one, code with two-factor on'));
+    deleteSessionCookie(c, config);
+    return c.body(null, 204);
+  });
 
   // auth.password-login=false: no email and password; these answer 404.
   if (!config.passwordLogin) {
@@ -206,14 +265,21 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
 
   app.post('/auth/signup', async (c) => {
     await limit(c, 'signup');
-    const { email, password } = await body(c, 'email and password');
-    return withCookie(c, await auth.signup(email, password), 201);
+    const { email, password, name } = await body(c, 'email and password');
+    return withCookie(c, await auth.signup(email, password, name, device(c)), 201);
+  });
+
+  app.post('/auth/change-password', async (c) => {
+    const user = requireUser(c);
+    await limit(c, 'login');
+    await auth.changePassword(user, token(c), await body(c, 'newPassword, and password when the account has one'));
+    return c.body(null, 204);
   });
 
   app.post('/auth/login', async (c) => {
     await limit(c, 'login');
     const { email, password } = await body(c, 'email and password');
-    return withCookie(c, await auth.login(email, password), 200);
+    return withCookie(c, await auth.login(email, password, device(c)), 200);
   });
 
   app.post('/auth/forgot-password', async (c) => {
@@ -228,6 +294,17 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     await auth.resetPassword(token, password);
     return c.body(null, 204);
   });
+}
+
+/** Better Auth's refusal, or its plugin's, as our error; what isn't one (a 5xx) as it was. */
+export function refusal(status: number, body: unknown, error?: unknown): unknown {
+  const { code, message } = (body ?? {}) as { code?: unknown; message?: unknown };
+  if (status < 400 || status > 499) return error ?? new Error(`Better Auth answered ${status}`);
+  return new ApiError(
+    status,
+    typeof code === 'string' ? code.toLowerCase() : 'refused',
+    typeof message === 'string' ? message : 'Refused',
+  );
 }
 
 /** Where to go back on the frontend: a path (`/projects`), else `/`. Never another site (no open redirect). */

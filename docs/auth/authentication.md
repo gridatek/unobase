@@ -2,7 +2,7 @@
 
 > Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md).
 
-See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (a code by email, passkeys) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md) (accounts on a login server, shared by several apps)
+See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (a code by email, passkeys) · [two-factor.md](two-factor.md) · [account.md](account.md) (what users change on their account) · [plugins.md](plugins.md) (Better Auth's plugins) · [external-auth.md](external-auth.md) (accounts on a login server, shared by several apps)
 
 ## Decisions
 
@@ -17,7 +17,7 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 
 | Table | Purpose |
 |---|---|
-| `ub.users` | Email, name, `email_verified` (the address was confirmed), dates |
+| `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), dates |
 | `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub.sessions` | Logged-in sessions — allows logout |
 | `ub.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
@@ -170,17 +170,20 @@ CREATE POLICY own_projects ON public.projects
 
 | Endpoint | Action |
 |---|---|
-| `POST /auth/signup` `{email, password}` | Create an account and log in |
+| `POST /auth/signup` `{email, password, name}` | Create an account and log in (`name`: optional) |
 | `POST /auth/login` `{email, password}` | Log in |
 | `POST /auth/logout` | Log out (deletes the session) |
-| `GET /auth/me` | Current user: `{id, email, emailVerified, roles}` |
+| `GET /auth/me` | Current user: `{id, email, emailVerified, name, image, roles, twoFactor}` |
 | `POST /auth/verify-email` `{token}` | Confirm the email address (the link of the verification email) |
 | `POST /auth/resend-verification` | Send the verification email again (logged in) |
 | `POST /auth/forgot-password` `{email}` | Email a password reset link |
 | `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
 
+Changing the password, the address, the name, the sessions, deleting the account: [account.md](account.md).
+
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429 too_many_requests` ([login-server.md](login-server.md#limits-per-address)).
-- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
+- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
+- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 forbidden`. Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
@@ -188,7 +191,7 @@ CREATE POLICY own_projects ON public.projects
 
 Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
 
-- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
+- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`. Signing up again sends a new link, which gives the account the password typed with it. With an address that has a confirmed account, the answer is the same, and its owner gets an email that says so (`account_exists`).
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
 - **Tokens:** random, single use, in `ub.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
 - [Customize the built-in emails](#email-texts) with your own wording, HTML or translations.
@@ -199,7 +202,7 @@ Set [authentication email templates](../features/email.md#authentication-email-t
 
 Projects that render in SQL can define `ub.auth_email(kind, link, code)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
 
-The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. `code` is the login code of `email_login`, and null for all other kinds.
+The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled`, `recovery_code_used`, `account_exists`, `password_changed`, `email_change`, `email_changed` and `account_deleted`. `code` is the login code of `email_login`, and null for all other kinds.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
@@ -248,6 +251,3 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
-## Later
-
-- Other login methods (e.g. Google), maybe.

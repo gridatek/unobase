@@ -410,6 +410,25 @@ describe('requiring it: auth.two-factor.required-roles', () => {
   });
 });
 
+test('wrong codes at once on more sessions than the pool has connections: each is answered', { timeout: 20_000 }, async () => {
+  const small = await start({
+    env: { ...db.env(), 'db.pool-size': '2', 'auth.two-factor.enabled': 'true', 'auth.two-factor.issuer': 'localhost' },
+  });
+  const users = await Promise.all([1, 2, 3].map(() => newUser()));
+  for (const user of users) await enable(user);
+  const answers = Promise.all(
+    users.map(({ token }) => call('/auth/two-factor/verify', { body: { code: '000000' }, token, target: small })),
+  );
+  const late = new Promise<'waiting'>((resolve) => setTimeout(() => resolve('waiting'), 10_000).unref());
+  const done = await Promise.race([answers, late]);
+  if (done === 'waiting') {
+    await db.owner`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle in transaction'`;
+  }
+  await small.close();
+  assert.notEqual(done, 'waiting', 'the backend waits for its own connections');
+  assert.deepEqual((done as TestResponse[]).map((answer) => answer.status), [400, 400, 400]);
+});
+
 test('ub.two_factor() in SQL: true when the request passed a second step', async () => {
   const user = await newUser();
   const asUser = (twoFactor?: boolean) =>

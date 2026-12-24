@@ -86,7 +86,15 @@ describe('tokens', () => {
     const user = await me.json();
     assert.deepEqual(
       { ...user, id: undefined },
-      { id: undefined, email: 'ada.lovelace@example.com', emailVerified: true, roles: [], twoFactor: false },
+      {
+        id: undefined,
+        email: 'ada.lovelace@example.com',
+        emailVerified: true,
+        name: 'Ada',
+        image: null,
+        roles: [],
+        twoFactor: false,
+      },
     );
     const [row] = await db.owner`
       SELECT u.email, u.name, u.email_verified, a.provider_id, a.account_id

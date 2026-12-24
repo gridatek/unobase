@@ -27,7 +27,7 @@ test('preflight: 204 with methods and headers for an allowed origin, 403 otherwi
   expect(ok.headers()['access-control-allow-origin']).toBe(ALLOWED);
   expect(ok.headers()['access-control-allow-credentials']).toBe('true');
   expect(ok.headers()['access-control-allow-methods']).toBe('GET, QUERY, POST, PUT, PATCH, DELETE');
-  expect(ok.headers()['access-control-allow-headers']).toBe('Accept, Authorization, Content-Type, Last-Event-ID');
+  expect(ok.headers()['access-control-allow-headers']).toBe('Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response');
 
   const refused = await preflight(OTHER);
   expect(refused.status()).toBe(403);

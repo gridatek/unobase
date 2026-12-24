@@ -61,6 +61,32 @@ test('signup, me, logout, login', async () => {
   expect(await client.auth.me()).toEqual(session.user);
 });
 
+test("the user's account: name, sessions, password, deletion (docs/auth/account.md)", async () => {
+  const [client, other] = [newClient(), newClient()];
+  const email = uniqueEmail();
+  const { user } = await client.auth.signup(email, PASSWORD, { name: 'Ada' });
+  expect([user.name, user.image]).toEqual(['Ada', null]);
+  expect((await client.auth.updateUser({ name: 'Ada Lovelace' })).name).toBe('Ada Lovelace');
+
+  await other.auth.login(email, PASSWORD);
+  const sessions = await client.auth.sessions();
+  expect(sessions).toHaveLength(2);
+  expect(sessions[0]!.lastSeenAt).toBeInstanceOf(Temporal.Instant);
+  await client.auth.endSession(sessions.find((s) => !s.current)!.id);
+  expect(await other.auth.me()).toBeNull();
+  await other.auth.login(email, PASSWORD);
+  await client.auth.endOtherSessions();
+  expect(await other.auth.me()).toBeNull();
+
+  const newPassword = 'another-horse-battery';
+  await client.auth.changePassword({ password: PASSWORD, newPassword });
+  const refused = await client.auth.deleteAccount().catch((e: unknown) => e);
+  expect((refused as UnobaseError).code).toBe('password_required');
+  await client.auth.deleteAccount({ password: newPassword });
+  expect(client.token).toBeNull();
+  expect(await client.auth.me()).toBeNull();
+});
+
 test('the ways to log in: the password (and Keycloak when it runs); the login methods of a user', async () => {
   const client = await loggedIn();
   const { password, passkeys, twoFactor, providers } = await client.auth.providers();

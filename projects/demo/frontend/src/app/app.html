@@ -199,6 +199,55 @@
       </section>
     }
 
+    @if (!externalAuth) {
+      <!-- The user's own account (docs/auth/account.md). The current password proves it is them. -->
+      <section class="card" data-testid="account">
+        <h2>Your account</h2>
+        <form class="row" (submit)="$event.preventDefault(); saveName(nameInput.value)">
+          <input #nameInput data-testid="name" autocomplete="name" placeholder="Your name" [value]="user()?.name ?? ''" />
+          <button type="submit" data-testid="save-name">Save</button>
+        </form>
+
+        <h3>Where you are logged in</h3>
+        <ul data-testid="sessions">
+          @for (session of sessions(); track session.id) {
+            <li class="row spread" data-testid="session">
+              <span>{{ session.userAgent ?? 'Unknown device' }} <span class="muted">{{ session.ipAddress }}</span></span>
+              @if (session.current) {
+                <span class="muted">This device</span>
+              } @else {
+                <button type="button" data-testid="end-session" (click)="endSession(session)">Log out</button>
+              }
+            </li>
+          }
+        </ul>
+
+        <h3>Password, address, deletion</h3>
+        <form (submit)="$event.preventDefault()">
+          @if (loginMethodsHavePassword()) {
+            <input type="password" data-testid="account-password" autocomplete="current-password"
+                   placeholder="Your password" [value]="password()" (input)="password.set(value($event))" />
+          }
+          <div class="row">
+            <input type="password" data-testid="account-new-password" autocomplete="new-password"
+                   placeholder="New password" [value]="newPassword()" (input)="newPassword.set(value($event))" />
+            <button type="button" data-testid="change-password" (click)="changePassword()">Change password</button>
+          </div>
+          <div class="row">
+            <input type="email" data-testid="new-email" autocomplete="email" placeholder="New email address"
+                   [value]="newEmail()" (input)="newEmail.set(value($event))" />
+            <button type="button" data-testid="change-email" (click)="changeEmail()">Change email</button>
+          </div>
+          @if (user()?.twoFactor) {
+            <input data-testid="account-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   placeholder="Code from your app, to delete" [value]="twoFactorCode()"
+                   (input)="twoFactorCode.set(value($event))" />
+          }
+          <button type="button" data-testid="delete-account" (click)="deleteAccount()">Delete my account</button>
+        </form>
+      </section>
+    }
+
     @if (twoFactorOn()) {
       <!-- Two-factor (docs/auth/two-factor.md): codes from an authenticator app at login, and recovery codes. -->
       <section class="card" data-testid="two-factor">

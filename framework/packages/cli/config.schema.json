@@ -377,6 +377,464 @@
                 }
               }
             },
+            "cognito": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Amazon Cognito: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Amazon Cognito: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "domain": {
+                  "description": "Login with Amazon Cognito: the user pool's domain, e.g. shop.auth.eu-west-1.amazoncognito.com. Required when auth.providers.cognito.client-id is written.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "region": {
+                  "description": "Login with Amazon Cognito: the user pool's region, e.g. eu-west-1. Required when auth.providers.cognito.client-id is written.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "user-pool-id": {
+                  "description": "Login with Amazon Cognito: the user pool's id. Required when auth.providers.cognito.client-id is written.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "atlassian": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Atlassian: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Atlassian: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "cloudflare": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Cloudflare: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Cloudflare: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "discord": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Discord: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Discord: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "dropbox": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Dropbox: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Dropbox: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "figma": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Figma: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Figma: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "gitlab": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with GitLab: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with GitLab: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "issuer": {
+                  "description": "Login with GitLab: your own GitLab, e.g. https://git.example.com. Not written: gitlab.com.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "huggingface": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Hugging Face: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Hugging Face: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "kakao": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Kakao: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Kakao: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "kick": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Kick: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Kick: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "line": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with LINE: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with LINE: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "linear": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Linear: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Linear: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "linkedin": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with LinkedIn: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with LinkedIn: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "naver": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Naver: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Naver: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "notion": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Notion: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Notion: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "paybin": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Paybin: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Paybin: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "paypal": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with PayPal: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with PayPal: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "environment": {
+                  "description": "Login with PayPal: PayPal's test accounts, or the real ones. Required when auth.providers.paypal.client-id is written.",
+                  "anyOf": [{ "enum": ["sandbox", "live"] }, { "type": "string", "pattern": "\\$\\{" }]
+                }
+              }
+            },
+            "polar": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Polar: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Polar: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "railway": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Railway: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Railway: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "reddit": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Reddit: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Reddit: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "roblox": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Roblox: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Roblox: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "salesforce": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Salesforce: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Salesforce: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "environment": {
+                  "description": "Login with Salesforce: Salesforce's test accounts, or the real ones. Required when auth.providers.salesforce.client-id is written.",
+                  "anyOf": [{ "enum": ["sandbox", "production"] }, { "type": "string", "pattern": "\\$\\{" }]
+                }
+              }
+            },
+            "slack": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Slack: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Slack: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "spotify": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Spotify: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Spotify: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "tiktok": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with TikTok: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with TikTok: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "twitch": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Twitch: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Twitch: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "twitter": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with X: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with X: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "vercel": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Vercel: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Vercel: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "vk": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with VK: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with VK: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "wechat": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with WeChat: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with WeChat: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "zoom": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "client-id": {
+                  "description": "Login with Zoom: the OAuth client's id.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "client-secret": {
+                  "description": "Login with Zoom: the OAuth client's secret: ${…}.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
             "apple": {
               "type": ["object", "null"],
               "additionalProperties": false,
@@ -610,6 +1068,116 @@
                 },
                 "html": {
                   "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "account-exists": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "password-changed": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "email-change": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "email-changed": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "account-deleted": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1179,6 +1747,464 @@
                         }
                       }
                     },
+                    "cognito": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Amazon Cognito: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Amazon Cognito: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "domain": {
+                          "description": "Login with Amazon Cognito: the user pool's domain, e.g. shop.auth.eu-west-1.amazoncognito.com. Required when auth.providers.cognito.client-id is written.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "region": {
+                          "description": "Login with Amazon Cognito: the user pool's region, e.g. eu-west-1. Required when auth.providers.cognito.client-id is written.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "user-pool-id": {
+                          "description": "Login with Amazon Cognito: the user pool's id. Required when auth.providers.cognito.client-id is written.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "atlassian": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Atlassian: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Atlassian: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "cloudflare": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Cloudflare: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Cloudflare: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "discord": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Discord: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Discord: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "dropbox": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Dropbox: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Dropbox: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "figma": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Figma: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Figma: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "gitlab": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with GitLab: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with GitLab: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "issuer": {
+                          "description": "Login with GitLab: your own GitLab, e.g. https://git.example.com. Not written: gitlab.com.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "huggingface": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Hugging Face: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Hugging Face: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "kakao": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Kakao: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Kakao: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "kick": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Kick: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Kick: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "line": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with LINE: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with LINE: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "linear": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Linear: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Linear: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "linkedin": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with LinkedIn: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with LinkedIn: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "naver": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Naver: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Naver: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "notion": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Notion: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Notion: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "paybin": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Paybin: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Paybin: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "paypal": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with PayPal: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with PayPal: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "environment": {
+                          "description": "Login with PayPal: PayPal's test accounts, or the real ones. Required when auth.providers.paypal.client-id is written.",
+                          "anyOf": [{ "enum": ["sandbox", "live"] }, { "type": "string", "pattern": "\\$\\{" }]
+                        }
+                      }
+                    },
+                    "polar": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Polar: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Polar: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "railway": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Railway: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Railway: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "reddit": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Reddit: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Reddit: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "roblox": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Roblox: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Roblox: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "salesforce": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Salesforce: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Salesforce: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "environment": {
+                          "description": "Login with Salesforce: Salesforce's test accounts, or the real ones. Required when auth.providers.salesforce.client-id is written.",
+                          "anyOf": [{ "enum": ["sandbox", "production"] }, { "type": "string", "pattern": "\\$\\{" }]
+                        }
+                      }
+                    },
+                    "slack": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Slack: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Slack: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "spotify": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Spotify: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Spotify: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "tiktok": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with TikTok: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with TikTok: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "twitch": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Twitch: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Twitch: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "twitter": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with X: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with X: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "vercel": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Vercel: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Vercel: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "vk": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with VK: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with VK: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "wechat": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with WeChat: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with WeChat: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "zoom": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "client-id": {
+                          "description": "Login with Zoom: the OAuth client's id.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "client-secret": {
+                          "description": "Login with Zoom: the OAuth client's secret: ${…}.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
                     "apple": {
                       "type": ["object", "null"],
                       "additionalProperties": false,
@@ -1415,6 +2441,116 @@
                         },
                         "html": {
                           "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html-file": {
+                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "account-exists": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "subject": {
+                          "description": "Single-line subject without template variables.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "text": {
+                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html": {
+                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html-file": {
+                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "password-changed": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "subject": {
+                          "description": "Single-line subject without template variables.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "text": {
+                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html": {
+                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html-file": {
+                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "email-change": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "subject": {
+                          "description": "Single-line subject without template variables.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "text": {
+                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html": {
+                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html-file": {
+                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "email-changed": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "subject": {
+                          "description": "Single-line subject without template variables.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "text": {
+                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html": {
+                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html-file": {
+                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                          "type": ["string", "number", "boolean"]
+                        }
+                      }
+                    },
+                    "account-deleted": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "subject": {
+                          "description": "Single-line subject without template variables.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "text": {
+                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "html": {
+                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
                           "type": ["string", "number", "boolean"]
                         },
                         "html-file": {
@@ -2000,6 +3136,464 @@
                       }
                     }
                   },
+                  "cognito": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Amazon Cognito: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Amazon Cognito: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "domain": {
+                        "description": "Login with Amazon Cognito: the user pool's domain, e.g. shop.auth.eu-west-1.amazoncognito.com. Required when auth.providers.cognito.client-id is written.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "region": {
+                        "description": "Login with Amazon Cognito: the user pool's region, e.g. eu-west-1. Required when auth.providers.cognito.client-id is written.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "user-pool-id": {
+                        "description": "Login with Amazon Cognito: the user pool's id. Required when auth.providers.cognito.client-id is written.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "atlassian": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Atlassian: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Atlassian: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "cloudflare": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Cloudflare: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Cloudflare: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "discord": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Discord: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Discord: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "dropbox": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Dropbox: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Dropbox: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "figma": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Figma: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Figma: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "gitlab": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with GitLab: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with GitLab: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "issuer": {
+                        "description": "Login with GitLab: your own GitLab, e.g. https://git.example.com. Not written: gitlab.com.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "huggingface": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Hugging Face: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Hugging Face: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "kakao": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Kakao: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Kakao: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "kick": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Kick: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Kick: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "line": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with LINE: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with LINE: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "linear": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Linear: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Linear: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "linkedin": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with LinkedIn: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with LinkedIn: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "naver": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Naver: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Naver: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "notion": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Notion: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Notion: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "paybin": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Paybin: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Paybin: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "paypal": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with PayPal: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with PayPal: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "environment": {
+                        "description": "Login with PayPal: PayPal's test accounts, or the real ones. Required when auth.providers.paypal.client-id is written.",
+                        "anyOf": [{ "enum": ["sandbox", "live"] }, { "type": "string", "pattern": "\\$\\{" }]
+                      }
+                    }
+                  },
+                  "polar": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Polar: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Polar: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "railway": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Railway: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Railway: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "reddit": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Reddit: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Reddit: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "roblox": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Roblox: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Roblox: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "salesforce": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Salesforce: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Salesforce: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "environment": {
+                        "description": "Login with Salesforce: Salesforce's test accounts, or the real ones. Required when auth.providers.salesforce.client-id is written.",
+                        "anyOf": [{ "enum": ["sandbox", "production"] }, { "type": "string", "pattern": "\\$\\{" }]
+                      }
+                    }
+                  },
+                  "slack": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Slack: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Slack: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "spotify": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Spotify: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Spotify: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "tiktok": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with TikTok: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with TikTok: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "twitch": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Twitch: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Twitch: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "twitter": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with X: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with X: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "vercel": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Vercel: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Vercel: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "vk": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with VK: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with VK: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "wechat": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with WeChat: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with WeChat: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "zoom": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "client-id": {
+                        "description": "Login with Zoom: the OAuth client's id.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "client-secret": {
+                        "description": "Login with Zoom: the OAuth client's secret: ${…}.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
                   "apple": {
                     "type": ["object", "null"],
                     "additionalProperties": false,
@@ -2236,6 +3830,116 @@
                       },
                       "html": {
                         "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "account-exists": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "password-changed": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "email-change": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "email-changed": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "account-deleted": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {

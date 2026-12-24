@@ -2,8 +2,9 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { UnobaseConfig } from '@unobase/core';
 import type { DriverSql } from '@unobase/core/internal';
-import type { LoginProviders } from '@unobase/core/internal';
-import { betterAuth } from 'better-auth';
+import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
+import { betterAuth, type BetterAuthPlugin } from 'better-auth';
+import type { SocialProviders } from 'better-auth/social-providers';
 import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
@@ -81,9 +82,15 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
  * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
- * (SOCIAL_PATHS, docs/auth/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) are served.
+ * (SOCIAL_PATHS, docs/auth/social-login.md), the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) and those of
+ * the project's plugins (docs/auth/plugins.md) are served.
  */
-export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callbacks: AuthCallbacks) {
+export function createBetterAuth(
+  sql: DriverSql,
+  config: UnobaseConfig,
+  callbacks: AuthCallbacks,
+  plugins: readonly BetterAuthPlugin[] = [],
+) {
   const auth = config.auth;
   const providers = auth.providers;
   return betterAuth({
@@ -104,6 +111,10 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
     database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub' },
     advanced: {
       database: { generateId: 'uuid' },
+      // The cookies' names as written: over HTTPS, Better Auth adds `__Secure-` to them, and the backend reads the
+      // session's by its name. Secure as the setting says, all of them.
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: auth.cookieSecure },
       // Its limits per address count per the address the backend put there, never one the browser sent.
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
       cookies: {
@@ -132,6 +143,7 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
     user: {
       modelName: 'users',
       fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
+      deleteUser: { enabled: true },
     },
     account: {
       modelName: 'accounts',
@@ -181,7 +193,9 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
         create: {
           // Signup sends its own; a provider that doesn't vouch for the email gets the user the same email.
           after: async (user, context) => {
-            if (!user.emailVerified && context?.path !== '/sign-up/email') {
+            // The anonymous plugin's guests have a made-up address.
+            const guest = 'isAnonymous' in user && user.isAnonymous === true;
+            if (!user.emailVerified && !guest && context?.path !== '/sign-up/email') {
               await callbacks.sendVerification(user);
             }
           },
@@ -285,6 +299,8 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
             }),
           ]
         : []),
+      // The project's, last: they build on the others. Typed as none, for the types of the endpoints we call.
+      ...(plugins as []),
     ],
   });
 }
@@ -443,21 +459,15 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
 }
 
 /** Better Auth's built-in providers, from the settings (the generic OpenID Connect one is a plugin). */
-function socialProviders(providers: LoginProviders) {
+export function socialProviders({ google, microsoft, tiktok, apple, oidc: _, ...others }: LoginProviders): SocialProviders {
   return {
-    ...(providers.google && { google: { ...providers.google, prompt: 'select_account' as const } }),
-    ...(providers.microsoft && {
-      microsoft: {
-        clientId: providers.microsoft.clientId,
-        clientSecret: providers.microsoft.clientSecret,
-        tenantId: providers.microsoft.tenant,
-      },
+    ...others,
+    ...(google && { google: { ...google, prompt: 'select_account' } }),
+    ...(microsoft && {
+      microsoft: { clientId: microsoft.clientId, clientSecret: microsoft.clientSecret, tenantId: microsoft.tenant },
     }),
-    ...(providers.apple && {
-      apple: { clientId: providers.apple.clientId, clientSecret: appleClientSecret(providers.apple) },
-    }),
-    ...(providers.github && { github: providers.github }),
-    ...(providers.facebook && { facebook: providers.facebook }),
+    ...(tiktok && { tiktok: { clientKey: tiktok.clientId, clientSecret: tiktok.clientSecret } }),
+    ...(apple && { apple: { clientId: apple.clientId, clientSecret: appleClientSecret(apple) } }),
   };
 }
 
@@ -472,16 +482,10 @@ export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): (
 
 /** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
 export function providerList(providers: LoginProviders): { id: string; name: string }[] {
-  const names: Record<string, string> = {
-    google: 'Google',
-    microsoft: 'Microsoft',
-    apple: 'Apple',
-    github: 'GitHub',
-    facebook: 'Facebook',
-  };
-  const list = Object.keys(names)
-    .filter((id) => providers[id as keyof LoginProviders])
-    .map((id) => ({ id, name: names[id]! }));
+  const names: [string, string][] = oauthProviders().map(([id, { name }]) => [id, name]);
+  // Apple's guidelines want its button with the first ones.
+  names.splice(2, 0, ['apple', 'Apple']);
+  const list = names.filter(([id]) => providers[id as keyof LoginProviders]).map(([id, name]) => ({ id, name }));
   if (providers.oidc) list.push({ id: OIDC_PROVIDER, name: providers.oidc.name });
   return list;
 }

@@ -13,6 +13,7 @@ import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
+import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
 /**
@@ -83,6 +84,7 @@ export interface Feature {
 export class SessionEvents {
   readonly #logout = new Set<(sessionKey: string) => void>();
   readonly #ended = new Set<() => void>();
+  readonly #userDelete = new Set<(userId: string) => Promise<() => Promise<void>>>();
 
   /** Calls `listener` with the session key of every logout. */
   onLogout(listener: (sessionKey: string) => void): void {
@@ -100,6 +102,21 @@ export class SessionEvents {
 
   ended(): void {
     for (const listener of this.#ended) listener();
+  }
+
+  /**
+   * Calls `listener` when a user is about to be deleted, for what a feature keeps outside the database (their files).
+   * What it answers runs once the user is deleted.
+   */
+  onUserDelete(listener: (userId: string) => Promise<() => Promise<void>>): void {
+    this.#userDelete.add(listener);
+  }
+
+  async userDelete(userId: string): Promise<() => Promise<void>> {
+    const after = await Promise.all([...this.#userDelete].map((listener) => listener(userId)));
+    return async () => {
+      for (const work of after) await work();
+    };
   }
 }
 
@@ -357,7 +374,8 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
 
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use(async (c, next) => {
-    const session = await backend.sessions.session(readToken(c, config.auth.cookieName));
+    const token = readToken(c, config.auth.cookieName);
+    const session = await backend.sessions.session(token, { renew: true });
     // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/auth/authentication.md) is a 401,
     // not an anonymous call, so the client knows it was logged out. Not where a feature allows it (logging in again,
     // public files); nor for a stale cookie, which browsers keep sending: that one stays anonymous.
@@ -367,6 +385,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
     c.set('user', session?.user ?? null);
     c.set('twoFactorPassed', session?.twoFactor ?? false);
     c.set('tokenRoles', session?.tokenRoles ?? null);
+    if (session?.renewed && !hasBearer(c)) setSessionCookie(c, config.auth, token!);
     await next();
   });
 

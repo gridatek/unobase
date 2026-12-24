@@ -19,6 +19,10 @@ export interface User {
   email: string;
   /** The user confirmed their email address (the link of the verification email). */
   emailVerified: boolean;
+  /** Theirs to change ({@link AuthApi.updateUser}), or a login provider's; empty when not given. */
+  name: string;
+  /** Their picture's address, or null. */
+  image: string | null;
   /** The user's app roles (e.g. `admin`), sorted. Given from SQL only (docs/auth/authentication.md). */
   roles: string[];
   /** Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md). */
@@ -73,6 +77,20 @@ export interface ConsentRequest {
   name: string;
   /** What it asks for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). */
   scopes: string[];
+}
+
+/** Where the user is logged in (docs/auth/account.md). */
+export interface UserSession {
+  id: string;
+  /** This one. */
+  current: boolean;
+  createdAt: Temporal.Instant;
+  /** To the day. */
+  lastSeenAt: Temporal.Instant;
+  expiresAt: Temporal.Instant;
+  ipAddress: string | null;
+  /** The browser or app, as it names itself. */
+  userAgent: string | null;
 }
 
 /** An app of another company the user allowed on a login server's consent page. */
@@ -247,6 +265,7 @@ const FRAMEWORK_VALUES: Values = {
     'GET /auth/passkeys': [{ createdAt: 'instant', lastUsedAt: 'instant' }],
     'POST /auth/passkeys/register': { createdAt: 'instant', lastUsedAt: 'instant' },
     'PATCH /auth/passkeys/{id}': { createdAt: 'instant', lastUsedAt: 'instant' },
+    'GET /auth/sessions': [{ createdAt: 'instant', lastSeenAt: 'instant', expiresAt: 'instant' }],
     'GET /auth/consents': [{ allowedAt: 'instant' }],
     'GET /auth/list-accounts': [{ createdAt: 'instant' }],
     'GET /storage/files': [{ createdAt: 'instant' }],
@@ -685,10 +704,11 @@ export class AuthApi {
    * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address
    * (`auth.require-verified-email`), there is no session yet: no `token` in the answer.
    */
-  async signup(email: string, password: string): Promise<Signup> {
+  async signup(email: string, password: string, options: { name?: string } = {}): Promise<Signup> {
     const signup = await this.client.request<Signup>('POST', '/auth/signup', {
       email,
       password,
+      ...(options.name !== undefined && { name: options.name }),
     });
     if (signup.token !== undefined) {
       this.client.setSession({ user: signup.user, token: signup.token });
@@ -785,6 +805,52 @@ export class AuthApi {
    */
   verifyEmail(token: string): Promise<User> {
     return this.client.request<User>('POST', '/auth/verify-email', { token });
+  }
+
+  /** Changes the user's name, their picture (an http(s) address, or null), or both. Answers the user. */
+  updateUser(changes: { name?: string; image?: string | null }): Promise<User> {
+    return this.client.request<User>('PATCH', '/auth/me', changes);
+  }
+
+  /**
+   * Changes the password: the current one (`password`) and the new one. The user's other sessions end; an email tells
+   * them. A user without a password (a login provider's, a passkey's) sets one without `password`, with a login less
+   * than a day old. Throws `password_required`, `invalid_password`, `weak_password` or `session_not_fresh`.
+   */
+  changePassword(change: { password?: string; newPassword: string }): Promise<void> {
+    return this.client.request<void>('POST', '/auth/change-password', change);
+  }
+
+  /**
+   * Emails a link to the new address: opening it changes the address ({@link verifyEmail}, on the app's `/verify-email`
+   * page). `password`: as {@link changePassword}.
+   */
+  changeEmail(change: { email: string; password?: string }): Promise<void> {
+    return this.client.request<void>('POST', '/auth/change-email', change);
+  }
+
+  /** Where the user is logged in, the last seen first. */
+  sessions(): Promise<UserSession[]> {
+    return this.client.request<UserSession[]>('GET', '/auth/sessions');
+  }
+
+  /** Logs out one session, by its `id` from {@link sessions}. */
+  endSession(id: string): Promise<void> {
+    return this.client.request<void>('DELETE', `/auth/sessions/${encodeURIComponent(id)}`);
+  }
+
+  /** Logs out every session of the user but this one. */
+  endOtherSessions(): Promise<void> {
+    return this.client.request<void>('DELETE', '/auth/sessions');
+  }
+
+  /**
+   * Deletes the account and what belongs to it, for good: ask first. `password`: as {@link changePassword}; with
+   * two-factor on, a `code` (or `recoveryCode`) too. Throws `account_in_use` when the app must keep some of its data.
+   */
+  async deleteAccount(proof: { password?: string; code?: string; recoveryCode?: string } = {}): Promise<void> {
+    await this.client.request<void>('POST', '/auth/delete-account', proof);
+    this.client.setSession(null);
   }
 
   /** Sends the verification email again to the logged-in user (`too_many_requests` within a minute). */

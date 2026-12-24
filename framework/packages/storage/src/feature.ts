@@ -26,6 +26,19 @@ export function storage(): Feature {
       backend.storage = createFileStore(settings);
       backend.publicStore = createPublicFileStore(settings);
       backend.log(`storage = ${backend.storage.description}, public files: ${backend.publicStore.description}`);
+      // Their rows go with the user (ON DELETE CASCADE); the files themselves are ours to remove.
+      const { db, storage, publicStore } = backend;
+      backend.sessionEvents.onUserDelete(async (userId) => {
+        const files = await db.sql<{ path: string; public: boolean }[]>`
+          SELECT path, public FROM ub.files WHERE owner_id = ${userId}`;
+        return async () => {
+          for (const file of files) {
+            await (file.public ? publicStore : storage).delete(file.path).catch((e: unknown) => {
+              console.error(`Unobase: the file ${file.path} of a deleted user is still in the storage:`, e);
+            });
+          }
+        };
+      });
     },
     routes({ app, db, config, storage, publicStore }) {
       storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage });

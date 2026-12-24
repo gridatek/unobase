@@ -1,3 +1,4 @@
+import type { UnobaseConfig } from '../config.ts';
 import type { Context } from './context.ts';
 
 export interface CookieOptions {
@@ -55,4 +56,22 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
   if (options.secure) cookie += '; Secure';
   if (options.sameSite) cookie += `; SameSite=${options.sameSite}`;
   return cookie;
+}
+
+/** The session's cookie, for as long as a session lasts from now: at login, and each time the session is extended. */
+export function setSessionCookie(c: Context, auth: UnobaseConfig['auth'], token: string): void {
+  const maxAge = auth.sessionDays * 24 * 60 * 60;
+  setCookie(c, auth.cookieName, token, {
+    httpOnly: true,
+    secure: auth.cookieSecure,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge,
+    expires: new Date(Date.now() + maxAge * 1000),
+  });
+}
+
+/** The session's cookie removed from the browser. */
+export function deleteSessionCookie(c: Context, auth: UnobaseConfig['auth']): void {
+  deleteCookie(c, auth.cookieName, { httpOnly: true, secure: auth.cookieSecure, sameSite: 'Lax', path: '/' });
 }
