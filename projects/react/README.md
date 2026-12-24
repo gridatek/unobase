@@ -21,6 +21,8 @@ Auth works on it. An example project.
 - **Its two clients, one session** (`frontend/src/clients.ts`): Better Auth's for the accounts, Unobase's for the rest
   ([client.md](../../docs/get-started/client.md#logging-in-better-auths-client)).
 - **Its SQL:** each user's notes, their own only (`unobase/db`).
+- **Its API's documentation**, in dev mode, at `/api/docs` ([openapi.md](../../docs/database/openapi.md)): the endpoints and its SQL
+  functions. The backend's log says when a function doesn't answer what its types say.
 - **One address:** the frontend's dev server forwards `/api` to the backend (`frontend/vite.config.ts`).
 
 ## Run it
@@ -31,7 +33,7 @@ npx nx serve react-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10600
-- API: http://localhost:10601
+- API: http://localhost:10601, its documentation at http://localhost:10600/api/docs
 - The emails (Mailpit): http://localhost:10605
 
 Its browser tests, with both running:

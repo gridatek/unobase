@@ -12,6 +12,7 @@ import { auth } from '@unobase/auth';
 import { email } from '@unobase/email';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
+import { openapi } from '@unobase/openapi';
 import { rpc } from '@unobase/rpc';
 import { organization, username } from 'better-auth/plugins';
 import { Hono } from 'hono';
@@ -30,6 +31,8 @@ const unobase = await mountUnobase(app, {
     rpc(),
     jobs(),
     email(),
+    // In dev mode: the API's documentation at /api/docs, and the functions' answers checked against their types.
+    openapi(),
     // Better Auth's admin endpoints. Its page isn't served: the frontend has Better Auth UI's.
     admin({ page: false }),
   ],
