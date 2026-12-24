@@ -13,6 +13,9 @@ Auth works on it. An example project.
 - **Its organizations**, [a plugin of Better Auth](../../docs/auth/plugins.md) given to `auth()` (`backend/src/main.ts`): Better Auth UI's
   pages at `/settings/organizations` and `/organization/<slug>/*`, invitations by email. Its tables are in a migration of the
   project (`V2__organizations.sql`), the SQL the backend gave.
+- **Its usernames**, another plugin of Better Auth: one is chosen at sign-up, changed in the settings, and logs in as the email does.
+  Its column is in `V4__usernames.sql`. An account made before it has none, as this machine's admin: it logs in by email, and
+  the settings ask it for one at the next change.
 - **Notes shared by an organization**, this app's own tab in those pages (`frontend/src/notes.tsx`): the table's policies let
   its members in, and no one else (`V3__create_organization_notes.sql`).
 - **Its two clients, one session** (`frontend/src/clients.ts`): Better Auth's for the accounts, Unobase's for the rest

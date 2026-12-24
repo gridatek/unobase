@@ -73,7 +73,7 @@ CREATE POLICY members_read ON public.organization_notes FOR SELECT
     USING (public.is_member(organization_id));
 ```
 
-`projects/react` has all of it: the plugin, its tables, its invitations by email, [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s pages for it, and the notes of an organization.
+`projects/react` has all of it: the plugin, its tables, its invitations by email, [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s pages for it, and the notes of an organization. It has usernames too, a plugin that adds a column to `ub.users`.
 
 In your backend's code, call Better Auth itself: `unobase.auth.betterAuth.api`.
 

@@ -57,7 +57,7 @@ test('an organization: a member by invitation, its notes for its members only', 
 
   // Invited by email: the link leads to the page that accepts it.
   const phone = await (await browser.newContext()).newPage();
-  const email = await signUp(phone, 'Grace Hopper');
+  const email = await signUp(phone, { name: 'Grace Hopper' });
   await page.getByRole('tab', { name: 'People' }).click();
   await button(page, 'Invite member').first().click();
   const dialog = page.getByRole('alertdialog');
