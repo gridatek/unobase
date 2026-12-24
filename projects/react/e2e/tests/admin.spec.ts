@@ -64,7 +64,7 @@ test('acting as a user: their notes, by their own SQL functions; then back', asy
   await expect(page.getByTestId('current-user')).toHaveText(email);
   await expect(page.getByTestId('notes').getByRole('listitem')).toHaveText(['Only mine']);
 
-  await page.locator('header').getByRole('button').click();
+  await page.locator('header').getByRole('button', { name: email }).click();
   await page.getByRole('menuitem', { name: 'Stop impersonating' }).click();
   await expect(page.getByTestId('current-user')).toHaveText('admin@react.localhost');
   await phone.context().close();

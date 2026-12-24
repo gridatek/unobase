@@ -40,7 +40,7 @@ projects/shop/                   One of the company's apps, logging in on accoun
 projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
-projects/react/                  A React app with Better Auth UI's login, settings and admin pages, unchanged
+projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged
 website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 

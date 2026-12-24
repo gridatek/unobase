@@ -1,14 +1,15 @@
 import { Auth, Settings, UserButton } from '@better-auth-ui/heroui';
 import { Admin } from '@better-auth-ui/heroui/plugins/admin';
+import { Organization, OrganizationSwitcher } from '@better-auth-ui/heroui/plugins/organization';
 import { useSession } from '@better-auth-ui/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
-import { Link, Navigate, Route, Routes, useParams } from 'react-router';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 
-import { authClient, unobase } from './clients';
+import { authClient } from './clients';
+import { MyNotes } from './notes';
 
 export function App() {
   const { data } = useSession(authClient);
+  const navigate = useNavigate();
   // To show the link only: the backend checks each call.
   const isAdmin = data?.user.role?.split(',').includes('admin');
   return (
@@ -18,12 +19,20 @@ export function App() {
           Unobase with React
         </Link>
         {isAdmin && <Link to="/admin/users">Users</Link>}
+        {data && (
+          <OrganizationSwitcher
+            setActive={(organization) =>
+              void navigate(organization ? `/organization/${organization.slug}/notes` : '/')
+            }
+          />
+        )}
         <UserButton />
       </header>
       <Routes>
-        <Route path="/" element={<Notes />} />
+        <Route path="/" element={<MyNotes />} />
         <Route path="/auth/:path" element={<AuthPage />} />
         <Route path="/settings/:path" element={<SettingsPage />} />
+        <Route path="/organization/:slug/:path" element={<OrganizationPage />} />
         <Route path="/admin/:path" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -41,12 +50,22 @@ function AuthPage() {
   );
 }
 
-/** Better Auth UI's settings: account and security. */
+/** Better Auth UI's settings: account, security, organizations. */
 function SettingsPage() {
   const { path } = useParams();
   return (
     <main>
       <Settings path={path!} />
+    </main>
+  );
+}
+
+/** Better Auth UI's page of an organization: its settings, its people, and this app's notes (main.tsx). */
+function OrganizationPage() {
+  const { path } = useParams();
+  return (
+    <main>
+      <Organization path={path!} />
     </main>
   );
 }
@@ -57,66 +76,6 @@ function AdminPage() {
   return (
     <main>
       <Admin path={path!} />
-    </main>
-  );
-}
-
-/** The user's notes: SQL functions of unobase/db, run as the user Better Auth logged in. */
-function Notes() {
-  const session = useSession(authClient);
-  const queryClient = useQueryClient();
-  const [note, setNote] = useState('');
-  const userId = session.data?.user.id;
-  const notes = useQuery({
-    queryKey: ['notes', userId],
-    queryFn: () => unobase.rpc('my_notes', {}),
-    enabled: userId !== undefined,
-  });
-  const add = useMutation({
-    mutationFn: (text: string) => unobase.rpc('add_note', { note: text }),
-    onSuccess: async () => {
-      setNote('');
-      await queryClient.invalidateQueries({ queryKey: ['notes'] });
-    },
-  });
-
-  if (session.isPending) return <p>Loading…</p>;
-  if (!session.data) {
-    return (
-      <main>
-        <p>
-          <Link to="/auth/sign-in" className="underline">
-            Log in
-          </Link>{' '}
-          to see your notes.
-        </p>
-      </main>
-    );
-  }
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    add.mutate(note);
-  };
-  return (
-    <main className="flex flex-col gap-4">
-      <p data-testid="current-user">{session.data.user.email}</p>
-      <form onSubmit={submit} className="flex gap-2">
-        <input
-          aria-label="New note"
-          className="grow rounded border px-3 py-2"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        <button type="submit" className="rounded border px-3 py-2">
-          Add
-        </button>
-      </form>
-      {add.error && <p role="alert">{add.error.message}</p>}
-      <ul data-testid="notes" className="list-disc pl-6">
-        {notes.data?.map(({ id, note }) => (
-          <li key={id}>{note}</li>
-        ))}
-      </ul>
     </main>
   );
 }

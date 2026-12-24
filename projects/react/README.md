@@ -1,7 +1,7 @@
 # react
 
 A React app on Unobase, with **[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)**'s login,
-settings and admin pages, unchanged: Unobase serves [Better Auth's own endpoints](../../docs/auth/better-auth.md), so what is made for Better
+settings, organization and admin pages, unchanged: Unobase serves [Better Auth's own endpoints](../../docs/auth/better-auth.md), so what is made for Better
 Auth works on it. An example project.
 
 - **Its accounts:** sign up, log in, a forgotten password, a passkey, two-factor, and the settings (name, email, password,
@@ -10,6 +10,11 @@ Auth works on it. An example project.
 - **Its users' admin** at `/admin/users`, Better Auth UI's too: ban, roles, sessions, act as a user. For the `admin` role; on
   this machine, log in as `admin@react.localhost`, password `correct-horse-battery`. The backend has the
   `admin({ page: false })` feature: the endpoints, without Unobase's own page ([admin.md](../../docs/features/admin.md#the-users)).
+- **Its organizations**, [a plugin of Better Auth](../../docs/auth/plugins.md) given to `auth()` (`backend/src/main.ts`): Better Auth UI's
+  pages at `/settings/organizations` and `/organization/<slug>/*`, invitations by email. Its tables are in a migration of the
+  project (`V2__organizations.sql`), the SQL the backend gave.
+- **Notes shared by an organization**, this app's own tab in those pages (`frontend/src/notes.tsx`): the table's policies let
+  its members in, and no one else (`V3__create_organization_notes.sql`).
 - **Its two clients, one session** (`frontend/src/clients.ts`): Better Auth's for the accounts, Unobase's for the rest
   ([client.md](../../docs/get-started/client.md#logging-in-better-auths-client)).
 - **Its SQL:** each user's notes, their own only (`unobase/db`).
