@@ -15,7 +15,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
-import { admin, anonymous, organization, twoFactor, username } from 'better-auth/plugins';
+import { admin, anonymous, organization, phoneNumber, twoFactor, username } from 'better-auth/plugins';
 
 import { Browser, type TestResponse } from './browser.ts';
 import { Device, emailsTo, enableTwoFactor } from './device.ts';
@@ -65,10 +65,13 @@ const house = {
 };
 
 const invitations: string[] = [];
+/** The last code sent to each phone. */
+const texts = new Map<string, string>();
 const options: AuthOptions = {
   plugins: [
     organization({ sendInvitationEmail: async ({ id }) => void invitations.push(id) }),
     username(),
+    phoneNumber({ requireVerification: true, sendOTP: () => {}, sendPasswordResetOTP: ({ phoneNumber: to, code }) => void texts.set(to, code) }),
     anonymous(),
     apiKey({ enableSessionForAPIKeys: true }),
     house,
@@ -293,6 +296,93 @@ describe('what they change on the other endpoints', () => {
     const verified = await browser.post('/api/auth/two-factor/verify-totp', { code: totp(secret) });
     assert.equal(verified.status, 200, await verified.clone().text());
     assert.equal((await browser.user())?.id, id);
+  });
+});
+
+describe('10 wrong passwords in a row lock the password, however the user is named', () => {
+  let limited: RunningServer;
+  before(async () => {
+    const limits = Object.fromEntries(['login', 'signup', 'authorize', 'token', 'userinfo'].map((name) => [`auth.rate-limit.${name}`, '1000']));
+    limited = await start({ env: { ...settings(), 'auth.rate-limit.enabled': 'true', ...limits }, features: features() });
+  });
+  after(() => limited?.close());
+
+  const post = (path: string, body: object) =>
+    fetch(`http://localhost:${limited.port}/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: APP },
+      body: JSON.stringify(body),
+    });
+  /** The status of a login, with the code of a refusal. */
+  const logIn = async (by: 'email' | 'username' | 'phone-number', name: string, password = PASSWORD) => {
+    const answer = await post(`/sign-in/${by}`, { [by === 'phone-number' ? 'phoneNumber' : by]: name, password });
+    return answer.ok ? '200' : `${answer.status} ${((await answer.json()) as { code: string }).code}`;
+  };
+  const wrong = async (times: number, ...[by, name]: Parameters<typeof logIn>) => {
+    for (let i = 1; i <= times; i++) assert.match(await logIn(by, name, `wrong-password-${i}`), /^401 INVALID_/, `${by} ${i}`);
+  };
+  const LOCKED = '429 ACCOUNT_TEMPORARILY_LOCKED';
+
+  /** A user with the three names; the email not confirmed. */
+  async function named({ phoneVerified = true } = {}) {
+    const id = randomUUID().slice(0, 8);
+    const user = { email: `${id}@example.com`, username: `ada_${id}`, phone: `+33${parseInt(id, 16)}` };
+    assert.equal((await post('/sign-up/email', { email: user.email, password: PASSWORD, name: '' })).status, 200);
+    await db.owner`
+      UPDATE ub.users SET username = ${user.username}, phone_number = ${user.phone}, phone_number_verified = ${phoneVerified}
+      WHERE email = ${user.email}`;
+    return user;
+  }
+
+  test('one count for the email, the username, in any case, and the phone number', async () => {
+    const [ada, bob] = [await named(), await named()];
+    await wrong(4, 'email', ada.email);
+    await wrong(2, 'username', ada.username);
+    await wrong(1, 'username', ada.username.toUpperCase());
+    await wrong(3, 'phone-number', ada.phone);
+    assert.equal(await logIn('email', ada.email), LOCKED);
+    assert.equal(await logIn('username', ada.username), LOCKED);
+    assert.equal(await logIn('phone-number', ada.phone), LOCKED);
+    assert.equal(await logIn('username', bob.username), '200');
+  });
+
+  test('a right password, by any of them, starts the count again', async () => {
+    const ada = await named();
+    await wrong(9, 'username', ada.username);
+    assert.equal(await logIn('phone-number', ada.phone), '200');
+    await wrong(9, 'email', ada.email);
+    assert.equal(await logIn('username', ada.username.toUpperCase()), '200');
+    await wrong(9, 'phone-number', ada.phone);
+    assert.equal(await logIn('email', ada.email), '200');
+  });
+
+  test('a phone number to confirm is refused before its password is read: the count goes on', async () => {
+    const ada = await named({ phoneVerified: false });
+    await wrong(9, 'email', ada.email);
+    assert.equal(await logIn('phone-number', ada.phone), '401 PHONE_NUMBER_NOT_VERIFIED');
+    assert.equal(await logIn('email', ada.email), LOCKED);
+  });
+
+  test('a username or a number nobody has is locked the same', async () => {
+    const nobody = `nobody_${randomUUID().slice(0, 8)}`;
+    await wrong(5, 'username', nobody);
+    await wrong(5, 'username', nobody.toUpperCase());
+    assert.equal(await logIn('username', nobody), LOCKED);
+    const phone = `+44${parseInt(randomUUID().slice(0, 8), 16)}`;
+    await wrong(10, 'phone-number', phone);
+    assert.equal(await logIn('phone-number', phone), LOCKED);
+  });
+
+  test("a password reset by phone ends the lock; it doesn't confirm the email, which it doesn't prove", async () => {
+    const ada = await named();
+    await wrong(10, 'username', ada.username);
+    assert.equal((await post('/phone-number/request-password-reset', { phoneNumber: ada.phone })).status, 200);
+    const newPassword = 'another-horse-battery';
+    const reset = await post('/phone-number/reset-password', { phoneNumber: ada.phone, otp: texts.get(ada.phone), newPassword });
+    assert.equal(reset.status, 200, await reset.clone().text());
+    assert.equal(await logIn('username', ada.username, newPassword), '200');
+    const [user] = await db.owner`SELECT email_verified FROM ub.users WHERE email = ${ada.email}`;
+    assert.equal(user!['email_verified'], false);
   });
 });
 

@@ -16,8 +16,14 @@ export const RESET_PASSWORD_SECONDS = 60 * 60;
 const EMAIL_INTERVAL_SECONDS = 60;
 /** An accepted authenticator code is refused again for this long: it covers the clock drift allowed. */
 const USED_CODE_SECONDS = 120;
-/** So many wrong passwords in a row lock an email's login by password this long (seconds): as Better Auth's second step. */
+/** So many wrong passwords in a row lock an account's logins by password this long (seconds): as its second step. */
 export const PASSWORD_LOCK = { max: 10, window: 15 * 60 };
+/** Those logins, the `username` and `phoneNumber` plugins' too, and the field that names the user. */
+const PASSWORD_LOGINS: Record<string, string> = {
+  '/sign-in/email': 'email',
+  '/sign-in/username': 'username',
+  '/sign-in/phone-number': 'phoneNumber',
+};
 /** Without a password, a session older than this can't change two-factor: log in again (Better Auth's fresh age). */
 const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 
@@ -92,22 +98,22 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     });
 
   /**
-   * Whether a password may be tried for this email, and counts it: before it is checked, so that many at once can't pass
-   * the limit. An unknown email is counted the same, not to tell which have an account. The counts are in Better Auth's
-   * table, which it cleans (better-auth.ts, `customRules`).
+   * Whether a password may be tried for this account ({@link passwordLogin}), and counts it: before it is checked, so that
+   * many at once can't pass the limit. The counts are in Better Auth's table, which it cleans (better-auth.ts,
+   * `customRules`).
    */
-  const mayTryPassword = async (email: string): Promise<boolean> => {
+  const mayTryPassword = async (account: string): Promise<boolean> => {
     const now = Date.now();
     const over = now - PASSWORD_LOCK.window * 1000;
     const counted = await db.sql`
-      INSERT INTO ub.rate_limits AS tries (key, count, last_request) VALUES (${passwordTries(email)}, 1, ${now})
+      INSERT INTO ub.rate_limits AS tries (key, count, last_request) VALUES (${passwordTries(account)}, 1, ${now})
       ON CONFLICT (key) DO UPDATE
       SET count = CASE WHEN tries.last_request <= ${over} THEN 1 ELSE tries.count + 1 END, last_request = ${now}
       WHERE tries.last_request <= ${over} OR tries.count < ${PASSWORD_LOCK.max}
       RETURNING 1`;
     return counted.length > 0;
   };
-  const forgetPasswordTries = (email: string) => db.sql`DELETE FROM ub.rate_limits WHERE key = ${passwordTries(email)}`;
+  const forgetPasswordTries = (account: string) => db.sql`DELETE FROM ub.rate_limits WHERE key = ${passwordTries(account)}`;
 
   const sendVerification = async (user: User, url: string): Promise<void> => {
     if (await onceAMinute(`verification:${user.email}`)) {
@@ -200,9 +206,11 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url})`;
         }
       },
-      // The link proved that the user reads the address.
-      onPasswordReset: async ({ user }) => {
-        await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+      onPasswordReset: async ({ user }, request) => {
+        // The link proved that the user reads the address; a code by phone (the phoneNumber plugin) doesn't.
+        if (request && new URL(request.url).pathname.endsWith('/api/auth/reset-password')) {
+          await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+        }
         await passwordChanged(user.id);
       },
       onExistingUserSignUp: ({ user }, request) => signedUpAgain(user, request),
@@ -269,11 +277,10 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           }
         }
         const input = ctx.body as Record<string, unknown> | undefined;
-        if (ctx.path === '/sign-in/email' && typeof input?.['email'] === 'string' && config.auth.rateLimit.enabled) {
-          if (!(await mayTryPassword(input['email']))) {
-            const message = 'Too many wrong passwords. Try again in 15 minutes, or reset your password.';
-            throw refused('TOO_MANY_REQUESTS', 'ACCOUNT_TEMPORARILY_LOCKED', message);
-          }
+        const account = config.auth.rateLimit.enabled && (await passwordLogin(ctx));
+        if (account && !(await mayTryPassword(account))) {
+          const message = 'Too many wrong passwords. Try again in 15 minutes, or reset your password.';
+          throw refused('TOO_MANY_REQUESTS', 'ACCOUNT_TEMPORARILY_LOCKED', message);
         }
         if (ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
           const session = await sessionOf(ctx);
@@ -298,9 +305,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       }),
       after: createAuthMiddleware(async (ctx) => {
         const returned = ctx.context.returned as { token?: string; user?: User } | Error | undefined;
-        if (ctx.path === '/sign-in/email' && isRightPassword(returned)) {
-          await forgetPasswordTries((ctx.body as { email: string }).email);
-        }
+        const account = isRightPassword(returned) && (await passwordLogin(ctx));
+        if (account) await forgetPasswordTries(account);
         if (!returned || returned instanceof Error) return;
         const { user } = returned;
         if (SECOND_STEPS.has(ctx.path)) {
@@ -341,9 +347,24 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
 const refused = (status: ConstructorParameters<typeof APIError>[0], code: string, message: string): APIError =>
   new APIError(status, { code, message });
 
-const passwordTries = (email: string): string => `password-tries:${hashToken(email.toLowerCase())}`;
+const passwordTries = (account: string): string => `password-tries:${hashToken(account.toLowerCase())}`;
 
-/** Better Auth's answer to a login by password: logged in, or only the address is still to confirm. */
+/**
+ * Whose password a request tries: the user's email, however the login names them, so that all their logins count together.
+ * Nobody's: the name typed, counted the same, not to tell which have an account. Undefined: no login by password.
+ */
+async function passwordLogin(ctx: GenericEndpointContext): Promise<string | undefined> {
+  const field = PASSWORD_LOGINS[ctx.path];
+  const typed = field && (ctx.body as Record<string, unknown> | undefined)?.[field];
+  if (!field || typeof typed !== 'string') return undefined;
+  if (field === 'email') return typed;
+  // As its plugin writes it in the table: `ADA` is `ada`, unless the project says otherwise (usernameNormalization).
+  const value = String((await ctx.context.tables['user']?.fields[field]?.transform?.input?.(typed)) ?? typed);
+  const user = await ctx.context.adapter.findOne<User>({ model: 'user', where: [{ field, value }] });
+  return user?.email ?? value;
+}
+
+/** Better Auth's answer to a login: logged in, or only the address is still to confirm. */
 const isRightPassword = (returned: object | undefined): boolean =>
   !!returned && (!(returned instanceof Error) || (returned as APIError).body?.code === 'EMAIL_NOT_VERIFIED');
 

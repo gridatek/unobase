@@ -74,6 +74,6 @@ Each app gives its own roles, as with Better Auth ([login-server.md](../auth/log
 
 ### Anyone can lock someone's login by password
 
-10 wrong passwords in a row lock that email's login by password for 15 minutes ([authentication.md](../auth/authentication.md#endpoints-and-sessions)): who knows the address can do it on purpose, again and again.
+10 wrong passwords in a row lock an account's login by password for 15 minutes ([authentication.md](../auth/authentication.md#endpoints-and-sessions)): who knows its email can do it on purpose, again and again.
 
 - **Instead:** the other ways to log in aren't locked (a code by email, a passkey, a login provider), and a reset link ends the lock.
