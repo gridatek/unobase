@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
 import { totp } from '../../../demo/e2e/tests/totp';
@@ -91,25 +91,33 @@ test('the link of the verification email confirms the address', async ({ page })
   expect(session.user).toMatchObject({ email, emailVerified: true });
 });
 
+/** Types the code, which the page sends by itself. Again if it was dropped: typed the very moment the field appears. */
+async function enterCode(where: Page | Locator, code: string, done: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await done.isVisible())) await where.getByRole('textbox', { name: 'Authenticator code' }).fill(code);
+    await expect(done).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 test('two-factor: turned on in the settings, asked at the next login', async ({ page }) => {
   const email = await signUp(page);
   await page.goto('/settings/security');
-  await button(page, 'Enable two-factor').click();
-  const dialog = page.getByRole('dialog');
+  // Twice on the page: the section's, and in its empty list.
+  await button(page, 'Enable two-factor').first().click();
+  const dialog = page.getByRole('alertdialog', { name: 'Two-Factor Authentication', exact: true });
   const enabled = page.waitForResponse((r) => r.url().endsWith('/auth/two-factor/enable'));
   await dialog.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
-  await dialog.getByRole('button', { name: /continue|enable/i }).click();
+  await dialog.getByRole('button', { name: 'Enable two-factor' }).click();
   const { totpURI } = (await (await enabled).json()) as { totpURI: string };
   const secret = new URL(totpURI).searchParams.get('secret')!;
-  await dialog.getByRole('textbox').first().fill(totp(secret));
-  await expect(page.getByText('Two-factor authentication is on')).toBeVisible();
+  await enterCode(dialog, totp(secret), page.getByText('Two-factor authentication is on').first());
+  await dialog.getByRole('button', { name: 'Done' }).click();
 
   await signOut(page);
   await signIn(page, email);
   await expect(page).toHaveURL(/\/auth\/two-factor/);
   // The next code: Better Auth takes one 30-second step either way, and each only once.
-  await page.getByRole('textbox').first().fill(totp(secret, 1));
-  await expect(page.getByTestId('current-user')).toHaveText(email);
+  await enterCode(page, totp(secret, 1), page.getByTestId('current-user').getByText(email));
 });
 
 test('the settings: a new password, which logs the other devices out', async ({ page, browser }) => {
@@ -121,7 +129,7 @@ test('the settings: a new password, which logs the other devices out', async ({ 
   await page.goto('/settings/security');
   await field(page, 'Current password').fill(PASSWORD);
   await field(page, 'New password').fill(NEW_PASSWORD);
-  await button(page, 'Change password').click();
+  await button(page, 'Update password').click();
   await expect.poll(async () => {
     await phone.goto('/');
     return phone.getByRole('link', { name: 'Log in' }).isVisible();

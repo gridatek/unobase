@@ -1,62 +1,21 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
-import type { UnobaseConfig } from '@unobase/core';
+import type { Db, UnobaseConfig } from '@unobase/core';
 import type { DriverSql } from '@unobase/core/internal';
 import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
-import { betterAuth, type BetterAuthPlugin } from 'better-auth';
+import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import type { SocialProviders } from 'better-auth/social-providers';
-import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
+import { bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { appleClientSecret } from './apple.ts';
-
-/** What Better Auth calls back into AuthService for: the emails, sent from SQL with links to the frontend. */
-export interface AuthCallbacks {
-  /** The link of a reset email, given by Better Auth. */
-  sendResetPassword(user: { id: string; email: string }, token: string): Promise<void>;
-  /** A user created by a login provider that doesn't vouch for the email (Facebook): the verification email. */
-  sendVerification(user: { id: string; email: string }): Promise<void>;
-  /** An email login (docs/auth/passwordless.md): the code, given by Better Auth, to send with its link. */
-  sendEmailLogin(email: string, code: string): Promise<void>;
-  /** The login server (docs/auth/login-server.md): a user's roles in one of its apps (client id), for its access tokens. */
-  rolesOf(userId: string, app: string): Promise<string[]>;
-}
+import { type AuthEvents, authRules, RESET_PASSWORD_SECONDS } from './rules.ts';
 
 /** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
 export const OIDC_PROVIDER = 'oidc';
 
-/** Better Auth's paths for login providers (docs/auth/social-login.md): only these of its endpoints are served. */
-export const SOCIAL_PATHS = {
-  /** Open: start a login, come back from the provider, exchange token mode's one-time code. */
-  open: ['/auth/sign-in/social', '/auth/one-time-token/verify'],
-  openPrefixes: ['/auth/callback/'],
-  /** Login required: the user's ways to log in, linking and unlinking. */
-  user: ['/auth/list-accounts', '/auth/link-social', '/auth/unlink-account'],
-} as const;
-
-/** Better Auth's passkey challenge cookie (before its prefix): our endpoints carry its value in the body instead. */
-export const PASSKEY_CHALLENGE = 'better-auth-passkey';
-
-/** Better Auth's two-factor login cookie (before its prefix): our endpoints carry its value in the body, as a ticket. */
-export const TWO_FACTOR_TICKET = 'two_factor';
-
 /** How long a login waits for its second step, in seconds (docs/auth/two-factor.md). */
-export const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
-
-/**
- * The login server's endpoints (docs/auth/login-server.md), served by Better Auth's oauth-provider and jwt plugins. The
- * discovery document is ours (the plugin's is server-only): `/auth/.well-known/openid-configuration`.
- */
-export const LOGIN_SERVER_PATHS = [
-  '/auth/oauth2/authorize',
-  '/auth/oauth2/token',
-  '/auth/oauth2/userinfo',
-  '/auth/oauth2/end-session',
-  '/auth/oauth2/revoke',
-  '/auth/oauth2/consent',
-  '/auth/oauth2/public-client',
-  '/auth/jwks',
-] as const;
+const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
 
 /**
  * The login server's access tokens live 5 minutes: the longest an app keeps a user after a role change, or after logout
@@ -70,30 +29,29 @@ export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
  */
 export const CLIENT_ADDRESS_HEADER = 'x-unobase-client-address';
 
-/** How long a password reset link works, in seconds (docs/auth/authentication.md). */
-export const RESET_PASSWORD_SECONDS = 60 * 60;
-
 /** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/auth/passwordless.md). */
-export const EMAIL_LOGIN_SECONDS = 15 * 60;
-export const EMAIL_LOGIN_ATTEMPTS = 5;
+const EMAIL_LOGIN_SECONDS = 15 * 60;
+const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
  * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub.users`, `sessions`, `accounts`,
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
- * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
- * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
- * (SOCIAL_PATHS, docs/auth/social-login.md), the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) and those of
- * the project's plugins (docs/auth/plugins.md) are served.
+ * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. Its endpoints are
+ * served as they are, for its own clients; what Unobase adds to them is in rules.ts.
  */
 export function createBetterAuth(
   sql: DriverSql,
   config: UnobaseConfig,
-  callbacks: AuthCallbacks,
+  db: Db,
+  events: AuthEvents,
   plugins: readonly BetterAuthPlugin[] = [],
 ) {
   const auth = config.auth;
   const providers = auth.providers;
-  return betterAuth({
+  const context = async (): Promise<AuthContext> => (await instance.$context) as unknown as AuthContext;
+  const rules = authRules(db, config, events, context);
+  const { login, signup } = auth.rateLimit;
+  const instance = betterAuth({
     baseURL: config.backendUrl,
     basePath: '/auth',
     secret: auth.secret,
@@ -135,7 +93,7 @@ export function createBetterAuth(
         userAgent: 'user_agent',
         userId: 'user_id',
       },
-      // The session passed a second step (docs/auth/two-factor.md): set by AuthService, never by a request.
+      // The session passed a second step (docs/auth/two-factor.md): set by rules.ts, never by a request.
       additionalFields: {
         twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
       },
@@ -143,7 +101,7 @@ export function createBetterAuth(
     user: {
       modelName: 'users',
       fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
-      deleteUser: { enabled: true },
+      ...rules.user,
     },
     account: {
       modelName: 'accounts',
@@ -175,39 +133,34 @@ export function createBetterAuth(
       storage: 'database',
       modelName: 'rate_limits',
       fields: { lastRequest: 'last_request' },
+      // A minute per address (docs/auth/login-server.md, "Limits per address"), instead of Better Auth's own numbers.
+      customRules: Object.fromEntries([
+        ...LOGIN_PATHS.map((path) => [path, { window: 60, max: login }]),
+        ...SIGNUP_PATHS.map((path) => [path, { window: 60, max: signup }]),
+      ]),
     },
     socialProviders: socialProviders(providers),
     emailAndPassword: {
       enabled: auth.passwordLogin,
-      // Checked by AuthService first, with today's error codes.
       minPasswordLength: 8,
       maxPasswordLength: 128,
       requireEmailVerification: auth.requireVerifiedEmail,
       autoSignIn: !auth.requireVerifiedEmail,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, token }) => callbacks.sendResetPassword(user, token),
+      ...rules.emailAndPassword,
     },
-    databaseHooks: {
-      user: {
-        create: {
-          // Signup sends its own; a provider that doesn't vouch for the email gets the user the same email.
-          after: async (user, context) => {
-            // The anonymous plugin's guests have a made-up address.
-            const guest = 'isAnonymous' in user && user.isAnonymous === true;
-            if (!user.emailVerified && !guest && context?.path !== '/sign-up/email') {
-              await callbacks.sendVerification(user);
-            }
-          },
-        },
-      },
-    },
+    emailVerification: rules.emailVerification,
+    databaseHooks: rules.databaseHooks,
+    hooks: rules.hooks,
     plugins: [
       bearer(),
+      // The roles (docs/auth/authentication.md, "Roles") with the user, in `/auth/get-session` and for each request.
+      customSession(async ({ user, session }) => ({ user: { ...user, roles: await rolesOf(db, user.id) }, session })),
       // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
       oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
-      // Email login (docs/auth/passwordless.md): a 6-digit code, stored hashed, replaced by each new email. Its endpoints
-      // are ours (/auth/email-login), calling this on the server.
+      // Email login (docs/auth/passwordless.md): a 6-digit code, stored hashed, replaced by each new email, with a
+      // link to the frontend's /email-login page.
       ...(auth.emailLogin
         ? [
             emailOTP({
@@ -217,13 +170,15 @@ export function createBetterAuth(
               storeOTP: 'hashed',
               resendStrategy: 'rotate',
               disableSignUp: !auth.emailLoginSignup,
-              sendVerificationOTP: ({ email, otp, type }) =>
-                type === 'sign-in' ? callbacks.sendEmailLogin(email, otp) : Promise.resolve(),
+              sendVerificationOTP: async ({ email, otp }) => {
+                const link = `${config.appUrl}/email-login?${new URLSearchParams({ email, code: otp })}`;
+                await db.sql`SELECT ub.send_email_login_email(${email}, ${link}, ${otp})`;
+              },
             }),
           ]
         : []),
       // Passkeys (docs/auth/passwordless.md): user verification required, discoverable (no email to type at login), no
-      // attestation. Its endpoints are ours (/auth/passkeys/*), calling this on the server.
+      // attestation.
       ...(auth.passkeys
         ? [
             passkey({
@@ -231,7 +186,6 @@ export function createBetterAuth(
               rpName: auth.passkeys.rpName,
               origin: auth.passkeys.origins,
               authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
-              advanced: { webAuthnChallengeCookie: PASSKEY_CHALLENGE },
               // Without a name from the user: the password manager or platform that made it, when its AAGUID says.
               registration: {
                 afterVerification: async ({ verification }) => ({
@@ -255,12 +209,10 @@ export function createBetterAuth(
           ]
         : []),
       // Two-factor (docs/auth/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
-      // auth.secret. A password login waits for its second step; the other logins are handled by AuthService. No
-      // password asked to turn it on or off (passwordless users have none): AuthService asks for a recent login or a
-      // code instead. Its endpoints are ours (/auth/two-factor/*), calling this on the server.
+      // auth.secret. A login by password or by an emailed code waits for its second step.
       ...(auth.twoFactor
         ? [
-            twoFactor({
+            alsoAfterEmailCode(twoFactor({
               issuer: auth.twoFactor.issuer,
               allowPasswordless: true,
               twoFactorCookieMaxAge: TWO_FACTOR_TICKET_SECONDS,
@@ -278,10 +230,10 @@ export function createBetterAuth(
                   },
                 },
               },
-            }),
+            })),
           ]
         : []),
-      ...(auth.loginServer ? loginServerPlugins(config, callbacks) : []),
+      ...(auth.loginServer ? loginServerPlugins(config, db) : []),
       ...(providers.oidc
         ? [
             genericOAuth({
@@ -303,6 +255,40 @@ export function createBetterAuth(
       ...(plugins as []),
     ],
   });
+  return instance;
+}
+
+/** The endpoints limited as login attempts, whatever the email: a password or a code can be guessed there. */
+const LOGIN_PATHS = [
+  '/sign-in/*',
+  '/two-factor/*',
+  '/passkey/verify-authentication',
+  '/change-password',
+  '/delete-user',
+];
+/** Those that make accounts or send emails. */
+const SIGNUP_PATHS = [
+  '/sign-up/*',
+  '/request-password-reset',
+  '/send-verification-email',
+  '/email-otp/send-verification-otp',
+  '/change-email',
+];
+
+/** A user's roles: the project's own, or in one of the login server's apps (its client id), for its access tokens. */
+async function rolesOf(db: Db, userId: string, app: string | null = null): Promise<string[]> {
+  const rows = await db.sql<{ role: string }[]>`
+    SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app IS NOT DISTINCT FROM ${app} ORDER BY role`;
+  return rows.map((row) => row.role);
+}
+
+/** The emailed code is one factor, as a password: with two-factor on, that login waits for the second step too. */
+function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
+  const after = plugin.hooks!.after!.map((hook) => ({
+    ...hook,
+    matcher: (context: Parameters<typeof hook.matcher>[0]) => context.path === '/sign-in/email-otp' || hook.matcher(context),
+  }));
+  return { ...plugin, hooks: { ...plugin.hooks, after } };
 }
 
 /**
@@ -313,7 +299,7 @@ export function createBetterAuth(
  * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
  */
-function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
+function loginServerPlugins(config: UnobaseConfig, db: Db) {
   const insecureRedirectUri = localRedirectUris(config);
   return [
     jwt({
@@ -354,7 +340,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
               email: user.email,
               email_verified: user.emailVerified,
               name: user.name,
-              roles: typeof metadata?.['app'] === 'string' ? await callbacks.rolesOf(user.id, metadata['app']) : [],
+              roles: typeof metadata?.['app'] === 'string' ? await rolesOf(db, user.id, metadata['app']) : [],
             }
           : {},
       schema: {
