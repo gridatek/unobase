@@ -119,7 +119,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 ## Configuration
 
-| Setting | Meaning | Default |
+| Setting | Meaning | `unobase init` writes |
 |---|---|---|
 | `jobs.concurrency` | Jobs one instance runs at the same time. `0`: this instance runs no jobs and no schedules (for example an API-only instance) | `2` |
 | `jobs.retention-days` | Done and failed jobs are deleted after this many days | `7` |
@@ -127,7 +127,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 ## How it works
 
 - **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V6__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
-- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.cleanup_jobs`), called by `jobs/worker.ts`.
+- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.cleanup_jobs`), called by `framework/packages/jobs/src/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
 - **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
@@ -140,7 +140,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 - Creating a project enqueues three jobs (`R__2_080_project_jobs.sql`):
   - `summarize_project`, a **SQL handler**: fills the project's `summary`, as its owner.
-  - `announce_project`, a **code handler** in both demo backends: reads the project as its owner and logs `Demo: project "<name>" created`.
+  - `announce_project`, a **code handler** in the demo's backend: reads the project as its owner and logs `Demo: project "<name>" created`.
   - `send_email`: an email to the owner, from `ub.send_email_to_user` ([email.md](email.md)).
 - A schedule, `demo_nightly`, runs `count_users` at 03:00 UTC, as system (logs how many users exist).
 

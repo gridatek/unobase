@@ -19,7 +19,7 @@ R2 makes a whole bucket public or not, never a folder: hence two buckets. Writes
 
 In the Cloudflare dashboard, **R2 Object Storage → Create bucket**: `myapp`, then `myapp-public`. The default location is fine.
 
-The backend doesn't create buckets in production (`storage.s3.create-bucket` is off by default: that is for development and CI), so its key needs no right to.
+The backend doesn't create buckets in production (`storage.s3.create-bucket`, not written, is off: it is for development and CI), so its key needs no right to.
 
 ## 2. The public bucket's domain
 
@@ -53,7 +53,8 @@ storage:
     public-bucket: myapp-public            # required with s3
     access-key: ${MYAPP_S3_ACCESS_KEY}
     secret-key: ${MYAPP_S3_SECRET_KEY}
-  # Optional limits (storage.md#limits)
+    path-style: true
+  # The limits (storage.md#limits)
   max-file-size-mb: 10
   allowed-types: [image/*, application/pdf]
 ```
@@ -64,7 +65,7 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 { "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }
 ```
 
-- The key is a secret, like the database password: in the server's `.env` file (readable only by you), or in GitHub's secrets. Never in the repository.
+- The key is a secret, like the database password: in the server's `backend.env` (readable only by you), or in GitHub's secrets. Never in the repository.
 - Without `storageUrl`, public files are read through the backend (`/api/storage/public/<path>`): it works, just not as cheaply.
 - The database keeps each file's id and path, never its URL: moving to another domain or adding a CDN later changes `storageUrl` only.
 
@@ -85,10 +86,10 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 |---|---|---|
 | Uploads fail; the backend's log says `S3 … failed: 403` with `SignatureDoesNotMatch` or `InvalidAccessKeyId` | Wrong key or secret | A new API token; both values from it |
 | `S3 … failed: 403` with `AccessDenied` | The token doesn't cover that bucket, or is read-only | Object Read & Write, on both buckets |
-| `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match, or `storage.s3.public-bucket` is unset and `<bucket>-public` doesn't exist | The names in the settings, as in the dashboard |
+| `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match | The names in the settings, as in the dashboard |
 | Public files don't show; `files.example.com` answers 404 for every file | The custom domain is on the wrong bucket, or `storageUrl` points elsewhere | The domain on `myapp-public`; `storageUrl` without a trailing slash |
 | An upload is refused with `413` or `415` | `storage.max-file-size-mb` or `storage.allowed-types` | Raise the limit, or allow the type ([storage.md](../features/storage.md#limits)) |
-| The log says `storage = local disk` | `storage.type` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `storage` block |
+| The log says `storage = local disk` | `storage.type` is `local` for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `storage` block |
 
 ## What Unobase doesn't do
 

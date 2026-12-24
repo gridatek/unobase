@@ -49,10 +49,10 @@ Use the [`email-login` template](../features/email.md#authentication-email-templ
 
 ### Settings
 
-| Setting | Default |
+| Setting | |
 |---|---|
-| `auth.email-login.enabled` | `false` (on: `true`; the demo has it on) |
-| `auth.email-login.signup` | `true` |
+| `auth.email-login.enabled` | `true`: on, as in the demo. Not written: off |
+| `auth.email-login.signup` | Required with email login. `true`: an unknown address creates the account |
 
 With `auth.password-login: false`, email login alone is enough for the backend to start.
 
@@ -91,11 +91,11 @@ A passkey's challenge is kept in a cookie between the two calls: use [cookie mod
 
 ### Settings
 
-| Setting | Default |
+| Setting | |
 |---|---|
-| `auth.passkeys.enabled` | `false` (on: `true`; the demo has them on) |
-| `auth.passkeys.rp-id` | The host of `frontend.url` |
-| `auth.passkeys.rp-name` | The app's name the device shows; default the RP ID |
+| `auth.passkeys.enabled` | `true`: on, as in the demo. Not written: off |
+| `auth.passkeys.rp-id` | Required with passkeys: the host of `frontend.url`, or a parent domain |
+| `auth.passkeys.rp-name` | Required with passkeys: the app's name the device shows |
 
 ## The demo
 

@@ -180,6 +180,29 @@ test("init in the builder's repository: its name from package.json, the schemas 
   }
 });
 
+test("a mail provider's login in unobase.yaml: on this machine, still Mailpit, which has none", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-smtp-'));
+  try {
+    const { unobase } = init(made(join(dir, 'unobase')), { ...FREE, name: 'notes' });
+    const file = join(unobase, 'unobase.yaml');
+    const email = `email:
+  from: Notes <no-reply@example.com>
+  smtp:
+    host: smtp.example.com
+    port: 587
+    username: \${NOTES_SMTP_USERNAME}
+    password: \${NOTES_SMTP_PASSWORD}
+    security: starttls
+`;
+    writeFileSync(file, readFileSync(file, 'utf8') + email);
+    const { env } = findProject(unobase); // the variables aren't set here
+    assert.equal(env['email.smtp.host'], 'localhost');
+    assert.deepEqual([env['email.smtp.username'], env['email.smtp.password']], [undefined, undefined]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("without package.json: the folder's name; a name that can't be one is refused", () => {
   const parent = mkdtempSync(join(tmpdir(), 'unobase-names-'));
   try {

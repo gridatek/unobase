@@ -293,6 +293,8 @@ email:
   smtp:
     host: localhost                         # Mailpit
     port: ${port(p, 6)}                         # services.mailpit-smtp
+    username:                               # empty: Mailpit has no login, unobase.yaml's server may
+    password:
     security: none
 storage:
   s3:                                       # with type: s3, here: RustFS

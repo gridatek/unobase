@@ -1,6 +1,6 @@
 # @unobase/client
 
-TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
+TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: SQL functions (RPC), files, realtime and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
 > Before 1.0: the API may change between versions.
 

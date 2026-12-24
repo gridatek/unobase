@@ -151,7 +151,7 @@ What `ub` holds:
 
 | Feature | Tables | For your SQL |
 |---|---|---|
-| [Auth](../auth/authentication.md) | Better Auth's `user`, `session`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `require_role()`, `email_verified()`, `user_email()`, `grant_role()` |
+| [Auth](../auth/authentication.md) | Better Auth's: `users`, `sessions`, `accounts`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `require_role()`, `email_verified()`, `user_email()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `public_path()` |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
@@ -180,7 +180,7 @@ database
 - Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
 - **Only to tables the migration account owns**, as every table a migration creates. In a database shared with another app, give that app an account of its own: requests (the role `ub_caller`) and the backend's account get no rights on its tables. If both apps use the same account, they can read and change its tables too, its users' included (visitors reach none of them directly: only your functions and your backend's code do).
 - **A table of another account gets no rights:** one a migration gives away (`ALTER TABLE … OWNER TO …`), or one created by hand with another account. Grant them yourself, in that migration or with that account: `GRANT SELECT, INSERT, UPDATE, DELETE ON … TO ub_caller` (the backend's account has its rights too), and `USAGE` on the sequence of a `serial` column.
-- **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app refuses to start on such a database.
+- **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)).
 
 ### What the developer writes
 
@@ -200,7 +200,7 @@ Every other schema name is the project's, and any table name is free in it: `pub
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `unobase/db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `fn` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it: `unobase migrate`, on your machine, in CI, and in a GitHub Actions step before the deploy in production. It applies the framework's SQL, then the project's `unobase/db/`. Roles, grants and the `fn` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). See [migrations.md](migrations.md).
 
 ## Execution order
 

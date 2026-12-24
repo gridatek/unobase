@@ -34,17 +34,17 @@ Each with what the example does about it, and what would fix it.
 
 A refused Bearer token is a **401** on every path but `/api/auth/*`, and the client ends its session and calls `client.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page).
 
-- **What it costs now, little:** a SQL function answers it 401 too, as every caller without a login. Only a `@public` function sees a visitor; a page that shows one asks `auth.me()`.
+- **What it costs now, little:** a SQL function answers it 401 too, as every caller without a login. Only a `@public` function sees a visitor; a page that shows one asks `authClient.getSession()`.
 
 ### OUT arguments aren't exposed
 
 A function with OUT arguments isn't exposed at `/api/rpc` (a single OUT argument returns a bare value, several a record).
 
-- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase types`), or a row type. accounts' admin functions use `RETURNS TABLE`.
+- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase types`), or a row type.
 
 ### Type hints are promises
 
-PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them.
+PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's and the helpdesk's types use them.
 
 - **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase types`, would.
 
@@ -77,9 +77,3 @@ Each app gives its own roles, as with Better Auth ([login-server.md](../auth/log
 The limits count per browser address (`auth.rate-limit.login`, [login-server.md](../auth/login-server.md#limits-per-address)): an attacker with many addresses can still try one account's password without limit.
 
 - **Fix:** a limit per account too: failed logins counted per email, with a growing wait between attempts.
-
-### A removed seed breaks existing local databases
-
-Removing a repeatable seed that already ran makes Flyway refuse the database ("applied migration not resolved locally"). Locally: `npx unobase db-reset`.
-
-- **Fix:** none needed before v1; after, a documented way to retire a seed (`ignoreMigrationPatterns: *:missing` for seeds).

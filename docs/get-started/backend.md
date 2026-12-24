@@ -228,7 +228,7 @@ const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRo
 | HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the features need none of them | The features' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the features' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
-| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub` ([better-auth.md](../auth/better-auth.md)) |
+| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, social login, passkeys and two-factor, in `ub` ([better-auth.md](../auth/better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check (tests) | **`node:zlib` `crc32`** | Built in, no dependency |
 
@@ -496,7 +496,3 @@ When the code gives it the project's `db/` folder (`db.location`, as the framewo
 | `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
 
 Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `fn`.
-
-## Still open
-
-- Where the production database lives is the project's choice: a hosted PostgreSQL in the guides ([deployment.md](../deploy/README.md#guides)).

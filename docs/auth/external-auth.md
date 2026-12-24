@@ -1,6 +1,6 @@
 # External authentication (Keycloak)
 
-> Status: **built**: external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
+> Status: **built**: external mode. Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
 
 See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](../features/realtime.md) · [client.md](../get-started/client.md)
 
@@ -106,19 +106,19 @@ In both:
 
 ## Settings
 
-| Setting | Example | Default |
+| Setting | Example | Required |
 |---|---|---|
-| `auth.mode` | `external` | `default` |
-| `auth.external.issuer` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
-| `auth.external.audience` | `shop-api` | Required in external mode: tokens made for another app are refused |
-| `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/api/auth/config`) | Required in external mode |
-| `auth.external.roles-claim` | `realm_access.roles` | None: the app's own roles, in `ub.users.role` |
-| `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/api/auth/config`; must include `openid` |
+| `auth.mode` | `external` | Yes, in both modes |
+| `auth.external.issuer` | `https://login.company.com/realms/company` | In external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
+| `auth.external.audience` | `shop-api` | In external mode: tokens made for another app are refused |
+| `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/api/auth/config`) | In external mode |
+| `auth.external.roles-claim` | `realm_access.roles` | No: not written, the app's own roles, in `ub.users.role` |
+| `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | In external mode: given to the frontend by `/api/auth/config`; must include `openid`. Keycloak: `openid email profile` |
 
 - The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `auth.mode: external` are an error too.
 - `auth.secret` isn't needed. Default mode's settings (`auth.passkeys.enabled`, `auth.providers.oidc.*`, …) are ignored, with a warning in the log.
 
-**At the login server, per app:** a public client (`shop`) with the app's URL as redirect URI (`https://shop.company.com/*`), its origin as web origin (for the token requests from the browser), the same URL as post-logout redirect URI, PKCE S256, and an **audience mapper** adding `shop-api` to its access tokens. The demo's realm (`projects/demo/keycloak/demo-realm.json`, clients `demo-web` and `demo-two`) is a working example.
+**At the login server, per app:** a public client (`shop`) with the app's URL as redirect URI (`https://shop.company.com/*`), its origin as web origin (for the token requests from the browser), the same URL as post-logout redirect URI, PKCE S256, and an **audience mapper** adding `shop-api` to its access tokens. The demo's realm (`projects/demo/unobase/keycloak/demo-realm.json`, clients `demo-web` and `demo-two`) is a working example.
 
 ## The client
 

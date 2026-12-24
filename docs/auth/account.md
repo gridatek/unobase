@@ -42,7 +42,7 @@ The links last 24 hours, and at most one of each leaves a minute. The answer is 
 
 With the password, when the account has one; else with a login less than a day old (`SESSION_NOT_FRESH`: log in again). An email says it is done.
 
-The user goes, and with them every row that references `ub.users` with `ON DELETE CASCADE`: the framework's (sessions, ways to log in, roles, files, with the files themselves), and your tables'.
+The user goes, and with them every row that references `ub.users` with `ON DELETE CASCADE`: the framework's (sessions, ways to log in, files, with the files themselves), and your tables'.
 
 **Your tables decide.** A reference without `ON DELETE` refuses the deletion, for data you must keep (an invoice): the user gets `409 ACCOUNT_IN_USE`, nothing changes, and the backend's log names the constraint. To keep the row and let the user go:
 

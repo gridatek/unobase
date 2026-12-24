@@ -46,7 +46,7 @@ try {
 | `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
 | `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
-| `rpc(name, args?)` | `POST /api/rpc/<name>` |
+| `rpc(name, args?, { method? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
 | `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/api/...` (typed when the project spec describes it, see below) |
@@ -90,7 +90,7 @@ await authClient.signOut();
 
 ## Runtime configuration (`config.json`)
 
-A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). **Write it before starting the frontend**, and again after changing `unobase.yaml`: `npx unobase frontend-config` in the Unobase folder (a deployment: `--env production`, after the build). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`** writes its `config.json` from it, in the folder `frontend.config-dir` names (e.g. `../frontend/public`), and `--env production` the production one ([cli.md](cli.md#running-a-project)). Written in `unobase.yaml`, the folder is every environment's: give production its own, so its values don't replace the local file:
+A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`**, in the Unobase folder, writes `config.json` from it, in the folder `frontend.config-dir` names (e.g. `../frontend/public`) ([cli.md](cli.md#running-a-project)). Run it before starting the frontend, and again after changing `unobase.yaml`; for a deployment, after the build, with `--env production`. The folder is every environment's: give production its own, so its values don't replace the local file:
 
 ```yaml
 # unobase/unobase-production.yaml
@@ -214,7 +214,7 @@ Projects in the monorepo use the **local** client, so a change in `framework/pac
 
 ## Publishing to npm
 
-Published as **`@unobase/client`** (MIT), **with every other package and the same version** ([cli.md](cli.md#publishing)): the release workflow (`.github/workflows/publish-packages.yml`) builds it (`tsconfig.lib.json`), installs the packed tarball in a clean folder and imports it, then publishes it with npm provenance. Its `package.json` is the published one (`dist` and `src`). Before 0.3.0 it had its own versions: 0.1.0 and 0.1.1, and 0.1.0 to 0.1.2 under the old name, `@monobase-dev/client`.
+Published as **`@unobase/client`** (MIT), **with every other package and the same version** ([cli.md](cli.md#publishing)): the release workflow (`.github/workflows/publish-packages.yml`) builds it (`tsconfig.lib.json`), installs the packed tarball in a clean folder and imports it, then publishes it with npm provenance. Its `package.json` is the published one (`dist` and `src`).
 
 ## Tests
 

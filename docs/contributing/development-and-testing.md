@@ -17,7 +17,7 @@ See also: [architecture.md](architecture.md)
 | Component | Real or replaced | Development | Tests (local) | CI |
 |---|---|---|---|---|
 | **PostgreSQL** | Real — same version as production | Docker | Docker | Docker |
-| **Migrations** | Real Flyway (`flyway/flyway` image), run before the backend — see [migrations.md](../database/migrations.md) | Docker (`migrate` service) | Docker | Docker |
+| **Migrations** | Real Flyway, run before the backend — see [migrations.md](../database/migrations.md) | Its command line (`unobase migrate`) | The same; Docker in the integration tests | The same as the tests |
 | **`backend`** | Real | Local (hot reload) | Local | CI runner (Node) |
 | **`frontend`** | Real | Local (hot reload) | Local | CI runner (the build, served by `tools/serve-frontend.ts`) |
 | **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
@@ -25,15 +25,15 @@ See also: [architecture.md](architecture.md)
 | **Browser for E2E** | Real browser, driven by **Playwright** | — | Local | CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
-**Docker is required, for the services only.** PostgreSQL, Flyway, RustFS and Mailpit always run in Docker, so every developer and CI gets exactly the same versions.
+**Docker is required, for the services only.** PostgreSQL, RustFS and Mailpit always run in Docker, so every developer and CI gets exactly the same versions. Flyway's version is the CLI's.
 
 ## How it runs
 
 ### Services in Docker, apps on the machine
 
 ```text
-Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
-Local:   backend · frontend   (hot reload, debugger)
+Docker:  PostgreSQL · RustFS · Mailpit
+Local:   Flyway (unobase migrate) · backend · frontend   (hot reload, debugger)
 ```
 
 For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards `/api` and `/admin` to the backend (`proxy.conf.json`). After changing a SQL file, run `unobase migrate`: the backend doesn't need a restart. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/api/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a table or a function changes, also run `unobase types` to update the project's TypeScript types (CI checks they are up to date).
@@ -42,7 +42,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 
 ## Docker
 
-**Unobase defines the local services** in one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, the two migrate services, RustFS and Mailpit: never the project's apps. The `unobase` command runs it for each project, with:
+**Unobase defines the local services** in one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, RustFS and Mailpit, and two migrate services (used with [`migrate.runner: docker`](../database/migrations.md#two-runners-migraterunner)): never the project's apps. The `unobase` command runs it for each project, with:
 
 - **the project's name** (`--project-name`): its own containers and volumes, so every project can run at once;
 - **its `unobase/` folder** (`--project-directory`): the project's own paths are from there;
@@ -67,9 +67,9 @@ Any Docker Compose command runs through `unobase compose` (`unobase compose logs
 
 ### Profiles
 
-| Command | Starts | Mode |
+| Command | Starts | When |
 |---|---|---|
-| `unobase up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
+| `unobase up` | PostgreSQL, RustFS, Mailpit, then the migrations | Always |
 | `unobase compose --profile keycloak up -d` | Keycloak, with the project's realms (`unobase/keycloak/`), on its port `…07`: a login provider or a login server to try ([social-login.md](../auth/social-login.md#the-demo)) | Optional; on in CI's demo E2E jobs |
 
 ## Where tests run
@@ -80,7 +80,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 |---|---|
 | **TypeScript** | Builds and typechecks every project, its tests too |
 | **Website** | The built unobase.dev, in Playwright: desktop, phones and tablet |
-| **Backend** | Runs every project's unit tests, then the integration tests of the backend packages (`framework/packages/core`, the features and the framework adapters), one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the startup check (for tests) computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some features, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
+| **Backend** | Runs every project's unit tests, then the integration tests of the backend packages (`framework/packages/core`, the features and the framework adapters), one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the startup check (for tests) computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some features, the same scenario in Hono, Express, Fastify and NestJS, and the S3 store against a real RustFS |
 | **E2E** (×2) | Starts the services (`unobase up`), the backend and the built frontend on the runner, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](../database/openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
 | **E2E (company apps)** | `projects/accounts` (the login server), `projects/shop`, `projects/helpdesk` and `projects/partner` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across them ([limits.md](limits.md)) |
