@@ -43,7 +43,7 @@ for (const platform of ['node', 'express', 'fastify']) {
                 if (!token) return null;
                 return {
                   user: { id: token, email: 'user@example.com', emailVerified: true, name: '', image: null, roles: [token], twoFactor: false },
-                  twoFactor: false, tokenRoles: null,
+                  twoFactor: false, twoFactorMissing: false, tokenRoles: null,
                 };
               },
             };

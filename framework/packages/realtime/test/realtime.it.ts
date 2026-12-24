@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { get, type IncomingMessage } from 'node:http';
 import { after, before, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -351,6 +352,74 @@ test('an invalid or too old Last-Event-ID: resync, then live from now', async ()
     );
     assert.match(ready.id!, /^\d+-0-\d+$/);
   }
+});
+
+test("a position ahead of the database (moved to another server, or restored): resync, then live from now", async () => {
+  const alice = await User.signup();
+  const ahead = (await server.realtime.xmin()) + 1_000_000n;
+  const { before, ready, stream } = track(await alice.ready({ lastEventId: `${ahead}-5-${Math.floor(Date.now() / 1000)}` }));
+  assert.deepEqual(
+    before.map((m) => m.event),
+    ['resync'],
+  );
+  assert.ok(BigInt(ready.id!.split('-')[0]!) < ahead);
+  const project = await alice.rpc('create_project', { project_name: 'After the move' });
+  assert.equal((await stream.next())?.data.payload.id, project.id);
+});
+
+test('a client that stops reading is disconnected; it gets the rest from its last position, however long', async () => {
+  const COUNT = 6000;
+  const alice = await User.signup();
+  const response = await new Promise<IncomingMessage>((resolve, reject) =>
+    get(
+      `http://localhost:${server.port}/api/realtime/events`,
+      { headers: { Authorization: `Bearer ${alice.token}` } },
+      resolve,
+    ).on('error', reject),
+  );
+  // Reads up to `ready`, then nothing, as a page that is suspended.
+  let text = '';
+  response.on('data', (chunk: Buffer) => (text += chunk.toString()));
+  while (!text.includes('event: ready')) await new Promise((r) => setTimeout(r, 20));
+  response.pause();
+  text = '';
+
+  // 24 MB: more than the connection holds on the way.
+  await database.owner`
+    SELECT ub.notify_user(${alice.id}, 'big', jsonb_build_object('n', n, 'text', repeat('x', 4000)))
+    FROM generate_series(1, ${COUNT}::int) AS n`;
+  await new Promise((r) => setTimeout(r, 1500)); // the backend has read them all
+
+  const ended = new Promise((resolve) => response.once('close', () => resolve('ended')).on('error', () => {}));
+  response.resume();
+  const outcome = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve('still open'), 3000).unref())]);
+  assert.equal(outcome, 'ended');
+  // The last event may be cut: only whole ones count, as for a client.
+  const numbers = (blocks: string[]) => blocks.map((block) => Number(/"n":\s*(\d+)/.exec(block)![1]));
+  const blocks = text.split('\n\n').slice(0, -1).filter((block) => block.startsWith('event: event'));
+  assert.ok(blocks.length > 0 && blocks.length < COUNT - 1000, `${blocks.length} events before the end`);
+
+  const rest = track(await alice.ready({ lastEventId: /^id: (.+)$/m.exec(blocks.at(-1)!)![1]! }));
+  assert.deepEqual(
+    [...numbers(blocks), ...rest.before.map((m) => m.data.payload.n)],
+    Array.from({ length: COUNT }, (_, i) => i + 1),
+  );
+});
+
+test('events keep their order when their number gains a digit, live and resumed', async () => {
+  const alice = await User.signup();
+  const { stream, ready } = track(await alice.ready());
+  await database.owner`SELECT setval(pg_get_serial_sequence('ub.events', 'id'), 99998)`;
+  await database.owner`SELECT ub.notify_user(${alice.id}, 'step', to_jsonb(n)) FROM generate_series(1, 4) AS n`;
+  const live = [];
+  for (let i = 0; i < 4; i++) live.push((await stream.next())!);
+  assert.deepEqual(live.map((m) => m.data.payload), [1, 2, 3, 4]);
+  assert.match(live[1]!.id!, /-100000-/);
+
+  const all = track(await alice.ready({ lastEventId: ready.id! }));
+  assert.deepEqual(all.before.map((m) => m.data.payload), [1, 2, 3, 4]);
+  const rest = track(await alice.ready({ lastEventId: live[0]!.id! }));
+  assert.deepEqual(rest.before.map((m) => m.data.payload), [2, 3, 4]);
 });
 
 test('a slow transaction holds later events back, then both arrive in transaction order', async () => {

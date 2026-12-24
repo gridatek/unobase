@@ -22,6 +22,9 @@ const SOCKET_PATH = '/api/realtime/socket';
 
 /** Closing codes (docs/features/realtime.md, "Live channels"). */
 const CLOSE_UNAUTHORIZED = 4401;
+/** The user's role requires a second step that the session hasn't passed (docs/auth/two-factor.md, "Requiring it"). */
+const CLOSE_TWO_FACTOR = 4403;
+const TWO_FACTOR_REASON = 'Your role requires two-factor authentication';
 const CLOSE_IDLE = 4408;
 /** Something failed on the server (WebSocket's own code): the client connects again. */
 const CLOSE_ERROR = 1011;
@@ -216,9 +219,14 @@ export class LiveHub {
     });
   }
 
+  /** False: no session for this token. */
   async #login(connection: Connection, token: string): Promise<boolean> {
     const session = await this.#sessions.session(token);
     if (!session) return false;
+    if (session.twoFactorMissing) {
+      connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
+      return true;
+    }
     connection.user = session.user;
     this.#useToken(connection, token, session);
     connection.send({ type: 'ready', user: session.user, connection: connection.id });
@@ -280,6 +288,10 @@ export class LiveHub {
         if (!session || session.user.id !== connection.user.id) {
           error('unauthorized', 'Invalid or expired token, or another user');
           connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
+          return;
+        }
+        if (session.twoFactorMissing) {
+          connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
           return;
         }
         connection.user = session.user;
@@ -529,22 +541,29 @@ export class LiveHub {
     }
   }
 
-  /** Still logged in, and still allowed on each channel? */
   /** Checks every socket's session now (a session of the login server ended: back-channel logout). */
   recheckAll(): Promise<void> {
     return this.#checkAll();
   }
 
+  /** Still logged in, and still allowed on each channel? */
   async #checkAll(): Promise<void> {
     for (const connection of [...this.#connections]) {
-      const user = connection.user;
-      if (!user || !connection.token) continue;
+      const { user, token } = connection;
+      if (!user || !token) continue;
       try {
-        const current = await this.#sessions.session(connection.token);
+        const current = await this.#sessions.session(token);
+        if (connection.token !== token) continue; // a new one meanwhile, just checked
         if (!current || current.user.id !== user.id) {
           connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
           continue;
         }
+        if (current.twoFactorMissing) {
+          connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
+          continue;
+        }
+        // The second step may have been passed since.
+        this.#useToken(connection, token, current);
         for (const [stored, name] of [...connection.channels]) {
           if (!(await mayUse(this.#db, user.id, name, connection.options))) {
             this.#leave(connection, stored);

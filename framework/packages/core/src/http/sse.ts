@@ -8,12 +8,14 @@ interface SSEMessage {
 
 /** An open Server-Sent Events stream (see {@link streamSSE}). */
 export interface SSEStream {
-  /** Writes text as is (a comment `: ping\n\n`, `retry: 2000\n\n`). */
+  /** Writes text as is (a comment `: ping\n\n`, `retry: 2000\n\n`). Lasts until the client has read it, or is gone. */
   write(text: string): Promise<void>;
   /** Writes an event. */
   writeSSE(message: SSEMessage): Promise<void>;
   /** Ends the stream. */
   close(): Promise<void>;
+  /** Breaks the connection: a client that doesn't read would never see the end. */
+  abort(): void;
   /** Calls `listener` when the client goes away. */
   onAbort(listener: () => void): void;
 }
@@ -26,32 +28,52 @@ export function streamSSE(c: Context, run: (stream: SSEStream) => Promise<void>)
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;
   const listeners: (() => void)[] = [];
-  const abort = () => {
+  /** The writes the client hasn't read yet. */
+  const unread: (() => void)[] = [];
+  const read = () => {
+    for (const resolve of unread.splice(0)) resolve();
+  };
+  const gone = () => {
     if (closed) return;
     closed = true;
+    read();
     for (const listener of listeners) listener();
   };
   const body = new ReadableStream<Uint8Array>({
     start: (ctl) => {
       controller = ctl;
     },
-    cancel: abort,
+    // Called each time the queue is empty again.
+    pull: read,
+    cancel: gone,
   });
-  c.req.raw.signal?.addEventListener('abort', abort, { once: true });
+  c.req.raw.signal?.addEventListener('abort', gone, { once: true });
 
   const stream: SSEStream = {
     write: async (text) => {
-      if (!closed) controller.enqueue(encoder.encode(text));
+      if (closed) return;
+      controller.enqueue(encoder.encode(text));
+      if (controller.desiredSize! <= 0) await new Promise<void>((resolve) => unread.push(resolve));
     },
     writeSSE: (message) => stream.write(formatSSE(message)),
     close: async () => {
       if (closed) return;
       closed = true;
+      read();
       try {
         controller.close();
       } catch {
         // already closed
       }
+    },
+    abort: () => {
+      if (closed) return;
+      closed = true;
+      read();
+      // Node's own code for it: a server that logs its streams' errors knows this one is the client's.
+      controller.error(
+        Object.assign(new Error('Stream closed: the client is not reading'), { code: 'ERR_STREAM_PREMATURE_CLOSE' }),
+      );
     },
     onAbort: (listener) => {
       listeners.push(listener);

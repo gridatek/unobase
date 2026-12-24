@@ -1,11 +1,13 @@
 /** Better Auth's own client on this client's session (`client.authOptions`, docs/get-started/client.md), with a made-up backend. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import { createAuthClient } from 'better-auth/client';
+import { twoFactorClient } from 'better-auth/client/plugins';
 
 // The compiled package, as apps have it (`build` first).
-import { type ClientOptions, createClient } from '../dist/index.js';
+import { type ClientOptions, createClient, type WebSocketLike } from '../dist/index.js';
 
 interface Call {
   path: string;
@@ -81,6 +83,60 @@ test('the same session given again is no change: the realtime connections stay',
   await authClient.signIn.email({ email: 'ada@example.com', password: 'secret' });
   await authClient.signIn.email({ email: 'ada@example.com', password: 'secret' });
   assert.deepEqual(sessions, [true]);
+});
+
+test('the second step passed on the same session: the connections refused until then open, and stay open', async () => {
+  let passed = false;
+  let streams = 0;
+  let sockets = 0;
+  class Socket implements WebSocketLike {
+    readyState = 1;
+    onopen: WebSocketLike['onopen'] = null;
+    onmessage: WebSocketLike['onmessage'] = null;
+    onclose: WebSocketLike['onclose'] = null;
+    onerror: WebSocketLike['onerror'] = null;
+    constructor() {
+      sockets++;
+      setTimeout(() => {
+        if (passed) this.onmessage?.({ data: '{"type":"ready","connection":"1"}' });
+        else this.onclose?.({ code: 4403, reason: 'A code first' });
+      });
+    }
+    send() {}
+    close() {}
+  }
+  const client = createClient({
+    backendUrl: 'https://api.example.com',
+    auth: 'cookie',
+    WebSocket: Socket,
+    fetch: async (input) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === '/api/auth/two-factor/verify-totp') {
+        passed = true;
+        return Response.json({ token: 'raw', user: { id: '1' } }); // the same session: no header
+      }
+      streams++;
+      return passed
+        ? new Response(new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode('event: ready\n\n')) }))
+        : Response.json({ error: 'two_factor_required', message: 'A code first' }, { status: 403 });
+    },
+  });
+  const errors: string[] = [];
+  client.realtime.onError((error) => errors.push(error.code));
+  client.realtime.on('user', '*', () => {});
+  client.realtime.channel('room:lobby');
+  await wait(20);
+  assert.deepEqual([client.realtime.connected, client.realtime.socketConnected, streams, sockets], [false, false, 1, 1]);
+  // One each, and none that says "logged out".
+  assert.deepEqual(errors, ['two_factor_required', 'two_factor_required']);
+
+  const { twoFactor } = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
+  for (const time of ['first', 'again']) {
+    assert.equal((await twoFactor.verifyTotp({ code: '123456' })).error, null);
+    await wait(20);
+    assert.deepEqual([client.realtime.connected, client.realtime.socketConnected, streams, sockets], [true, true, 2, 2], time);
+  }
+  client.realtime.close();
 });
 
 test("external mode: the login server's user, its login; in the other modes, Better Auth's client logs in", async () => {

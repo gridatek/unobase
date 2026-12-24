@@ -135,6 +135,8 @@ export async function sendResponse(res: ServerResponse, response: Response, meth
   const reader = response.body.getReader();
   const cancel = () => void reader.cancel().catch(() => {});
   res.once('close', cancel);
+  // A stream that breaks off, also while the client isn't reading.
+  reader.closed.catch(() => res.destroy());
   res.flushHeaders();
   try {
     for (;;) {

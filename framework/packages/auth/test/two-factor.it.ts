@@ -5,9 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import WebSocket from 'ws';
 
 import { dbFor } from '../../core/src/db.ts';
 import { codeFor, Device, emailsTo, enableTwoFactor } from './device.ts';
@@ -78,6 +80,76 @@ describe('requiring it: auth.two-factor.required-roles', () => {
     assert.equal((await overview(browser)).status, 403);
     assert.equal((await browser.auth.twoFactor.verifyTotp({ code: totp(secret) })).error, null);
     assert.equal((await overview(browser)).status, 200);
+  });
+
+  /** A live channels' socket with the browser's cookie: its messages, and the code it closes with. */
+  const openSocket = async ({ cookies, base }: Device) => {
+    const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const ws = new WebSocket(`ws://localhost:${server.port}/api/realtime/socket`, { headers: { Cookie: cookie, Origin: base } });
+    const messages: any[] = [];
+    const waiting: ((message: any) => void)[] = [];
+    ws.on('message', (data) => {
+      const message = JSON.parse(data.toString());
+      const next = waiting.shift();
+      if (next) next(message);
+      else messages.push(message);
+    });
+    const closed = once(ws, 'close').then(([code]) => code as number);
+    await once(ws, 'open');
+    return {
+      messages,
+      send: (message: object) => ws.send(JSON.stringify(message)),
+      next: () => messages.shift() ?? new Promise<any>((resolve) => waiting.push(resolve)),
+      closed,
+      close: () => ws.close(),
+    };
+  };
+
+  test('live channels too: the socket is refused, by cookie or by token, until the second step', { timeout: 10_000 }, async () => {
+    const { browser } = await newAdmin();
+    const byCookie = await openSocket(browser);
+    assert.equal(await byCookie.closed, 4403);
+
+    const byToken = await openSocket(new Device(browser.base, APP));
+    byToken.send({ type: 'auth', token: (await browser.auth.getSession()).data!.session.token });
+    assert.equal(await byToken.closed, 4403);
+    assert.deepEqual([byCookie.messages, byToken.messages], [[], []], 'never ready');
+
+    await enableTwoFactor(db, browser, PASSWORD);
+    const after = await openSocket(browser);
+    assert.equal((await after.next()).type, 'ready');
+    after.close();
+  });
+
+  test('a user who gets the role: the open socket and events stream close at their next check', { timeout: 10_000 }, async () => {
+    const { id, browser } = await newUser();
+    const socket = await openSocket(browser);
+    assert.equal((await socket.next()).type, 'ready');
+    const events = await browser.fetch('/api/realtime/events');
+    assert.equal(events.status, 200);
+
+    await db.owner`SELECT ub.grant_role(${id}, 'admin')`;
+    await server.live.recheckAll();
+    server.realtime.recheckAll();
+    assert.equal(await socket.closed, 4403);
+    await events.text(); // it ends
+    assert.equal((await browser.fetch('/api/realtime/events')).status, 403);
+  });
+
+  test('a second step passed while the socket is open: ub.realtime_authorize knows it at the next check', { timeout: 10_000 }, async () => {
+    await db.owner.unsafe(`
+      CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean
+      LANGUAGE sql STABLE AS $$ SELECT channel = 'vault' AND ub.two_factor() $$`);
+    const { id, browser } = await newUser();
+    const socket = await openSocket(browser);
+    assert.equal((await socket.next()).type, 'ready');
+    socket.send({ type: 'join', channel: 'vault' });
+    assert.equal((await socket.next()).code, 'channel_forbidden');
+    await db.owner`UPDATE ub.sessions SET two_factor = true WHERE user_id = ${id}`;
+    await server.live.recheckAll();
+    socket.send({ type: 'join', channel: 'vault' });
+    assert.equal((await socket.next()).type, 'joined');
+    socket.close();
   });
 
   test('users without the role are not asked', async () => {
