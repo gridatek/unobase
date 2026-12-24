@@ -36,7 +36,7 @@ admin-backend:
 - **The admin backend's `config.yaml`** is the project's settings at the admin's own address: `admin-backend.url` and `port` as its `backend.url` and `port`, the same database, the same auth. `unobase backend-config --admin [--env <name>]` writes it in `admin-backend.config-dir`, else `data/admin/`; `unobase admin` writes the local one, then runs option 2.
 - **Locally, every example has `admin-backend`** in `unobase-local.yaml` (port ending in **08**): `unobase admin` works for each, whatever its deployed option. In `unobase.yaml`, only accounts and partner have it: deployed, the others' admin is in their backend.
 - **Option 3 in Nx:** with `admin-backend.config-dir`, `@unobase/nx` adds `<project>-unobase:admin-backend-config`; the admin backend's `serve` and `dev` depend on it, as the backend's on `backend-config` (`npx nx dev partner-admin-backend`).
-- **With an external login (`auth.mode: external`), in every option: register the admin's URL at the login server.** The admin page logs in there with the project's client and comes back to its own `/admin/`: `<backend.url>/admin/` in option 1, `<admin-backend.url>/admin/` in options 2 and 3: add it to that client's redirect and post-logout URIs, or the login server refuses it. The partner's: `http://localhost:10508/admin/`, in accounts' local seed (`projects/accounts/unobase/db/seeds/local/R__4_020_apps.sql`). Option 1 is the same, at `<backend.url>/admin/`.
+- **With an external login (`auth.mode: external`), in every option: register the admin's URL at the login server.** The admin page logs in there with the project's client and comes back to its own `/admin/`: `<backend.url>/admin/` in option 1, `<admin-backend.url>/admin/` in options 2 and 3: add it to that client's redirect and post-logout URIs, or the login server refuses it. The partner's: `http://localhost:10508/admin/`, in accounts' local seed (`projects/accounts/unobase/db/seeds/local/R__4_020_apps.sql`).
 - **The admin page, `admin-frontend`:** at its backend's `/admin/` by default, which serves its `config.json` (the API there). Two settings when it needs more:
   - **`auth-client-id`, external mode: a client of its own at the login server,** apart from the app's: its own return addresses, its own consent. Registered for the app's API: `register_client('partner-admin', …, 'http://localhost:10501', trusted => false)` (accounts' local seed; [login-server.md](../auth/login-server.md#registering-an-app)). The partner's admin page uses one.
   - **`url` and `config-dir`, hosted on its own** (a CDN, static files: `@unobase/admin`'s `app/`): `unobase frontend-config --admin` writes its `config.json` in `config-dir` (its API: `admin-backend.url`, else `backend.url`), and the backend allows the page's origin (CORS), as a `cors-origins` frontend's. `@unobase/nx` adds `<project>-unobase:admin-frontend-config`.
@@ -105,8 +105,8 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 ## The admin API
 
 The admin feature serves it (`framework/packages/admin/src/routes.ts`), under `/api/admin/`: `overview`, `users`,
-`users/{id}/roles`, `jobs`, `jobs/{id}/retry`, `schedules`, `files`. The rest of `/admin/` is the page, open to
-all: it holds no data.
+`users/{id}/roles`, `jobs`, `jobs/{id}/retry`, `schedules`, `files`. `/admin/` is the page, open to all: it
+holds no data.
 
 - **For a user of the project with the `admin` role**, logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.

@@ -1,6 +1,6 @@
 # A Unobase app as the login server
 
-> Status: **built**: step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins, with a consent page for apps of other companies, and back-channel logout; the example apps `projects/accounts`, `projects/shop`, `projects/helpdesk` and `projects/partner`.
+> Status: **built**, on Better Auth's `@better-auth/oauth-provider` and `jwt` plugins, with a consent page for apps of other companies, and back-channel logout; the example apps `projects/accounts`, `projects/shop`, `projects/helpdesk` and `projects/partner`.
 
 See also: [external-auth.md](external-auth.md) (the other apps' side) · [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md)
 
@@ -25,7 +25,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 
 | Endpoint (under the login app's `/api/auth`) | |
 |---|---|
-| `GET /api/auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend.url`, else `frontend.url`) + `/api/auth` |
+| `GET /api/auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's `backend.url` + `/api/auth` |
 | `GET /api/auth/oauth2/authorize` | Opened by the browser: a code, or the login page |
 | `POST /api/auth/oauth2/token` | The code for tokens; a refresh |
 | `GET /api/auth/oauth2/userinfo` · `POST /api/auth/oauth2/revoke` | OpenID Connect's |
@@ -174,7 +174,6 @@ auth:
 
 Behind two proxies, the header of the one nearest the browser: Cloudflare's `cf-connecting-ip` keeps the browser's address through a load balancer after it, while `x-forwarded-for`'s last address would be Cloudflare's.
 
-
 ## The login page
 
 Any login page of the login app's frontend works, with one plugin of Better Auth's client ([client.md](../get-started/client.md#logging-in-better-auths-client)):
@@ -197,7 +196,7 @@ await authClient.oauth2.continue({ selected: true }); // back to the app
 - **Example apps:** `projects/accounts` is a login server, with its login and consent pages and the user's allowed apps. `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts; the shop's makes them an admin there, the helpdesk's an agent. What building them showed: [limits.md](../contributing/limits.md).
 - **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its own roles and not the login app's; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
 - **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting, the backend's own logins (whatever the email, the right password too) and signups; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names.
-- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
+- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; the partner's admin giving a user a role there; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
 
 ## Later
 

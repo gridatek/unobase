@@ -82,6 +82,7 @@ auth:
 # The database (hosted-postgres.md): the backend's own account, never the owner.
 db:
   host: ep-example-123456.eu-central-1.aws.neon.tech
+  port: 5432
   name: myapp
   app-user: myapp_app
   app-password: ${MYAPP_DB_APP_PASSWORD}
@@ -100,6 +101,7 @@ storage:
     public-bucket: myapp-public
     access-key: ${MYAPP_S3_ACCESS_KEY}
     secret-key: ${MYAPP_S3_SECRET_KEY}
+    path-style: true
 
 # Email (email-provider.md): a transactional provider over SMTP.
 email:
@@ -196,4 +198,4 @@ curl https://api.example.com/api/health     # {"status":"UP"}
 ssh ubuntu@<VM> 'cd /opt/myapp && docker compose logs --tail 50 backend'
 ```
 
-The log at startup names the environment, the database's state (`database is up to date`), the storage and the email settings, and lists every warning.
+The log at startup names the environment, the storage and the email settings, and lists every warning.

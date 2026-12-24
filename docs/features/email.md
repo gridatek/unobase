@@ -102,20 +102,20 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 
 **In this repository's example projects,** a real SMTP server takes Mailpit's place without changing a file: set `<PROJECT>_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USERNAME`, `_SMTP_PASSWORD`, `_SMTP_SECURITY` and `_EMAIL_FROM` (e.g. `SHOP_SMTP_HOST`) when starting the backend. Deployed, they are required (port 587 and starttls by default).
 
-| Setting | Meaning | Default |
+| Setting | Meaning | `unobase init` writes, for this machine |
 |---|---|---|
-| `email.smtp.host` | The SMTP server. Empty: emails go to the log | empty (the examples, locally: `localhost`, Mailpit) |
-| `email.smtp.port` | Its port | `587` (the examples, locally: Mailpit's, `services.mailpit-smtp`) |
-| `email.smtp.username` / `email.smtp.password` | Login, if the server needs one (providers do) | empty |
-| `email.smtp.security` | `starttls` (port 587), `tls` (port 465) or `none` (Mailpit only: with a login, refused off this machine) | `starttls` (the examples, locally: `none`) |
-| `email.from` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
+| `email.smtp.host` | The SMTP server. Not written: emails go to the log | `localhost` (Mailpit) |
+| `email.smtp.port` | Its port, required with a server | Mailpit's (`services.mailpit-smtp`) |
+| `email.smtp.username` / `email.smtp.password` | Login, if the server needs one (providers do) | Empty: Mailpit has none |
+| `email.smtp.security` | `starttls` (port 587), `tls` (port 465) or `none` (Mailpit only: with a login, refused off this machine). Required with a server | `none` |
+| `email.from` | The sender, e.g. `My App <no-reply@example.com>`. Required with a server | `Shop <no-reply@shop.localhost>` |
 
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
 - With Hono or Express, access the mailer through `unobase.email`.
 
 ### Local: Mailpit
 
-`unobase up` starts Mailpit with PostgreSQL and RustFS. The demo backends send to it by default (`localhost:10106`, `services.mailpit-smtp` in `unobase-local.yaml`: Docker maps Mailpit's SMTP there, whatever `email.smtp.port` says). Open http://localhost:10105 to read the emails and click their links.
+`unobase up` starts Mailpit with PostgreSQL and RustFS. The demo's backend sends to it (`localhost:10106`, `services.mailpit-smtp` in `unobase-local.yaml`: Docker maps Mailpit's SMTP there, whatever `email.smtp.port` says). Open http://localhost:10105 to read the emails and click their links.
 
 ### Production: a transactional provider
 
@@ -134,7 +134,7 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 - **DKIM** — a cryptographic signature on each email
 - **DMARC** — what receivers should do with emails that fail the checks
 
-Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](../deploy/email-provider.md).
+Step by step, with Brevo and Cloudflare DNS: [email-provider.md](../deploy/email-provider.md).
 
 ## How it works
 
@@ -143,6 +143,6 @@ Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](../deplo
 
 ## Tests
 
-- **Unit:** the settings and the payload, (`email.test.ts`, `config.test.ts`).
-- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for all seven auth emails, a working verification link, SQL hook precedence, text and HTML from the sender, nothing sent on rollback, `send_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
-- **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (mailpit:1025, none)` line.
+- **Unit:** the settings and the payload (`email.test.ts`, `config.test.ts`).
+- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for the authentication emails, a working verification link, SQL hook precedence, text and HTML from the sender, nothing sent on rollback, `ub.send_email_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
+- **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (localhost:10106, none)` line.

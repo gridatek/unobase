@@ -20,10 +20,10 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 | `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), `role` (the [roles](#roles), e.g. `admin`), a [ban](../features/admin.md#the-users), dates |
 | `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub.sessions` | Logged-in sessions — allows logout |
-| `ub.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
+| `ub.verifications` | What works once and expires: password reset links, email login codes, logins in progress |
 | `ub.rate_limits` | Better Auth's rate limits, shared by every backend instance |
 
-The first five are Better Auth's own tables ([better-auth.md](better-auth.md#database)).
+They are Better Auth's own tables ([better-auth.md](better-auth.md#database)).
 
 Project tables can reference users:
 
@@ -88,7 +88,7 @@ ub.user_email(user_id)            -- the logged-in user's own address; null for 
 ub.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
 ```
 
-It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__2_030_orders.sql`). To send a user an email, `ub.send_email_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
+It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/unobase/db/functions/R__2_030_orders.sql`). To send a user an email, `ub.send_email_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
 
 ### Request flow
 

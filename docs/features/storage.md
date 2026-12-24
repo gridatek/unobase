@@ -73,7 +73,7 @@ const url = client.storage.publicUrl(profile.avatar_path); // https://files.exam
 
 ### Setting up the public bucket
 
-Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](../deploy/storage-r2.md).
+Step by step on Cloudflare R2, both buckets and the key: [storage-r2.md](../deploy/storage-r2.md).
 
 | Storage | What to do | `storageUrl` |
 |---|---|---|
@@ -89,10 +89,10 @@ Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](
 
 Set per deployment:
 
-| Setting | Meaning | Default |
+| Setting | Meaning | `unobase init` writes |
 |---|---|---|
 | `storage.max-file-size-mb` | The largest file accepted, from 1 to 1024 MB. Larger: `413 payload_too_large` | `10` |
-| `storage.allowed-types` | The content types accepted, a list: `type/subtype` or `type/*`, e.g. `[image/*, application/pdf]`. Others: `415 unsupported_type` | empty: any |
+| `storage.allowed-types` | The content types accepted, a list: `type/subtype` or `type/*`, e.g. `[image/*, application/pdf]`. Others: `415 unsupported_type` | Nothing: any type |
 
 - The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
 - The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.

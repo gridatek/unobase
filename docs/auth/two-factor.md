@@ -43,7 +43,7 @@ An email tells the user when it is turned on, and when it is turned off.
 
 ```ts
 const { data } = await authClient.signIn.email({ email, password }); // or signIn.emailOtp
-if (data?.twoFactorRedirect) {
+if (data && 'twoFactorRedirect' in data) {
   await authClient.twoFactor.verifyTotp({ code: '123456' }); // or verifyBackupCode({ code })
 }
 ```
@@ -89,11 +89,11 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 
 ## Settings
 
-| Setting | Default |
+| Setting | |
 |---|---|
-| `auth.two-factor.enabled` | `false` (on: `true`, users can turn it on) |
-| `auth.two-factor.required-roles` | None (a list of roles; needs `auth.two-factor.enabled: true`) |
-| `auth.two-factor.issuer` | The name shown in the authenticator app, e.g. the host of `frontend.url`. Required with two-factor |
+| `auth.two-factor.enabled` | `true`: users can turn it on. Not written: off |
+| `auth.two-factor.issuer` | Required with two-factor: the name shown in the authenticator app, e.g. the host of `frontend.url` |
+| `auth.two-factor.required-roles` | A list of roles that must use it. Not written: none |
 
 The demo has the second step on its login page and a "Two-factor authentication" section (the QR code drawn with the `qrcode` package). `projects/react` has Better Auth UI's.
 

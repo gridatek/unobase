@@ -1,12 +1,12 @@
 # OpenAPI
 
-> Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, and generated TypeScript types for the client.
+> Status: built: the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, your own endpoints' spec, and generated TypeScript types.
 
 **Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/api/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /api/auth/sign-up/email` or `/api/auth/sign-in/email` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.2** (3.1 with, among others, the `QUERY` method), and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)).
 
-See also: [architecture.md](../contributing/architecture.md) (rule 1: a written specification) · [backend.md](../get-started/backend.md) · [backend.md](../get-started/backend.md) · [client.md](../get-started/client.md)
+See also: [architecture.md](../contributing/architecture.md) (rule 1: a written specification) · [backend.md](../get-started/backend.md) · [client.md](../get-started/client.md)
 
 ## Why not generate it from the code
 
@@ -33,7 +33,7 @@ The API comes from places that are not route code, so the document comes from th
   - The status code must be documented for that path and method, a JSON body must match its schema (objects allow no extra fields), and a response documented without a body must be empty.
   - A path the spec doesn't describe must answer a JSON error, 401 or 404. The project's own routes (`/api/...`) are not checked.
   - `tests/api/contract.spec.ts` tests the checker itself with made-up responses: it must reject an extra field, a wrong format, an undocumented status, a non-JSON body and so on.
-- **Every error is `{"error", "message"}`,** also for errors that happen before an endpoint is chosen. an unknown path (404 `not_found`), a malformed JSON body (400 `invalid_body`), a file id that isn't a UUID (400 `invalid_input`), an upload without a file (400 `missing_file`) and an upload that is too large (413 `payload_too_large`).
+- **Every error is `{"error", "message"}`,** also for errors that happen before an endpoint is chosen: an unknown path (404 `not_found`), a malformed JSON body (400 `invalid_body`), a file id that isn't a UUID (400 `invalid_input`), an upload without a file (400 `missing_file`) and an upload that is too large (413 `payload_too_large`).
 
 ## The function spec: generated from PostgreSQL
 
@@ -76,7 +76,7 @@ becomes:
 
 ### PostgreSQL to JSON Schema
 
-The JSON the backends actually send (`to_jsonb`):
+The JSON the backend sends (`to_jsonb`):
 
 | PostgreSQL | JSON Schema |
 |---|---|
@@ -119,7 +119,7 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 - **A promise, not a check** (`@not-null`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
 - **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase types --check` shows the change.
-- **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/db/functions`), so changing it needs no new migration.
+- **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/unobase/db/functions`), so changing it needs no new migration.
 
 ## Served in dev mode only
 
@@ -250,10 +250,3 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 ## Tests of the document
 
 `framework/packages/openapi/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas. `docs.it.ts` opens `/api/docs` in Chromium: Swagger UI renders the 3.2 document, a `QUERY` operation included, so a change of Swagger UI's version or the spec's can't break the page silently.
-
-## Implementation order
-
-1. **Fixed spec** *(built)*: `framework/packages/openapi/spec/openapi.yaml`, and the Playwright API tests check responses against it.
-2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /api/openapi.json` and `GET /api/docs` in dev mode.
-3. **TypeScript types** *(built)*: `unobase types` ([types.md](types.md)), the demo frontend, backend and client tests use the generated types, and the CI check that they are up to date.
-4. **Custom endpoints:** the backend's `openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/api/...`.

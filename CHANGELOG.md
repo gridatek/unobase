@@ -71,6 +71,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 ### Fixed
 
+- **With a mail provider's login in `unobase.yaml`,** every `unobase` command stopped on the developer's machine, asking for its variables: `unobase init` now writes `username:` and `password:` empty in `unobase-local.yaml`. In a project you have already, add them under `email.smtp`.
 - **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.
 - **Two-factor couldn't be set up after a provider login** in a browser, nor its second step counted.

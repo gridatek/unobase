@@ -61,7 +61,7 @@ unobase/
 ```
 
 ```yaml
-# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# yaml-language-server: $schema=../node_modules/@unobase/cli/config.schema.json
 # unobase.yaml
 project: shop
 
@@ -92,7 +92,7 @@ auth:
 ```
 
 ```yaml
-# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# yaml-language-server: $schema=../node_modules/@unobase/cli/environment.schema.json
 # unobase-local.yaml: on top of unobase.yaml
 frontend:
   url: http://localhost:10300

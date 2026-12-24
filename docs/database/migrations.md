@@ -10,7 +10,7 @@ See also: [database-structure.md](database-structure.md) (what the `unobase/db/`
 
 | Step | Who does it |
 |---|---|
-| Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `unobase/db/` folder | **Flyway**, as its own step: two services in Docker Compose (`migrate-framework`, then `migrate`), or a GitHub Actions step |
+| Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `unobase/db/` folder | **Flyway**, as its own step: `unobase migrate`, on your machine, in CI and before a deploy ([where Flyway runs](#where-flyway-runs)) |
 | Create roles, grant rights, check for tables in `fn` | **Flyway SQL callbacks**, the framework's (`framework/packages/core/sql/callbacks/`), run by that same step |
 | Start the app | Only after migrating succeeded: `unobase up` and `unobase migrate` locally, the migrate step before the deploy |
 
@@ -18,7 +18,7 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 ## Why
 
-- **One path for all backends.** The same Flyway image, configuration and callbacks run everywhere, so backends can't behave differently.
+- **One path for all backends.** The same Flyway version, configuration and callbacks run everywhere, so backends can't behave differently.
 - **The app never holds the owner password.** The owner account (which can change the schema) is used only by the migrate step. The running app only gets the limited app login. See [Accounts and credentials](#accounts-and-credentials).
 - **No Java on the production server.** Flyway is written in Java, but it runs on GitHub's machine before the deploy, never on the server you pay for. The server only runs the app, which is what makes the [backend](../get-started/backend.md) cheap to host.
 - **Faster startup.** Several instances starting at once can never race to migrate.
@@ -53,11 +53,14 @@ framework/packages/core/sql/
 
 The same Flyway, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside Flyway: its image, or its command line's own runtime ([`migrate.runner: download`](#two-runners-migraterunner)); not in your backend, not on the production server.
 
-### Local and CI: the migrate services
+### With Docker: the migrate services
+
+With `migrate.runner: docker`, locally:
 
 - The framework's `compose.yaml` ([Docker](../contributing/development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's local settings (`unobase.yaml` and `unobase-local.yaml`). The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
 - Each runs `migrate` and exits; `migrate` starts only after `migrate-framework` succeeded (`depends_on: condition: service_completed_successfully`). The backends are not in Compose: start yours after `unobase up`.
-- `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](../get-started/configuration.md#dev-mode-and-environment)).
+
+With either runner, `unobase up` starts the services, then migrates. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](../get-started/configuration.md#dev-mode-and-environment)).
 
 ### Two runners: `migrate.runner`
 
@@ -137,19 +140,19 @@ Then the backend checks at startup, using the app login (read-only), and **refus
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
-- **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](../get-started/backend.md#startup-check-rules)). It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
+- **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](../get-started/backend.md#startup-check-rules)). It also refuses to start if a table exists in `fn`, in case the migrate step's failure was ignored.
 
 ## Accounts and credentials
 
 | Account | Used by | Credentials live in |
 |---|---|---|
-| **Migration** (`db.migration-user`) | The migrate step only: `migrate` services, CI step | `unobase-local.yaml` locally (made-up), a GitHub secret in CI. **Never given to the app.** |
+| **Migration** (`db.migration-user`) | `unobase migrate` only, on your machine and in CI | `unobase-local.yaml` locally (made-up), a GitHub secret in CI. **Never given to the app.** |
 | **App login** (`db.app-user`) | The running app (its connection pool) | `unobase-local.yaml` locally (made-up), the server's environment in production (`${…}`) |
 
 The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `db.app-password`. The password must not contain a single quote (`'`).
 
 ## Tests
 
-- **E2E (Docker Compose):** the migrate services run before the backends, as in development.
-- **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `unobase/db/` folder), then the app. The same image and settings as Compose, so the tests migrate the way production does.
+- **E2E:** `unobase up` migrates before the backends start, as in development, with Flyway's command line; CI's new project migrates with the image too.
+- **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `unobase/db/` folder), then the app. The same Flyway version and settings, so the tests migrate the way production does.
 - **Startup check tests:** an app started on a database with a pending script must refuse to start, and say which script.

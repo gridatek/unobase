@@ -25,9 +25,9 @@ export type Environment = string;
 
 /** Passkeys' settings (docs/auth/passwordless.md, "The app's identity"). */
 interface Passkeys {
-  /** `auth.passkeys.rp-id`: the domain passkeys belong to; default the host of frontend.url. */
+  /** `auth.passkeys.rp-id`: the domain passkeys belong to, the host of frontend.url or a parent. */
   rpId: string;
-  /** `auth.passkeys.rp-name`: the app's name the device shows; default the RP ID. */
+  /** `auth.passkeys.rp-name`: the app's name the device shows. */
   rpName: string;
   /** The origins a passkey may be used from: frontend.url and the cors-origins on the RP ID's domain. */
   origins: string[];
@@ -35,7 +35,7 @@ interface Passkeys {
 
 /** Two-factor settings (docs/auth/two-factor.md). */
 interface TwoFactor {
-  /** `auth.two-factor.issuer`: the name the authenticator app shows; default the host of frontend.url. */
+  /** `auth.two-factor.issuer`: the name the authenticator app shows. */
   issuer: string;
   /**
    * `auth.two-factor.required-roles`: users with one of these roles must pass a second step; their sessions without
@@ -66,7 +66,7 @@ export interface ExternalAuthSettings {
    */
   rolesClaim: string;
   /**
-   * `auth.external.scope`: what the frontend asks the login server for, given to it by `GET /api/auth/config`. Default
+   * `auth.external.scope`: what the frontend asks the login server for, given to it by `GET /api/auth/config`:
    * `openid email profile`; a Unobase login server also needs `offline_access` to give refresh tokens
    * (docs/auth/login-server.md).
    */
@@ -92,7 +92,7 @@ export interface UnobaseConfig {
   appUrl: string;
   /**
    * `backend.url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
-   * docs/auth/social-login.md) and the links in emails open. Default: `frontend.url`, the frontend forwarding `/api/auth` to the backend (same origin).
+   * docs/auth/social-login.md) and the links in emails open: `frontend.url`'s when the frontend forwards `/api`.
    */
   backendUrl: string;
   /**
@@ -150,18 +150,18 @@ export interface UnobaseConfig {
     secret: string;
     cookieName: string;
     sessionDays: number;
-    /** `auth.cookie-secure`: HTTPS-only session cookie. Default: false in dev mode, true otherwise. */
+    /** `auth.cookie-secure`: HTTPS-only session cookie. */
     cookieSecure: boolean;
     /**
      * `auth.require-verified-email`: no session before the email address is confirmed (signup gives none, login
-     * answers 403 `email_not_verified`). Default false.
+     * answers 403 `EMAIL_NOT_VERIFIED`).
      */
     requireVerifiedEmail: boolean;
-    /** `auth.password-login`: email and password login (default true); false: the password endpoints answer 404. */
+    /** `auth.password-login`: email and password login; false: the password endpoints answer 404. */
     passwordLogin: boolean;
-    /** `auth.email-login.enabled`: login with a code sent by email (docs/auth/passwordless.md). Default false. */
+    /** `auth.email-login.enabled`: login with a code sent by email (docs/auth/passwordless.md). */
     emailLogin: boolean;
-    /** `auth.email-login.signup`: an email login for an unknown address creates the account (default true). */
+    /** `auth.email-login.signup`: an email login for an unknown address creates the account. */
     emailLoginSignup: boolean;
     /** `auth.passkeys.enabled`: passkeys (docs/auth/passwordless.md), with the app's identity for them. Null when off. */
     passkeys: Passkeys | null;
@@ -186,13 +186,13 @@ export interface UnobaseConfig {
    */
   adminFrontend: { url: string; authClientId: string };
   realtime: {
-    /** `realtime.retention-hours`: how long events are kept for clients to resume (docs/features/realtime.md). Default 24. */
+    /** `realtime.retention-hours`: how long events are kept for clients to resume (docs/features/realtime.md). */
     retentionHours: number;
   };
   jobs: {
-    /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). Default 2. */
+    /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
     concurrency: number;
-    /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). Default 7. */
+    /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
   email: {
@@ -202,21 +202,20 @@ export interface UnobaseConfig {
     /** `email.smtp.*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
     smtp: {
       host: string;
-      /** `email.smtp.port`. Default 587. */
       port: number;
       username: string;
       password: string;
-      /** `email.smtp.security`: `starttls` (default, port 587), `tls` (port 465) or `none` (e.g. Mailpit). */
+      /** `email.smtp.security`: `starttls` (port 587), `tls` (port 465) or `none` (e.g. Mailpit). */
       security: SmtpSecurity;
     };
   };
   storage: {
     type: 'local' | 's3';
-    /** `storage.max-file-size-mb`: the largest file accepted, from 1 to 1024 MB (docs/features/storage.md). Default 10. */
+    /** `storage.max-file-size-mb`: the largest file accepted, from 1 to 1024 MB (docs/features/storage.md). */
     maxFileSizeMb: number;
     /**
      * `storage.allowed-types`: the content types accepted, comma-separated, `type/subtype` or `type/*` (e.g.
-     * `image/*,application/pdf`). Empty (default): any.
+     * `image/*,application/pdf`). Empty: any.
      */
     allowedTypes: string[];
     /** Private files in `path`, public files in `path`/public. */
@@ -226,7 +225,7 @@ export interface UnobaseConfig {
       endpoint: string;
       region: string;
       bucket: string;
-      /** `storage.s3.public-bucket`: public files, read by browsers straight from the storage. Default `<bucket>-public`. */
+      /** `storage.s3.public-bucket`: public files, read by browsers straight from the storage. */
       publicBucket: string;
       accessKey: string;
       secretKey: string;
