@@ -167,13 +167,14 @@ test('under /admin/: a page of the app is index.html; a missing file or API path
       request({ host: '127.0.0.1', port: DEV, path }, (response) => {
         let body = '';
         response.on('data', (chunk) => (body += chunk));
-        response.on('end', () => resolve(`${response.statusCode} ${JSON.parse(body).error}`));
+        response.on('end', () => resolve(body ? `${response.statusCode} ${JSON.parse(body).error}` : `${response.statusCode}`));
       })
         .on('error', reject)
         .end();
     });
   assert.equal(await raw('/admin/../package.json'), '401 unauthorized');
-  assert.equal(await raw('/admin/%2e%2e/package.json'), '401 unauthorized');
+  // Hono's server refuses an encoded dot itself.
+  assert.equal(await raw('/admin/%2e%2e/package.json'), '400');
   assert.equal(await raw('/admin/..%2fpackage.json'), '404 not_found');
 });
 
