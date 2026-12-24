@@ -66,18 +66,18 @@ const grant = (userId: string, role: string) => db.owner`SELECT ub.grant_role(${
 describe('roles', () => {
   test('the session lists the roles, given from SQL; a session sees a new role at once', async () => {
     const user = await signup();
-    assert.deepEqual((await userOf(user.token)).roles, []);
+    assert.deepEqual((await userOf(user.token)).roles, ['user']);
     await grant(user.id, 'moderator');
     await grant(user.id, 'editor');
     await grant(user.id, 'editor'); // already has it: nothing
     const { role, roles } = await userOf(user.token);
-    assert.deepEqual(roles, ['editor', 'moderator']);
-    assert.equal(role, 'editor,moderator', "Better Auth's own field");
+    assert.deepEqual(roles, ['editor', 'moderator', 'user']);
+    assert.equal(role, 'editor,moderator,user', "Better Auth's own field");
 
-    assert.deepEqual((await userOf(await login(user.email))).roles, ['editor', 'moderator']);
+    assert.deepEqual((await userOf(await login(user.email))).roles, ['editor', 'moderator', 'user']);
 
     await db.owner`SELECT ub.revoke_role(${user.id}, 'editor')`;
-    assert.deepEqual((await userOf(user.token)).roles, ['moderator']);
+    assert.deepEqual((await userOf(user.token)).roles, ['moderator', 'user']);
   });
 
   test('ub.has_role() and ub.roles() in SQL, for the current user', async () => {
@@ -88,7 +88,7 @@ describe('roles', () => {
       (sql) =>
         sql`SELECT ub.has_role('moderator') AS moderator, ub.has_role('admin') AS admin, ub.roles() AS roles`,
     );
-    assert.deepEqual({ ...row }, { moderator: true, admin: false, roles: ['moderator'] });
+    assert.deepEqual({ ...row }, { moderator: true, admin: false, roles: ['moderator', 'user'] });
     const [anonymous] = await server.db.asUser(
       null,
       (sql) => sql`SELECT ub.has_role('moderator') AS moderator, ub.roles() AS roles`,
@@ -156,7 +156,7 @@ describe('roles', () => {
       (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
       404,
     );
-    assert.deepEqual((await userOf(user.token)).roles, []);
+    assert.deepEqual((await userOf(user.token)).roles, ['user']);
   });
 
   test('role names are lowercase words', async () => {
@@ -164,7 +164,7 @@ describe('roles', () => {
     for (const name of ['Admin', '', 'editor,admin', null]) {
       await assert.rejects(grant(user.id, name as string), { code: '22023', message: /^A role is a lowercase word/ }, String(name));
     }
-    assert.deepEqual((await userOf(user.token)).roles, []);
+    assert.deepEqual((await userOf(user.token)).roles, ['user']);
   });
 
   test('a role for a user who is not there: an error, not nothing', async () => {
@@ -192,7 +192,7 @@ describe('roles', () => {
 
     const admin = await login('admin@demo.localhost');
     const me = await userOf(admin);
-    assert.deepEqual([me.roles, me.emailVerified], [['admin'], true]);
+    assert.deepEqual([me.roles, me.emailVerified], [['admin', 'user'], true]);
     const overview = await call('POST', '/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);
     const figures = await overview.json();

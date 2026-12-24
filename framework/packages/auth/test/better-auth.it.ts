@@ -81,7 +81,7 @@ describe('sign up, sign in, sign out', () => {
       { ...data!.user, createdAt: 0, updatedAt: 0 },
       {
         id, email, name: 'Ada', image: null, emailVerified: false, twoFactorEnabled: false,
-        role: 'editor', roles: ['editor'], banned: false, banReason: null, banExpires: null, createdAt: 0, updatedAt: 0,
+        role: 'editor,user', roles: ['editor', 'user'], banned: false, banReason: null, banExpires: null, createdAt: 0, updatedAt: 0,
       },
     );
     assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);

@@ -32,7 +32,7 @@ const authClient = createAuthClient(client.authOptions); // from better-auth/cli
 
 ### Breaking: the roles are Better Auth's
 
-A user's roles are in `ub.users.role` (`admin,moderator`), the field of Better Auth's admin plugin, no longer in `ub.user_roles`, which keeps a login server's roles per app. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role`, `ub.revoke_role` and `roles` in the session are the same: only SQL that reads or writes `ub.user_roles` itself changes. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
+A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`, no longer in `ub.user_roles`, which keeps a login server's roles per app. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role`, `ub.revoke_role` and `roles` in the session are the same: only SQL that reads or writes `ub.user_roles` itself changes. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
 
 ### Added
 

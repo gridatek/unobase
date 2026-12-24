@@ -135,7 +135,7 @@ describe('login providers', () => {
     assert.equal(back.toString(), `${APP}/projects`);
     assert.ok(browser.cookies.has('unobase_session'));
     const user = (await browser.user())!;
-    assert.deepEqual([user.email, user.emailVerified, user.roles], [someone.email, true, []]);
+    assert.deepEqual([user.email, user.emailVerified, user.roles], [someone.email, true, ['user']]);
     const accounts = await db.owner`
       SELECT provider_id, account_id FROM ub.accounts WHERE user_id = ${user.id}`;
     assert.deepEqual(

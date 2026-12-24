@@ -29,7 +29,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | Emails | One of each kind a minute per address; a user is told of a new password, a new passkey, two-factor on or off, a recovery code used, an account deleted |
 | Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
-| A role | A lowercase word (`INVALID_ROLE`); none for a new user, instead of `user` |
+| A role | A lowercase word (`INVALID_ROLE`) |
 | An admin's actions | Served where the [admin feature](../features/admin.md#the-users) is; the user is told by email of a new password or a deleted account |
 | Signing up again with an address never confirmed | The new link gives the account the new password: whoever came first can't log in with theirs |
 | A password reset | Confirms the address; the other reset links stop working |

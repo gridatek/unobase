@@ -199,7 +199,7 @@ test('users: search, and give and take away a role', async () => {
   assert.equal(found.id, user.id);
   assert.equal(found.emailVerified, false);
   assert.equal(found.external, false);
-  assert.deepEqual(found.roles, []);
+  assert.deepEqual(found.roles, [{ role: 'user', app: null }]);
   // A % in the search is a character, not a wildcard.
   assert.deepEqual(await json('/admin/api/users?search=%25%25nobody%25%25'), []);
 
@@ -207,12 +207,12 @@ test('users: search, and give and take away a role', async () => {
     call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
-  assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }]);
+  assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }, { role: 'user', app: null }]);
   const [{ role: given }] = await db.owner`SELECT role FROM ub.users WHERE id = ${user.id}`;
-  assert.equal(given, 'moderator');
+  assert.equal(given, 'moderator,user');
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
   const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
-  assert.deepEqual(revoked.roles, []);
+  assert.deepEqual(revoked.roles, [{ role: 'user', app: null }]);
 
   // Refused: a bad body, a role name SQL refuses, an app that isn't registered, a user that doesn't exist.
   assert.equal((await role({ role: 'moderator' })).status, 400);
@@ -226,6 +226,15 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await call('/admin/api/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
   // Over backend.max-body-size-kb.
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
+});
+
+test("users: one of external mode has no roles here, the login server's tokens have them", async () => {
+  const email = `external-${randomUUID()}@example.com`;
+  await db.owner`
+    WITH made AS (INSERT INTO ub.users (email) VALUES (${email}) RETURNING id)
+    INSERT INTO ub.accounts (user_id, provider_id, account_id) SELECT id, 'external', id::text FROM made`;
+  const [found] = await json(`/admin/api/users?search=${encodeURIComponent(email)}`);
+  assert.deepEqual([found.external, found.roles], [true, []]);
 });
 
 test('users: who is banned, why and until when; over, it no longer shows', async () => {

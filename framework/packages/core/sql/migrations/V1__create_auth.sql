@@ -8,7 +8,7 @@ CREATE TABLE ub.users (
     email_verified boolean     NOT NULL DEFAULT false,
     image          text,
     two_factor_enabled boolean NOT NULL DEFAULT false,
-    role           text        NOT NULL DEFAULT '' CHECK (role ~ '^([a-z][a-z0-9_]{0,62}(,[a-z][a-z0-9_]{0,62})*)?$'),
+    role           text        NOT NULL DEFAULT 'user' CHECK (role ~ '^([a-z][a-z0-9_]{0,62}(,[a-z][a-z0-9_]{0,62})*)?$'),
     banned         boolean     NOT NULL DEFAULT false,
     ban_reason     text,
     ban_expires    timestamptz,
