@@ -160,7 +160,7 @@ route('me', Get('orders/me'));
 route('slow', Get('orders/slow'));
 route('admin', Get('orders/admin'), Roles('admin'));
 CurrentUser()(controller, 'admin', 0);
-route('echo', Post('rpc/hello'));
+route('echo', Post('api/rpc/hello'));
 Body()(controller, 'echo', 0);
 Controller()(OrdersController);
 class OrdersModule {}
