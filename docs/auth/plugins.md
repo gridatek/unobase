@@ -94,7 +94,7 @@ curl -X POST https://api.example.com/rpc/list_my_projects -H 'x-api-key: <key>' 
 The key is its user everywhere: your SQL functions and policies, your routes, files. Without `enableSessionForAPIKeys`, it is nobody.
 
 - **Its limit:** Better Auth allows a key **10 requests a day** unless you set `rateLimit`. Over it: `429`, `rate_limited`.
-- **A wrong or expired key** is refused with the plugin's own error (`401`, `invalid_api_key`), on a public function too. A banned user's key is nobody's on your functions and routes.
+- **A wrong or expired key** is refused with the plugin's own error (`401`, `invalid_api_key`), on a public function too. A banned user's key is nobody's on your functions and routes, but Better Auth's own endpoints (`/api/auth/*`) still take it: delete the key too.
 - **No second step:** `ub.two_factor()` is false for a key, and a [role that requires two-factor](two-factor.md#requiring-it) can't use one on your functions and routes.
 - **No realtime:** a stream or a socket needs a session.
 

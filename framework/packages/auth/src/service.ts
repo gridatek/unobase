@@ -83,8 +83,8 @@ export class AuthService implements Sessions {
     } catch (e) {
       if (!(e instanceof APIError)) throw e;
       const { code, message } = (e.body ?? {}) as { code?: string; message?: string };
-      // Ended meanwhile. Anything else (the database doesn't answer) isn't a logout.
-      if (code === 'FAILED_TO_GET_SESSION') return null;
+      // Ended meanwhile. Anything else (the database doesn't answer: the same code, a 500) isn't a logout.
+      if (e.status === 'UNAUTHORIZED' && code === 'FAILED_TO_GET_SESSION') return null;
       // What a plugin refuses, as its own endpoints do: a wrong API key, or one used too much.
       if (e.statusCode < 500) throw new ApiError(e.statusCode, (code ?? 'refused').toLowerCase(), message ?? e.message);
       throw e;
