@@ -57,7 +57,25 @@ AS $$
 $$;
 ```
 
-`SECURITY DEFINER` runs it as the tables' owner, which policies don't stop: the `WHERE` is the only lock. In your backend's code, call Better Auth itself: `unobase.auth.betterAuth.api`.
+`SECURITY DEFINER` runs it as the tables' owner, which policies don't stop: the `WHERE` is the only lock.
+
+**Rows shared by an organization:** the same kind of function, in the policies of your table.
+
+```sql
+CREATE FUNCTION public.is_member(organization_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM ub.members m
+                   WHERE m.organization_id = is_member.organization_id AND m.user_id = ub.user_id())
+$$;
+
+CREATE POLICY members_read ON public.organization_notes FOR SELECT
+    USING (public.is_member(organization_id));
+```
+
+`projects/react` has all of it: the plugin, its tables, its invitations by email, [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s pages for it, and the notes of an organization.
+
+In your backend's code, call Better Auth itself: `unobase.auth.betterAuth.api`.
 
 ## What changes in your app
 

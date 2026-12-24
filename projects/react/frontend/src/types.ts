@@ -14,19 +14,33 @@ export interface NoteRow {
   created_at: Temporal.Instant;
 }
 
+export interface OrganizationNoteRow {
+  id: string;
+  organization_id: string;
+  user_id: string | null;
+  note: string;
+  created_at: Temporal.Instant;
+}
+
 /** The exposed SQL functions, to type `client.rpc` (createClient<ReactFunctions>). */
 export interface ReactFunctions {
   /** Adds a note of mine. */
   add_note: { args: { note: string }; returns: NoteRow };
+  /** Adds a note to an organization of mine. */
+  add_organization_note: { args: { note: string; organization_id: string }; returns: OrganizationNoteRow };
   /** My notes, oldest first. */
   my_notes: { args: {}; returns: NoteRow[] };
+  /** The notes of an organization of mine, oldest first. */
+  organization_notes: { args: { organization_id: string }; returns: OrganizationNoteRow[] };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
     add_note: { created_at: 'instant' },
+    add_organization_note: { created_at: 'instant' },
     my_notes: [{ created_at: 'instant' }],
+    organization_notes: [{ created_at: 'instant' }],
   },
   endpoints: {},
 } as const;

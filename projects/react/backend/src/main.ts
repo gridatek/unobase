@@ -13,13 +13,31 @@ import { email } from '@unobase/email';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
+import { organization } from 'better-auth/plugins';
 import { Hono } from 'hono';
 
 const app = new Hono();
-// admin: Better Auth's admin endpoints. Its page isn't served: the frontend has Better Auth UI's.
-const unobase = await mountUnobase(app, { features: [auth(), rpc(), jobs(), email(), admin({ page: false })] });
+const unobase = await mountUnobase(app, {
+  features: [
+    // Better Auth's organizations (docs/auth/plugins.md): their tables are in unobase/db/migrations/V2__organizations.sql.
+    auth({ plugins: [organization({ sendInvitationEmail })] }),
+    rpc(),
+    jobs(),
+    email(),
+    // Better Auth's admin endpoints. Its page isn't served: the frontend has Better Auth UI's.
+    admin({ page: false }),
+  ],
+});
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());
+
+/** Better Auth UI's page of the invitation: they log in there, or sign up with this address, then accept. */
+async function sendInvitationEmail(invitation: { id: string; email: string; organization: { name: string } }) {
+  const { name } = invitation.organization;
+  const link = `${unobase.config.appUrl}/auth/accept-invitation?invitationId=${invitation.id}`;
+  const text = `You are invited to join ${name}:\n\n${link}`;
+  await unobase.db.asSystem((sql) => sql`SELECT ub.send_email(${invitation.email}, ${`Join ${name}`}, ${text})`);
+}
 
 const server = createServer(getRequestListener(app.fetch));
 await unobase.start(server);
