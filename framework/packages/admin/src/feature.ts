@@ -20,7 +20,13 @@ export function admin(options: AdminFeatureOptions = {}): Feature {
     // The page holds no data; the API has its own rule (adminRoutes): open in dev mode on the developer's machine, else the role.
     isOpen: (path) => path === '/admin' || path.startsWith('/admin/'),
     routes({ app, config, db }) {
-      adminRoutes(app, { db, project: config.db.name, devMode: config.devMode, environment: config.environment });
+      adminRoutes(app, {
+        db,
+        project: config.db.name,
+        devMode: config.devMode,
+        environment: config.environment,
+        tokenRoles: Boolean(config.auth.external?.rolesClaim),
+      });
       const page = options.page === false ? null : readPage();
       if (page) pageRoutes(app, page, { authClientId: config.adminFrontend.authClientId });
     },

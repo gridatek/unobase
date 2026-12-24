@@ -103,7 +103,7 @@ Set per deployment:
 
 ## Storage table
 
-File records live in `ub.files`. Like the auth tables, it comes with the framework's SQL (`framework/packages/core/sql/migrations/V5__create_storage.sql`), updated with the framework.
+File records live in `ub.files`. Like the auth tables, it comes with the framework's SQL (`framework/packages/core/sql/migrations/V4__create_storage.sql`), updated with the framework.
 
 | `ub.files` | |
 |---|---|

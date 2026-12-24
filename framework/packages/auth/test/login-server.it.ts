@@ -54,7 +54,6 @@ before(async () => {
       'auth.external.issuer': `${base}/api/auth`,
       'auth.external.audience': AUDIENCE,
       'auth.external.client-id': CLIENT,
-      'auth.external.roles-claim': 'roles',
       'auth.external.scope': 'openid email profile offline_access',
     },
   });
@@ -226,34 +225,24 @@ describe('the login server', () => {
     assert.ok(location.searchParams.get('sig'));
   });
 
-  test('logged in: a code, then tokens the app accepts, with the address and its roles', async () => {
+  test("logged in: a code, then tokens the app accepts, with the address and no roles: each app has its own", async () => {
     const user = await signup();
-    // A role in the shop, and one in the login server itself, which stays there.
-    await db.owner`SELECT ub.grant_role(${user.id}, 'admin', ${CLIENT})`;
-    await db.owner`SELECT ub.grant_role(${user.id}, 'support')`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'admin')`;
     const tokens = await loginThroughApp(user.token);
 
     const access = claims(tokens.access_token);
     assert.equal(access.iss, `${base}/api/auth`);
     assert.ok([access.aud].flat().includes(AUDIENCE));
     assert.equal(access.email, user.email);
-    assert.deepEqual(access.roles, ['admin']);
+    assert.equal('roles' in access, false);
     assert.ok(access.exp - access.iat <= 300);
 
-    // The shop's backend: its own copy of the user, the role from the token.
-    const { user: shopUser } = await (await shop('/api/auth/get-session', tokens.access_token)).json();
-    assert.equal(shopUser.email, user.email);
-    assert.deepEqual(shopUser.roles, ['admin']);
-    assert.equal(
-      (
-        await fetch(`http://localhost:${app.port}/rpc/admin_overview`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
-          body: '{}',
-        })
-      ).status,
-      200,
-    );
+    // The shop's backend: its own copy of the user, whose role there is the shop's to give.
+    const shopUser = async () => (await (await shop('/api/auth/get-session', tokens.access_token)).json()).user;
+    const { id, email, roles } = await shopUser();
+    assert.deepEqual([email, roles], [user.email, ['user']]);
+    await appDb.owner`SELECT ub.grant_role(${id}, 'admin')`;
+    assert.deepEqual((await shopUser()).roles, ['admin', 'user']);
 
     // A refresh: a new access token.
     const refreshed = await token({
@@ -263,38 +252,17 @@ describe('the login server', () => {
     });
     assert.equal(refreshed.status, 200);
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
-
-    // On the login server itself, only its own role.
-    const own = await (await frontend('GET', '/api/auth/get-session', user.token)).json();
-    assert.deepEqual(own.user.roles, ['support', 'user']);
   });
 
-  test('roles per app: each app gets its own, revoking one takes it away, an unknown app is refused', async () => {
-    const user = await signup();
-    await db.owner`SELECT ub.grant_role(${user.id}, 'editor', ${CLIENT})`;
-    await db.owner`SELECT ub.grant_role(${user.id}, 'viewer', ${PARTNER})`;
-    assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, ['editor']);
-
-    await db.owner`SELECT ub.revoke_role(${user.id}, 'editor', ${CLIENT})`;
-    assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, []);
-    await assert.rejects(db.owner`SELECT ub.grant_role(${user.id}, 'admin', 'nowhere')`, /No app nowhere/);
-  });
-
-  test("an app's second client (its admin page): register_client's app, the app's roles in its tokens", async () => {
+  test("an app's second client (its admin page): tokens for the same API", async () => {
     await db.owner`
-      SELECT ub.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, app => ${CLIENT})`;
+      SELECT ub.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
     const user = await signup();
-    await db.owner`SELECT ub.grant_role(${user.id}, 'admin', ${CLIENT})`;
     const verifier = randomBytes(32).toString('base64url');
     const back = await browse(authorizeUrl(verifier, { client_id: 'shop-admin' }), user.token);
     assert.equal(back.status, 302);
     const tokens = await exchange(back.headers.get('location')!, verifier, 'shop-admin');
-    assert.deepEqual(claims(tokens.access_token).roles, ['admin']);
-    // Its app: one registered.
-    await assert.rejects(
-      db.owner`SELECT ub.register_client('x-admin', 'X', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, app => 'nowhere')`,
-      /No app nowhere/,
-    );
+    assert.equal(await shopAccepts(tokens.access_token), 200);
   });
 
   test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
@@ -376,7 +344,6 @@ describe('the login server', () => {
     assert.equal(allowed.status, 200);
     const tokens = await exchange((await allowed.json()).url, verifier, PARTNER, PARTNER_AUDIENCE);
     assert.equal(claims(tokens.access_token).email, user.email);
-    assert.deepEqual(claims(tokens.access_token).roles, []);
 
     // Not asked again.
     const again = await browse(partnerUrl(randomBytes(32).toString('base64url')), user.token);

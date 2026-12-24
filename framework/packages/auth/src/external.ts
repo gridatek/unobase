@@ -11,6 +11,8 @@ import { ApiError, type CurrentUser, type Db } from '@unobase/core';
 import type { ExternalAuthSettings, FoundSession, Sessions } from '@unobase/core/internal';
 import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
 
+import { rolesIn } from './better-auth.ts';
+
 /** The provider of the users' copies in `ub.account`; `accountId` is the token's `sub`. */
 export const EXTERNAL_PROVIDER = 'external';
 /** Users whose copy is known to be up to date, per backend instance. */
@@ -261,17 +263,24 @@ export class ExternalAuth implements Sessions {
       name: typeof payload['name'] === 'string' ? payload['name'] : '',
       emailVerified: payload['email_verified'] === true,
     });
-    const roles = rolesOf(payload, this.#settings.rolesClaim);
+    const { rolesClaim } = this.#settings;
+    const tokenRoles = rolesClaim ? rolesOf(payload, rolesClaim) : null;
     const user: CurrentUser = {
       id: copy.id,
       email,
       emailVerified: copy.emailVerified,
       name: copy.name,
       image: null,
-      roles,
+      roles: tokenRoles ?? (await this.#roles(copy.id)),
       twoFactor: false,
     };
-    return { user, twoFactor: false, tokenRoles: roles };
+    return { user, twoFactor: false, tokenRoles };
+  }
+
+  /** The user's roles in this app, read on each request: a change applies at once. */
+  async #roles(id: string): Promise<string[]> {
+    const [row] = await this.#db.sql<{ role: string | null }[]>`SELECT role FROM ub.user WHERE id = ${id}`;
+    return rolesIn(row?.role);
   }
 
   /** The user's copy: from memory when nothing changed, else created or updated in the database. */
@@ -297,8 +306,8 @@ export class ExternalAuth implements Sessions {
       try {
         if (!row) {
           const [created] = await sql<{ id: string }[]>`
-            INSERT INTO ub.user (email, name, "emailVerified")
-            VALUES (${token.email}, ${token.name}, ${token.emailVerified})
+            INSERT INTO ub.user (email, name, "emailVerified", role)
+            VALUES (${token.email}, ${token.name}, ${token.emailVerified}, 'user')
             RETURNING id`;
           await sql`
             INSERT INTO ub.account ("userId", "providerId", "accountId", "updatedAt")
@@ -333,7 +342,6 @@ export class ExternalAuth implements Sessions {
 
 /** The roles at a dotted path of the token (`realm_access.roles`): its strings, sorted, without duplicates. */
 export function rolesOf(payload: JWTPayload, claim: string): string[] {
-  if (claim === '') return [];
   let value: unknown = payload;
   for (const key of claim.split('.')) {
     value = value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;

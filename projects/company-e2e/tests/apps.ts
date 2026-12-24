@@ -12,11 +12,11 @@ export const PARTNER_ADMIN = process.env['E2E_PARTNER_ADMIN_URL'] ?? 'http://loc
 export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://localhost:10305';
 
 /**
- * The company's admin (projects/accounts/unobase/db/seeds/local): an admin of the login server and of the shop, an agent of the
- * helpdesk.
+ * The company's admin (projects/accounts/unobase/db/seeds/local): an admin of the login server; of the shop, and an agent
+ * of the helpdesk, by their own local seeds.
  */
 export const ADMIN = 'admin@accounts.localhost';
-/** An admin of the partner (accounts' local seed): its admin page shows it the admin. */
+/** An admin of the partner (its local seed): its admin page shows it the admin. */
 export const PARTNER_ADMIN_USER = 'partner.admin@accounts.localhost';
 export const PASSWORD = 'correct-horse-battery';
 
@@ -53,6 +53,33 @@ export async function appLogin(
 export const shopLogin = (page: Page, email: string, signup = false) => appLogin(page, SHOP, 'shop', email, signup);
 export const helpdeskLogin = (page: Page, email: string, signup = false) =>
   appLogin(page, HELPDESK, 'helpdesk', email, signup);
+
+/**
+ * Logs in to the partner. The login server's form when not logged in there; then its consent page, unless the user
+ * allowed the partner before: `allow` answers it (true or false), or the test checks it isn't shown (null).
+ */
+export async function partnerLogin(page: Page, email: string, options: { signup?: boolean; allow?: boolean | null } = {}) {
+  await page.goto(PARTNER);
+  await page.getByTestId('login').click();
+  const consent = page.getByTestId('consent');
+  const loggedIn = page.getByTestId('current-user');
+  const form = page.getByTestId('login-request');
+  await expect(form.or(consent).or(loggedIn)).toBeVisible();
+  if (await form.isVisible()) {
+    await expect(form).toContainText('partner');
+    await page.getByTestId('email').fill(email);
+    await page.getByTestId('password').fill(PASSWORD);
+    await page.getByTestId(options.signup ? 'signup' : 'login').click();
+    await expect(consent.or(loggedIn)).toBeVisible();
+  }
+  if (options.allow === null || options.allow === undefined) {
+    await expect(loggedIn).toContainText(email);
+    return;
+  }
+  await expect(consent).toContainText('Partner Rewards wants to use your company account');
+  await page.getByTestId(options.allow ? 'consent-allow' : 'consent-deny').click();
+  await expect(page).toHaveURL(new RegExp(`^${PARTNER}/`));
+}
 
 /** The subjects of the emails the shop sent to an address, once at least `count` have arrived. */
 export async function shopInbox(address: string, count = 1): Promise<string[]> {

@@ -70,41 +70,5 @@
         </ul>
       }
     </section>
-
-    @if (isAdmin()) {
-      <!-- The login server's own admin role (not given to any app): the users' roles in each app. -->
-      <section class="card" data-testid="admin">
-        <h2>Roles in the apps</h2>
-        <form class="row" (submit)="$event.preventDefault(); findUsers()">
-          <input type="search" placeholder="Part of an address" data-testid="user-search"
-                 [value]="search()" (input)="search.set(value($event))" />
-          <button type="submit" data-testid="find-users">Find</button>
-        </form>
-        <table>
-          <thead>
-            <tr>
-              <th>User</th>
-              @for (app of apps(); track app.client_id) {
-                <th>{{ app.name }} admin</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (u of users(); track u.id) {
-              <tr [attr.data-testid]="'user-' + u.email">
-                <td>{{ u.email }}</td>
-                @for (app of apps(); track app.client_id) {
-                  <td>
-                    <input type="checkbox" [attr.data-testid]="'role-' + app.client_id + '-admin'"
-                           [checked]="hasRole(u, app.client_id, 'admin')"
-                           (change)="setRole(u, app.client_id, 'admin', $any($event.target).checked)" />
-                  </td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
-      </section>
-    }
   }
 </main>

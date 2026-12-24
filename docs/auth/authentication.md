@@ -22,7 +22,6 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 | `ub.session` | Logged-in sessions — allows logout |
 | `ub.verification` | The links sent by email (verification, password reset): single use, with an expiry |
 | `ub."rateLimit"` | Better Auth's rate limits, shared by every backend instance |
-| `ub.user_roles` | On a login server, the users' roles in each app ([login-server.md](login-server.md#roles-per-app)) |
 
 The first five are Better Auth's own tables ([better-auth.md](better-auth.md#database)).
 
@@ -246,8 +245,6 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   SELECT ub.revoke_role(id, 'admin') FROM ub.user WHERE email = 'me@example.com';
   ```
 
-- **On a login server**, a third argument gives the role in one of its apps instead (`grant_role(id, 'admin', 'shop')`): carried by that app's tokens, not checked here ([login-server.md](login-server.md#roles-per-app)).
-
 - **A function for one role** starts with `ub.require_role`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
 
   ```sql
@@ -268,6 +265,6 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role. `c.var.unobase.hasRole('admin')` only answers, for a condition.
 - **Shown to the frontend:** `roles`, a list, in the session's user (`getSession()`), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
-- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
+- **In [external mode](external-auth.md#roles)**, the same, or the access token's with `auth.external.roles-claim`: the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 

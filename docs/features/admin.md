@@ -38,7 +38,7 @@ admin-backend:
 - **Option 3 in Nx:** with `admin-backend.config-dir`, `@unobase/nx` adds `<project>-unobase:admin-backend-config`; the admin backend's `serve` and `dev` depend on it, as the backend's on `backend-config` (`npx nx dev partner-admin-backend`).
 - **With an external login (`auth.mode: external`), in every option: register the admin's URL at the login server.** The admin page logs in there with the project's client and comes back to its own `/admin/`: `<backend.url>/admin/` in option 1, `<admin-backend.url>/admin/` in options 2 and 3: add it to that client's redirect and post-logout URIs, or the login server refuses it. The partner's: `http://localhost:10508/admin/`, in accounts' local seed (`projects/accounts/unobase/db/seeds/local/R__4_020_apps.sql`). Option 1 is the same, at `<backend.url>/admin/`.
 - **The admin page, `admin-frontend`:** at its backend's `/admin/` by default, which serves its `config.json` (the API there). Two settings when it needs more:
-  - **`auth-client-id`, external mode: a client of its own at the login server,** apart from the app's: its own return addresses, its own consent. Registered with `app =>` the app, its tokens carry the app's roles: `register_client('partner-admin', …, 'http://localhost:10501', trusted => false, app => 'partner')` (accounts' local seed; [login-server.md](../auth/login-server.md#registering-an-app)). The partner's admin page uses one.
+  - **`auth-client-id`, external mode: a client of its own at the login server,** apart from the app's: its own return addresses, its own consent. Registered for the app's API: `register_client('partner-admin', …, 'http://localhost:10501', trusted => false)` (accounts' local seed; [login-server.md](../auth/login-server.md#registering-an-app)). The partner's admin page uses one.
   - **`url` and `config-dir`, hosted on its own** (a CDN, static files: `@unobase/admin`'s `app/`): `unobase frontend-config --admin` writes its `config.json` in `config-dir` (its API: `admin-backend.url`, else `backend.url`), and the backend allows the page's origin (CORS), as a `cors-origins` frontend's. `@unobase/nx` adds `<project>-unobase:admin-frontend-config`.
 
 ## Running it
@@ -71,7 +71,7 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 | Page | Shows | Actions |
 |---|---|---|
 | **Overview** | Users (and the new ones of the last 7 days), failed jobs, emails not sent, files, schedules, the framework's version and its last migration, the project's last migration | |
-| **Users** | The newest 100, or a search by address or name: their roles (per app on a login server), verified address, two-factor, banned or not, created, last seen; a user's sessions | Give or take away a role; create, ban or delete a user, end their sessions, set their password, act as them ([below](#the-users)). Not for the users of external mode: the login server has them |
+| **Users** | The newest 100, or a search by address or name: their roles, verified address, two-factor, banned or not, created, last seen; a user's sessions | Give or take away a role; create, ban or delete a user, end their sessions, set their password, act as them ([below](#the-users)). For the users of external mode, the roles only: the login server has the rest (and the roles, with `auth.external.roles-claim`) |
 | **Jobs** | The newest 100, by status or kind, with their last error; the schedules | Retry a failed job (now, its attempts back to zero) |
 | **Emails** | The `send_email` jobs ([email.md](email.md)): recipient, subject, status, error. Not the body | Retry a failed one |
 | **Files** | The newest 100: name, type, size, owner, uploaded | |
@@ -114,7 +114,7 @@ all: it holds no data.
   `SELECT ub.grant_role(id, 'admin') FROM ub.user WHERE email = 'me@example.com';`
 - **In dev mode on your machine, without logging in:** in the `local` environment (`UB_ENV`), requests from a loopback address (`127.0.0.1`, `::1`) that didn't come through a proxy (no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header: a proxy on the same machine, such as Caddy or nginx, connects from loopback whoever the browser is). Dev mode in another environment, to debug a deployment, still asks for a login.
   Dev mode's port may be reachable from the network: from there, the role is needed.
-- **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)). `users/{id}/roles` also gives a role in one app of a login server, and works in dev mode without a login.
+- **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)). `users/{id}/roles` works in external mode too, and in dev mode without a login.
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
 - **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.
 

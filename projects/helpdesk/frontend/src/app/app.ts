@@ -12,8 +12,8 @@ interface HereState {
 const TYPING_MS = 3000;
 
 /**
- * The helpdesk, one of the company's apps: its users log in on the company's login server (projects/accounts), and its
- * agents are those given the agent role in the helpdesk there (docs/auth/login-server.md, "Roles per app").
+ * The helpdesk, one of the company's apps: its users log in on the company's login server (projects/accounts), and it
+ * gives its own roles: its agents (docs/auth/login-server.md, "Roles").
  *
  * Live: a new message shows at once on the ticket's open pages (an event from SQL), and the ticket's live channel says
  * who is there and who is typing (docs/features/realtime.md, WebSocket). Logged out on the login server, the backend closes the

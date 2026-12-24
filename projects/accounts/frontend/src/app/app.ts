@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { oauthProviderClient } from '@better-auth/oauth-provider/client';
 import { createAuthClient } from 'better-auth/client';
 
-import { answer, Api, RegisteredApp, User, UserAppRole } from './api';
+import { answer, Api, User } from './api';
 
 /** An app of another company, and what it asks for or was allowed (its scopes). */
 interface AskingApp {
@@ -20,8 +20,7 @@ const SCOPES: Record<string, string> = {
 
 /**
  * The company's login server (docs/auth/login-server.md): its login page (an app sent the user here), its consent page
- * (an app of another company asks for the user's data), the user's account, and the admins' page: the users' roles
- * in each app.
+ * (an app of another company asks for the user's data), and the user's account.
  */
 @Component({
   selector: 'app-root',
@@ -50,11 +49,6 @@ export class App implements OnInit {
   /** The apps of other companies the user allowed. */
   protected readonly consents = signal<{ id: string; clientId: string; name: string }[]>([]);
 
-  /** Admins: the apps, the users, and a search in them. */
-  protected readonly apps = signal<RegisteredApp[]>([]);
-  protected readonly users = signal<UserAppRole[]>([]);
-  protected readonly search = signal('');
-
   async ngOnInit(): Promise<void> {
     try {
       await this.loadUser();
@@ -71,14 +65,6 @@ export class App implements OnInit {
 
   protected scopeLabel(scope: string): string {
     return SCOPES[scope] ?? scope;
-  }
-
-  protected isAdmin(): boolean {
-    return this.user()?.roles.includes('admin') ?? false;
-  }
-
-  protected hasRole(user: UserAppRole, app: string | null, role: string): boolean {
-    return user.app_roles.some((r) => r.app === app && r.role === role);
   }
 
   protected async login(): Promise<void> {
@@ -100,8 +86,6 @@ export class App implements OnInit {
       await answer(this.auth.signOut());
       this.user.set(null);
       this.consents.set([]);
-      this.apps.set([]);
-      this.users.set([]);
     });
   }
 
@@ -114,19 +98,6 @@ export class App implements OnInit {
     await this.run(async () => {
       await answer(this.auth.oauth2.deleteConsent({ id }));
       await this.loadConsents();
-    });
-  }
-
-  protected async findUsers(): Promise<void> {
-    await this.run(async () => {
-      this.users.set(await this.client.rpc('admin_users', { search: this.search() }));
-    });
-  }
-
-  protected async setRole(user: UserAppRole, app: string | null, role: string, granted: boolean): Promise<void> {
-    await this.run(async () => {
-      await this.client.rpc('admin_set_app_role', { user_id: user.id, app: app!, role_name: role, granted });
-      await this.findUsers();
     });
   }
 
@@ -149,7 +120,7 @@ export class App implements OnInit {
       this.consentRequest.set({ name: await this.appName(this.sentBy), scopes });
     }
     this.user.set(user ?? null);
-    if (user && !this.sentBy) await this.loadAccount(user);
+    if (user && !this.sentBy) await this.loadConsents();
   }
 
   private async appName(clientId: string): Promise<string> {
@@ -164,14 +135,6 @@ export class App implements OnInit {
         consents.map(async ({ id, clientId }) => ({ id, clientId, name: await this.appName(clientId) })),
       ),
     );
-  }
-
-  private async loadAccount(user: User): Promise<void> {
-    await this.loadConsents();
-    if (user.roles.includes('admin')) {
-      this.apps.set(await this.client.rpc('admin_apps'));
-      await this.findUsers();
-    }
   }
 
   private async run(work: () => Promise<unknown>): Promise<void> {

@@ -8,8 +8,8 @@ trusted. Each user allows it first, on the consent page there, and can take that
 ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
 - **Its SQL**: each user's wishlist, their own only (`unobase/db/migrations`, `unobase/db/functions`).
-- **Its page** (`frontend/`): log in (the consent page the first time), the wishlist, and the user's roles here: none,
-  whatever they are in the company's own apps.
+- **Its page** (`frontend/`): log in (the consent page the first time), the wishlist, and the user's roles here, whatever
+  they are in the company's own apps.
 - **No back-channel logout**: another company's app may not offer one. Logged out on the login server, or its access
   taken back, the partner keeps its access token until it expires: 1 minute, registered so on accounts
   (`access_token_seconds`, docs/auth/login-server.md).

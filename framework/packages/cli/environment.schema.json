@@ -303,7 +303,7 @@
               "type": ["string", "number", "boolean"]
             },
             "roles-claim": {
-              "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles.",
+              "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.user.role.",
               "type": ["string", "number", "boolean"]
             },
             "scope": {

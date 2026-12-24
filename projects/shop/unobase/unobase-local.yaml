@@ -18,7 +18,7 @@ db:
   migration-password: shop_owner_local
   ssl: disable
 # External mode (docs/auth/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
-# with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
+# with the public client client-id; it asks for refresh tokens. The tokens
 # are made for this app's API, its URL (audience).
 auth:
   external:

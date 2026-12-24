@@ -33,7 +33,6 @@ auth:
     issuer: https://accounts.company.com/api/auth
     audience: https://helpdesk.company.com
     client-id: helpdesk
-    roles-claim: roles
     scope: openid email profile offline_access
 email:                             # a real SMTP server: its variables
   from: ${HELPDESK_EMAIL_FROM}

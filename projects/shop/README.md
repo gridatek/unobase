@@ -1,7 +1,7 @@
 # shop
 
 One of the company's apps: its users log in on the company's login server, [`accounts`](../accounts) (external mode,
-docs/auth/external-auth.md), and its admins are those given the admin role in the shop there. An example project, with
+docs/auth/external-auth.md), and the shop gives its own roles. An example project, with
 accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
 - **Its SQL**: products with a picture (a public file, docs/features/storage.md), orders, with their row-level security

@@ -24,11 +24,6 @@ export interface Counts {
   failed: number;
 }
 
-export interface Role {
-  role: string;
-  app: string | null;
-}
-
 export interface User {
   id: string;
   email: string;
@@ -41,7 +36,8 @@ export interface User {
   banned: boolean;
   banReason: string | null;
   banExpires: string | null;
-  roles: Role[];
+  /** Null: in the login server's tokens. */
+  roles: string[] | null;
 }
 
 export type JobStatus = keyof Counts;
@@ -103,8 +99,8 @@ export class AdminApi {
     return this.call(`/admin/api/users?${new URLSearchParams({ search })}`);
   }
 
-  setRole(user: User, role: string, app: string | null, granted: boolean): Promise<void> {
-    return this.call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: { role, app, granted } });
+  setRole(user: User, role: string, granted: boolean): Promise<void> {
+    return this.call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: { role, granted } });
   }
 
   jobs(filter: JobFilter): Promise<Job[]> {

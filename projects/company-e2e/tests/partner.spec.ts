@@ -1,35 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { ACCOUNTS, ADMIN, PARTNER, PASSWORD, shopLogin, uniqueEmail } from './apps';
+import { ACCOUNTS, ADMIN, PARTNER, partnerLogin, shopLogin, uniqueEmail } from './apps';
 
-/**
- * Logs in to the partner. The login server's form when not logged in there; then its consent page, unless the user
- * allowed the partner before: `allow` answers it (true or false), or the test checks it isn't shown (null).
- */
-async function partnerLogin(page: Page, email: string, options: { signup?: boolean; allow?: boolean | null } = {}) {
-  await page.goto(PARTNER);
-  await page.getByTestId('login').click();
-  const consent = page.getByTestId('consent');
-  const loggedIn = page.getByTestId('current-user');
-  const form = page.getByTestId('login-request');
-  await expect(form.or(consent).or(loggedIn)).toBeVisible();
-  if (await form.isVisible()) {
-    await expect(form).toContainText('partner');
-    await page.getByTestId('email').fill(email);
-    await page.getByTestId('password').fill(PASSWORD);
-    await page.getByTestId(options.signup ? 'signup' : 'login').click();
-    await expect(consent.or(loggedIn)).toBeVisible();
-  }
-  if (options.allow === null || options.allow === undefined) {
-    await expect(loggedIn).toContainText(email);
-    return;
-  }
-  await expect(consent).toContainText('Partner Rewards wants to use your company account');
-  await page.getByTestId(options.allow ? 'consent-allow' : 'consent-deny').click();
-  await expect(page).toHaveURL(new RegExp(`^${PARTNER}/`));
-}
-
-test("an app of another company asks first: refused, allowed, then remembered; it gets the address, not the company's roles", async ({
+test("an app of another company asks first: refused, allowed, then remembered; it gets the address, and gives its own role", async ({
   page,
 }) => {
   const email = uniqueEmail();
@@ -41,7 +14,7 @@ test("an app of another company asks first: refused, allowed, then remembered; i
   // Asked again (still logged in on the login server: no form), allowed.
   await partnerLogin(page, email, { allow: true });
   await expect(page.getByTestId('current-user')).toHaveText(email);
-  await expect(page.getByTestId('roles')).toHaveText('none');
+  await expect(page.getByTestId('roles')).toHaveText('user');
   await page.getByTestId('new-wish').fill('A bicycle');
   await page.getByTestId('add-wish').click();
   await expect(page.getByTestId('wish')).toHaveText(['A bicycle']);
@@ -53,7 +26,7 @@ test("an app of another company asks first: refused, allowed, then remembered; i
   await expect(page.getByTestId('wish')).toHaveText(['A bicycle']);
 });
 
-test("the company's admin, an admin in the shop, has no roles at the partner: roles are given per app", async ({
+test("the company's admin, an admin in the shop, isn't one at the partner: each app gives its own roles", async ({
   page,
 }) => {
   await shopLogin(page, ADMIN);
@@ -65,7 +38,7 @@ test("the company's admin, an admin in the shop, has no roles at the partner: ro
   await expect(consent.or(page.getByTestId('current-user'))).toBeVisible();
   if (await consent.isVisible()) await page.getByTestId('consent-allow').click();
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
-  await expect(page.getByTestId('roles')).toHaveText('none');
+  await expect(page.getByTestId('roles')).toHaveText('user');
 });
 
 test("taking access back on the login server: only the other companies' apps are listed, and the partner asks again", async ({
