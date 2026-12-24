@@ -30,7 +30,7 @@ const FROM = 'Unobase Test <no-reply@example.com>';
 before(async () => {
   [database, mailpit] = await Promise.all([
     startDatabase(),
-    new GenericContainer('axllent/mailpit:v1.34.1')
+    new GenericContainer('axllent/mailpit:v1.35.1')
       .withExposedPorts(1025, 8025)
       .withWaitStrategy(Wait.forHttp('/livez', 8025).forStatusCode(200))
       .start(),

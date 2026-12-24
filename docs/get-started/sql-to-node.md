@@ -23,7 +23,7 @@ In your backend's `main.ts`, between `await mountUnobase(app, options)` and `awa
 
 ```ts
 app.post('/api/rpc/create_project', async (c) => {
-  const { project_name } = await c.req.json();
+  const { project_name } = await c.req.json<{ project_name: string }>();
 
   const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`

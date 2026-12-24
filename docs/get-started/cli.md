@@ -103,7 +103,7 @@ A project has one Unobase folder: one with a `unobase.yaml` already, whatever it
 - **Your backend depends on it**, so that `nx affected` sees a change to the SQL or the settings: `"implicitDependencies": ["shop-unobase"]` in the backend's `project.json` (or `nx.implicitDependencies` in its `package.json`). Its dev target can start the services first: `"dependsOn": ["shop-unobase:up"]`.
 - **`unobase init` doesn't touch `nx.json`:** in an Nx workspace without the plugin, it prints `nx add @unobase/nx`.
 - **Ports:** each project of the workspace gets its own block: `unobase init` skips the ports of every other Unobase folder in the monorepo ([configuration.md](configuration.md#ports)).
-- **Nx 24.1 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
+- **Nx 24.2 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
 
 ## Turborepo
 

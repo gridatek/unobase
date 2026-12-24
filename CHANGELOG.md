@@ -65,6 +65,11 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
+### Changed
+
+- **Newer libraries.** The packages ask for at least the versions we test: hono 5, nodemailer 11, better-auth 1.7.32, postgres 4.3, and Nx 24.2 for the plugin. In a Hono backend, `c.req.json()` is `unknown` now: write `c.req.json<{ name: string }>()` ([Hono's guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)). nodemailer refuses a malformed address it used to repair: check `email.from`.
+- **Flyway 13.15,** and newer RustFS, Mailpit and Keycloak on your machine: `unobase migrate` downloads Flyway once more, `unobase up` the images.
+
 ### Removed
 
 - **What nobody used in the packages.** `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi` and `admin` export their feature and the types a backend writes with, no longer their own parts (`AuthService`, `createMailer`, `S3FileStore`…).

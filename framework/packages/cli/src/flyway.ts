@@ -14,7 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { CliError } from './project.ts';
 
 /** The Flyway of the CLI: the same version as the image of compose.yaml (a test checks). */
-export const FLYWAY_VERSION = '13.13.0';
+export const FLYWAY_VERSION = '13.15.0';
 
 /** The same Flyway as an image (migrate.runner: docker; amd64 and arm64): compose.yaml's. */
 export const FLYWAY_IMAGE = `flyway/flyway:${FLYWAY_VERSION}-alpine`;
@@ -30,28 +30,28 @@ export interface FlywayArchive {
 export const FLYWAY_ARCHIVES: Record<string, FlywayArchive> = {
   'windows-x64': {
     file: `flyway-commandline-${FLYWAY_VERSION}-windows-x64.zip`,
-    sha256: '782dcb9a8ad1fd26c73f8995f2ab6ca60c65fb166714c91fd34c30586cc22949',
-    size: 373567329,
+    sha256: '9c3be981eb907d3bb8e47f9391bc224ec8200a5ee5f1c8f9e1353f6cf9fdc524',
+    size: 375235943,
   },
   'macosx-arm64': {
     file: `flyway-commandline-${FLYWAY_VERSION}-macosx-arm64.tar.gz`,
-    sha256: '2853eaa862d8fb9b63c28c84d8c826832af58f176f28020afac611e2c83f220c',
-    size: 371501454,
+    sha256: 'd5d2b7818084499732f03d1923c4a4224e9b9c53cefb52d7d741932603ccd230',
+    size: 373149655,
   },
   'macosx-x64': {
     file: `flyway-commandline-${FLYWAY_VERSION}-macosx-x64.tar.gz`,
-    sha256: 'd00595f4a8559122b78b225651fd1e4f2d06e4fc3b21b752bcbfa3eb61c81c72',
-    size: 357174480,
+    sha256: 'ed885e49891c16f6765df11ad4b44bbe5660d6c22342f158ad9f7f801025296d',
+    size: 358825484,
   },
   'linux-x64': {
     file: `flyway-commandline-${FLYWAY_VERSION}-linux-x64.tar.gz`,
-    sha256: 'f803cf630f721446877b0b8ad5cd15742cbc856560f8ec96e415abc3be53d97e',
-    size: 377177055,
+    sha256: 'e28c2663a5931f6177433593523101a9f56f93abf43b69a4e5b15ecb6ac07444',
+    size: 378835526,
   },
   'linux-alpine-x64': {
     file: `flyway-commandline-${FLYWAY_VERSION}-linux-alpine-x64.tar.gz`,
-    sha256: 'ba0a59425c528524fcc11ec318d2fbd4698a2412e2f37f82f9e93fbd37bf89be',
-    size: 376374684,
+    sha256: '3e33d922a2c9555405a4f3afc9a9f67f954b6160ce7c22794829429bbd76bd0a',
+    size: 378033469,
   },
 };
 

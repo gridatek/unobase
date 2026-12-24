@@ -53,7 +53,7 @@ before(async () => {
     features: [auth(), rpc(), openapi()],
     configure: (app, { db }) => {
       app.post('/api/rpc/create_project', async (c) => {
-        const { project_name } = await c.req.json();
+        const { project_name } = await c.req.json<{ project_name: string }>();
 
         const [row] = await c.var.unobase.db.transaction(
           (sql) => sql`
@@ -65,7 +65,7 @@ before(async () => {
       });
       // With its events, jobs and emails, in the same transaction.
       app.post('/api/rpc/announce', async (c) => {
-        const { fail } = await c.req.json();
+        const { fail } = await c.req.json<{ fail: boolean }>();
         await c.var.unobase.db.transaction(async (sql) => {
           await sql`SELECT ub.enqueue_job('from_code', ${sql.json({ id: 1 })})`;
           await sql`SELECT ub.notify_user(ub.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
