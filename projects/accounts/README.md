@@ -7,10 +7,10 @@ Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
 - `auth.login-server: true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other
-  companies, the apps the user allowed, and for the admins, the users' roles in each app.
-- **Its SQL**: the admins' functions (`unobase/db/functions/R__2_020_admin.sql`); locally, its admin
-  (`admin@accounts.localhost` / `correct-horse-battery`, an admin of the shop and an agent of the helpdesk) and the
-  apps' registrations, with back-channel logout (`unobase/db/seeds/local`).
+  companies, and the apps the user allowed.
+- **Its SQL**: locally, its admin (`admin@accounts.localhost` / `correct-horse-battery`; the shop's own seed makes them
+  an admin there, the helpdesk's an agent) and the apps' registrations, with back-channel logout
+  (`unobase/db/seeds/local`).
 
 ## Run it
 

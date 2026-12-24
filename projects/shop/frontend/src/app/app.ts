@@ -6,8 +6,8 @@ import { Api, OrderLineTypeRow, ProductTypeRow, User } from './api';
 const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 
 /**
- * The shop, one of the company's apps: its users log in on the company's login server (projects/accounts), and its
- * admins are those given the admin role in the shop there (docs/auth/login-server.md, "Roles per app").
+ * The shop, one of the company's apps: its users log in on the company's login server (projects/accounts), and it
+ * gives its own roles: its admins (docs/auth/login-server.md, "Roles").
  */
 @Component({
   selector: 'app-root',

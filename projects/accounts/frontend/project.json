@@ -94,20 +94,6 @@
         "staticFilePath": "dist/projects/accounts/frontend/browser",
         "spa": true
       }
-    },
-    "types": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name AccountsFunctions",
-        "cwd": "projects/accounts/unobase"
-      }
-    },
-    "types-check": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name AccountsFunctions --check",
-        "cwd": "projects/accounts/unobase"
-      }
     }
   }
 }

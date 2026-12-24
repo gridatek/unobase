@@ -1,7 +1,9 @@
 -- Local only (UB_ENV=local): the company's admin, used by the E2E tests. Log in as admin@accounts.localhost with the
--- password correct-horse-battery. Never in staging or production.
+-- password correct-horse-battery. Never in staging or production. A fixed id: the apps' own seeds know it (the shop's,
+-- the helpdesk's).
 WITH made AS (
-    INSERT INTO ub.user (name, email, "emailVerified") VALUES ('Admin', 'admin@accounts.localhost', true)
+    INSERT INTO ub.user (id, name, email, "emailVerified")
+    VALUES ('00000000-0000-4000-8000-000000000001', 'Admin', 'admin@accounts.localhost', true)
     ON CONFLICT (email) DO NOTHING RETURNING id
 )
 -- Its password (Better Auth's scrypt format, salt:key in hex), as the 'credential' account.
@@ -11,5 +13,5 @@ SELECT id, 'credential', id::text,
        now()
 FROM made;
 
--- An admin of this login server (its users and their roles in the apps).
+-- An admin of this login server. In the apps, each app gives its own roles.
 SELECT ub.grant_role(id, 'admin') FROM ub.user WHERE email = 'admin@accounts.localhost';

@@ -62,20 +62,16 @@ import { UserActions } from './user-actions';
               </td>
               <td>{{ user.name || '—' }}</td>
               <td>
-                @for (r of user.roles; track r.role + r.app) {
-                  <span class="tag">
-                    {{ r.app ? r.role + ' · ' + r.app : r.role }}
-                    @if (!user.external) {
-                      <button title="Take this role away" (click)="setRole(user, r.role, r.app, false)">×</button>
-                    }
-                  </span>
-                }
-                @if (user.external) {
-                  @if (user.roles.length === 0) {
-                    <span class="muted">in its tokens</span>
+                @if (user.roles; as roles) {
+                  @for (role of roles; track role) {
+                    <span class="tag">
+                      {{ role }}
+                      <button title="Take this role away" (click)="setRole(user, role, false)">×</button>
+                    </span>
                   }
-                } @else {
                   <button class="action" (click)="addRole(user)">+ role</button>
+                } @else {
+                  <span class="muted">in its tokens</span>
                 }
               </td>
               <td [class.good]="user.emailVerified" [class.warn]="!user.emailVerified">
@@ -138,12 +134,12 @@ export class UsersPage {
 
   protected addRole(user: User): void {
     const role = prompt(`A role for ${user.email} (e.g. admin):`)?.trim();
-    if (role) void this.setRole(user, role, null, true);
+    if (role) void this.setRole(user, role, true);
   }
 
-  protected async setRole(user: User, role: string, app: string | null, granted: boolean): Promise<void> {
+  protected async setRole(user: User, role: string, granted: boolean): Promise<void> {
     try {
-      await this.api.setRole(user, role, app, granted);
+      await this.api.setRole(user, role, granted);
       await this.tell({
         text: granted ? `Gave ${role} to ${user.email}` : `Took ${role} away from ${user.email}`,
         bad: false,

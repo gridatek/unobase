@@ -1,7 +1,7 @@
 # helpdesk
 
 One of the company's apps: its users log in on the company's login server, [`accounts`](../accounts) (external mode,
-docs/auth/external-auth.md), and its agents are those given the agent role in the helpdesk there. An example project, with
+docs/auth/external-auth.md), and the helpdesk gives its own roles: its agents. An example project, with
 accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 

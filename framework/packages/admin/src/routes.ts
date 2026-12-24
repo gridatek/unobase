@@ -47,10 +47,12 @@ export interface AdminOptions {
   devMode: boolean;
   /** The environment (UB_ENV): dev mode elsewhere (debugging) still needs a login. */
   environment: string;
+  /** The roles come from the login server's tokens (`auth.external.roles-claim`), not from `ub.user.role`. */
+  tokenRoles: boolean;
 }
 
 /** `/admin/api/...`, for a user with the admin role, or in dev mode on the developer's machine. */
-export function adminRoutes(app: Router, { db, project, devMode, environment }: AdminOptions): void {
+export function adminRoutes(app: Router, { db, project, devMode, environment, tokenRoles }: AdminOptions): void {
   app.use('/admin/api/*', async (c, next) => {
     // Dev mode is the developer's, on their machine: its port may be reachable from the network, and a production
     // server debugged in dev mode is behind a proxy on its machine. Neither gets in without a login.
@@ -110,9 +112,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
              CASE WHEN b.banned THEN u."banExpires" END AS "banExpires",
              EXISTS (SELECT 1 FROM ub.account a WHERE a."userId" = u.id AND a."providerId" = 'external') AS external,
              (SELECT max(s."updatedAt") FROM ub.session s WHERE s."userId" = u.id) AS "lastSeenAt",
-             coalesce((SELECT jsonb_agg(jsonb_build_object('role', r.role, 'app', r.app) ORDER BY r.app NULLS FIRST, r.role)
-                       FROM (SELECT unnest(string_to_array(u.role, ',')) AS role, NULL AS app
-                             UNION ALL SELECT ur.role, ur.app FROM ub.user_roles ur WHERE ur.user_id = u.id) r), '[]') AS roles
+             CASE WHEN NOT ${tokenRoles} THEN coalesce(string_to_array(u.role, ','), '{}') END AS roles
       FROM ub.user u
       -- Over, a ban is lifted at the user's next login: Better Auth's.
       CROSS JOIN LATERAL (SELECT coalesce(u.banned AND coalesce(u."banExpires" > now(), true), false) AS banned) b
@@ -127,17 +127,13 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     const id = uuid(c.req.param('id'));
     const body = await json(c);
     const role = body['role'];
-    const app = body['app'] ?? null;
     const granted = body['granted'];
-    if (typeof role !== 'string' || (app !== null && typeof app !== 'string') || typeof granted !== 'boolean') {
-      throw ApiError.badRequest(
-        'invalid_body',
-        'The request body must be {"role": string, "app"?: string, "granted": boolean}',
-      );
+    if (typeof role !== 'string' || typeof granted !== 'boolean') {
+      throw ApiError.badRequest('invalid_body', 'The request body must be {"role": string, "granted": boolean}');
     }
     await exists(db, id);
-    if (granted) await db.sql`SELECT ub.grant_role(${id}, ${role}, ${app})`;
-    else await db.sql`SELECT ub.revoke_role(${id}, ${role}, ${app})`;
+    if (granted) await db.sql`SELECT ub.grant_role(${id}, ${role})`;
+    else await db.sql`SELECT ub.revoke_role(${id}, ${role})`;
     return c.body(null, 204);
   });
 

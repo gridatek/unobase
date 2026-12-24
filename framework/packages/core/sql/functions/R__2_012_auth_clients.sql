@@ -15,8 +15,6 @@
 -- access_token_seconds: how long its access tokens last, 10 to 300 (the default, 5 minutes); null: unchanged, so back
 -- to the default with 300. Its API's, the audience's: shared by the clients of one app. For an app without a
 -- back-channel logout, which keeps a user's token until it expires: a shorter time, after a logout or access taken back.
--- app: the app whose roles its tokens carry; null: its own (client_id). Another client of an app, such as its admin page
--- with a client of its own (docs/features/admin.md): app => 'shop', registered first.
 CREATE OR REPLACE FUNCTION ub.register_client(
     client_id text,
     name text,
@@ -25,7 +23,6 @@ CREATE OR REPLACE FUNCTION ub.register_client(
     audience text,
     trusted boolean DEFAULT true,
     backchannel_logout_uri text DEFAULT NULL,
-    app text DEFAULT NULL,
     access_token_seconds integer DEFAULT NULL
 )
 RETURNS void
@@ -59,22 +56,16 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    IF app IS NOT NULL AND app <> client_id THEN
-        PERFORM ub.assert_app(app);
-    END IF;
-
-    -- metadata.app: whose roles its tokens carry, the client id or its app (Better Auth gives the claims only the metadata).
     INSERT INTO ub."oauthClient" (
         "clientId", name, "redirectUris", "postLogoutRedirectUris", disabled, "skipConsent", "enableEndSession",
         "backchannelLogoutUri", "backchannelLogoutSessionRequired", "tokenEndpointAuthMethod", "applicationType",
-        "grantTypes", "responseTypes", "requirePKCE", scopes, metadata, "createdAt", "updatedAt"
+        "grantTypes", "responseTypes", "requirePKCE", scopes, "createdAt", "updatedAt"
     ) VALUES (
         register_client.client_id, register_client.name, to_jsonb(redirect_uris),
         to_jsonb(coalesce(post_logout_redirect_uris, ARRAY[]::text[])), false, coalesce(trusted, true), true,
         register_client.backchannel_logout_uri, register_client.backchannel_logout_uri IS NOT NULL,
         'none', 'web', '["authorization_code", "refresh_token"]', '["code"]', true,
-        '["openid", "profile", "email", "offline_access"]',
-        jsonb_build_object('app', coalesce(register_client.app, register_client.client_id)), now(), now()
+        '["openid", "profile", "email", "offline_access"]', now(), now()
     )
     ON CONFLICT ("clientId") DO UPDATE SET
         name = excluded.name,
@@ -83,7 +74,6 @@ BEGIN
         "skipConsent" = excluded."skipConsent",
         "backchannelLogoutUri" = excluded."backchannelLogoutUri",
         "backchannelLogoutSessionRequired" = excluded."backchannelLogoutSessionRequired",
-        metadata = excluded.metadata,
         disabled = false,
         "updatedAt" = now();
 

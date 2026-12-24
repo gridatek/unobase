@@ -711,7 +711,6 @@ paths:
               type: object
               properties:
                 role: { type: string, pattern: '^[a-z][a-z0-9_]{0,62}$' }
-                app: { type: [string, 'null'], description: "The app's client id on a login server; null: the project's own" }
                 granted: { type: boolean, description: 'true: give it; false: take it away' }
               required: [role, granted]
       responses:
@@ -1204,19 +1203,15 @@ components:
         emailVerified: { type: boolean }
         twoFactorEnabled: { type: boolean }
         createdAt: { type: string, format: date-time }
-        external: { type: boolean, description: "A user of external mode: their roles come from the login server" }
+        external: { type: boolean, description: "A user of external mode: they log in at the login server" }
         lastSeenAt: { type: [string, 'null'], format: date-time }
         banned: { type: boolean, description: 'They are out, and every login is refused (Better Auth: /api/auth/admin/ban-user)' }
         banReason: { type: [string, 'null'] }
         banExpires: { type: [string, 'null'], format: date-time, description: 'Null: until an admin lifts it' }
         roles:
-          type: array
-          items:
-            type: object
-            properties:
-              role: { type: string }
-              app: { type: [string, 'null'] }
-            required: [role, app]
+          type: [array, 'null']
+          items: { type: string }
+          description: "Null: in the login server's tokens (external mode with auth.external.roles-claim)"
       required: [id, email, name, emailVerified, twoFactorEnabled, createdAt, external, lastSeenAt, banned, banReason, banExpires, roles]
       additionalProperties: false
 

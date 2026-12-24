@@ -36,7 +36,9 @@ With its own names, as its generator writes them ([better-auth.md](docs/auth/bet
 
 ### Breaking: the roles are Better Auth's
 
-A user's roles are in `ub.user.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`, no longer in `ub.user_roles`, which keeps a login server's roles per app. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role`, `ub.revoke_role` and `roles` in the session are the same: only SQL that reads or writes `ub.user_roles` itself changes. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
+A user's roles are in `ub.user.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`. `ub.user_roles` is gone. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role(id, 'admin')`, `ub.revoke_role` and `roles` in the session are the same. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
+
+**A login server no longer gives roles in its apps:** each app gives its own, in its own `ub.user.role` ([login-server.md](docs/auth/login-server.md#roles)). The third argument of `ub.grant_role` and `ub.revoke_role` and `app` in `ub.register_client` are gone, and so are the roles in its tokens: remove `auth.external.roles-claim` from the apps that log in there, then give the roles in each app. With another login server (Keycloak), `roles-claim` works as before.
 
 ### Added
 

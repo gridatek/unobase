@@ -57,7 +57,7 @@
     </section>
 
     @if (isAdmin()) {
-      <!-- The shop's admins: the admin role given in the shop on the login server. -->
+      <!-- The shop's admins. -->
       <section class="card" data-testid="admin">
         <h2>Admin</h2>
         <form (submit)="$event.preventDefault(); addProduct()">

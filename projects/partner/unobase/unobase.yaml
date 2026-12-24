@@ -17,7 +17,7 @@ backend:
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 # The admin apart from the backend (docs/features/admin.md): a backend of the project's own, with the admin feature
 # (../admin-backend); unobase backend-config --admin writes its config.yaml there.
-# Its page logs in at accounts with a client of its own (registered there with app => 'partner': the partner's roles).
+# Its page logs in at accounts with a client of its own.
 admin-frontend:
   auth-client-id: partner-admin
 admin-backend:
@@ -42,7 +42,6 @@ auth:
     issuer: https://accounts.company.com/api/auth
     audience: https://partner.company.com
     client-id: partner
-    roles-claim: roles
     scope: openid email profile offline_access
 email:                             # a real SMTP server: its variables
   from: ${PARTNER_EMAIL_FROM}

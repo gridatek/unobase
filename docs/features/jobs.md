@@ -126,7 +126,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 ## How it works
 
-- **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V7__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
+- **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V6__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
 - **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.cleanup_jobs`), called by `jobs/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
 - **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.

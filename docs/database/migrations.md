@@ -31,7 +31,7 @@ The framework's tables and functions (auth, storage, realtime, jobs, email) and 
 framework/packages/core/sql/
 ├── callbacks/   beforeMigrate.sql, afterMigrate.sql (roles, grants, the fn check)
 ├── migrations/  one per area: V1__create_auth.sql, V2__create_login_server.sql, V3__create_external_auth.sql,
-│                V4__create_roles.sql, V5__create_storage.sql, V6__create_realtime.sql, V7__create_jobs.sql
+│                V4__create_storage.sql, V5__create_realtime.sql, V6__create_jobs.sql
 └── functions/   R__2_001_table_comments.sql … R__2_025_auth_emails.sql
 ```
 

@@ -172,12 +172,34 @@ describe('roles from the token', () => {
     assert.equal((await call('/rpc/admin_overview', { token: user, body: {} })).status, 403);
   });
 
-  test("ub.grant_role refuses a login server's user", async () => {
-    const claims = person();
-    const { id } = await userOf(provider.accessToken(claims));
-    await assert.rejects(db.owner`SELECT ub.grant_role(${id}, 'admin')`, /roles come from the login server/);
-    await assert.rejects(db.owner`SELECT ub.revoke_role(${id}, 'admin')`, /roles come from the login server/);
-  });
+});
+
+test("without auth.external.roles-claim, the app's own roles, in ub.user.role: given and taken away at once", async () => {
+  const { 'auth.external.roles-claim': _, ...env } = externalEnv();
+  const own = await start({ env });
+  try {
+    // Whatever the token says.
+    const token = provider.accessToken(person({ realm_access: { roles: ['admin'] } }));
+    const get = async (path: string, init: RequestInit = {}) =>
+      fetch(`http://localhost:${own.port}${path}`, {
+        ...init,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      });
+    const user = async () => ((await (await get('/api/auth/get-session')).json()) as any).user;
+    const overview = async () => (await get('/rpc/admin_overview', { method: 'POST', body: '{}' })).status;
+
+    const { id, roles } = await user();
+    assert.deepEqual(roles, ['user'], "a new user's, Better Auth's default");
+    assert.equal(await overview(), 403);
+    await db.owner`SELECT ub.grant_role(${id}, 'admin')`;
+    assert.deepEqual((await user()).roles, ['admin', 'user']);
+    assert.equal(await overview(), 200);
+    await db.owner`SELECT ub.revoke_role(${id}, 'admin')`;
+    assert.deepEqual((await user()).roles, ['user']);
+    assert.equal(await overview(), 403);
+  } finally {
+    await own.close();
+  }
 });
 
 test("default mode's auth endpoints answer 404, with or without a token", async () => {

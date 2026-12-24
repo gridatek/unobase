@@ -19,8 +19,8 @@ export const OIDC_PROVIDER = 'oidc';
 const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
 
 /**
- * The login server's access tokens live 5 minutes: the longest an app keeps a user after a role change, or after logout
- * when it has no back-channel logout.
+ * The login server's access tokens live 5 minutes: the longest an app keeps a user after a logout, when it has no
+ * back-channel logout.
  */
 export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
@@ -187,7 +187,7 @@ export function createBetterAuth(
             })),
           ]
         : []),
-      ...(auth.loginServer ? loginServerPlugins(config, db) : []),
+      ...(auth.loginServer ? loginServerPlugins(config) : []),
       ...(providers.oidc
         ? [
             genericOAuth({
@@ -247,13 +247,6 @@ const SIGNUP_PATHS = [
 /** The roles in Better Auth's field: names separated by commas. */
 export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
 
-/** A user's roles in one of the login server's apps (its client id), for its access tokens. */
-async function appRoles(db: Db, userId: string, app: string): Promise<string[]> {
-  const rows = await db.sql<{ role: string }[]>`
-    SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app = ${app} ORDER BY role`;
-  return rows.map((row) => row.role);
-}
-
 /** The emailed code is one factor, as a password: with two-factor on, that login waits for the second step too. */
 function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
   const after = plugin.hooks!.after!.map((hook) => ({
@@ -271,7 +264,7 @@ function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
  * trusted (another company's) then go through the frontend's `/consent` page. When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
  */
-function loginServerPlugins(config: UnobaseConfig, db: Db) {
+function loginServerPlugins(config: UnobaseConfig) {
   const insecureRedirectUri = localRedirectUris(config);
   return [
     jwt({
@@ -296,19 +289,13 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
       clientPrivileges: () => false,
       resourcePrivileges: () => false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
-      // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (auth.external.roles-claim=roles): the
-      // ones given in this app (metadata.app, its client id, set by ub.register_client), never the login server's.
-      customAccessTokenClaims: async ({ user, metadata }) => {
+      // What an app's backend needs (docs/auth/external-auth.md): the address and the name. Its roles are the app's own.
+      customAccessTokenClaims: ({ user }) => {
         if (!user) return {};
         // An app's refresh token outlives the sessions a ban ends.
         const until = user['banExpires'] as Date | null;
         if (user['banned'] && (!until || until > new Date())) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
-        return {
-          email: user.email,
-          email_verified: user.emailVerified,
-          name: user.name,
-          roles: typeof metadata?.['app'] === 'string' ? await appRoles(db, user.id, metadata['app']) : [],
-        };
+        return { email: user.email, email_verified: user.emailVerified, name: user.name };
       },
     }),
   ];

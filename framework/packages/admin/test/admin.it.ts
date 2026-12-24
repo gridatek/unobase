@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -199,7 +200,7 @@ test('users: search, and give and take away a role', async () => {
   assert.equal(found.id, user.id);
   assert.equal(found.emailVerified, false);
   assert.equal(found.external, false);
-  assert.deepEqual(found.roles, [{ role: 'user', app: null }]);
+  assert.deepEqual(found.roles, ['user']);
   // A % in the search is a character, not a wildcard.
   assert.deepEqual(await json('/admin/api/users?search=%25%25nobody%25%25'), []);
 
@@ -207,17 +208,16 @@ test('users: search, and give and take away a role', async () => {
     call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
-  assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }, { role: 'user', app: null }]);
+  assert.deepEqual(granted.roles, ['moderator', 'user']);
   const [{ role: given }] = await db.owner`SELECT role FROM ub.user WHERE id = ${user.id}`;
   assert.equal(given, 'moderator,user');
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
   const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
-  assert.deepEqual(revoked.roles, [{ role: 'user', app: null }]);
+  assert.deepEqual(revoked.roles, ['user']);
 
-  // Refused: a bad body, a role name SQL refuses, an app that isn't registered, a user that doesn't exist.
+  // Refused: a bad body, a role name SQL refuses, a user that doesn't exist.
   assert.equal((await role({ role: 'moderator' })).status, 400);
   assert.equal((await role({ role: 'Not A Role', granted: true })).status, 400);
-  assert.equal((await role({ role: 'admin', app: 'nowhere', granted: true })).status, 404);
   const missing = await call(`/admin/api/users/${randomUUID()}/roles`, {
     method: 'POST',
     body: JSON.stringify({ role: 'admin', granted: true }),
@@ -228,13 +228,36 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
 });
 
-test("users: one of external mode has no roles here, the login server's tokens have them", async () => {
+test("users: one of external mode has roles here too, or null when the login server's tokens have them", async () => {
   const email = `external-${randomUUID()}@example.com`;
   await db.owner`
-    WITH made AS (INSERT INTO ub.user (name, email, "emailVerified") VALUES ('', ${email}, true) RETURNING id)
+    WITH made AS (INSERT INTO ub.user (name, email, "emailVerified", role) VALUES ('', ${email}, true, 'user') RETURNING id)
     INSERT INTO ub.account ("userId", "providerId", "accountId", "updatedAt") SELECT id, 'external', id::text, now() FROM made`;
-  const [found] = await json(`/admin/api/users?search=${encodeURIComponent(email)}`);
-  assert.deepEqual([found.external, found.roles], [true, []]);
+  const path = `/admin/api/users?search=${encodeURIComponent(email)}`;
+  const [found] = await json(path);
+  assert.deepEqual([found.external, found.roles], [true, ['user']]);
+
+  const issuer = createServer((_, response) => response.end(JSON.stringify({ issuer: 'here', jwks_uri: 'here/keys' })));
+  await new Promise<void>((done) => issuer.listen(0, done));
+  const external = await start({
+    env: {
+      ...db.env(),
+      UB_DEV_MODE: 'true',
+      'jobs.concurrency': '0',
+      'auth.mode': 'external',
+      'auth.external.issuer': `http://localhost:${(issuer.address() as { port: number }).port}`,
+      'auth.external.audience': 'api',
+      'auth.external.client-id': 'web',
+      'auth.external.scope': 'openid',
+      'auth.external.roles-claim': 'groups',
+    },
+  }).finally(() => issuer.close());
+  try {
+    const [inTokens] = (await (await checkedFetch(url(external, path))).json()) as { roles: unknown }[];
+    assert.equal(inTokens!.roles, null);
+  } finally {
+    await external.close();
+  }
 });
 
 test('users: who is banned, why and until when; over, it no longer shows', async () => {

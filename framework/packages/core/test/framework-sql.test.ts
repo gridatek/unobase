@@ -35,10 +35,9 @@ test('one migration per area, in the order their tables reference each other', (
         'ub.oauthClientAssertion',
       ],
       'V3__create_external_auth.sql': ['ub.ended_sessions'],
-      'V4__create_roles.sql': ['ub.user_roles'],
-      'V5__create_storage.sql': ['ub.files'],
-      'V6__create_realtime.sql': ['ub.events', 'ub.presence'],
-      'V7__create_jobs.sql': ['ub.jobs', 'ub.schedules'],
+      'V4__create_storage.sql': ['ub.files'],
+      'V5__create_realtime.sql': ['ub.events', 'ub.presence'],
+      'V6__create_jobs.sql': ['ub.jobs', 'ub.schedules'],
     },
   );
 });

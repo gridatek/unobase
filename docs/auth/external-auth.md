@@ -62,14 +62,19 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `client.external.user()` shows them; `c.var.unobase.requireRole('admin')` checks them.
+**The app's own, in `ub.user.role`** of its copy of the user, as in default mode: given with `ub.grant_role` or on the [admin page](../features/admin.md), once the user has logged in here; a new user has `user`. They are read on each request, so a change applies at once ([authentication.md](authentication.md#roles)). With a [Unobase login server](login-server.md#roles), always these.
 
-- `ub.user.role` is not used, nor are bans ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
-- `ub.grant_role` and `revoke_role` refuse a login server's user ("change them there").
+**Or from the token**, when the login server has the roles: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them: functions and policies are the same. Then:
+
+- `ub.user.role` is not used: a role given with `ub.grant_role` changes nothing.
 - A role change applies at the next token (within 5 minutes).
-- From a Unobase login server: the roles given in this app (`grant_role(id, 'admin', '<client id>')` there), never the login server's own ([login-server.md](login-server.md#roles-per-app)).
 - **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/rpc` does.
-- **Jobs** run as their user without a token: no roles there.
+- **Jobs** run as their user without a token: the token's roles aren't there.
+
+In both:
+
+- `client.external.user()` shows the roles; `c.var.unobase.requireRole('admin')` checks them.
+- Bans are not used ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
 - `ub.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 
 ## Endpoints
@@ -107,7 +112,7 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 | `auth.external.issuer` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
 | `auth.external.audience` | `shop-api` | Required in external mode: tokens made for another app are refused |
 | `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/api/auth/config`) | Required in external mode |
-| `auth.external.roles-claim` | `realm_access.roles` | None: no roles |
+| `auth.external.roles-claim` | `realm_access.roles` | None: the app's own roles, in `ub.user.role` |
 | `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/api/auth/config`; must include `openid` |
 
 - The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `auth.mode: external` are an error too.
@@ -136,7 +141,7 @@ In the demo, `main.ts` reads `/api/auth/config` before starting, and the app sho
 ## Development and tests
 
 - **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `auth` lines of the demo's `unobase/unobase-local.yaml` (commented out: `mode: external`, `external:`). CI also serves the same frontend as a second app, with the client `demo-two`, at port `…08`.
-- **Integration tests** (`framework/packages/auth/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); roles in SQL and `grant_role` refused; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
+- **Integration tests** (`framework/packages/auth/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); the token's roles in SQL, and the app's own; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
 - **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a live channel with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
 
 ## Later

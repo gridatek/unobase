@@ -109,7 +109,7 @@ COMMENT ON TYPE public.order_line IS E'An order, with its product.\n@not-null id
 COMMENT ON COLUMN public.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
 
 -- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
-COMMENT ON FUNCTION fn.admin_users(text) IS E'Admins: the users.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}}';
+COMMENT ON FUNCTION fn.all_orders() IS E'Admins: the orders.\n@not-null\n@schema lines {"type": "array", "items": {"type": "object", "properties": {"product": {"type": "string"}}, "required": ["product"]}}';
 COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
 ```
 
