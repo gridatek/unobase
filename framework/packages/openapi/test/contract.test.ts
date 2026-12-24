@@ -75,7 +75,11 @@ test('an operation with a request body lists its 413 payload_too_large', () => {
 
 test("the HTTP error codes: what the features send is ErrorCode's list, no more, no less", () => {
   // live.ts's codes are the socket's (LiveErrorCode, below).
-  const http = SOURCES.filter(({ file }) => !file.endsWith(LIVE_FILE));
+  // Better Auth's APIError is the answer of its own endpoints (OAuth's invalid_grant), not of ours.
+  const http = SOURCES.filter(({ file }) => !file.endsWith(LIVE_FILE)).map(({ file, text }) => ({
+    file,
+    text: text.replace(/new APIError\([^)]*\)/g, ''),
+  }));
   const sent = http.flatMap(({ file, text }) => [
     ...all(text, /ApiError\.\w+\(\s*'([a-z_]+)'/g),
     ...all(text, /new ApiError\(\s*\d+,\s*'([a-z_]+)'/g),
