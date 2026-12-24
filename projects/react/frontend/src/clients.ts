@@ -8,13 +8,8 @@ import { type ReactFunctions, values } from './types';
 /** Where the backend is (unobase frontend-config writes it). */
 const { backendUrl } = (await (await fetch('/config.json')).json()) as { backendUrl: string };
 
-/** Login: Better Auth's own client. Unobase's backend serves Better Auth at /auth. */
-export const authClient = createAuthClient({
-  baseURL: backendUrl || window.location.origin,
-  basePath: '/auth',
-  fetchOptions: { credentials: 'include' },
-  plugins: [twoFactorClient(), passkeyClient()],
-});
-
-/** Everything else: the SQL functions, run as the user Better Auth logged in (the same cookie). */
+/** The SQL functions, files and events of the project, as the logged-in user. */
 export const unobase = createClient<ReactFunctions>({ backendUrl, values });
+
+/** Accounts and logins: Better Auth's own client, on the same session. */
+export const authClient = createAuthClient({ ...unobase.authOptions, plugins: [twoFactorClient(), passkeyClient()] });

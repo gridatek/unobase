@@ -17,7 +17,7 @@ import { App } from './app/app';
 // logs users in: its own accounts, or a login server (external mode, docs/auth/external-auth.md).
 async function start(): Promise<void> {
   const { backendUrl, storageUrl, authClientId } = await loadConfig();
-  const auth = await createClient({ backendUrl }).auth.config();
+  const auth = await createClient({ backendUrl }).authConfig();
   await bootstrapApplication(App, {
     ...appConfig,
     providers: [

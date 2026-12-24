@@ -262,10 +262,6 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           const left = await backupCodesLeft(ctx, user.id);
           await db.sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${app}, ${left})`;
         }
-        if (ctx.path === '/passkey/verify-authentication') {
-          const { id } = (ctx.body as { response: { id: string } }).response;
-          await db.sql`UPDATE ub.passkeys SET last_used_at = now() WHERE credential_id = ${id}`;
-        }
         if (ctx.path === '/passkey/verify-registration') {
           const passkey = returned as unknown as { userId: string; name?: string };
           await db.sql`

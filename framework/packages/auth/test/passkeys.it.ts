@@ -1,6 +1,6 @@
 /**
- * What Unobase adds to Better Auth's passkeys (docs/auth/passwordless.md): a confirmed address first, an email to the user, the
- * last use, and the second step they pass. On a real server and PostgreSQL migrated by Flyway with the demo's db/ folder,
+ * What Unobase adds to Better Auth's passkeys (docs/auth/passwordless.md): a confirmed address first, an email to the user,
+ * and the second step they pass. On a real server and PostgreSQL migrated by Flyway with the demo's db/ folder,
  * with a software authenticator (soft-authenticator.ts). Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ async function login(browser: Device, authenticator: SoftAuthenticator, bend: Be
   return browser.post('/auth/passkey/verify-authentication', { response });
 }
 
-test('add one: an email says so; log in with it: a second step passed, and its last use kept', async () => {
+test('add one: an email says so; log in with it: a second step passed', async () => {
   const { id, email, browser } = await newUser();
   const authenticator = new SoftAuthenticator(APP);
   const added = await add(browser, authenticator, 'My laptop');
@@ -77,8 +77,6 @@ test('add one: an email says so; log in with it: a second step passed, and its l
   const { data } = await phone.auth.getSession();
   assert.equal(data?.user.id, id);
   assert.equal((data?.session as { twoFactor?: boolean }).twoFactor, true);
-  const [row] = await db.owner`SELECT last_used_at FROM ub.passkeys WHERE user_id = ${id}`;
-  assert.notEqual(row!['last_used_at'], null);
 });
 
 test('adding one needs a confirmed address, and a login less than a day old', async () => {

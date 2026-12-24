@@ -60,7 +60,8 @@ export class App {
   /** Logged in on this app (not just dev mode from this machine): the logout button. */
   protected readonly loggedIn = signal(false);
   private readonly api = inject(AdminApi);
-  private readonly auth = inject(Api).client.auth;
+  private readonly external = inject(Api).client.external;
+  private readonly auth = inject(Api).auth;
 
   constructor() {
     void this.check();
@@ -68,7 +69,10 @@ export class App {
 
   protected async check(): Promise<void> {
     // First: back from the login server (external mode), the client takes its token; else, the session cookie's user.
-    this.loggedIn.set((await this.auth.me().catch(() => null)) !== null);
+    const user = this.external
+      ? await this.external.user().catch(() => null)
+      : (await this.auth.getSession()).data?.user;
+    this.loggedIn.set(!!user);
     try {
       this.project.set((await this.api.overview()).project);
       this.access.set('admin');
@@ -79,7 +83,8 @@ export class App {
   }
 
   protected async logout(): Promise<void> {
-    await this.auth.logout();
+    if (this.external) await this.external.logout();
+    else await this.auth.signOut();
     this.project.set('');
     await this.check();
   }

@@ -74,8 +74,7 @@ CREATE TABLE ub.passkeys (
     transports    text,
     name          text,
     aaguid        text,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    last_used_at  timestamptz
+    created_at    timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX passkeys_user_id_idx ON ub.passkeys (user_id);

@@ -37,7 +37,7 @@ export class App implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     // Logged out on the login server: the backend refuses the token at once (back-channel logout,
     // docs/auth/external-auth.md), and the client tells us.
-    this.client.auth.onLoggedOut(() => {
+    this.client.onLoggedOut(() => {
       this.stopEvents?.();
       this.user.set(null);
       this.notice.set(null);
@@ -45,9 +45,9 @@ export class App implements OnInit, OnDestroy {
     });
     try {
       // Back from the login server without logging in (the user refused, for example).
-      const refused = await this.client.auth.loginError();
+      const refused = await this.client.external!.loginError();
       if (refused) this.error.set(refused.message);
-      const user = await this.client.auth.me();
+      const user = await this.client.external!.user();
       this.user.set(user);
       if (user) await this.load();
     } catch (e) {
@@ -83,11 +83,11 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected async login(): Promise<void> {
-    await this.client.auth.login();
+    await this.client.external!.login();
   }
 
   protected async logout(): Promise<void> {
-    await this.run(() => this.client.auth.logout());
+    await this.run(() => this.client.external!.logout());
   }
 
   protected async order(product: ProductTypeRow): Promise<void> {

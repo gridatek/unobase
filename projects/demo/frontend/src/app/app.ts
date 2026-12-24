@@ -1,8 +1,9 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
-import type { LiveChannel, LoginResult } from '@unobase/client';
+import type { LiveChannel } from '@unobase/client';
 import { toDataURL } from 'qrcode';
 
 import {
+  answer,
   Api,
   EXTERNAL_AUTH,
   LoginMethod,
@@ -20,7 +21,7 @@ interface AdminOverview {
   projects: number;
 }
 
-/** The messages for the errors a provider login comes back with (`?error=<code>`, docs/auth/social-login.md). */
+/** The messages for the errors a provider login or an email's link comes back with (`?error=<code>`). */
 const LOGIN_ERRORS: Record<string, string> = {
   access_denied: 'Login cancelled.',
   account_not_linked:
@@ -29,7 +30,11 @@ const LOGIN_ERRORS: Record<string, string> = {
   account_already_linked_to_different_user:
     'This provider account is already linked to another user.',
   email_does_not_match: "The provider account's email address isn't yours.",
+  INVALID_TOKEN: 'This link does not work any more: ask for a new one.',
+  TOKEN_EXPIRED: 'This link has expired: ask for a new one.',
 };
+/** Where the links that confirm an address come back to. */
+const CONFIRMED_PAGE = '/?confirmed';
 
 /** A lobby message: a live broadcast, not stored. */
 interface LobbyMessage {
@@ -44,6 +49,8 @@ interface LobbyMessage {
 })
 export class App implements OnInit {
   private readonly client = inject(Api).client;
+  /** Accounts and logins: Better Auth's own client. */
+  private readonly auth = inject(Api).auth;
 
   /** External mode (docs/auth/external-auth.md): users log in at the login server (Keycloak); no forms here. */
   protected readonly externalAuth = inject(EXTERNAL_AUTH);
@@ -59,7 +66,7 @@ export class App implements OnInit {
   /** The token of the password reset email's link, while its page (/reset-password) is open. */
   protected readonly resetToken = signal<string | null>(null);
 
-  /** The ways to log in the backend offers (GET /auth/providers): the password form and a button per provider. */
+  /** The ways to log in the backend offers (client.authConfig()): the password form and a button per provider. */
   protected readonly passwordLogin = signal(true);
   protected readonly providers = signal<{ id: string; name: string }[]>([]);
   /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
@@ -77,9 +84,9 @@ export class App implements OnInit {
 
   /** Two-factor authentication is on (docs/auth/two-factor.md). */
   protected readonly twoFactorOn = signal(false);
-  /** A login waiting for its code: the ticket of the two-factor challenge. */
-  protected readonly twoFactorTicket = signal<string | null>(null);
-  /** The code typed for the second step (or to turn two-factor off). */
+  /** A login waiting for its code. */
+  protected readonly codeAsked = signal(false);
+  /** The code typed for the second step. */
   protected readonly twoFactorCode = signal('');
   /** The second step with a recovery code instead of the authenticator app. */
   protected readonly useRecoveryCode = signal(false);
@@ -87,6 +94,7 @@ export class App implements OnInit {
   protected readonly twoFactorSetup = signal<{
     qrCode: string;
     secret: string;
+    recoveryCodes: string[];
   } | null>(null);
   /** The recovery codes, shown once after turning it on (or making new ones). */
   protected readonly recoveryCodes = signal<string[]>([]);
@@ -95,7 +103,7 @@ export class App implements OnInit {
   protected readonly password = signal('');
 
   /** Where I am logged in (docs/auth/account.md). */
-  protected readonly sessions = signal<UserSession[]>([]);
+  protected readonly sessions = signal<(UserSession & { current: boolean })[]>([]);
   protected readonly newEmail = signal('');
   protected readonly newPassword = signal('');
 
@@ -120,45 +128,37 @@ export class App implements OnInit {
   async ngOnInit(): Promise<void> {
     // Back from a provider with an error (/login?error=…): shown once loaded, the address bar goes back to /.
     const loginError = this.loginError();
+    const confirmed = new URLSearchParams(location.search).has('confirmed');
+    if (confirmed) history.replaceState(null, '', '/');
     await this.run(async () => {
-      if (this.externalAuth) {
-        // Back from the login server, or a tab already logged in: the client has the token.
-        const user = await this.client.auth.me();
-        this.user.set(user);
-        if (user) {
-          this.listen();
-          this.lobbyChannel?.track({ name: user.email });
-          await this.loadData();
-        }
-        return;
-      }
-      const [user, ways] = await Promise.all([
-        this.client.auth.me(),
-        this.client.auth.providers(),
-      ]);
+      const [user, ways] = await Promise.all([this.currentUser(), this.client.authConfig()]);
+      this.user.set(user);
+      if (user) await this.afterLogin();
+      if (ways.mode === 'external') return;
       this.passwordLogin.set(ways.password);
       this.emailLoginOn.set(ways.emailLogin);
-      this.passkeysOn.set(ways.passkeys && this.client.auth.passkeys.supported);
+      this.passkeysOn.set(ways.passkeys && 'PublicKeyCredential' in window);
       this.twoFactorOn.set(ways.twoFactor);
       this.providers.set(ways.providers);
-      this.user.set(user);
-      if (user) {
-        this.listen();
-        this.lobbyChannel?.track({ name: user.email });
-        await this.loadData();
-      }
+      if (user) await this.loadPasskeys();
+      await this.openEmailLink();
     });
-    // After the user: confirming the address updates the banner of a logged-in user.
-    await this.run(() => this.openEmailLink());
+    if (confirmed && !loginError) this.notice.set('Your email address is confirmed.');
     if (loginError) this.error.set(loginError);
     this.loading.set(false);
+  }
+
+  /** Who is logged in, with their roles; null for a visitor. */
+  private async currentUser(): Promise<User | null> {
+    if (this.client.external) return this.client.external.user();
+    return ((await answer(this.auth.getSession()))?.user ?? null) as User | null;
   }
 
   /** Email login (docs/auth/passwordless.md): a code by email; the form for it is shown. */
   protected sendLoginCode(): Promise<void> {
     return this.run(async () => {
       const email = this.email().trim();
-      await this.client.auth.emailLogin(email);
+      await answer(this.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
       this.codeSentTo.set(email);
       this.code.set('');
       this.notice.set(
@@ -169,10 +169,7 @@ export class App implements OnInit {
 
   protected verifyLoginCode(): Promise<void> {
     return this.run(async () => {
-      const result = await this.client.auth.verifyEmailLogin({
-        email: this.codeSentTo()!,
-        code: this.code().trim(),
-      });
+      const result = await answer(this.auth.signIn.emailOtp({ email: this.codeSentTo()!, otp: this.code().trim() }));
       this.codeSentTo.set(null);
       this.code.set('');
       await this.loggedIn(result);
@@ -181,55 +178,56 @@ export class App implements OnInit {
 
   /** External mode: to the login server's page, and back logged in (or straight back, when another app logged in). */
   protected loginExternal(): Promise<void> {
-    return this.run(() => this.client.auth.login());
+    return this.run(() => this.client.external!.login());
   }
 
   /** Logs in with a provider (docs/auth/social-login.md): the page leaves for the provider's, and comes back logged in. */
-  protected loginWith(provider: string): void {
-    this.client.auth.loginWith(provider);
+  protected loginWith(provider: string): Promise<void> {
+    return this.run(async () => {
+      await answer(this.auth.signIn.social({ provider, callbackURL: '/', errorCallbackURL: '/login' }));
+    });
   }
 
   /** Adds a provider to the logged-in user: the page leaves for the provider's, and comes back here, linked. */
   protected link(provider: string): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.link(provider, { redirect: '/' });
+      await answer(this.auth.linkSocial({ provider, callbackURL: '/', errorCallbackURL: '/' }));
     });
   }
 
   /** Logs in with a passkey: the browser or the device asks which one, and for Face ID, a fingerprint or the PIN. */
   protected loginWithPasskey(): Promise<void> {
     return this.run(async () => {
-      const session = await this.client.auth.passkeys.login();
-      this.user.set(session.user);
-      await this.afterLogin();
+      await answer(this.auth.signIn.passkey());
+      await this.loggedIn();
     });
   }
 
   protected addPasskey(): Promise<void> {
     return this.run(async () => {
-      const added = await this.client.auth.passkeys.add();
+      await answer(this.auth.passkey.addPasskey());
       await this.loadPasskeys();
-      this.notice.set(`Passkey "${added.name}" added: you can log in with it.`);
+      this.notice.set('Passkey added: you can log in with it.');
     });
   }
 
   protected renamePasskey(passkey: Passkey, name: string): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.passkeys.rename(passkey.id, name);
+      await answer(this.auth.passkey.updatePasskey({ id: passkey.id, name }));
       await this.loadPasskeys();
     });
   }
 
   protected removePasskey(passkey: Passkey): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.passkeys.remove(passkey.id);
+      await answer(this.auth.passkey.deletePasskey({ id: passkey.id }));
       await this.loadPasskeys();
     });
   }
 
   protected unlink(method: LoginMethod): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.unlink(method.id);
+      await answer(this.auth.unlinkAccount({ accountId: method.id }));
       await this.loadLoginMethods();
     });
   }
@@ -242,12 +240,12 @@ export class App implements OnInit {
 
   /** The logged-in user has a password (`credential`), as a way to log in. */
   protected loginMethodsHavePassword(): boolean {
-    return this.loginMethods().some((m) => m.provider === 'credential');
+    return this.loginMethods().some((m) => m.providerId === 'credential');
   }
 
   /** The providers that are on and not linked yet to the logged-in user. */
   protected linkable(): { id: string; name: string }[] {
-    const linked = new Set(this.loginMethods().map((m) => m.provider));
+    const linked = new Set(this.loginMethods().map((m) => m.providerId));
     return this.providers().filter((p) => !linked.has(p.id));
   }
 
@@ -260,25 +258,28 @@ export class App implements OnInit {
 
   protected signup(): Promise<void> {
     return this.run(async () => {
-      const signup = await this.client.auth.signup(
-        this.email(),
-        this.password(),
+      const signup = await answer(
+        this.auth.signUp.email({
+          email: this.email(),
+          password: this.password(),
+          name: '',
+          callbackURL: CONFIRMED_PAGE,
+        }),
       );
-      if (signup.token === undefined) {
+      if (signup.token === null) {
         // The backend requires a confirmed address before the first login (auth.require-verified-email).
         this.notice.set(
           'Account created: open the link we sent you by email, then log in.',
         );
         return;
       }
-      this.user.set(signup.user);
-      await this.afterLogin();
+      await this.loggedIn();
     });
   }
 
   protected forgotPassword(): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.forgotPassword(this.email());
+      await answer(this.auth.requestPasswordReset({ email: this.email() }));
       this.notice.set(
         'If an account has this address, we sent it a link to choose a new password.',
       );
@@ -287,7 +288,7 @@ export class App implements OnInit {
 
   protected resetPassword(): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.resetPassword(this.resetToken()!, this.password());
+      await answer(this.auth.resetPassword({ token: this.resetToken()!, newPassword: this.password() }));
       this.resetToken.set(null);
       this.password.set('');
       this.notice.set('Your password is changed: log in with it.');
@@ -296,62 +297,43 @@ export class App implements OnInit {
 
   protected resendVerification(): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.resendVerification();
+      await answer(this.auth.sendVerificationEmail({ email: this.user()!.email, callbackURL: CONFIRMED_PAGE }));
       this.notice.set('We sent you a new link.');
     });
   }
 
   /**
-   * The pages the links in emails open (docs/auth/authentication.md, docs/auth/passwordless.md): /verify-email?token=… confirms
-   * the address at once; /reset-password?token=… shows the new password form; /email-login?email=…&code=… logs in
-   * (a page that posts the code, not a link that logs in by itself: mail scanners open links). The address bar goes
-   * back to / after.
+   * The pages the links in emails open: /reset-password?token=… (docs/auth/authentication.md) shows the new password
+   * form; /email-login?email=…&code=… (docs/auth/passwordless.md) logs in (a page that posts the code, not a link that
+   * logs in by itself: mail scanners open links). The address bar goes back to / after.
    */
   private async openEmailLink(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    const page = location.pathname;
-    const email = params.get('email');
-    const code = params.get('code');
-    if (page === '/email-login' && email && code) {
+    const [token, email, code] = [params.get('token'), params.get('email'), params.get('code')];
+    if (location.pathname === '/reset-password' && token) {
       history.replaceState(null, '', '/');
-      await this.loggedIn(
-        await this.client.auth.verifyEmailLogin({ email, code }),
-      );
-      return;
-    }
-    const token = params.get('token');
-    if (!token || (page !== '/verify-email' && page !== '/reset-password')) {
-      return;
-    }
-    history.replaceState(null, '', '/');
-    if (page === '/reset-password') {
       this.resetToken.set(token);
-      return;
+    } else if (location.pathname === '/email-login' && email && code) {
+      history.replaceState(null, '', '/');
+      await this.loggedIn(await answer(this.auth.signIn.emailOtp({ email, otp: code })));
     }
-    const verified = await this.client.auth.verifyEmail(token);
-    if (this.user()?.id === verified.id) {
-      this.user.set(verified);
-    }
-    this.notice.set('Your email address is confirmed.');
   }
 
   protected login(): Promise<void> {
     return this.run(async () => {
-      await this.loggedIn(
-        await this.client.auth.login(this.email(), this.password()),
-      );
+      await this.loggedIn(await answer(this.auth.signIn.email({ email: this.email(), password: this.password() })));
     });
   }
 
   /** A login's answer: the session, or the code step when two-factor is on for the account (docs/auth/two-factor.md). */
-  private async loggedIn(result: LoginResult): Promise<void> {
-    if ('ticket' in result) {
-      this.twoFactorTicket.set(result.ticket);
+  private async loggedIn(result: object = {}): Promise<void> {
+    if ('twoFactorRedirect' in result) {
+      this.codeAsked.set(true);
       this.twoFactorCode.set('');
       this.useRecoveryCode.set(false);
       return;
     }
-    this.user.set(result.user);
+    this.user.set(await this.currentUser());
     await this.afterLogin();
   }
 
@@ -359,47 +341,42 @@ export class App implements OnInit {
   protected verifyTwoFactor(): Promise<void> {
     return this.run(async () => {
       const code = this.twoFactorCode().trim();
-      const session = await this.client.auth
-        .verifyTwoFactor(
-          this.twoFactorTicket(),
-          this.useRecoveryCode() ? { recoveryCode: code } : { code },
-        )
-        .catch((e: unknown) => {
-          // Expired, used, or too many wrong codes: back to the login form.
-          if ((e as { code?: string }).code !== 'invalid_code') {
-            this.twoFactorTicket.set(null);
-          }
-          throw e;
-        });
-      this.twoFactorTicket.set(null);
+      const { error } = this.useRecoveryCode()
+        ? await this.auth.twoFactor.verifyBackupCode({ code })
+        : await this.auth.twoFactor.verifyTotp({ code });
+      if (error) {
+        // Expired, or too many wrong codes: back to the login form.
+        if (!['INVALID_CODE', 'INVALID_BACKUP_CODE'].includes(error.code ?? '')) this.codeAsked.set(false);
+        throw new Error(error.message);
+      }
+      this.codeAsked.set(false);
       this.twoFactorCode.set('');
-      this.user.set(session.user);
-      await this.afterLogin();
+      await this.loggedIn();
     });
   }
 
   /** Two-factor setup: the QR code to scan with the authenticator app. The password when the account has one. */
   protected setUpTwoFactor(): Promise<void> {
     return this.run(async () => {
-      const password = this.loginMethodsHavePassword()
-        ? this.password()
-        : undefined;
-      const { otpauthUrl, secret } =
-        await this.client.auth.twoFactor.setup(password);
-      this.twoFactorSetup.set({ qrCode: await toDataURL(otpauthUrl), secret });
+      const setup = await answer(this.auth.twoFactor.enable(this.currentPassword()));
+      if (setup.method !== 'totp') return;
+      this.twoFactorSetup.set({
+        qrCode: await toDataURL(setup.totpURI),
+        secret: new URL(setup.totpURI).searchParams.get('secret')!,
+        recoveryCodes: setup.backupCodes,
+      });
       this.twoFactorCode.set('');
     });
   }
 
   protected enableTwoFactor(): Promise<void> {
     return this.run(async () => {
-      this.recoveryCodes.set(
-        await this.client.auth.twoFactor.enable(this.twoFactorCode().trim()),
-      );
+      await answer(this.auth.twoFactor.verifyTotp({ code: this.twoFactorCode().trim() }));
+      this.recoveryCodes.set(this.twoFactorSetup()!.recoveryCodes);
       this.twoFactorSetup.set(null);
       this.twoFactorCode.set('');
       this.password.set('');
-      this.user.set(await this.client.auth.me());
+      this.user.set(await this.currentUser());
       this.notice.set(
         'Two-factor authentication is on. Keep your recovery codes somewhere safe.',
       );
@@ -408,62 +385,60 @@ export class App implements OnInit {
 
   protected disableTwoFactor(): Promise<void> {
     return this.run(async () => {
-      const password = this.loginMethodsHavePassword()
-        ? this.password()
-        : undefined;
-      await this.client.auth.twoFactor.disable(
-        { code: this.twoFactorCode().trim() },
-        password,
-      );
-      this.twoFactorCode.set('');
+      await answer(this.auth.twoFactor.disable(this.currentPassword()));
       this.password.set('');
       this.recoveryCodes.set([]);
-      this.user.set(await this.client.auth.me());
+      this.user.set(await this.currentUser());
       this.notice.set('Two-factor authentication is off.');
     });
   }
 
   protected newRecoveryCodes(): Promise<void> {
     return this.run(async () => {
-      const password = this.loginMethodsHavePassword()
-        ? this.password()
-        : undefined;
-      this.recoveryCodes.set(
-        await this.client.auth.twoFactor.recoveryCodes(
-          this.twoFactorCode().trim(),
-          password,
-        ),
-      );
-      this.twoFactorCode.set('');
+      const { backupCodes } = await answer(this.auth.twoFactor.generateBackupCodes(this.currentPassword()));
+      this.recoveryCodes.set(backupCodes);
       this.password.set('');
     });
   }
 
   protected saveName(name: string): Promise<void> {
     return this.run(async () => {
-      this.user.set(await this.client.auth.updateUser({ name }));
+      await answer(this.auth.updateUser({ name }));
+      this.user.set(await this.currentUser());
       this.notice.set('Saved.');
     });
   }
 
-  /** The password when the account has one; else the backend asks for a recent login. */
-  private currentPassword(): string | undefined {
-    return this.loginMethodsHavePassword() ? this.password() : undefined;
+  /** The password when the account has one; else the backend asks for a recent login (its type wants one always). */
+  private currentPassword(): { password: string } {
+    return (this.loginMethodsHavePassword() ? { password: this.password() } : {}) as { password: string };
   }
 
   protected changeEmail(): Promise<void> {
     return this.run(async () => {
-      const email = this.newEmail().trim();
-      await this.client.auth.changeEmail({ email, password: this.currentPassword() });
+      const newEmail = this.newEmail().trim();
+      const { email, emailVerified } = this.user()!;
+      await answer(this.auth.changeEmail({ newEmail, callbackURL: CONFIRMED_PAGE }));
       this.newEmail.set('');
-      this.password.set('');
-      this.notice.set(`Open the link we sent to ${email} to use it.`);
+      // A confirmed address agrees first; one never confirmed is changed at once.
+      this.notice.set(
+        emailVerified
+          ? `Open the link we sent to ${email}, then the one we send to ${newEmail}.`
+          : `Open the link we sent to ${newEmail}.`,
+      );
+      this.user.set(await this.currentUser());
     });
   }
 
   protected changePassword(): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.changePassword({ password: this.currentPassword(), newPassword: this.newPassword() });
+      await answer(
+        this.auth.changePassword({
+          currentPassword: this.password(),
+          newPassword: this.newPassword(),
+          revokeOtherSessions: true,
+        }),
+      );
       this.newPassword.set('');
       this.password.set('');
       this.notice.set('Your password is changed. Your other devices are logged out.');
@@ -473,7 +448,7 @@ export class App implements OnInit {
 
   protected endSession(session: UserSession): Promise<void> {
     return this.run(async () => {
-      await this.client.auth.endSession(session.id);
+      await answer(this.auth.revokeSession({ token: session.token }));
       await this.loadSessions();
     });
   }
@@ -482,10 +457,7 @@ export class App implements OnInit {
     if (!confirm('Delete your account and everything in it? This cannot be undone.')) return Promise.resolve();
     return this.run(async () => {
       this.lobbyChannel?.untrack();
-      await this.client.auth.deleteAccount({
-        password: this.currentPassword(),
-        ...(this.user()?.twoFactor && { code: this.twoFactorCode().trim() }),
-      });
+      await answer(this.auth.deleteUser(this.currentPassword()));
       this.forget();
       this.notice.set('Your account is deleted.');
     });
@@ -495,7 +467,8 @@ export class App implements OnInit {
     return this.run(async () => {
       // Out of the lobby's members (the next login may be someone else).
       this.lobbyChannel?.untrack();
-      await this.client.auth.logout();
+      if (this.client.external) await this.client.external.logout();
+      else await answer(this.auth.signOut());
       this.forget();
     });
   }
@@ -638,17 +611,18 @@ export class App implements OnInit {
 
   private async loadSessions(): Promise<void> {
     if (this.externalAuth) return; // the login server has them
-    this.sessions.set(await this.client.auth.sessions());
+    const [current, sessions] = [await answer(this.auth.getSession()), await answer(this.auth.listSessions())];
+    this.sessions.set(sessions.map((s) => ({ ...s, current: s.token === current?.session.token })));
   }
 
   private async loadPasskeys(): Promise<void> {
     if (!this.passkeysOn()) return;
-    this.passkeys.set(await this.client.auth.passkeys.list());
+    this.passkeys.set(await answer(this.auth.passkey.listUserPasskeys()));
   }
 
   private async loadLoginMethods(): Promise<void> {
     if (this.externalAuth) return; // the login server has them
-    this.loginMethods.set(await this.client.auth.loginMethods());
+    this.loginMethods.set(await answer(this.auth.listAccounts()));
   }
 
   /** Only for admins: the role is in the user (`roles`), and the SQL function checks it again. */

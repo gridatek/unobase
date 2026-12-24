@@ -26,13 +26,13 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     // A call refused with 401: the session ended, or its access was taken back and the token can't be refreshed.
-    this.client.auth.onLoggedOut(() => {
+    this.client.onLoggedOut(() => {
       this.user.set(null);
       this.error.set('You were logged out.');
     });
     try {
       // Back from the login server without logging in: refused on the consent page (access_denied), for example.
-      const refused = await this.client.auth.loginError();
+      const refused = await this.client.external!.loginError();
       if (refused) {
         this.error.set(
           refused.code === 'access_denied'
@@ -40,7 +40,7 @@ export class App implements OnInit {
             : refused.message,
         );
       }
-      const user = await this.client.auth.me();
+      const user = await this.client.external!.user();
       this.user.set(user);
       if (user) this.wishes.set(await this.client.rpc('my_wishes'));
     } catch (e) {
@@ -60,11 +60,11 @@ export class App implements OnInit {
   }
 
   protected async login(): Promise<void> {
-    await this.client.auth.login();
+    await this.client.external!.login();
   }
 
   protected async logout(): Promise<void> {
-    await this.run(() => this.client.auth.logout());
+    await this.run(() => this.client.external!.logout());
   }
 
   protected async addWish(): Promise<void> {

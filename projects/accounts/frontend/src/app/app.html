@@ -10,8 +10,8 @@
   } @else if (!user()) {
     <section class="card">
       <h2>Log in</h2>
-      @if (loginRequest) {
-        <p class="muted" data-testid="login-request">To continue to {{ loginRequest.clientId }}.</p>
+      @if (sentBy) {
+        <p class="muted" data-testid="login-request">To continue to {{ sentBy }}.</p>
       }
       <form (submit)="$event.preventDefault(); login()">
         <label>
@@ -62,7 +62,7 @@
           @for (app of consents(); track app.clientId) {
             <li class="row spread">
               <span>{{ app.name }}</span>
-              <button type="button" (click)="withdraw(app.clientId)" [attr.data-testid]="'withdraw-' + app.clientId">
+              <button type="button" (click)="withdraw(app.id)" [attr.data-testid]="'withdraw-' + app.clientId">
                 Remove access
               </button>
             </li>
