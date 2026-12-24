@@ -95,12 +95,12 @@ test('dev mode: the admin API, on its own port, from this machine without loggin
 
 test('outside dev mode: a user of the project who logs in on it, with the admin role', async () => {
   assert.equal((await at(PROD, '/admin/api/overview')).status, 401);
-  const signedUp = await at(PROD, '/auth/signup', {
+  const signedUp = await at(PROD, '/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `builder-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email: `builder-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
-  assert.equal(signedUp.status, 201);
+  assert.equal(signedUp.status, 200);
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
   const headers = { Authorization: `Bearer ${token}` };
   assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 403);

@@ -90,11 +90,11 @@ async function json<T = any>(path: string): Promise<T> {
 
 async function signup(): Promise<{ id: string; email: string }> {
   const email = `admin-${randomUUID()}@example.com`;
-  const response = await call('/auth/signup', {
+  const response = await call('/auth/sign-up/email', {
     method: 'POST',
-    body: JSON.stringify({ email, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
   });
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 200);
   const body = (await response.json()) as { user: { id: string } };
   return { id: body.user.id, email };
 }
@@ -109,12 +109,12 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
   ];
   // A user of the project, logged in on the backend outside dev mode.
   const email = `staff-${randomUUID()}@example.com`;
-  const signedUp = await checkedFetch(url(prod, '/auth/signup'), {
+  const signedUp = await checkedFetch(url(prod, '/auth/sign-up/email'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
   });
-  assert.equal(signedUp.status, 201);
+  assert.equal(signedUp.status, 200);
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
   const as = (path: string) => checkedFetch(url(prod, path), { headers: { Authorization: `Bearer ${token}` } });
 

@@ -12,10 +12,12 @@ info:
     (docs/database/openapi.md). Here, `POST /rpc/{function}` describes what every function has in common.
 
     Errors are always `{"error": code, "message": text}`, where `code` is stable (clients branch on it) and
-    `message` is for people.
+    `message` is for people. Better Auth's are `{"code": CODE, "message": text}`.
 
-    Login: signup and login set an HttpOnly session cookie and also return the token. Send either the cookie
-    (browsers, same origin) or `Authorization: Bearer <token>`.
+    Accounts and logins are Better Auth's own endpoints, under `/auth` (https://better-auth.com/docs): the ones every app
+    uses are here; the others (passkeys, two-factor, the account's settings, sessions…) are in its documentation. Signing
+    up and logging in set an HttpOnly session cookie, and also give the token in the `set-auth-token` header. Send either
+    the cookie (browsers) or `Authorization: Bearer <token>`.
   license:
     name: MIT
     identifier: MIT
@@ -23,7 +25,7 @@ info:
 tags:
   - name: health
   - name: auth
-    description: Email and password accounts, sessions (docs/auth/authentication.md)
+    description: Accounts and sessions, Better Auth's endpoints (docs/auth/authentication.md)
   - name: rpc
     description: What every SQL function endpoint has in common (docs/get-started/backend.md)
   - name: functions
@@ -60,297 +62,169 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
-  /auth/signup:
+  /auth/sign-up/email:
     post:
       tags: [auth]
-      operationId: signup
+      operationId: signUpEmail
       summary: Create an account and log in
       description: |
-        Also sends the verification email (`/verify-email` page of `frontend.url`). When
-        `auth.require-verified-email` is true, no session is started: the answer has no `token` and sets no cookie.
+        Also sends the verification email. When `auth.require-verified-email` is true, no session is started: `token` is
+        null and no cookie is set.
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/NewAccount' }
-      responses:
-        '201':
-          description: The account is created and the session started (also set as a cookie)
-          headers:
-            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Signup' }
-        '400':
-          description: '`invalid_body`, `invalid_email`, `invalid_name`, `weak_password` (under 8 characters) or `password_too_long` (over 128 characters)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '409':
-          description: '`email_taken`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/login:
-    post:
-      tags: [auth]
-      operationId: login
-      summary: Log in
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/Credentials' }
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                name: { type: string, description: May be empty }
+                image: { type: string, description: "Their picture's address" }
+                callbackURL: { type: string, description: 'The page the link of the verification email opens (default `/`)' }
+              required: [email, password, name]
       responses:
         '200':
-          description: The session is started (also set as a cookie)
+          description: The account is created and the session started
           headers:
             Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+            set-auth-token: { $ref: '#/components/headers/SessionToken' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoggedIn' }
+        '400': { $ref: '#/components/responses/AuthRefused' }
+        '403': { $ref: '#/components/responses/AuthRefused' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/AuthRefused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/sign-in/email:
+    post:
+      tags: [auth]
+      operationId: signInEmail
+      summary: Log in
+      description: |
+        With two-factor on, the answer is `{"twoFactorRedirect": true}` and no session is started yet: the code goes to
+        `POST /auth/two-factor/verify-totp` (docs/auth/two-factor.md).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                rememberMe: { type: boolean, description: 'false: the session ends with the browser' }
+              required: [email, password]
+      responses:
+        '200':
+          description: The session is started, or the second step asked for
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+            set-auth-token: { $ref: '#/components/headers/SessionToken' }
           content:
             application/json:
               schema:
-                oneOf:
-                  - { $ref: '#/components/schemas/Session' }
-                  - { $ref: '#/components/schemas/TwoFactorChallenge' }
-        '400':
-          description: '`invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+                anyOf:
+                  - { $ref: '#/components/schemas/LoggedIn' }
+                  - type: object
+                    properties: { twoFactorRedirect: { type: boolean, const: true } }
+                    required: [twoFactorRedirect]
+        '400': { $ref: '#/components/responses/AuthRefused' }
         '401':
-          description: '`invalid_credentials`: unknown email or wrong password (the same answer for both)'
+          description: '`INVALID_EMAIL_OR_PASSWORD`: unknown email or wrong password (the same answer for both)'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema: { $ref: '#/components/schemas/AuthError' }
         '403':
-          description: '`email_not_verified`: the right password, but the address is not confirmed yet (only when `auth.require-verified-email` is true)'
+          description: '`EMAIL_NOT_VERIFIED`: the right password, but the address is not confirmed yet (only when `auth.require-verified-email` is true); or a page of another site'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema: { $ref: '#/components/schemas/AuthError' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /auth/logout:
+  /auth/sign-out:
     post:
       tags: [auth]
-      operationId: logout
+      operationId: signOut
       summary: End the current session, if any
       security: []
       responses:
-        '204':
+        '200':
           description: Logged out (the session is revoked and the cookie cleared). Also when not logged in.
-
-  /auth/me:
-    get:
-      tags: [auth]
-      operationId: me
-      summary: The logged-in user
-      responses:
-        '200':
-          description: The user of the session
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    patch:
-      tags: [auth]
-      operationId: updateUser
-      summary: Changes the user's name or picture (docs/auth/account.md)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string, maxLength: 200 }
-                image: { type: ['string', 'null'], description: 'The picture: an http(s) address, or null' }
-      responses:
-        '200':
-          description: The user
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '400':
-          description: '`invalid_name`, `invalid_image`, `invalid_body` (nothing to change, or something else)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-
-  /auth/change-password:
-    post:
-      tags: [auth]
-      operationId: changePassword
-      summary: Changes the user's password, or sets a first one (docs/auth/account.md)
-      description: The user's other sessions end; an email tells them.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [newPassword]
-              properties:
-                password: { type: string, description: 'The current one, when the account has a password; without one, a login less than a day old is enough' }
-                newPassword: { type: string, minLength: 8, maxLength: 128 }
-      responses:
-        '204': { description: Changed }
-        '400':
-          description: '`password_required`, `invalid_password`, `weak_password`, `password_too_long`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: 'Email and password login is off (`auth.password-login`)' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/change-email:
-    post:
-      tags: [auth]
-      operationId: changeEmail
-      summary: Emails a link to the new address, which changes it (docs/auth/account.md)
-      description: >-
-        The link opens the frontend's /verify-email page, which calls /auth/verify-email. Nothing changes before; then an
-        email tells the old address. The answer is the same when the new address has an account: its owner gets an email.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-                password: { type: string, description: 'The current one, when the account has a password; without one, a login less than a day old is enough' }
-      responses:
-        '204': { description: Sent }
-        '400':
-          description: '`invalid_email`, `password_required`, `invalid_password`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '409':
-          description: '`same_email`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/sessions:
-    get:
-      tags: [auth]
-      operationId: sessions
-      summary: Where the user is logged in, the last seen first (docs/auth/account.md)
-      responses:
-        '200':
-          description: The sessions, never their tokens
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/UserSession' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    delete:
-      tags: [auth]
-      operationId: endOtherSessions
-      summary: Logs out every session of the user but this one
-      responses:
-        '204': { description: Logged out }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+                type: object
+                properties: { success: { type: boolean } }
+                required: [success]
+        '403': { $ref: '#/components/responses/AuthRefused' }
 
-  /auth/sessions/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    delete:
-      tags: [auth]
-      operationId: endSession
-      summary: Logs out one of the user's sessions
-      responses:
-        '204': { description: Logged out }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404':
-          description: '`not_found`: no such session for this user'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/delete-account:
-    post:
-      tags: [auth]
-      operationId: deleteAccount
-      summary: Deletes the account and what belongs to it, for good (docs/auth/account.md)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                password: { type: string, description: 'The current one, when the account has a password; without one, a login less than a day old is enough' }
-                code: { type: string, description: 'With two-factor on: a current code, or a recoveryCode' }
-                recoveryCode: { type: string }
-      responses:
-        '204': { description: Deleted; the cookie is cleared; an email says so }
-        '400':
-          description: '`password_required`, `invalid_password`, `code_required`, `invalid_code`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '409':
-          description: '`account_in_use`: the app must keep some of its data'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/config:
+  /auth/get-session:
     get:
       tags: [auth]
-      operationId: authConfig
-      summary: How the frontend logs in (docs/auth/external-auth.md)
-      description: >-
-        `default`: the app's own accounts, with the endpoints below. `external`: a login server (Keycloak, any OpenID
-        Connect provider) has the accounts; the frontend logs in there and sends its access token as a Bearer token. In
-        external mode, the auth endpoints but this one and `GET /auth/me` answer 404.
+      operationId: getSession
+      summary: The session and its user, or null for a visitor
       security: []
       responses:
         '200':
-          description: The mode, and in external mode the login server
+          description: The user of the session, with their roles; null when not logged in
           content:
             application/json:
               schema:
                 oneOf:
                   - type: object
-                    required: [mode]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+                      session: { type: object }
+                    required: [user, session]
+                  - type: 'null'
+        '401':
+          description: 'External mode: `unauthorized`, a token the backend refuses'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/config:
+    get:
+      tags: [auth]
+      operationId: authConfig
+      summary: How to log in, for the login page
+      description: >-
+        `default`: the app's own accounts, and the ways to log in that are on. `external`: a login server (Keycloak, any
+        OpenID Connect provider) has the accounts (docs/auth/external-auth.md); the frontend logs in there and sends its
+        access token as a Bearer token. In external mode, the auth endpoints but this one, `GET /auth/get-session` and
+        `POST /auth/backchannel-logout` answer 404.
+      security: []
+      responses:
+        '200':
+          description: The mode, and what is on
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [mode, password, emailLogin, passkeys, twoFactor, providers]
                     properties:
                       mode: { type: string, const: default }
+                      password: { type: boolean, description: Email and password (`auth.password-login`) }
+                      emailLogin: { type: boolean, description: A code sent by email (docs/auth/passwordless.md) }
+                      passkeys: { type: boolean, description: Passkeys (docs/auth/passwordless.md) }
+                      twoFactor: { type: boolean, description: Two-factor authentication (docs/auth/two-factor.md) }
+                      providers:
+                        type: array
+                        description: The login providers that are on (docs/auth/social-login.md)
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, description: For `POST /auth/sign-in/social` }
+                            name: { type: string, description: For the button }
+                          required: [id, name]
+                          additionalProperties: false
                     additionalProperties: false
                   - type: object
                     required: [mode, issuer, clientId, audience, scope]
@@ -363,530 +237,6 @@ paths:
                         description: 'The API the tokens are for, sent as `resource` (docs/auth/login-server.md)'
                       scope: { type: string, examples: [openid email profile] }
                     additionalProperties: false
-
-  /auth/providers:
-    get:
-      tags: [auth]
-      operationId: providers
-      summary: The ways to log in, for the login buttons (docs/auth/social-login.md)
-      security: []
-      responses:
-        '200':
-          description: Email and password login is on or off; the login providers that are on
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [password, emailLogin, passkeys, twoFactor, providers]
-                properties:
-                  password: { type: boolean }
-                  emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/auth/passwordless.md)' }
-                  passkeys: { type: boolean, description: 'Passkeys (docs/auth/passwordless.md)' }
-                  twoFactor: { type: boolean, description: 'Two-factor authentication (docs/auth/two-factor.md)' }
-                  providers:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, name]
-                      properties:
-                        id: { type: string, examples: [google] }
-                        name: { type: string, examples: [Google] }
-
-  /auth/email-login:
-    post:
-      tags: [auth]
-      operationId: emailLogin
-      summary: Sends a login code by email (docs/auth/passwordless.md); only when auth.email-login.enabled is true
-      description: >-
-        The email has a 6-digit code and a link to the frontend's /email-login?email=…&code=… page. Always 204, whether
-        an account has the address or not; at most one email a minute per address; a new code replaces the previous one.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-      responses:
-        '204': { description: Sent, or nothing to send }
-        '400':
-          description: '`invalid_body`, `invalid_email`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Email login is off }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/email-login/verify:
-    post:
-      tags: [auth]
-      operationId: verifyEmailLogin
-      summary: Logs in with the code of the email; an unknown address gets its account (unless auth.email-login.signup is false)
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, code]
-              properties:
-                email: { type: string, format: email }
-                code: { type: string, pattern: '^[0-9]{6}$' }
-      responses:
-        '200':
-          description: The session is started (also set as a cookie); the address is confirmed
-          headers:
-            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - { $ref: '#/components/schemas/Session' }
-                  - { $ref: '#/components/schemas/TwoFactorChallenge' }
-        '400':
-          description: '`invalid_code` (wrong, used or replaced), `code_expired` (after 15 minutes), `too_many_attempts` (5 wrong codes), `invalid_email`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Email login is off }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/two-factor/setup:
-    post:
-      tags: [auth]
-      operationId: twoFactorSetup
-      summary: A new authenticator secret for the logged-in user (docs/auth/two-factor.md); only when auth.two-factor.enabled is true
-      description: >-
-        The `otpauth://` URL (for a QR code) and the secret (to type). Nothing is on until `enable` gets a code from it.
-        Needs the password when the account has one, else a login less than a day old.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                password: { type: string, description: When the account has a password }
-      responses:
-        '200':
-          description: The secret
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  otpauthUrl: { type: string }
-                  secret: { type: string, description: Base32 }
-                required: [otpauthUrl, secret]
-                additionalProperties: false
-        '400':
-          description: '`password_required`, `invalid_password`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Two-factor is off }
-        '409':
-          description: '`already_enabled`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/two-factor/enable:
-    post:
-      tags: [auth]
-      operationId: twoFactorEnable
-      summary: A code from the new secret turns two-factor on; the 10 recovery codes, shown once
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              properties:
-                code: { type: string, pattern: '^[0-9]{6}$' }
-      responses:
-        '200':
-          description: On; the session counts as having passed a second step; an email tells the user
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/RecoveryCodes' }
-        '400':
-          description: '`invalid_code`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Two-factor is off }
-        '409':
-          description: '`setup_required`, `already_enabled`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429':
-          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/two-factor/verify:
-    post:
-      tags: [auth]
-      operationId: twoFactorVerify
-      summary: The second step
-      description: >-
-        With the ticket of a login (`twoFactorRequired`): the session. Without one, on a logged-in session (a user whose
-        role requires two-factor, after a provider login): the same session, now counted as having passed it. A current
-        code (each works once), or a recovery code (used up; an email says how many are left).
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                ticket: { type: string }
-                code: { type: string, pattern: '^[0-9]{6}$' }
-                recoveryCode: { type: string }
-      responses:
-        '200':
-          description: The session (also set as a cookie)
-          headers:
-            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
-        '400':
-          description: '`invalid_code`, `invalid_ticket` (expired or used: log in again), `too_many_attempts` (5 wrong codes on a ticket), `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Two-factor is off }
-        '409':
-          description: '`not_enabled` (no ticket, and two-factor is not on)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429':
-          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes; `too_many_requests`: past `auth.rate-limit.login` a minute from this address'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/two-factor/disable:
-    post:
-      tags: [auth]
-      operationId: twoFactorDisable
-      summary: Turns two-factor off, with a current code or a recovery code; an email tells the user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                code: { type: string, pattern: '^[0-9]{6}$' }
-                recoveryCode: { type: string }
-                password: { type: string, description: When the account has a password }
-      responses:
-        '204': { description: 'Off' }
-        '400':
-          description: '`invalid_code`, `password_required`, `invalid_password`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Two-factor is off }
-        '409':
-          description: '`not_enabled`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429':
-          description: '`too_many_attempts`; `too_many_requests`: past `auth.rate-limit.login` a minute from this address'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/two-factor/recovery-codes:
-    post:
-      tags: [auth]
-      operationId: newRecoveryCodes
-      summary: 10 new recovery codes, with a current code; the old ones stop working
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              properties:
-                code: { type: string, pattern: '^[0-9]{6}$' }
-                password: { type: string, description: When the account has a password }
-      responses:
-        '200':
-          description: The new codes, shown once
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/RecoveryCodes' }
-        '400':
-          description: '`invalid_code`, `password_required`, `invalid_password`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`session_not_fresh` (no password: log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Two-factor is off }
-        '409':
-          description: '`not_enabled`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429':
-          description: '`too_many_attempts`; `too_many_requests`: past `auth.rate-limit.login` a minute from this address'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/passkeys/register/options:
-    post:
-      tags: [auth]
-      operationId: passkeyRegisterOptions
-      summary: Starts adding a passkey to the logged-in user (docs/auth/passwordless.md); only when auth.passkeys.enabled is true
-      description: >-
-        The options for `navigator.credentials.create()`, and the flow to send back with the device's answer (5
-        minutes, once). Needs a confirmed email address and a session less than a day old.
-      responses:
-        '200':
-          description: The options and the flow
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PasskeyCeremony' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: '`email_not_verified`; `session_not_fresh` (log in again)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Passkeys are off }
-
-  /auth/passkeys/register:
-    post:
-      tags: [auth]
-      operationId: addPasskey
-      summary: Adds the passkey the device made; the user gets an email
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [response, flow]
-              properties:
-                response: { type: object, description: "The credential, as the browser's toJSON() gives it" }
-                flow: { type: string }
-                name: { type: string, minLength: 1, maxLength: 64, description: "Default: the password manager or platform that made it, else 'Passkey'" }
-      responses:
-        '201':
-          description: The passkey
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Passkey' }
-        '400':
-          description: '`invalid_passkey` (wrong origin, RP ID or challenge, no user verification), `invalid_flow` (expired or used), `invalid_name`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Passkeys are off }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-
-  /auth/passkeys/login/options:
-    post:
-      tags: [auth]
-      operationId: passkeyLoginOptions
-      summary: Starts a passkey login; no email to type, the device offers its passkeys for the app
-      security: []
-      responses:
-        '200':
-          description: The options for `navigator.credentials.get()`, and the flow
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PasskeyCeremony' }
-        '404': { description: Passkeys are off }
-
-  /auth/passkeys/login:
-    post:
-      tags: [auth]
-      operationId: passkeyLogin
-      summary: Logs in with the device's signature
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [response, flow]
-              properties:
-                response: { type: object, description: "The credential, as the browser's toJSON() gives it" }
-                flow: { type: string }
-      responses:
-        '200':
-          description: The session is started (also set as a cookie)
-          headers:
-            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
-        '400':
-          description: '`invalid_flow` (expired or used), `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401':
-          description: '`invalid_passkey`: unknown or removed passkey, wrong origin, RP ID or challenge, no user verification, a counter going back'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: Passkeys are off }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/passkeys:
-    get:
-      tags: [auth]
-      operationId: listPasskeys
-      summary: The logged-in user's passkeys, oldest first
-      responses:
-        '200':
-          description: The passkeys
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Passkey' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Passkeys are off }
-
-  /auth/passkeys/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    patch:
-      tags: [auth]
-      operationId: renamePasskey
-      summary: Renames a passkey of the logged-in user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, minLength: 1, maxLength: 64 }
-      responses:
-        '200':
-          description: The passkey
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Passkey' }
-        '400':
-          description: '`invalid_name`, `invalid_body`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404':
-          description: '`not_found`: no such passkey for this user (or passkeys are off)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-    delete:
-      tags: [auth]
-      operationId: removePasskey
-      summary: Removes a passkey of the logged-in user
-      responses:
-        '204': { description: Removed }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404':
-          description: '`not_found`: no such passkey for this user (or passkeys are off)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '409':
-          description: "`last_login_method`: the user's only way to log in (no password, provider, other passkey or email login)"
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/consents:
-    get:
-      tags: [auth]
-      operationId: listConsents
-      summary: "The login server (auth.login-server): the apps of other companies the user allowed on the consent page"
-      responses:
-        '200':
-          description: The apps, by name
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  required: [clientId, name, scopes, allowedAt]
-                  properties:
-                    clientId: { type: string }
-                    name: { type: string }
-                    scopes: { type: array, items: { type: string }, description: 'What it may have, e.g. openid, email, profile' }
-                    allowedAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Not a login server }
-
-  /auth/consents/{clientId}:
-    parameters:
-      - { name: clientId, in: path, required: true, schema: { type: string } }
-    delete:
-      tags: [auth]
-      operationId: withdrawConsent
-      summary: "The login server: takes back what the user allowed an app. It asks again at the next login; its refresh tokens stop working"
-      responses:
-        '204': { description: Withdrawn }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404':
-          description: '`not_found`: the app has no access to this account (or not a login server)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
 
   /auth/backchannel-logout:
     post:
@@ -917,18 +267,15 @@ paths:
     get:
       tags: [auth]
       operationId: loginWithProvider
-      summary: Starts a login with a provider, in the browser that opens it
+      summary: "Without cookies (a mobile app): starts a login with a provider, in the browser that opens it"
+      description: "With cookies: Better Auth's `POST /auth/sign-in/social` (docs/auth/social-login.md)."
       security: []
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string } }
         - name: redirect
           in: query
-          description: A path of the app to come back to (default /); anything else gives /
+          description: A path of the app to come back to (default /), with ?login_code=; anything else gives /
           schema: { type: string }
-        - name: mode
-          in: query
-          description: token, for clients without cookies; the app gets ?login_code= instead of the session cookie
-          schema: { type: string, enum: [token] }
       responses:
         '302': { description: To the provider's page }
         '404': { description: '`not_found`: no such provider, or it is off' }
@@ -937,123 +284,15 @@ paths:
     get:
       tags: [auth]
       operationId: finishProviderLogin
-      summary: Token mode, after the provider's callback - the session becomes a one-time code
+      summary: After the provider's callback, the session becomes a one-time code
       security: []
       parameters:
         - { name: redirect, in: query, schema: { type: string } }
       responses:
         '302':
-          description: To the app's redirect path with ?login_code= (valid 1 minute, once), or to /login?error=no_session
-
-  /auth/verify-email:
-    post:
-      tags: [auth]
-      operationId: verifyEmail
-      summary: Confirm the email address, with the token of the link sent by email
-      description: The link of the verification email, or of a new address (/auth/change-email), which it then changes. Works once, without logging in (the link may be opened on another device). Links last 24 hours.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                token: { type: string }
-              required: [token]
-      responses:
-        '200':
-          description: Confirmed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '400':
-          description: '`invalid_body`, or `invalid_token`: unknown, already used or expired (or the address changed since)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '409':
-          description: '`email_taken`: another account has the new address since'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-
-  /auth/resend-verification:
-    post:
-      tags: [auth]
-      operationId: resendVerification
-      summary: Send the verification email again, to the logged-in user
-      responses:
-        '204':
-          description: Sent
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '409':
-          description: '`already_verified`, `no_email` (a login provider gave none: /auth/change-email first)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429':
-          description: '`too_many_requests`: one was sent less than a minute ago, or past `auth.rate-limit.signup` a minute from this address'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /auth/forgot-password:
-    post:
-      tags: [auth]
-      operationId: forgotPassword
-      summary: Send a password reset link by email
-      description: |
-        Always 204, whether an account has this address or not, so the answer reveals nothing. At most one email a
-        minute per account. The link opens the `/reset-password` page of `frontend.url` and lasts 1 hour.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                email: { type: string, format: email }
-              required: [email]
-      responses:
-        '204':
-          description: Sent, if an account has this address
-        '400':
-          description: '`invalid_body` or `invalid_email`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /auth/reset-password:
-    post:
-      tags: [auth]
-      operationId: resetPassword
-      summary: Choose a new password, with the token of the reset email's link
-      description: Works once. Logs out every session of the account, and confirms its email address.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                token: { type: string }
-                password: { type: string, minLength: 8 }
-              required: [token, password]
-      responses:
-        '204':
-          description: The password is changed; log in with it
-        '400':
-          description: '`invalid_body`, `invalid_token` (unknown, already used or expired), `weak_password` or `password_too_long`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+          description: >-
+            To the app's redirect path with ?login_code= (valid 1 minute, once), exchanged at `POST
+            /auth/one-time-token/verify`; or to /login?error=no_session
 
   /rpc/{function}:
     post:
@@ -1570,15 +809,18 @@ components:
       type: apiKey
       in: cookie
       name: unobase_session
-      description: The session cookie set by signup and login
+      description: The session cookie, set by signing up and logging in
     bearer:
       type: http
       scheme: bearer
-      description: The token returned by signup and login
+      description: "The session's token, given by signing up and logging in (the `set-auth-token` header)"
 
   headers:
     SessionCookie:
       description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Lax`, plus `Secure` with auth.cookie-secure'
+      schema: { type: string }
+    SessionToken:
+      description: "The session's token, for `Authorization: Bearer`"
       schema: { type: string }
 
   responses:
@@ -1625,13 +867,22 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
-    TooManyRequests:
-      description: |
-        `too_many_requests`: past this route's limit, its requests a minute from this address (`auth.rate-limit.login`
-        or `auth.rate-limit.signup`, when `auth.rate-limit.enabled`); the count starts again a minute after its first
+    AuthRefused:
+      description: 'Better Auth''s refusal, its reason in `code`: `INVALID_EMAIL`, `PASSWORD_TOO_SHORT`, `VALIDATION_ERROR`, `USER_ALREADY_EXISTS`, `INVALID_ORIGIN` (a page of another site)…'
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema: { $ref: '#/components/schemas/AuthError' }
+    TooManyRequests:
+      description: |
+        Past this route's limit, its requests a minute from this address (`auth.rate-limit.login` or
+        `auth.rate-limit.signup`, when `auth.rate-limit.enabled`)
+      headers:
+        X-Retry-After:
+          description: The seconds to wait
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { type: object, properties: { message: { type: string } }, required: [message] }
     MethodNotAllowed:
       description: '`method_not_allowed`: the function answers other methods (`@method` in its comment; none: POST), listed in Allow'
       headers:
@@ -1672,33 +923,13 @@ components:
           enum: [UP, DOWN]
       required: [status]
 
-    Credentials:
+    AuthError:
       type: object
+      description: An error of Better Auth's endpoints
       properties:
-        email: { type: string, format: email }
-        password: { type: string, minLength: 8 }
-      required: [email, password]
-
-    NewAccount:
-      type: object
-      properties:
-        email: { type: string, format: email }
-        password: { type: string, minLength: 8, maxLength: 128 }
-        name: { type: string, maxLength: 200 }
-      required: [email, password]
-
-    UserSession:
-      type: object
-      properties:
-        id: { type: string, format: uuid }
-        current: { type: boolean, description: The session that asks }
-        createdAt: { type: string, format: date-time }
-        lastSeenAt: { type: string, format: date-time, description: To the day }
-        expiresAt: { type: string, format: date-time }
-        ipAddress: { type: ['string', 'null'] }
-        userAgent: { type: ['string', 'null'] }
-      required: [id, current, createdAt, lastSeenAt, expiresAt, ipAddress, userAgent]
-      additionalProperties: false
+        code: { type: string, examples: [INVALID_EMAIL_OR_PASSWORD] }
+        message: { type: string, description: For people; may change }
+      required: [message]
 
     User:
       type: object
@@ -1712,68 +943,26 @@ components:
           type: array
           items: { type: string }
           description: The user's app roles (e.g. admin), sorted; given from SQL only
-        twoFactor: { type: boolean, description: 'Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md)' }
-      required: [id, email, emailVerified, name, image, roles, twoFactor]
-      additionalProperties: false
+        twoFactorEnabled: { type: ['boolean', 'null'], description: 'Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md)' }
+      required: [id, email, emailVerified, name, image, roles]
 
-    Signup:
+    LoggedIn:
       type: object
       properties:
-        user: { $ref: '#/components/schemas/User' }
+        user:
+          type: object
+          description: The user, without their roles (`GET /auth/get-session` has them)
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            emailVerified: { type: boolean }
+            name: { type: string }
+            image: { type: ['string', 'null'] }
+          required: [id, email, emailVerified, name]
         token:
-          type: string
-          minLength: 1
-          description: The session token, also set as the cookie. Absent when `auth.require-verified-email` is true
-      required: [user]
-      additionalProperties: false
-
-    Session:
-      type: object
-      properties:
-        user: { $ref: '#/components/schemas/User' }
-        token:
-          type: string
-          minLength: 1
-          description: The session token, also set as the cookie
+          type: ['string', 'null']
+          description: The session's token. Null when `auth.require-verified-email` is true
       required: [user, token]
-      additionalProperties: false
-
-    Passkey:
-      type: object
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        createdAt: { type: string, format: date-time }
-        lastUsedAt: { type: [string, 'null'], format: date-time }
-      required: [id, name, createdAt, lastUsedAt]
-      additionalProperties: false
-
-    PasskeyCeremony:
-      type: object
-      properties:
-        options: { type: object, description: "For the browser's parseCreationOptionsFromJSON() or parseRequestOptionsFromJSON()" }
-        flow: { type: string, description: Sent back with the device's answer }
-      required: [options, flow]
-      additionalProperties: false
-
-    TwoFactorChallenge:
-      type: object
-      description: A login waiting for its second step (docs/auth/two-factor.md); no session yet
-      properties:
-        twoFactorRequired: { type: boolean, const: true }
-        ticket: { type: string, description: 'For POST /auth/two-factor/verify: once, 5 minutes, 5 wrong codes' }
-      required: [twoFactorRequired, ticket]
-      additionalProperties: false
-
-    RecoveryCodes:
-      type: object
-      properties:
-        recoveryCodes:
-          type: array
-          items: { type: string }
-          description: 10 single-use codes, shown once
-      required: [recoveryCodes]
-      additionalProperties: false
 
     StoredFile:
       type: object
@@ -1796,15 +985,9 @@ components:
         stay as they are within a major version.
       type: string
       enum:
-        - account_in_use
-        - already_enabled
-        - already_verified
         - bad_request
         - channel_forbidden
-        - code_expired
-        - code_required
         - conflict
-        - email_not_verified
         - email_taken
         - empty_file
         - forbidden
@@ -1813,41 +996,20 @@ components:
         - internal_error
         - invalid_body
         - invalid_channel
-        - invalid_code
-        - invalid_credentials
-        - invalid_email
-        - invalid_flow
         - invalid_id
-        - invalid_image
         - invalid_input
-        - invalid_name
-        - invalid_passkey
-        - invalid_password
         - invalid_request
         - invalid_status
-        - invalid_ticket
-        - invalid_token
-        - last_login_method
         - method_not_allowed
         - missing_argument
         - missing_file
-        - no_email
-        - not_enabled
         - not_found
-        - password_required
-        - password_too_long
         - payload_too_large
-        - same_email
-        - session_not_fresh
-        - setup_required
-        - too_many_attempts
-        - too_many_requests
         - two_factor_required
         - unauthorized
         - unavailable
         - unknown_argument
         - unsupported_type
-        - weak_password
 
     LiveErrorCode:
       description: |

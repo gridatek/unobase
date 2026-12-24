@@ -82,7 +82,7 @@ before(async () => {
       });
     },
   });
-  const signup = await call(sqlSide, '/auth/signup', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery' });
+  const signup = await call(sqlSide, '/auth/sign-up/email', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' });
   token = signup.body.token;
 });
 
@@ -142,7 +142,7 @@ test('events, jobs and emails from code: sent with the change, or not at all', a
 });
 
 test("every user's rows, for an admin: asSystem reads them only if the table's policy lets it", async () => {
-  const login = await call(codeSide, '/auth/login', { email: 'admin@demo.localhost', password: 'correct-horse-battery' });
+  const login = await call(codeSide, '/auth/sign-in/email', { email: 'admin@demo.localhost', password: 'correct-horse-battery' });
   const admin = login.body.token;
   assert.equal((await call(codeSide, '/rpc/count_projects', {}, token)).status, 403);
   assert.ok((await call(sqlSide, '/rpc/admin_overview', {}, admin)).body.projects > 0);
@@ -151,7 +151,7 @@ test("every user's rows, for an admin: asSystem reads them only if the table's p
   await db.owner`CREATE POLICY backend_reads ON public.projects FOR SELECT TO demo_app USING (true)`;
   assert.ok((await call(codeSide, '/rpc/count_projects', {}, admin)).body > 0);
   // Only for asSystem: a user still sees their own.
-  const other = await call(codeSide, '/auth/signup', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery' });
+  const other = await call(codeSide, '/auth/sign-up/email', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' });
   assert.deepEqual((await call(codeSide, '/rpc/list_my_projects', {}, other.body.token)).body, []);
   const [seen] = await codeSide.db.asUser(other.body.user.id, (sql) => sql`SELECT count(*)::int AS n FROM public.projects`);
   assert.equal(seen!.n, 0);

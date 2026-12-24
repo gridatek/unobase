@@ -1312,12 +1312,10 @@ async function toError(response: Response): Promise<UnobaseError> {
   try {
     const body = (await response.json()) as {
       error?: string;
-      code?: string;
       message?: string;
       constraint?: string;
     };
-    // Unobase answers { error, message }; Better Auth's endpoints (login providers) { code, message }.
-    code = body.error || body.code?.toLowerCase() || code;
+    code = body.error || code;
     message = body.message || message;
     constraint = body.constraint;
   } catch {

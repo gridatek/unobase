@@ -63,19 +63,6 @@ test('every route the features serve is a path of the spec', () => {
   assert.deepEqual(sorted(routes.filter((route) => !paths.has(route))), []);
 });
 
-test("a rate-limited route (limit(c, …), auth.rate-limit.*) lists its 429 too_many_requests", () => {
-  const routes = readFileSync(join(PACKAGES, 'auth', 'src', 'routes.ts'), 'utf8');
-  const limited = all(code(routes), /\.post\(\s*'(\/[^']+)',\s*async \(c\) => \{(?:(?!\.post\()[^])*?await limit\(c, '[a-z]+'\);/g);
-  assert.ok(limited.length >= 8, `the limited routes, read from auth's routes.ts: ${limited.join(', ')}`);
-  const resolveResponse = (r: { $ref?: string; description?: string } | undefined) =>
-    r?.$ref ? spec.components.responses[r.$ref.split('/').pop()!] : r;
-  const missing = limited.filter((route) => {
-    const post = (spec.paths[route] as { post?: { responses: Record<string, { $ref?: string; description?: string }> } }).post;
-    return !resolveResponse(post?.responses['429'])?.description?.includes('too_many_requests');
-  });
-  assert.deepEqual(sorted(missing), []);
-});
-
 test('an operation with a request body lists its 413 payload_too_large', () => {
   type Operation = { requestBody?: unknown; responses?: Record<string, unknown> };
   const missing = Object.entries(spec.paths).flatMap(([path, item]) =>

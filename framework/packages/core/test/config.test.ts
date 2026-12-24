@@ -696,7 +696,7 @@ test("createUnobase's publicRoutes: paths of the project's own routes, as they w
     [['custom/webhook'], 'publicRoutes: "custom/webhook": a path starts with /'],
     [['/custom/*'], 'publicRoutes: "/custom/*": write each route, with :name for a part that varies'],
     [['/custom/:id{[0-9]+}'], 'publicRoutes: "/custom/:id{[0-9]+}": write each route, with :name for a part that varies'],
-    [['/auth/me'], 'publicRoutes: "/auth/me" is a path of the framework'],
+    [['/auth/get-session'], 'publicRoutes: "/auth/get-session" is a path of the framework'],
     [['/storage/files'], 'publicRoutes: "/storage/files" is a path of the framework'],
     [['/openapi.json'], 'publicRoutes: "/openapi.json" is a path of the framework'],
     [['/rpc'], 'publicRoutes: "/rpc" is a path of the framework'],

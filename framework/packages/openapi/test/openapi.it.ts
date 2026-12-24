@@ -80,10 +80,10 @@ before(async () => {
     COMMENT ON VIEW public.spec_totals IS E'Totals.\\n@not-null at';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC } });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' } });
-  const signup = await fetch(url(dev, '/auth/signup'), {
+  const signup = await fetch(url(dev, '/auth/sign-up/email'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
   token = ((await signup.json()) as { token: string }).token;
 });
@@ -127,7 +127,7 @@ test('dev mode: Swagger UI loads the document', async () => {
 test('the fixed spec plus one path per exposed function, and nothing else', async () => {
   const doc = await document();
   assert.equal(doc.openapi, '3.2.0');
-  assert.ok(doc.paths['/auth/login'], 'fixed spec');
+  assert.ok(doc.paths['/auth/sign-in/email'], 'fixed spec');
   const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
   assert.deepEqual(functions.sort(), [
     '/rpc/admin_overview',
@@ -439,12 +439,12 @@ test("the project's own spec is merged: its paths, schemas, responses and tags",
 test('a project spec that breaks a rule stops the backend from starting', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
   try {
-    writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/me: { get: { responses: {} } }', ''].join('\n'));
+    writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/get-session: { get: { responses: {} } }', ''].join('\n'));
     await assert.rejects(
       start({
         env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
       }),
-      /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
+      /invalid project spec[\s\S]*path "\/auth\/get-session" is the framework's/,
     );
   } finally {
     rmSync(folder, { recursive: true, force: true });

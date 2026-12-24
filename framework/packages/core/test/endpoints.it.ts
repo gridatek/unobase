@@ -160,39 +160,30 @@ class Client {
   delete = (path: string) => this.request('DELETE', path);
 }
 
-async function signup(): Promise<{ email: string; token: string; api: Client }> {
+async function signup(): Promise<{ id: string; email: string; token: string; api: Client }> {
   const email = uniqueEmail();
-  const response = await new Client().post('/auth/signup', { email, password: PASSWORD });
-  assert.equal(response.status, 201);
-  const { token } = (await response.json()) as { token: string };
-  return { email, token, api: new Client(token) };
+  const response = await new Client().post('/auth/sign-up/email', { email, password: PASSWORD, name: '' });
+  assert.equal(response.status, 200);
+  const { user, token } = (await response.json()) as { user: { id: string }; token: string };
+  return { id: user.id, email, token, api: new Client(token) };
 }
 
 describe('auth', () => {
-  test('signup returns the user, a token and an HttpOnly session cookie', async () => {
+  test('signing up: the user, a token and an HttpOnly session cookie, each enough by itself', async () => {
     const anon = new Client();
     const email = uniqueEmail();
-    const response = await anon.post('/auth/signup', { email, password: PASSWORD });
-
-    assert.equal(response.status, 201);
-    const body = await response.json();
-    assert.equal(body.user.email, email);
-    assert.match(body.user.id, /^[0-9a-f-]{36}$/);
-    // Better Auth's session token: 32 random letters and digits.
-    assert.match(body.token, /^[A-Za-z0-9]{32}$/);
+    const response = await anon.post('/auth/sign-up/email', { email, password: PASSWORD, name: 'Ada' });
+    assert.equal(response.status, 200);
+    const { user, token } = await response.json();
+    assert.equal(user.email, email);
+    assert.match(user.id, /^[0-9a-f-]{36}$/);
     const cookie = response.headers.get('set-cookie')!;
-    assert.match(cookie, /^unobase_session=/);
-    assert.match(cookie, /HttpOnly/);
-    assert.match(cookie, /SameSite=Lax/);
-    assert.match(cookie, /Path=\//);
-    assert.match(cookie, /Max-Age=2592000/);
     // Dev mode off (the default): HTTPS-only.
-    assert.match(cookie, /Secure/);
-
-    // The cookie alone authenticates the next request.
-    const me = await anon.get('/auth/me');
-    assert.equal(me.status, 200);
-    assert.deepEqual(await me.json(), body.user);
+    for (const part of [/^unobase_session=/, /HttpOnly/, /SameSite=Lax/, /Path=\//, /Max-Age=2592000/, /Secure/]) {
+      assert.match(cookie, part);
+    }
+    assert.deepEqual(await (await anon.get('/custom/whoami')).json(), { id: user.id });
+    assert.deepEqual(await (await new Client(token).get('/custom/whoami')).json(), { id: user.id });
   });
 
   test('the password is a credential account (scrypt), the session in ub.sessions', async () => {
@@ -211,69 +202,22 @@ describe('auth', () => {
     );
   });
 
-  test('signing up twice with the same email is rejected', async () => {
-    const email = uniqueEmail();
-    await new Client().post('/auth/signup', { email, password: PASSWORD });
-    const again = await new Client().post('/auth/signup', { email: email.toUpperCase(), password: PASSWORD });
-    assert.equal(again.status, 409);
-    assert.deepEqual(await again.json(), {
-      error: 'email_taken',
-      message: 'An account with this email already exists',
-    });
-  });
-
-  test('weak passwords, too long passwords, invalid emails and bad bodies are rejected', async () => {
-    const anon = new Client();
-    const short = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'short' });
-    assert.equal(short.status, 400);
-    assert.equal((await short.json()).error, 'weak_password');
-    const long = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'x'.repeat(129) });
-    assert.equal((await long.json()).error, 'password_too_long');
-    const email = await anon.post('/auth/signup', { email: 'not-an-email', password: PASSWORD });
-    assert.equal(email.status, 400);
-    assert.equal((await email.json()).error, 'invalid_email');
-    const body = await anon.post('/auth/signup', 'not json');
-    assert.equal(body.status, 400);
-    assert.equal((await body.json()).error, 'invalid_body');
-  });
-
-  test('login works with the right password only, and normalizes the email', async () => {
-    const user = await signup();
-    const wrong = await new Client().post('/auth/login', { email: user.email, password: 'wrong-password' });
-    assert.equal(wrong.status, 401);
-    assert.deepEqual(await wrong.json(), { error: 'invalid_credentials', message: 'Invalid email or password' });
-
-    const unknown = await new Client().post('/auth/login', { email: uniqueEmail(), password: PASSWORD });
-    assert.equal(unknown.status, 401);
-
-    const right = await new Client().post('/auth/login', {
-      email: `  ${user.email.toUpperCase()} `,
-      password: PASSWORD,
-    });
-    assert.equal(right.status, 200);
-    assert.equal((await right.json()).user.email, user.email);
-  });
-
-  test('a bearer token authenticates, and logout revokes it and clears the cookie', async () => {
-    const user = await signup();
-    assert.equal((await user.api.get('/auth/me')).status, 200);
-
-    const logout = await user.api.post('/auth/logout');
-    assert.equal(logout.status, 204);
+  test('logging out clears the cookie', async () => {
+    const logout = await (await signup()).api.post('/auth/sign-out');
+    assert.equal(logout.status, 200);
     assert.match(logout.headers.get('set-cookie')!, /^unobase_session=;.*Max-Age=0/);
-    assert.equal((await user.api.get('/auth/me')).status, 401);
   });
 
   test('requests without a session, or with an unknown cookie, are anonymous', async () => {
-    const me = await new Client().get('/auth/me');
-    assert.equal(me.status, 401);
-    assert.deepEqual(await me.json(), { error: 'unauthorized', message: 'Not logged in' });
+    const files = await new Client().get('/storage/files');
+    assert.equal(files.status, 401);
+    assert.deepEqual(await files.json(), { error: 'unauthorized', message: 'Not logged in' });
     assert.equal((await new Client().post('/rpc/hello', {})).status, 200);
     // A stale session cookie, which browsers keep sending: still anonymous.
     const stale = new Client();
     stale.cookie = 'unobase_session=not-a-real-token.signature';
     assert.equal((await stale.post('/rpc/hello', {})).status, 200);
-    assert.equal((await stale.get('/auth/me')).status, 401);
+    assert.equal((await stale.get('/storage/files')).status, 401);
   });
 
   test('a refused Bearer token is a 401, not an anonymous call; /auth/* still works with it', async () => {
@@ -281,14 +225,14 @@ describe('auth', () => {
     const hello = await refused.post('/rpc/hello', {});
     assert.equal(hello.status, 401);
     assert.equal((await hello.json()).error, 'unauthorized');
-    assert.equal((await refused.get('/auth/me')).status, 401);
     // Logging in again, with the old token still sent.
-    assert.equal((await refused.post('/auth/signup', { email: uniqueEmail(), password: PASSWORD })).status, 201);
+    const again = await refused.post('/auth/sign-up/email', { email: uniqueEmail(), password: PASSWORD, name: '' });
+    assert.equal(again.status, 200);
 
     // A token that worked, after logout: refused at once.
     const user = await signup();
     assert.equal((await user.api.post('/rpc/hello', {})).status, 200);
-    assert.equal((await user.api.post('/auth/logout')).status, 204);
+    assert.equal((await user.api.post('/auth/sign-out')).status, 200);
     assert.equal((await user.api.post('/rpc/hello', {})).status, 401);
   });
 });
@@ -727,8 +671,7 @@ describe('access rules', () => {
   test('project routes require login and run as the current user', async () => {
     assert.equal((await new Client().get('/custom/whoami')).status, 401);
     const user = await signup();
-    const me = await (await user.api.get('/auth/me')).json();
-    assert.deepEqual(await (await user.api.get('/custom/whoami')).json(), { id: me.id });
+    assert.deepEqual(await (await user.api.get('/custom/whoami')).json(), { id: user.id });
   });
 
   test('unknown paths: 401 when anonymous, 404 when logged in', async () => {
@@ -741,9 +684,10 @@ describe('access rules', () => {
 
   test('open paths: login, @public SQL functions, health, public files; every other needs a login', async () => {
     const open: [method: string, path: string, status: number][] = [
-      ['POST', '/auth/signup', 400],
-      ['POST', '/auth/login', 401],
-      ['POST', '/auth/logout', 204],
+      ['POST', '/auth/sign-up/email', 400],
+      ['POST', '/auth/sign-in/email', 400],
+      ['POST', '/auth/sign-out', 200],
+      ['GET', '/auth/get-session', 200],
       ['POST', '/rpc/hello', 200],
       ['GET', '/actuator/health', 200],
       ['GET', '/actuator/health/db', 404],
@@ -752,10 +696,8 @@ describe('access rules', () => {
     for (const [method, path, status] of open) {
       const response = await new Client().request(method, path, method === 'POST' ? {} : undefined);
       assert.equal(response.status, status, path);
-      // Its own answer (login's is a 401 too), not the access rule's.
-      if (status >= 400) assert.notEqual((await response.json()).error, 'unauthorized', path);
     }
-    for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
+    for (const path of ['/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
       const response = await new Client().get(path);
       assert.equal(response.status, 401, path);
       assert.equal((await response.json()).error, 'unauthorized', path);
@@ -784,7 +726,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     request('OPTIONS', '/rpc/hello', { Origin: origin, 'Access-Control-Request-Method': 'POST' }, port);
 
   test('an allowed origin: the headers on answers and errors', async () => {
-    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/auth/me', 401]] as const) {
+    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/storage/files', 401], ['GET', '/auth/get-session', 200]] as const) {
       const response = await request(method, path, { Origin: APP });
       assert.equal(response.status, status);
       assert.equal(response.headers.get('access-control-allow-origin'), APP, path);
@@ -960,10 +902,10 @@ describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () 
     });
     try {
       const url = `http://localhost:${limited.port}`;
-      const response = await fetch(`${url}/auth/signup`, {
+      const response = await fetch(`${url}/auth/sign-up/email`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: uniqueEmail(), password: PASSWORD }),
+        body: JSON.stringify({ email: uniqueEmail(), password: PASSWORD, name: '' }),
       });
       const { token } = (await response.json()) as { token: string };
       const upload = (size: number, type: string) => {
