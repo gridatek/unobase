@@ -8,6 +8,10 @@ CREATE TABLE ub.users (
     email_verified boolean     NOT NULL DEFAULT false,
     image          text,
     two_factor_enabled boolean NOT NULL DEFAULT false,
+    role           text        NOT NULL DEFAULT '' CHECK (role ~ '^([a-z][a-z0-9_]{0,62}(,[a-z][a-z0-9_]{0,62})*)?$'),
+    banned         boolean     NOT NULL DEFAULT false,
+    ban_reason     text,
+    ban_expires    timestamptz,
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -20,6 +24,7 @@ CREATE TABLE ub.sessions (
     ip_address text,
     user_agent text,
     two_factor boolean     NOT NULL DEFAULT false,
+    impersonated_by uuid   REFERENCES ub.users (id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

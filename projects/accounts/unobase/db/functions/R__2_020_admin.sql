@@ -37,7 +37,7 @@ BEGIN
     RETURN QUERY
         SELECT u.id, u.email,
                coalesce((SELECT jsonb_agg(jsonb_build_object('app', r.app, 'role', r.role) ORDER BY r.app, r.role)
-                         FROM ub.user_roles r WHERE r.user_id = u.id AND r.app IS NOT NULL), '[]')
+                         FROM ub.user_roles r WHERE r.user_id = u.id), '[]')
         FROM ub.users u
         WHERE coalesce(search, '') = '' OR u.email ILIKE '%' || search || '%'
         ORDER BY u.email

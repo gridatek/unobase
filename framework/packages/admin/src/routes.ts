@@ -110,7 +110,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
              EXISTS (SELECT 1 FROM ub.accounts a WHERE a.user_id = u.id AND a.provider_id = 'external') AS external,
              (SELECT max(s.updated_at) FROM ub.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
              coalesce((SELECT jsonb_agg(jsonb_build_object('role', r.role, 'app', r.app) ORDER BY r.app NULLS FIRST, r.role)
-                       FROM ub.user_roles r WHERE r.user_id = u.id), '[]') AS roles
+                       FROM (SELECT unnest(string_to_array(u.role, ',')) AS role, NULL AS app
+                             UNION ALL SELECT ur.role, ur.app FROM ub.user_roles ur WHERE ur.user_id = u.id) r), '[]') AS roles
       FROM ub.users u
       WHERE ${search} = '' OR u.email ILIKE ${pattern} OR u.name ILIKE ${pattern}
       ORDER BY u.created_at DESC, u.email

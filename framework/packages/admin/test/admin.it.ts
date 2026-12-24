@@ -208,8 +208,8 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }]);
-  const [{ count }] = await db.owner`SELECT count(*)::int AS count FROM ub.user_roles WHERE user_id = ${user.id}`;
-  assert.equal(count, 1);
+  const [{ role: given }] = await db.owner`SELECT role FROM ub.users WHERE id = ${user.id}`;
+  assert.equal(given, 'moderator');
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
   const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(revoked.roles, []);

@@ -5,7 +5,7 @@ import type { DriverSql } from '@unobase/core/internal';
 import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import type { SocialProviders } from 'better-auth/social-providers';
-import { bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
+import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { appleClientSecret } from './apple.ts';
@@ -155,8 +155,17 @@ export function createBetterAuth(
     hooks: rules.hooks,
     plugins: [
       bearer(),
-      // The roles (docs/auth/authentication.md, "Roles") with the user, in `/api/auth/get-session` and for each request.
-      customSession(async ({ user, session }) => ({ user: { ...user, roles: await rolesOf(db, user.id) }, session })),
+      // The roles, bans, and what an admin does with the users (docs/features/admin.md): its endpoints are served where the
+      // admin feature is (rules.ts). No role by default.
+      admin({
+        defaultRole: '',
+        schema: {
+          user: { fields: { banReason: 'ban_reason', banExpires: 'ban_expires' } },
+          session: { fields: { impersonatedBy: 'impersonated_by' } },
+        },
+      }),
+      // The roles as a list (docs/auth/authentication.md, "Roles"), in `/api/auth/get-session` and for each request.
+      customSession(async ({ user, session }) => ({ user: { ...user, roles: rolesIn((user as { role?: string | null }).role) }, session })),
       // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
       oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
       // Email login (docs/auth/passwordless.md): a 6-digit code, stored hashed, replaced by each new email, with a
@@ -290,10 +299,13 @@ const SIGNUP_PATHS = [
   '/change-email',
 ];
 
-/** A user's roles: the project's own, or in one of the login server's apps (its client id), for its access tokens. */
-async function rolesOf(db: Db, userId: string, app: string | null = null): Promise<string[]> {
+/** The roles in Better Auth's field: names separated by commas. */
+export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
+
+/** A user's roles in one of the login server's apps (its client id), for its access tokens. */
+async function appRoles(db: Db, userId: string, app: string): Promise<string[]> {
   const rows = await db.sql<{ role: string }[]>`
-    SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app IS NOT DISTINCT FROM ${app} ORDER BY role`;
+    SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app = ${app} ORDER BY role`;
   return rows.map((row) => row.role);
 }
 
@@ -358,7 +370,7 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
               email: user.email,
               email_verified: user.emailVerified,
               name: user.name,
-              roles: typeof metadata?.['app'] === 'string' ? await rolesOf(db, user.id, metadata['app']) : [],
+              roles: typeof metadata?.['app'] === 'string' ? await appRoles(db, user.id, metadata['app']) : [],
             }
           : {},
       schema: {

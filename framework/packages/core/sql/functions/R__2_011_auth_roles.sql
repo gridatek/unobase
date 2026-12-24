@@ -1,12 +1,13 @@
 -- App roles in SQL (docs/auth/authentication.md, "Roles"): check them in functions and policies, give them from SQL.
+-- They are Better Auth's: ub.users.role, the names separated by commas.
 -- In external mode (docs/auth/external-auth.md), the roles come from the request's access token instead: the backend sets
--- app.roles (a JSON array) for the transaction, and ub.user_roles is not used.
--- On a login server (docs/auth/login-server.md), a role can be given in one of its apps (app: its client id): carried by
--- that app's tokens only. Roles without an app are this app's own, and never leave it.
+-- app.roles (a JSON array) for the transaction, and ub.users.role is not used.
+-- On a login server (docs/auth/login-server.md), a role can be given in one of its apps (app: its client id): in
+-- ub.user_roles, carried by that app's tokens only. This app's own roles never leave it.
 
 -- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and conditions; to
 -- refuse everyone else, ub.require_role.
--- SECURITY DEFINER: requests can't read ub.user_roles.
+-- SECURITY DEFINER: requests can't read ub.users.
 CREATE OR REPLACE FUNCTION ub.has_role(role_name text)
 RETURNS boolean
 LANGUAGE sql
@@ -17,8 +18,8 @@ AS $$
     SELECT CASE
         WHEN coalesce(current_setting('app.roles', true), '') <> ''
             THEN current_setting('app.roles')::jsonb ? role_name
-        ELSE EXISTS (SELECT 1 FROM ub.user_roles r
-                     WHERE r.user_id = ub.user_id() AND r.role = role_name AND r.app IS NULL)
+        ELSE EXISTS (SELECT 1 FROM ub.users u
+                     WHERE u.id = ub.user_id() AND role_name = ANY (string_to_array(u.role, ',')))
     END
 $$;
 
@@ -50,8 +51,7 @@ AS $$
     SELECT CASE
         WHEN coalesce(current_setting('app.roles', true), '') <> ''
             THEN ARRAY(SELECT jsonb_array_elements_text(current_setting('app.roles')::jsonb) ORDER BY 1)
-        ELSE (SELECT coalesce(array_agg(r.role ORDER BY r.role), '{}')
-              FROM ub.user_roles r WHERE r.user_id = ub.user_id() AND r.app IS NULL)
+        ELSE coalesce((SELECT string_to_array(u.role, ',') FROM ub.users u WHERE u.id = ub.user_id()), '{}')
     END
 $$;
 
@@ -83,9 +83,24 @@ BEGIN
 END;
 $$;
 
+-- Raises for a user who isn't there, or a name that is no role's.
+CREATE OR REPLACE FUNCTION ub.assert_role(user_id uuid, role_name text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF (role_name ~ '^[a-z][a-z0-9_]{0,62}$') IS NOT TRUE THEN
+        RAISE EXCEPTION 'A role is a lowercase word (letters, digits, _), not "%"', role_name USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ub.users u WHERE u.id = assert_role.user_id) THEN
+        RAISE EXCEPTION 'No user %', user_id USING ERRCODE = 'P0002';
+    END IF;
+END;
+$$;
+
 -- Gives a role to a user (nothing if they have it). From SQL only: a seed, a migration, psql, or a SECURITY DEFINER
 -- function of the project that checks who may call it. Requests can't run it: they can't write
--- ub.user_roles (and /rpc exposes only the fn schema).
+-- ub.users (and /rpc exposes only the fn schema). An admin can, by Better Auth's endpoints (docs/features/admin.md).
 --   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
 -- On a login server, app gives the role in one of its apps only (docs/auth/login-server.md):
 --   SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'me@example.com';
@@ -95,10 +110,20 @@ RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    PERFORM ub.assert_role(grant_role.user_id, role_name);
     PERFORM ub.assert_local_roles(grant_role.user_id);
     PERFORM ub.assert_app(grant_role.app);
-    INSERT INTO ub.user_roles (user_id, role, app) VALUES (grant_role.user_id, role_name, grant_role.app)
-    ON CONFLICT DO NOTHING;
+    IF grant_role.app IS NULL THEN
+        -- Sorted, each once.
+        UPDATE ub.users u
+        SET role = array_to_string(ARRAY(SELECT DISTINCT r COLLATE "C" FROM unnest(string_to_array(u.role, ',') || role_name) r
+                                         ORDER BY 1), ','),
+            updated_at = now()
+        WHERE u.id = grant_role.user_id AND role_name <> ALL (string_to_array(u.role, ','));
+    ELSE
+        INSERT INTO ub.user_roles (user_id, role, app) VALUES (grant_role.user_id, role_name, grant_role.app)
+        ON CONFLICT DO NOTHING;
+    END IF;
 END;
 $$;
 
@@ -109,9 +134,16 @@ RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    PERFORM ub.assert_role(revoke_role.user_id, role_name);
     PERFORM ub.assert_local_roles(revoke_role.user_id);
     PERFORM ub.assert_app(revoke_role.app);
-    DELETE FROM ub.user_roles r
-    WHERE r.user_id = revoke_role.user_id AND r.role = role_name AND r.app IS NOT DISTINCT FROM revoke_role.app;
+    IF revoke_role.app IS NULL THEN
+        UPDATE ub.users u
+        SET role = array_to_string(array_remove(string_to_array(u.role, ','), role_name), ','), updated_at = now()
+        WHERE u.id = revoke_role.user_id AND role_name = ANY (string_to_array(u.role, ','));
+    ELSE
+        DELETE FROM ub.user_roles r
+        WHERE r.user_id = revoke_role.user_id AND r.role = role_name AND r.app = revoke_role.app;
+    END IF;
 END;
 $$;
