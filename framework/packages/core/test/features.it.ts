@@ -65,7 +65,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   assert.equal(await (await call(rpcOnly, '/custom/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/custom/me')).status, 401);
   // No other feature: their paths don't exist.
-  for (const path of ['/auth/sign-in/email', '/auth/get-session', '/storage/files', '/realtime/events', '/admin/api/overview']) {
+  for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session', '/storage/files', '/realtime/events', '/admin/api/overview']) {
     assert.equal((await call(rpcOnly, path)).status, 404, path);
   }
   // A token means nothing without auth: refused, so a client knows.
@@ -80,7 +80,7 @@ test('with auth: the access rule, and only the chosen features', async () => {
   assert.equal((await call(withAuth, '/custom/ping')).status, 401);
   assert.equal((await call(withAuth, '/rpc/list_my_projects', { method: 'POST' })).status, 401);
   assert.equal((await rpcCall(withAuth)).status, 200);
-  const signup = await call(withAuth, '/auth/sign-up/email', {
+  const signup = await call(withAuth, '/api/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `features-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),

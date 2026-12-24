@@ -55,7 +55,7 @@ test('a valid spec, merged after the framework', () => {
   const spec = loadProjectSpec(project(VALID), fixedSpec())!;
   const document = fixedSpec();
   mergeProjectSpec(document, spec);
-  assert.ok(document.paths!['/auth/get-session']);
+  assert.ok(document.paths!['/api/auth/get-session']);
   assert.ok(document.paths!['/custom/things/{id}']);
   assert.ok(document.components!['schemas']!['Thing']);
   assert.ok(document.components!['schemas']!['User']);
@@ -66,7 +66,7 @@ test('framework paths, names and unknown refs are refused, all problems at once'
   const message = problems(`
 info: { title: nope }
 paths:
-  /auth/get-session: { get: { responses: {} } }
+  /api/auth/get-session: { get: { responses: {} } }
   /rpc/hello/more: { post: { responses: {} } }
   /docs: { get: { responses: {} } }
   custom: { get: { responses: {} } }
@@ -81,7 +81,7 @@ components:
 `);
   for (const expected of [
     'unknown key "info"',
-    'path "/auth/get-session" is the framework\'s',
+    'path "/api/auth/get-session" is the framework\'s',
     'path "/rpc/hello/more" is the framework\'s',
     'path "/docs" is the framework\'s',
     'path "custom" must start with /',
@@ -162,7 +162,7 @@ test('routes and the spec compared: undescribed routes, operations without a rou
   const warnings = compareRoutes(spec, [
     { method: 'ALL', path: '*' }, // middleware
     { method: 'GET', path: '/^\\/report/', pattern: /^\/report/ }, // no path to describe
-    { method: 'GET', path: '/auth/get-session' }, // the framework's
+    { method: 'GET', path: '/api/auth/get-session' }, // the framework's
     { method: 'GET', path: '/custom/things/:thingId' }, // described, another parameter name
     { method: 'POST', path: '/custom/things' },
   ]);

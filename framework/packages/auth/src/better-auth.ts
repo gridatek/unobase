@@ -53,7 +53,6 @@ export function createBetterAuth(
   const { login, signup } = auth.rateLimit;
   const instance = betterAuth({
     baseURL: config.backendUrl,
-    basePath: '/auth',
     disabledPaths: NOT_SERVED,
     secret: auth.secret,
     trustedOrigins: [
@@ -156,7 +155,7 @@ export function createBetterAuth(
     hooks: rules.hooks,
     plugins: [
       bearer(),
-      // The roles (docs/auth/authentication.md, "Roles") with the user, in `/auth/get-session` and for each request.
+      // The roles (docs/auth/authentication.md, "Roles") with the user, in `/api/auth/get-session` and for each request.
       customSession(async ({ user, session }) => ({ user: { ...user, roles: await rolesOf(db, user.id) }, session })),
       // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
       oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
@@ -485,7 +484,7 @@ export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): (
   return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
 }
 
-/** The providers that are on, for the login buttons (`GET /auth/config`): id and label. */
+/** The providers that are on, for the login buttons (`GET /api/auth/config`): id and label. */
 export function providerList(providers: LoginProviders): { id: string; name: string }[] {
   const names: [string, string][] = oauthProviders().map(([id, { name }]) => [id, name]);
   // Apple's guidelines want its button with the first ones.

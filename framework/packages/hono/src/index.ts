@@ -13,7 +13,7 @@ declare module 'hono' {
 }
 
 /**
- * The middleware, first in the app: the framework's routes (`/auth`, `/rpc`, `/storage`…) answer here; for the
+ * The middleware, first in the app: the framework's routes (`/api/auth`, `/rpc`, `/storage`…) answer here; for the
  * project's routes it puts who is calling on the context (`c.var.unobase.requireUser()`) and the CORS headers on the response.
  */
 function middleware(backend: Unobase): MiddlewareHandler {

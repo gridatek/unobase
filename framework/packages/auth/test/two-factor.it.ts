@@ -133,7 +133,7 @@ test('ub.two_factor() in SQL: true when the request passed a second step', async
 
 test('off (the default): its endpoints are not there', async () => {
   const { browser } = await newUser(off);
-  assert.equal((await browser.post('/auth/two-factor/enable', { password: PASSWORD })).status, 404);
-  const config = (await (await browser.fetch('/auth/config')).json()) as { twoFactor: boolean };
+  assert.equal((await browser.post('/api/auth/two-factor/enable', { password: PASSWORD })).status, 404);
+  const config = (await (await browser.fetch('/api/auth/config')).json()) as { twoFactor: boolean };
   assert.equal(config.twoFactor, false);
 });

@@ -40,7 +40,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 - `backendUrl` empty (`""`): the backend is on the page's own origin.
 - `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](../features/storage.md#example-a-profile-picture)). Empty: from the backend.
-- `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`frontend.auth-client-id`). Empty: the backend's, from `GET /auth/config`.
+- `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`frontend.auth-client-id`). Empty: the backend's, from `GET /api/auth/config`.
 - `devMode`: Unobase's dev mode, for the app's own dev tools (a debug panel, details on errors). `unobase frontend-config` writes it from `UB_DEV_MODE`, as the backend reads it: the variable of the shell it runs in (`UB_DEV_MODE=true npx unobase frontend-config`), so set it there too. Not written: `false`.
 - Each deployment writes its own file, so staging and production use the same build:
 
@@ -61,7 +61,7 @@ The host serves the frontend and forwards the API paths to the backend: `https:/
 
 - `backendUrl` stays empty, and the backend needs no CORS.
 - The session cookie works as is (`SameSite=Lax`).
-- Paths to forward: `/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), and the project's own prefixes (`/custom` in the demo). In dev mode also `/openapi.json` and `/docs`.
+- Paths to forward: `/api/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), and the project's own prefixes (`/custom` in the demo). In dev mode also `/openapi.json` and `/docs`.
 
 Most hosts can do it, for example:
 

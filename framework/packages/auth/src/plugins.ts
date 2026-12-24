@@ -1,6 +1,6 @@
 /**
  * Better Auth's plugins in a Unobase app (docs/auth/plugins.md): `auth({ plugins: [organization()] })`. Their tables are in
- * `ub`, named as the framework names its own, made by a migration of the project; their endpoints are under `/auth`, for
+ * `ub`, named as the framework names its own, made by a migration of the project; their endpoints are under `/api/auth`, for
  * Better Auth's own client.
  */
 import { ConfigError } from '@unobase/core/internal';

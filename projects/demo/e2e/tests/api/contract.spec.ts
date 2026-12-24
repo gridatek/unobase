@@ -28,8 +28,8 @@ const REFUSED = { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or 
 const FILE = '/storage/files/5f0c3e9e-8a5b-4c1e-9d2a-3b6f7e8a9c0d';
 
 test('accepts responses that follow the spec', async () => {
-  await checkResponse('POST', '/auth/sign-in/email', response(200, SIGNED_IN));
-  await checkResponse('POST', 'http://localhost:10100/auth/sign-in/email', response(401, REFUSED));
+  await checkResponse('POST', '/api/auth/sign-in/email', response(200, SIGNED_IN));
+  await checkResponse('POST', 'http://localhost:10100/api/auth/sign-in/email', response(401, REFUSED));
   await checkResponse('DELETE', FILE, response(204));
   await checkResponse('POST', '/rpc/anything', response(200, [1, 2, 3]));
   await checkResponse('GET', FILE, response(200, 'raw bytes', 'text/plain'));
@@ -42,14 +42,14 @@ test('accepts responses that follow the spec', async () => {
   await checkResponse('GET', '/custom/whatever', response(404, { error: 'not_found', message: 'Not found' }));
   await checkResponse('GET', '/nowhere', response(404, { error: 'not_found', message: 'Not found' }));
   // Better Auth's other endpoints: described by its own documentation.
-  await checkResponse('GET', '/auth/list-sessions', response(200, []));
+  await checkResponse('GET', '/api/auth/list-sessions', response(200, []));
 });
 
 test('rejects responses that break it', async () => {
   const rejects = (method: string, url: string, r: APIResponse, why: RegExp) =>
     expect(checkResponse(method, url, r)).rejects.toThrow(why);
 
-  const LOGIN = '/auth/sign-in/email';
+  const LOGIN = '/api/auth/sign-in/email';
   await rejects('POST', LOGIN, response(401, { message: 1 }), /must be string/);
   await rejects('POST', LOGIN, response(200, { ...SIGNED_IN, user: { ...USER, id: 'not-a-uuid' } }), /match format "uuid"/);
   await rejects('POST', LOGIN, response(418, {}), /status 418 is not documented/);

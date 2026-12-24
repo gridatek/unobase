@@ -266,7 +266,7 @@ test('NestJS leaves signup bodies to Unobase and injects the authenticated user 
   const app = await startNest({ settings: database.env(), features: [auth(), rpc()] });
   try {
     const base = 'http://127.0.0.1:' + (app.server.address() as AddressInfo).port;
-    const signup = await fetch(base + '/auth/sign-up/email', {
+    const signup = await fetch(base + '/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: randomUUID() + '@example.com', password: 'correct-horse-battery', name: '' }),

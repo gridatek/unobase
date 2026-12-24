@@ -20,7 +20,7 @@ npx nx serve accounts-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10200
-- API: http://localhost:10201 (its issuer for the apps: http://localhost:10201/auth)
+- API: http://localhost:10201 (its issuer for the apps: http://localhost:10201/api/auth)
 - Emails: http://localhost:10205 (Mailpit)
 
 Then start the shop (`../shop`), the helpdesk (`../helpdesk`) and the partner (`../partner`): they log in here.

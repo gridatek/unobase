@@ -5,7 +5,7 @@
 
 frontend:
   url: http://localhost:10200 # the frontend
-# Its own URL: the tokens' issuer is this + /auth, which the apps read.
+# Its own URL: the tokens' issuer is this + /api/auth, which the apps read.
 backend:
   url: http://localhost:10201
   port: 10201

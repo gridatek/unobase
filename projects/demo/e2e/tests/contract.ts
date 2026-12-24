@@ -11,7 +11,7 @@ import { parse } from 'yaml';
  * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
  *
  * The API tests' clients (helpers.ts) check every response, so each test also proves the backend follows the spec.
- * Paths described nowhere must answer a JSON error (401 or 404), but Better Auth's under /auth: its own documentation
+ * Paths described nowhere must answer a JSON error (401 or 404), but Better Auth's under /api/auth: its own documentation
  * describes those.
  */
 
@@ -83,7 +83,7 @@ export async function checkResponse(method: string, url: string, response: APIRe
   try {
     const match = paths.find((p) => p.pattern.test(path));
     if (!match) {
-      if (path.startsWith('/auth/')) return;
+      if (path.startsWith('/api/auth/')) return;
       if (status !== 401 && status !== 404) {
         throw new Error('a path the spec does not describe must answer 401 or 404');
       }

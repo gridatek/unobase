@@ -7,7 +7,7 @@ import type { RouteInfo } from './http/router.ts';
  */
 
 /** The framework's paths: never the project's to open. `/rpc/<name>` may be: a SQL function moved to code. */
-const FRAMEWORK = ['/auth', '/rpc', '/storage', '/realtime', '/actuator', '/admin', '/openapi.json', '/docs'];
+const FRAMEWORK = ['/api/auth', '/rpc', '/storage', '/realtime', '/actuator', '/admin', '/openapi.json', '/docs'];
 const RPC_FUNCTION = /^\/rpc\/[^/]+$/;
 
 /** Whether a path is the framework's: no route of the project answers visitors there. */

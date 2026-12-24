@@ -26,5 +26,5 @@ npx nx serve partner-frontend  # the frontend, in another terminal
 - The page: http://localhost:10500
 - API: http://localhost:10501
 
-The backend reaches accounts at its local address (`http://localhost:10201/auth`), as another company's app would through
+The backend reaches accounts at its local address (`http://localhost:10201/api/auth`), as another company's app would through
 its public address.

@@ -74,9 +74,9 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 
 ### A refused token
 
-A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as a visitor's: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
+A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/api/auth/*` and public files (`/storage/public/*`). It does **not** run as a visitor's: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
 
-- **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/get-session` answers `null`.
+- **`/api/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/api/auth/get-session` answers `null`.
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). A function that needs a login answers it 401, as to any visitor.
 - **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.onLoggedOut`.
 
@@ -168,7 +168,7 @@ CREATE POLICY own_projects ON public.projects
 
 ## Endpoints and sessions
 
-The endpoints under `/auth` are [Better Auth's](https://better-auth.com/docs/authentication/email-password), as they are: use its client ([how to make it](../get-started/client.md#logging-in-better-auths-client)), its documentation, and [the components made for it](https://github.com/better-auth-ui/better-auth-ui).
+The endpoints under `/api/auth` are [Better Auth's](https://better-auth.com/docs/authentication/email-password), as they are: use its client ([how to make it](../get-started/client.md#logging-in-better-auths-client)), its documentation, and [the components made for it](https://github.com/better-auth-ui/better-auth-ui).
 
 ```ts
 await authClient.signUp.email({ email, password, name: 'Ada' });
@@ -181,11 +181,11 @@ Without the client:
 
 | Endpoint | Action |
 |---|---|
-| `POST /auth/sign-up/email` `{email, password, name}` | Create an account and log in (`name`: `""` when you ask for none) |
-| `POST /auth/sign-in/email` `{email, password}` | Log in |
-| `POST /auth/sign-out` | Log out (deletes the session) |
-| `GET /auth/get-session` | `{user, session}`, or `null`. The user: `id, email, emailVerified, name, image, twoFactorEnabled`, and their [`roles`](#roles) |
-| `GET /auth/config` | The ways to log in that are on, for the login page (`client.authConfig()`) |
+| `POST /api/auth/sign-up/email` `{email, password, name}` | Create an account and log in (`name`: `""` when you ask for none) |
+| `POST /api/auth/sign-in/email` `{email, password}` | Log in |
+| `POST /api/auth/sign-out` | Log out (deletes the session) |
+| `GET /api/auth/get-session` | `{user, session}`, or `null`. The user: `id, email, emailVerified, name, image, twoFactorEnabled`, and their [`roles`](#roles) |
+| `GET /api/auth/config` | The ways to log in that are on, for the login page (`client.authConfig()`) |
 
 An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase adds to these endpoints: [better-auth.md](better-auth.md#what-unobase-adds). What users change on their account: [account.md](account.md).
 
@@ -193,7 +193,7 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
 - **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`. Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
-- Default rules: `/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
+- Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 

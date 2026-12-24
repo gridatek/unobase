@@ -86,7 +86,7 @@ test('the link of the verification email confirms the address', async ({ page })
   await page.goto(/https?:\/\/\S+/.exec(text)![0]);
   await expect(page).toHaveURL('http://localhost:10600/');
   const session = await page.evaluate(async () =>
-    (await fetch('http://localhost:10601/auth/get-session', { credentials: 'include' })).json(),
+    (await fetch('/api/auth/get-session')).json(),
   );
   expect(session.user).toMatchObject({ email, emailVerified: true });
 });
@@ -105,7 +105,7 @@ test('two-factor: turned on in the settings, asked at the next login', async ({ 
   // Twice on the page: the section's, and in its empty list.
   await button(page, 'Enable two-factor').first().click();
   const dialog = page.getByRole('alertdialog', { name: 'Two-Factor Authentication', exact: true });
-  const enabled = page.waitForResponse((r) => r.url().endsWith('/auth/two-factor/enable'));
+  const enabled = page.waitForResponse((r) => r.url().endsWith('/api/auth/two-factor/enable'));
   await dialog.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Enable two-factor' }).click();
   const { totpURI } = (await (await enabled).json()) as { totpURI: string };

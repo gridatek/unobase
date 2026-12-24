@@ -41,7 +41,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
         return { status: response.status, body: (await response.json()) as any };
       };
       await run(async () => {
-        const { status, body } = await post('/auth/sign-up/email', {
+        const { status, body } = await post('/api/auth/sign-up/email', {
           email: `rows-${randomUUID()}@example.com`,
           password: 'correct-horse-battery',
           name: '',

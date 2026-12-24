@@ -1,6 +1,6 @@
 /**
  * The React demo's backend: Hono with the Unobase features it uses (docs/get-started/backend.md). Its login is Better
- * Auth's, at /auth: the frontend uses Better Auth's own client and ready-made screens.
+ * Auth's, at /api/auth: the frontend uses Better Auth's own client and ready-made screens.
  *
  * Run: npx nx dev react-backend (unobase up, then this backend in dev mode)
  */

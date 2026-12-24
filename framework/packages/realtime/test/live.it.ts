@@ -38,7 +38,7 @@ interface User {
 }
 
 async function signup(): Promise<User> {
-  const response = await fetch(`http://localhost:${server.port}/auth/sign-up/email`, {
+  const response = await fetch(`http://localhost:${server.port}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' }),
@@ -258,7 +258,7 @@ test('the session cookie logs in, from the same origin only', async () => {
 test('logout closes the sockets of that session with 4401', async () => {
   const alice = await signup();
   const a = await connect(alice, ['user']);
-  const response = await fetch(`http://localhost:${server.port}/auth/sign-out`, {
+  const response = await fetch(`http://localhost:${server.port}/api/auth/sign-out`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${alice.token}` },
   });

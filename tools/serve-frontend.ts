@@ -23,7 +23,7 @@ const config = JSON.stringify({
   authClientId: process.env['AUTH_CLIENT_ID'] ?? '',
 });
 const proxy = process.env['PROXY_URL'] ? new URL(process.env['PROXY_URL']) : null;
-const BACKEND_PATHS = /^\/(auth|rpc|storage|custom|realtime|docs|actuator)(\/|$)|^\/openapi\.json$/;
+const BACKEND_PATHS = /^\/(api\/auth|rpc|storage|custom|realtime|docs|actuator)(\/|$)|^\/openapi\.json$/;
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

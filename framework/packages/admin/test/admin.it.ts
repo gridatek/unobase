@@ -90,7 +90,7 @@ async function json<T = any>(path: string): Promise<T> {
 
 async function signup(): Promise<{ id: string; email: string }> {
   const email = `admin-${randomUUID()}@example.com`;
-  const response = await call('/auth/sign-up/email', {
+  const response = await call('/api/auth/sign-up/email', {
     method: 'POST',
     body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
   });
@@ -109,7 +109,7 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
   ];
   // A user of the project, logged in on the backend outside dev mode.
   const email = `staff-${randomUUID()}@example.com`;
-  const signedUp = await checkedFetch(url(prod, '/auth/sign-up/email'), {
+  const signedUp = await checkedFetch(url(prod, '/api/auth/sign-up/email'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),

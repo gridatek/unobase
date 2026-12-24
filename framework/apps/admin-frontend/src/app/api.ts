@@ -5,7 +5,7 @@ import { twoFactorClient } from 'better-auth/client/plugins';
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md): the admin backend's, or a project
- * backend's with the admin feature. Empty: the same origin, where nginx or the dev server forwards /admin and /auth.
+ * backend's with the admin feature. Empty: the same origin, where nginx or the dev server forwards /admin and /api/auth.
  */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
   factory: () => '',

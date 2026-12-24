@@ -51,7 +51,7 @@ before(async () => {
     env: {
       ...appDb.env(),
       'auth.mode': 'external',
-      'auth.external.issuer': `${base}/auth`,
+      'auth.external.issuer': `${base}/api/auth`,
       'auth.external.audience': AUDIENCE,
       'auth.external.client-id': CLIENT,
       'auth.external.roles-claim': 'roles',
@@ -61,7 +61,7 @@ before(async () => {
   // Now that the shop's backend listens: where it hears that a session ended (back-channel logout).
   await db.owner`
     SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE},
-                                   backchannel_logout_uri => ${`http://localhost:${app.port}/auth/backchannel-logout`})`;
+                                   backchannel_logout_uri => ${`http://localhost:${app.port}/api/auth/backchannel-logout`})`;
   await db.owner`
     SELECT ub.register_client(${PARTNER}, 'Partner', ${[REDIRECT]}, ${[REDIRECT]}, ${PARTNER_AUDIENCE}, false)`;
 });
@@ -77,7 +77,7 @@ type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
 /** A new user, and their session as Better Auth signs it: for the cookie, or as a Bearer token. */
 async function signup(): Promise<{ id: string; email: string; token: string }> {
   const email = `login-${randomUUID()}@example.com`;
-  const response = await fetch(`${base}/auth/sign-up/email`, {
+  const response = await fetch(`${base}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: LOGIN_APP },
     body: JSON.stringify({ email, password: PASSWORD, name: '' }),
@@ -100,7 +100,7 @@ function authorizeUrl(verifier: string, extra: Record<string, string> = {}): str
     resource: AUDIENCE,
     ...extra,
   });
-  return `${base}/auth/oauth2/authorize?${query}`;
+  return `${base}/api/auth/oauth2/authorize?${query}`;
 }
 
 /** The browser going to a page of the login server, with its session cookie (or none). */
@@ -111,7 +111,7 @@ function browse(url: string, session?: string): Promise<TestResponse> {
 }
 
 function token(form: Record<string, string>): Promise<TestResponse> {
-  return fetch(`${base}/auth/oauth2/token`, {
+  return fetch(`${base}/api/auth/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: APP },
     body: new URLSearchParams(form),
@@ -181,14 +181,14 @@ const shopAccepts = async (accessToken: string) =>
 
 /** What the user allowed, as Better Auth's client lists it. */
 const consentsOf = async (session: string) =>
-  (await (await frontend('GET', '/auth/oauth2/get-consents', session)).json()) as {
+  (await (await frontend('GET', '/api/auth/oauth2/get-consents', session)).json()) as {
     id: string;
     clientId: string;
     scopes: string[];
   }[];
 async function takeBack(session: string, client: string): Promise<void> {
   const consent = (await consentsOf(session)).find((c) => c.clientId === client)!;
-  assert.equal((await frontend('POST', '/auth/oauth2/delete-consent', session, { id: consent.id })).status, 200);
+  assert.equal((await frontend('POST', '/api/auth/oauth2/delete-consent', session, { id: consent.id })).status, 200);
 }
 
 describe('the login server', () => {
@@ -203,16 +203,16 @@ describe('the login server', () => {
     assert.equal(after!.n, 1);
   });
 
-  test('discovery: its endpoints under /auth, open to apps on other origins', async () => {
-    const response = await fetch(`${base}/auth/.well-known/openid-configuration`, { headers: { Origin: APP } });
+  test('discovery: its endpoints under /api/auth, open to apps on other origins', async () => {
+    const response = await fetch(`${base}/api/auth/.well-known/openid-configuration`, { headers: { Origin: APP } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('access-control-allow-origin'), '*');
     const document = (await response.json()) as Record<string, string>;
-    assert.equal(document['issuer'], `${base}/auth`);
-    assert.equal(document['authorization_endpoint'], `${base}/auth/oauth2/authorize`);
-    assert.equal(document['token_endpoint'], `${base}/auth/oauth2/token`);
-    assert.equal(document['jwks_uri'], `${base}/auth/jwks`);
-    assert.equal(document['end_session_endpoint'], `${base}/auth/oauth2/end-session`);
+    assert.equal(document['issuer'], `${base}/api/auth`);
+    assert.equal(document['authorization_endpoint'], `${base}/api/auth/oauth2/authorize`);
+    assert.equal(document['token_endpoint'], `${base}/api/auth/oauth2/token`);
+    assert.equal(document['jwks_uri'], `${base}/api/auth/jwks`);
+    assert.equal(document['end_session_endpoint'], `${base}/api/auth/oauth2/end-session`);
     const keys = (await (await fetch(document['jwks_uri']!)).json()) as { keys: { kty: string }[] };
     assert.equal(keys.keys[0].kty, 'RSA');
   });
@@ -234,14 +234,14 @@ describe('the login server', () => {
     const tokens = await loginThroughApp(user.token);
 
     const access = claims(tokens.access_token);
-    assert.equal(access.iss, `${base}/auth`);
+    assert.equal(access.iss, `${base}/api/auth`);
     assert.ok([access.aud].flat().includes(AUDIENCE));
     assert.equal(access.email, user.email);
     assert.deepEqual(access.roles, ['admin']);
     assert.ok(access.exp - access.iat <= 300);
 
     // The shop's backend: its own copy of the user, the role from the token.
-    const { user: shopUser } = await (await shop('/auth/get-session', tokens.access_token)).json();
+    const { user: shopUser } = await (await shop('/api/auth/get-session', tokens.access_token)).json();
     assert.equal(shopUser.email, user.email);
     assert.deepEqual(shopUser.roles, ['admin']);
     assert.equal(
@@ -265,7 +265,7 @@ describe('the login server', () => {
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
 
     // On the login server itself, only its own role.
-    const own = await (await frontend('GET', '/auth/get-session', user.token)).json();
+    const own = await (await frontend('GET', '/api/auth/get-session', user.token)).json();
     assert.deepEqual(own.user.roles, ['support']);
   });
 
@@ -308,7 +308,7 @@ describe('the login server', () => {
       for (;;) if ((await reader.read()).done) return true;
     })();
 
-    assert.equal((await frontend('POST', '/auth/sign-out', user.token, {})).status, 200);
+    assert.equal((await frontend('POST', '/api/auth/sign-out', user.token, {})).status, 200);
     // Long before the token expires (5 minutes) or the stream's next check (30 seconds).
     assert.equal(await shopAccepts(tokens.access_token), 401);
     const closed = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
@@ -322,7 +322,7 @@ describe('the login server', () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);
     for (const logoutToken of ['', 'not-a-jwt', tokens.access_token, tokens.id_token]) {
-      const response = await fetch(`http://localhost:${app.port}/auth/backchannel-logout`, {
+      const response = await fetch(`http://localhost:${app.port}/api/auth/backchannel-logout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ logout_token: logoutToken }),
@@ -330,7 +330,7 @@ describe('the login server', () => {
       assert.equal(response.status, 400, logoutToken.slice(0, 20));
     }
     // Over backend.max-body-size-kb: here, and at the login server's own endpoint.
-    for (const url of [`http://localhost:${app.port}/auth/backchannel-logout`, `${base}/auth/oauth2/token`]) {
+    for (const url of [`http://localhost:${app.port}/api/auth/backchannel-logout`, `${base}/api/auth/oauth2/token`]) {
       const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ logout_token: 'x'.repeat(1024 * 1024) }) });
       assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [413, 'payload_too_large'], url);
     }
@@ -350,12 +350,12 @@ describe('the login server', () => {
     assert.equal(`${page.origin}${page.pathname}`, `${LOGIN_APP}/consent`);
     assert.equal(page.searchParams.get('client_id'), PARTNER);
     assert.ok(page.searchParams.get('sig'));
-    const app = await frontend('GET', `/auth/oauth2/public-client?client_id=${PARTNER}`, user.token);
+    const app = await frontend('GET', `/api/auth/oauth2/public-client?client_id=${PARTNER}`, user.token);
     assert.equal((await app.json()).client_name, 'Partner');
 
     // Allowed: back to the app with a code; its tokens carry no roles.
     const oauthQuery = page.search.slice(1);
-    const allowed = await frontend('POST', '/auth/oauth2/consent', user.token, {
+    const allowed = await frontend('POST', '/api/auth/oauth2/consent', user.token, {
       accept: true,
       oauth_query: oauthQuery,
     });
@@ -374,7 +374,7 @@ describe('the login server', () => {
     assert.deepEqual([...list[0]!.scopes].sort(), ['email', 'offline_access', 'openid']);
     // Only by the user who gave it.
     const other = await signup();
-    assert.notEqual((await frontend('POST', '/auth/oauth2/delete-consent', other.token, { id: list[0]!.id })).status, 200);
+    assert.notEqual((await frontend('POST', '/api/auth/oauth2/delete-consent', other.token, { id: list[0]!.id })).status, 200);
     assert.equal((await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: PARTNER })).status, 200);
     await takeBack(user.token, PARTNER);
     assert.deepEqual(await consentsOf(user.token), []);
@@ -390,7 +390,7 @@ describe('the login server', () => {
 
   test("taking an app's access back tells it at once (back-channel logout): its open session ends there", async () => {
     // The shop, for this test an app of another company (its users allow it first), with its back-channel logout.
-    const backchannel = `http://localhost:${app.port}/auth/backchannel-logout`;
+    const backchannel = `http://localhost:${app.port}/api/auth/backchannel-logout`;
     const register = (trusted: boolean) => db.owner`
       SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, ${trusted}, ${backchannel})`;
     await register(false);
@@ -399,7 +399,7 @@ describe('the login server', () => {
       const verifier = randomBytes(32).toString('base64url');
       const page = new URL((await browse(authorizeUrl(verifier), user.token)).headers.get('location')!);
       assert.equal(page.pathname, '/consent');
-      const allowed = await frontend('POST', '/auth/oauth2/consent', user.token, {
+      const allowed = await frontend('POST', '/api/auth/oauth2/consent', user.token, {
         accept: true,
         oauth_query: page.search.slice(1),
       });
@@ -410,7 +410,7 @@ describe('the login server', () => {
       // At once, not when its token expires: the shop refuses it.
       assert.equal(await shopAccepts(tokens.access_token), 401);
       // The user's session on the login server goes on.
-      assert.equal((await (await frontend('GET', '/auth/get-session', user.token)).json()).user.id, user.id);
+      assert.equal((await (await frontend('GET', '/api/auth/get-session', user.token)).json()).user.id, user.id);
     } finally {
       await register(true);
     }
@@ -442,7 +442,7 @@ describe('the login server', () => {
       user.token,
     );
     const oauthQuery = new URL(asked.headers.get('location')!).search.slice(1);
-    const refused = await frontend('POST', '/auth/oauth2/consent', user.token, {
+    const refused = await frontend('POST', '/api/auth/oauth2/consent', user.token, {
       accept: false,
       oauth_query: oauthQuery,
     });
@@ -534,11 +534,11 @@ describe('the login server', () => {
       post_logout_redirect_uri: REDIRECT,
       client_id: CLIENT,
     });
-    const out = await browse(`${base}/auth/oauth2/end-session?${query}`, user.token);
+    const out = await browse(`${base}/api/auth/oauth2/end-session?${query}`, user.token);
     assert.equal(out.status, 302);
     assert.equal(out.headers.get('location'), REDIRECT);
 
-    assert.equal(await (await frontend('GET', '/auth/get-session', user.token)).json(), null);
+    assert.equal(await (await frontend('GET', '/api/auth/get-session', user.token)).json(), null);
     const refreshed = await token({
       grant_type: 'refresh_token',
       refresh_token: tokens.refresh_token,
@@ -550,16 +550,16 @@ describe('the login server', () => {
   test('the apps are the company\'s: a user can neither register one, nor read, change or delete them, nor sign a token', async () => {
     const { token: session } = await signup();
     const refused: [string, string, unknown?][] = [
-      ['POST', '/auth/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
-      ['GET', '/auth/oauth2/get-clients'],
-      ['GET', `/auth/oauth2/get-client?client_id=${CLIENT}`],
-      ['POST', '/auth/oauth2/update-client', { client_id: CLIENT, update: { redirect_uris: ['https://evil.example/'] } }],
-      ['POST', '/auth/oauth2/client/rotate-secret', { client_id: CLIENT }],
-      ['POST', '/auth/oauth2/delete-client', { client_id: CLIENT }],
-      ['POST', '/auth/oauth2/register', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
-      ['POST', '/auth/admin/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
-      ['GET', '/auth/admin/oauth2/resources'],
-      ['GET', '/auth/token'],
+      ['POST', '/api/auth/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['GET', '/api/auth/oauth2/get-clients'],
+      ['GET', `/api/auth/oauth2/get-client?client_id=${CLIENT}`],
+      ['POST', '/api/auth/oauth2/update-client', { client_id: CLIENT, update: { redirect_uris: ['https://evil.example/'] } }],
+      ['POST', '/api/auth/oauth2/client/rotate-secret', { client_id: CLIENT }],
+      ['POST', '/api/auth/oauth2/delete-client', { client_id: CLIENT }],
+      ['POST', '/api/auth/oauth2/register', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['POST', '/api/auth/admin/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['GET', '/api/auth/admin/oauth2/resources'],
+      ['GET', '/api/auth/token'],
     ];
     for (const [method, path, body] of refused) {
       const { status } = await frontend(method, path, session, body);
@@ -599,7 +599,7 @@ describe('the login server', () => {
 test('without auth.login-server: none of it', async () => {
   const plain = await start({ env: db.env() });
   try {
-    for (const path of ['/auth/.well-known/openid-configuration', '/auth/oauth2/authorize', '/auth/jwks']) {
+    for (const path of ['/api/auth/.well-known/openid-configuration', '/api/auth/oauth2/authorize', '/api/auth/jwks']) {
       assert.equal((await fetch(`http://localhost:${plain.port}${path}`)).status, 404, path);
     }
   } finally {

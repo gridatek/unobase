@@ -32,7 +32,7 @@ Each with what the example does about it, and what would fix it.
 
 ### A stale session cookie is anonymous, not a 401
 
-A refused Bearer token is a **401** on every path but `/auth/*`, and the client ends its session and calls `client.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page).
+A refused Bearer token is a **401** on every path but `/api/auth/*`, and the client ends its session and calls `client.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page).
 
 - **What it costs now, little:** a SQL function answers it 401 too, as every caller without a login. Only a `@public` function sees a visitor; a page that shows one asks `auth.me()`.
 

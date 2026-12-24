@@ -102,12 +102,12 @@ test("another environment: its own values, its ${…} from the variables (named 
   });
 });
 
-test("authClientId: empty, the backend's client (GET /auth/config); frontend.auth-client-id for a frontend's own", () => {
+test("authClientId: empty, the backend's client (GET /api/auth/config); frontend.auth-client-id for a frontend's own", () => {
   const folder = project('partner');
   const file = join(folder, 'unobase.yaml');
   set(file, ['frontend', 'config-dir'], '../web');
   const out = join(dir, 'partner', 'web', 'config.json');
-  // External mode: the backend's client reaches the frontend through GET /auth/config, never copied here (it would
+  // External mode: the backend's client reaches the frontend through GET /api/auth/config, never copied here (it would
   // go stale when the ID changes).
   set(file, ['auth', 'mode'], 'external');
   set(file, ['auth', 'external', 'client-id'], 'partner');

@@ -6,7 +6,7 @@ import { baseURL, loginWith, PASSWORD, uniqueEmail } from '../helpers';
 test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
   // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
   const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;
-  const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/get-session');
+  const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/auth/get-session');
   await page.goto('/');
   expect(new URL((await request).url()).origin).toBe(expected);
 });

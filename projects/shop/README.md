@@ -24,5 +24,5 @@ npx nx serve shop-frontend  # the frontend, in another terminal
 - API: http://localhost:10301
 - Emails: http://localhost:10305 (Mailpit)
 
-The backend reaches accounts at its local address (`http://localhost:10201/auth`), as another company app would through
+The backend reaches accounts at its local address (`http://localhost:10201/api/auth`), as another company app would through
 its public address.

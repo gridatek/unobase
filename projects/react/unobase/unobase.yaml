@@ -15,7 +15,7 @@ frontend:
   url: https://react.example.com
   config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
-  url: https://api.react.example.com # its own address: the frontend has pages at /auth too
+  url: https://react.example.com     # the frontend's: its host forwards the API paths
   port: ${PORT:3000}                # the platform's PORT, if it gives one
   max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
   config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)

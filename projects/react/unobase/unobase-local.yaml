@@ -6,7 +6,7 @@
 frontend:
   url: http://localhost:10600        # your frontend
 backend:
-  url: http://localhost:10601    # the backend: the frontend calls it directly (no proxy)
+  url: http://localhost:10600    # the same: the frontend forwards the API paths
   port: 10601
 admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
   url: http://localhost:10608

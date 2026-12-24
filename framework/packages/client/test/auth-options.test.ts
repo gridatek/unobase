@@ -17,11 +17,11 @@ interface Call {
 function setup(options: ClientOptions = {}) {
   const calls: Call[] = [];
   const answers: Record<string, () => Response> = {
-    '/auth/sign-in/email': () =>
+    '/api/auth/sign-in/email': () =>
       Response.json({ token: 'raw', user: { id: '1' } }, { headers: { 'set-auth-token': 'raw.signature' } }),
-    '/auth/get-session': () => Response.json({ user: { id: '1', roles: ['admin'] }, session: {} }),
-    '/auth/sign-out': () => Response.json({ success: true }),
-    '/auth/change-password': () => Response.json({ code: 'INVALID_PASSWORD' }, { status: 400 }),
+    '/api/auth/get-session': () => Response.json({ user: { id: '1', roles: ['admin'] }, session: {} }),
+    '/api/auth/sign-out': () => Response.json({ success: true }),
+    '/api/auth/change-password': () => Response.json({ code: 'INVALID_PASSWORD' }, { status: 400 }),
   };
   const client = createClient({
     backendUrl: 'https://api.example.com',
@@ -52,9 +52,9 @@ test('token mode: a login gives this client its session, sent by both; a logout 
   assert.deepEqual(
     calls.map((call) => [call.path, call.authorization, call.credentials]),
     [
-      ['/auth/sign-in/email', null, 'omit'],
+      ['/api/auth/sign-in/email', null, 'omit'],
       ['/rpc/hello', 'Bearer raw.signature', 'omit'],
-      ['/auth/change-password', 'Bearer raw.signature', 'omit'],
+      ['/api/auth/change-password', 'Bearer raw.signature', 'omit'],
     ],
   );
   assert.equal(client.token, 'raw.signature');
@@ -94,6 +94,6 @@ test("external mode: the login server's user, its login; in the other modes, Bet
 
 test('authConfig(): the ways to log in', async () => {
   const config = { mode: 'default', password: true, providers: [] };
-  const client = createClient({ fetch: async (input) => Response.json(input === '/auth/config' ? config : null) });
+  const client = createClient({ fetch: async (input) => Response.json(input === '/api/auth/config' ? config : null) });
   assert.deepEqual(await client.authConfig(), config);
 });

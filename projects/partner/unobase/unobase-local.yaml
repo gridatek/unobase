@@ -22,7 +22,7 @@ db:
 # are made for this app's API, its URL (audience).
 auth:
   external:
-    issuer: http://localhost:10201/auth
+    issuer: http://localhost:10201/api/auth
     audience: http://localhost:10501
 email:                             # Mailpit; a real SMTP server when its variables are set
   from: ${PARTNER_EMAIL_FROM:Partner <no-reply@partner.localhost>}

@@ -1,6 +1,6 @@
 # Authentication on Better Auth (Node)
 
-> Status: **built**: Better Auth's own endpoints, under `/auth`: email and password ([authentication.md](authentication.md)); login providers ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)); a Unobase app as the company's login server ([login-server.md](login-server.md)); any other plugin of Better Auth ([plugins.md](plugins.md)). External mode, for apps whose accounts are on a login server such as Keycloak, doesn't use it ([external-auth.md](external-auth.md)).
+> Status: **built**: Better Auth's own endpoints, under `/api/auth`: email and password ([authentication.md](authentication.md)); login providers ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)); a Unobase app as the company's login server ([login-server.md](login-server.md)); any other plugin of Better Auth ([plugins.md](plugins.md)). External mode, for apps whose accounts are on a login server such as Keycloak, doesn't use it ([external-auth.md](external-auth.md)).
 
 See also: [authentication.md](authentication.md) (the rules, and the user in PostgreSQL) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
@@ -36,7 +36,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | A passkey | Needs a confirmed address to be added |
 | Deleting an account | Refused whole when a table of yours keeps the user ([account.md](account.md#deleting-the-account)); the files go too |
 
-Not served: the `emailOTP` plugin's codes for anything but logging in, registering a login server's apps (SQL does it: [login-server.md](login-server.md#registering-an-app)), and `/auth/token`.
+Not served: the `emailOTP` plugin's codes for anything but logging in, registering a login server's apps (SQL does it: [login-server.md](login-server.md#registering-an-app)), and `/api/auth/token`.
 
 ## Database
 
@@ -68,9 +68,9 @@ Better Auth's core tables, in `ub`, with our names (`modelName` and `fields` map
 
 | Path | What |
 |---|---|
-| `/auth/*` | **Better Auth's**: `/auth/sign-in/email`, `/auth/get-session`, `/auth/list-sessions`, … and those of the [project's plugins](plugins.md) |
-| `GET /auth/config` | Unobase's: the ways to log in that are on, or the login server of external mode (`client.authConfig()`) |
-| `GET /auth/providers/<id>/login`, `/auth/providers/finish` | Unobase's: a login provider for clients without cookies ([social-login.md](social-login.md#without-cookies-a-mobile-app)) |
+| `/api/auth/*` | **Better Auth's**: `/api/auth/sign-in/email`, `/api/auth/get-session`, `/api/auth/list-sessions`, … and those of the [project's plugins](plugins.md) |
+| `GET /api/auth/config` | Unobase's: the ways to log in that are on, or the login server of external mode (`client.authConfig()`) |
+| `GET /api/auth/providers/<id>/login`, `/api/auth/providers/finish` | Unobase's: a login provider for clients without cookies ([social-login.md](social-login.md#without-cookies-a-mobile-app)) |
 
 The [API document](../database/openapi.md) has the main ones; Better Auth's documentation has them all.
 

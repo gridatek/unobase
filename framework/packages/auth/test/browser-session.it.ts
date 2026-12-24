@@ -80,7 +80,7 @@ describe('a social login over HTTPS', () => {
   });
 
   test('every cookie it sets is Secure', async () => {
-    const started = await deployed().get('/auth/providers/oidc/login?redirect=/');
+    const started = await deployed().get('/api/auth/providers/oidc/login?redirect=/');
     const cookies = started.headers.getSetCookie();
     assert.ok(cookies.length > 0);
     for (const cookie of cookies) assert.match(cookie, /;\s*Secure/i, cookie);
@@ -90,7 +90,7 @@ describe('a social login over HTTPS', () => {
     const browser = deployed();
     // Better Auth sends it on to our /finish, on the public address.
     const back = await browser.openLogin(provider, person());
-    assert.equal(new URL(back).pathname, '/auth/providers/finish');
+    assert.equal(new URL(back).pathname, '/api/auth/providers/finish');
     const finished = await browser.request('GET', back);
     assert.ok(new URL(finished.headers.get('location')!).searchParams.get('login_code'));
     assert.equal(await browser.user(), null);
@@ -99,7 +99,7 @@ describe('a social login over HTTPS', () => {
   test('logging out clears the cookie', async () => {
     const browser = deployed();
     await browser.loginWith(provider, person());
-    await browser.post('/auth/sign-out');
+    await browser.post('/api/auth/sign-out');
     assert.deepEqual([...browser.cookies.keys()].filter((name) => name.includes('unobase_session')), []);
   });
 });
@@ -121,7 +121,7 @@ describe('two-factor after a social login, in the browser', () => {
     const again = new Browser(base);
     await again.loginWith(provider, user);
     assert.equal((await (await again.post('/rpc/admin_overview')).json()).error, 'two_factor_required');
-    assert.equal((await again.post('/auth/two-factor/verify-totp', { code: totp(secret) })).status, 200);
+    assert.equal((await again.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status, 200);
     assert.equal((await again.post('/rpc/admin_overview')).status, 200);
   });
 });
@@ -164,7 +164,7 @@ describe('another site', () => {
     // A form of another site: the browser sends its text as it is.
     const form = { 'Content-Type': 'text/plain', Origin: 'https://evil.example' };
     const credentials = JSON.stringify({ email, password: PASSWORD });
-    for (const path of ['/auth/sign-in/email', '/auth/sign-up/email', '/auth/sign-out']) {
+    for (const path of ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/sign-out']) {
       const answer = await browser.request('POST', path, credentials, form);
       assert.ok(answer.status === 403 || answer.status === 415, `${path}: ${answer.status}`);
       assert.deepEqual(answer.headers.getSetCookie(), []);
@@ -176,7 +176,7 @@ describe('another site', () => {
     const email = `user-${randomUUID()}@example.com`;
     await new Browser(base).signUp(email, PASSWORD);
     // A script of Node: no Origin, no cookie.
-    const { status } = await fetch(`${base}/auth/sign-in/email`, {
+    const { status } = await fetch(`${base}/api/auth/sign-in/email`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: PASSWORD }),

@@ -115,7 +115,7 @@ class User {
   }
 
   static async signup(on: RunningServer = server): Promise<User> {
-    const response = await fetch(`http://localhost:${on.port}/auth/sign-up/email`, {
+    const response = await fetch(`http://localhost:${on.port}/api/auth/sign-up/email`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -399,7 +399,7 @@ test('an event committed through one instance is delivered by the other', async 
 test('logout closes the streams of that session', async () => {
   const alice = await User.signup();
   const { stream } = await alice.ready();
-  const response = await fetch(`http://localhost:${server.port}/auth/sign-out`, {
+  const response = await fetch(`http://localhost:${server.port}/api/auth/sign-out`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${alice.token}` },
   });

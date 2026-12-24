@@ -55,7 +55,7 @@ export class SoftAuthenticator {
     return b64url(this.credentialId);
   }
 
-  /** `navigator.credentials.create()`: a new passkey for the options of `/auth/passkey/generate-register-options`. */
+  /** `navigator.credentials.create()`: a new passkey for the options of `/api/auth/passkey/generate-register-options`. */
   create(options: CreationOptions, bend: Bend = {}): Record<string, unknown> {
     this.#rpId = options.rp.id ?? 'localhost';
     this.#userHandle = options.user.id;
@@ -99,7 +99,7 @@ export class SoftAuthenticator {
     };
   }
 
-  /** `navigator.credentials.get()`: the signature for the options of `/auth/passkey/generate-authenticate-options`. */
+  /** `navigator.credentials.get()`: the signature for the options of `/api/auth/passkey/generate-authenticate-options`. */
   get(options: RequestOptions, bend: Bend = {}): Record<string, unknown> {
     if (this.#counter >= 0) this.#counter += 1;
     const authData = this.#authHeader(bend, 0, Math.max(this.#counter, 0), options.rpId);

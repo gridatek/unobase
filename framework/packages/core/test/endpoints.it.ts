@@ -162,7 +162,7 @@ class Client {
 
 async function signup(): Promise<{ id: string; email: string; token: string; api: Client }> {
   const email = uniqueEmail();
-  const response = await new Client().post('/auth/sign-up/email', { email, password: PASSWORD, name: '' });
+  const response = await new Client().post('/api/auth/sign-up/email', { email, password: PASSWORD, name: '' });
   assert.equal(response.status, 200);
   const { user, token } = (await response.json()) as { user: { id: string }; token: string };
   return { id: user.id, email, token, api: new Client(token) };
@@ -172,7 +172,7 @@ describe('auth', () => {
   test('signing up: the user, a token and an HttpOnly session cookie, each enough by itself', async () => {
     const anon = new Client();
     const email = uniqueEmail();
-    const response = await anon.post('/auth/sign-up/email', { email, password: PASSWORD, name: 'Ada' });
+    const response = await anon.post('/api/auth/sign-up/email', { email, password: PASSWORD, name: 'Ada' });
     assert.equal(response.status, 200);
     const { user, token } = await response.json();
     assert.equal(user.email, email);
@@ -203,7 +203,7 @@ describe('auth', () => {
   });
 
   test('logging out clears the cookie', async () => {
-    const logout = await (await signup()).api.post('/auth/sign-out');
+    const logout = await (await signup()).api.post('/api/auth/sign-out');
     assert.equal(logout.status, 200);
     assert.match(logout.headers.get('set-cookie')!, /^unobase_session=;.*Max-Age=0/);
   });
@@ -220,19 +220,19 @@ describe('auth', () => {
     assert.equal((await stale.get('/storage/files')).status, 401);
   });
 
-  test('a refused Bearer token is a 401, not an anonymous call; /auth/* still works with it', async () => {
+  test('a refused Bearer token is a 401, not an anonymous call; /api/auth/* still works with it', async () => {
     const refused = new Client('not-a-real-token');
     const hello = await refused.post('/rpc/hello', {});
     assert.equal(hello.status, 401);
     assert.equal((await hello.json()).error, 'unauthorized');
     // Logging in again, with the old token still sent.
-    const again = await refused.post('/auth/sign-up/email', { email: uniqueEmail(), password: PASSWORD, name: '' });
+    const again = await refused.post('/api/auth/sign-up/email', { email: uniqueEmail(), password: PASSWORD, name: '' });
     assert.equal(again.status, 200);
 
     // A token that worked, after logout: refused at once.
     const user = await signup();
     assert.equal((await user.api.post('/rpc/hello', {})).status, 200);
-    assert.equal((await user.api.post('/auth/sign-out')).status, 200);
+    assert.equal((await user.api.post('/api/auth/sign-out')).status, 200);
     assert.equal((await user.api.post('/rpc/hello', {})).status, 401);
   });
 });
@@ -684,10 +684,10 @@ describe('access rules', () => {
 
   test('open paths: login, @public SQL functions, health, public files; every other needs a login', async () => {
     const open: [method: string, path: string, status: number][] = [
-      ['POST', '/auth/sign-up/email', 400],
-      ['POST', '/auth/sign-in/email', 400],
-      ['POST', '/auth/sign-out', 200],
-      ['GET', '/auth/get-session', 200],
+      ['POST', '/api/auth/sign-up/email', 400],
+      ['POST', '/api/auth/sign-in/email', 400],
+      ['POST', '/api/auth/sign-out', 200],
+      ['GET', '/api/auth/get-session', 200],
       ['POST', '/rpc/hello', 200],
       ['GET', '/actuator/health', 200],
       ['GET', '/actuator/health/db', 404],
@@ -726,7 +726,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     request('OPTIONS', '/rpc/hello', { Origin: origin, 'Access-Control-Request-Method': 'POST' }, port);
 
   test('an allowed origin: the headers on answers and errors', async () => {
-    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/storage/files', 401], ['GET', '/auth/get-session', 200]] as const) {
+    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/storage/files', 401], ['GET', '/api/auth/get-session', 200]] as const) {
       const response = await request(method, path, { Origin: APP });
       assert.equal(response.status, status);
       assert.equal(response.headers.get('access-control-allow-origin'), APP, path);
@@ -902,7 +902,7 @@ describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () 
     });
     try {
       const url = `http://localhost:${limited.port}`;
-      const response = await fetch(`${url}/auth/sign-up/email`, {
+      const response = await fetch(`${url}/api/auth/sign-up/email`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: uniqueEmail(), password: PASSWORD, name: '' }),

@@ -66,7 +66,7 @@ export function frontendConfig(
     : {
         backendUrl: value(FIELDS.backendUrl),
         storageUrl: value(FIELDS.storageUrl),
-        // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never
+        // External mode: a frontend's own client at the login server. Empty: the backend's (GET /api/auth/config), never
         // copied here, so it can't go stale.
         authClientId: value('frontend.auth-client-id'),
         devMode: devMode(env, problems),

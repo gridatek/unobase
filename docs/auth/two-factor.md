@@ -56,7 +56,7 @@ if (data?.twoFactorRedirect) {
 
 ## Requiring it
 
-`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/auth/get-session`, `/auth/config`, logging out, and `/auth/two-factor/*`.
+`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/api/auth/get-session`, `/api/auth/config`, logging out, and `/api/auth/two-factor/*`.
 
 - **Without it set up:** they log in, then set it up before anything else; after the first code, the session is allowed everywhere.
 - **With it, after a social login or on a trusted device:** `verifyTotp({ code })` on the session.
