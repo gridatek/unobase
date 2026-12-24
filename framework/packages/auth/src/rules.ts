@@ -43,6 +43,8 @@ export interface AuthEvents {
   loggedOut(token: string): void;
   /** Before the user is deleted; what it answers runs after. */
   userDelete(userId: string): Promise<() => Promise<void>>;
+  /** The login server: the user takes back what they allowed an app. */
+  consentWithdrawn(userId: string, clientId: string): Promise<void>;
 }
 
 type User = { id: string; email: string; emailVerified: boolean };
@@ -170,6 +172,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     user: {
       changeEmail: {
         enabled: true,
+        // Never confirmed (a typo at signup, a login provider that gave none): changed at once, then confirmed.
+        updateEmailWithoutVerification: true,
         // From a confirmed address, that one allows it first; then the new one confirms it (sendVerificationEmail).
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
           if (await onceAMinute(`change-email:${user.email}`)) {
@@ -218,6 +222,13 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           }
         }
         const input = ctx.body as Record<string, unknown> | undefined;
+        if (ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
+          const session = await sessionOf(ctx);
+          const [consent] = await db.sql<{ user_id: string; client_id: string }[]>`
+            SELECT user_id, client_id FROM ub.oauth_consents
+            WHERE id::text = ${input['id']} AND user_id::text = ${session?.user.id ?? ''}`;
+          if (consent) await events.consentWithdrawn(consent.user_id, consent.client_id);
+        }
         if (ctx.path === '/email-otp/send-verification-otp' && typeof input?.['email'] === 'string') {
           if (input['type'] !== 'sign-in') {
             throw refused('BAD_REQUEST', 'OTP_TYPE_NOT_SUPPORTED', 'Codes by email are for logging in');

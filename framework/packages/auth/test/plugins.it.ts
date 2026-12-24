@@ -16,6 +16,7 @@ import { organizationClient } from 'better-auth/client/plugins';
 import { organization, twoFactor, username } from 'better-auth/plugins';
 
 import { Browser } from './browser.ts';
+import { Device, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -100,15 +101,12 @@ after(async () => {
   await db?.stop();
 });
 
-/** As a page of the app: a browser says where a POST comes from. */
-const FROM_APP = { Origin: APP };
-
 async function newUser(): Promise<{ id: string; email: string; browser: Browser; token: string }> {
   const email = `user-${randomUUID()}@example.com`;
-  const browser = new Browser(base);
-  const { user, token } = await (await browser.post('/auth/signup', { email, password: PASSWORD })).json();
-  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${user.id}`;
-  return { id: user.id, email, browser, token };
+  const browser = new Browser(base, base, APP);
+  const { id, token } = await browser.signUp(email, PASSWORD);
+  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
+  return { id, email, browser, token };
 }
 
 describe('the tables', () => {
@@ -127,32 +125,29 @@ describe('the tables', () => {
 describe('the endpoints', () => {
   test('an organization: made, joined by invitation, read in SQL', async () => {
     const [ada, bob] = [await newUser(), await newUser()];
-    const made = await ada.browser.post('/auth/organization/create', { name: 'Acme', slug: `acme-${randomUUID()}` }, FROM_APP);
+    const made = await ada.browser.post('/auth/organization/create', { name: 'Acme', slug: `acme-${randomUUID()}` });
     assert.equal(made.status, 200, await made.clone().text());
     const { id } = await made.json();
     const invited = await ada.browser.post('/auth/organization/invite-member', {
       email: bob.email,
       role: 'member',
       organizationId: id,
-    }, FROM_APP);
+    });
     assert.equal(invited.status, 200, await invited.clone().text());
     assert.equal((await bob.browser.post('/rpc/my_organizations', {})).status, 200);
-    const accepted = await bob.browser.post('/auth/organization/accept-invitation', { invitationId: invitations.at(-1) }, FROM_APP);
+    const accepted = await bob.browser.post('/auth/organization/accept-invitation', { invitationId: invitations.at(-1) });
     assert.equal(accepted.status, 200, await accepted.clone().text());
     assert.deepEqual(await (await bob.browser.post('/rpc/my_organizations', {})).json(), ['Acme']);
     const [row] = await db.owner`SELECT role FROM ub.members WHERE user_id = ${bob.id} AND organization_id = ${id}`;
     assert.equal(row!.role, 'member');
   });
 
-  test('with a parameter, and any method; a path of no plugin stays closed', async () => {
+  test('with a parameter, and any method; a path of no plugin is not there', async () => {
     const { browser } = await newUser();
     assert.deepEqual(await (await browser.get('/auth/house/ada/greet')).json(), { hello: 'ada' });
     const replaced = await fetch(`${base}/auth/house/ada`, { method: 'PUT' });
     assert.deepEqual(await replaced.json(), { replaced: 'ada' });
-    assert.equal((await fetch(`${base}/auth/house/ada/other`)).status, 401);
     assert.equal((await browser.get('/auth/house/ada/other')).status, 404);
-    // Better Auth's own endpoints are ours to serve, in our way: one door.
-    assert.equal((await browser.post('/auth/sign-in/email', { email: 'a@example.com', password: PASSWORD })).status, 404);
   });
 
   test('no session: Better Auth refuses; from another site too', async () => {
@@ -178,45 +173,43 @@ describe('the endpoints', () => {
   });
 });
 
-describe('what they change on ours', () => {
-  test("a plugin's refusal is our error, not a 500", async () => {
-    const answer = await new Browser(base).post('/auth/signup', { email: `banned-${randomUUID()}@example.com`, password: PASSWORD });
+describe('what they change on the other endpoints', () => {
+  test("a plugin's hook refuses", async () => {
+    const answer = await new Browser(base, base, APP).post('/auth/sign-up/email', {
+      email: `banned-${randomUUID()}@example.com`,
+      password: PASSWORD,
+      name: '',
+    });
     assert.equal(answer.status, 403);
-    assert.deepEqual(await answer.json(), { error: 'banned_user', message: 'You are banned' });
+    assert.equal((await answer.json()).code, 'BANNED_USER');
   });
 
-  test('a plugin that guards the login guards ours (captcha)', async () => {
+  test('a plugin guards the login (captcha)', async () => {
     const { email } = await newUser();
     const login = (headers: Record<string, string>) =>
-      new Browser(base).post('/auth/login', { email, password: PASSWORD }, headers);
+      new Browser(base, base, APP).post('/auth/sign-in/email', { email, password: PASSWORD }, headers);
     const robot = await login({ 'x-robot': 'yes' });
     assert.equal(robot.status, 400);
-    assert.deepEqual(await robot.json(), { error: 'robot', message: 'No robots' });
+    assert.deepEqual(await robot.json(), { code: 'ROBOT', message: 'No robots' });
     assert.equal((await login({})).status, 200);
   });
 
-  test("a username's login waits for the second step as ours does", async () => {
-    const { id, token } = await newUser();
-    const api = (path: string, body: unknown) =>
-      fetch(`${base}${path}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    const { secret } = (await (await api('/auth/two-factor/setup', { password: PASSWORD })).json()) as { secret: string };
-    assert.equal((await api('/auth/two-factor/enable', { code: totp(secret) })).status, 200);
-    await db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
+  test("a username's login waits for the second step too", async () => {
+    const { id, browser: page } = await newUser();
+    const device = new Device(base, APP);
+    for (const [cookie, value] of page.cookies) device.cookies.set(cookie, value);
+    const { secret } = await enableTwoFactor(db, device, PASSWORD);
     const name = `ada_${randomUUID().slice(0, 8)}`;
     await db.owner`UPDATE ub.users SET username = ${name} WHERE id = ${id}`;
 
-    const browser = new Browser(base);
+    const browser = new Browser(base, base, APP);
     const started = await browser.post('/auth/sign-in/username', { username: name, password: PASSWORD });
     assert.equal(started.status, 200, await started.clone().text());
     assert.equal((await started.json()).twoFactorRedirect, true);
-    assert.equal((await browser.get('/auth/me')).status, 401);
-    const verified = await browser.post('/auth/two-factor/verify', { code: totp(secret) });
+    assert.equal(await browser.user(), null);
+    const verified = await browser.post('/auth/two-factor/verify-totp', { code: totp(secret) });
     assert.equal(verified.status, 200, await verified.clone().text());
-    assert.equal((await (await browser.get('/auth/me')).json()).id, id);
+    assert.equal((await browser.user())?.id, id);
   });
 });
 

@@ -153,7 +153,9 @@ function authFeatureRoutes(backend: FeatureContext): void {
     // As Better Auth answers it: null for a visitor.
     app.get('/auth/get-session', (c) => {
       const user = c.get('user');
-      return c.json(user && { user, session: { userId: user.id } });
+      if (!user) return c.json(null);
+      const { twoFactor, ...given } = user;
+      return c.json({ user: { ...given, twoFactorEnabled: twoFactor }, session: { userId: user.id } });
     });
     app.post(BACKCHANNEL_LOGOUT, async (c) => {
       const form = await c.req.parseBody().catch((e: unknown): Record<string, unknown> => {

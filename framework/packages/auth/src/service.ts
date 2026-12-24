@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type CurrentUser, type Db, type UnobaseConfig } from '@unobase/core';
+import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import { createDriverPool, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
@@ -31,6 +31,7 @@ export class AuthService implements Sessions {
         for (const listener of this.#logoutListeners) listener(sessionKey(token));
       },
       userDelete: (userId: string) => this.#userDelete(userId),
+      consentWithdrawn: (userId: string, clientId: string) => this.#consentWithdrawn(userId, clientId),
     };
     this.#auth = createBetterAuth(this.#driver, config, db, events, plugins);
   }
@@ -124,46 +125,21 @@ export class AuthService implements Sessions {
     });
   }
 
-  /** The login server: the apps of other companies the user allowed on the consent page (docs/auth/login-server.md). */
-  async consents(userId: string): Promise<{ clientId: string; name: string; scopes: string[]; allowedAt: string }[]> {
-    const rows = await this.#db.asSystem(
-      (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Temporal.Instant }[]>`
-        SELECT c.client_id, c.name, cs.scopes, cs.created_at AS allowed_at
-        FROM ub.oauth_consents cs JOIN ub.oauth_clients c ON c.client_id = cs.client_id
-        WHERE cs.user_id = ${userId}
-        ORDER BY lower(coalesce(c.name, c.client_id))`,
-    );
-    return rows.map((row) => ({
-      clientId: row.client_id,
-      name: row.name ?? row.client_id,
-      // Better Auth stores the list as a JSON string in the jsonb column.
-      scopes: (typeof row.scopes === 'string' ? JSON.parse(row.scopes) : row.scopes) as string[],
-      allowedAt: row.allowed_at.toString(),
-    }));
-  }
-
   /**
-   * The login server: takes back what the user allowed an app. It must ask again at the next login, and its refresh
-   * tokens stop working. An app with a back-channel logout URI is told at once (a logout token naming the user: its
-   * tokens for them are refused from now on); without one, its access tokens end with their lifetime (5 minutes, or its
-   * API's access_token_seconds, ub.register_client).
+   * The login server: the user takes back what they allowed an app (Better Auth's `/oauth2/delete-consent`). It asks again
+   * at the next login; its refresh tokens stop working now. An app with a back-channel logout URI is told at once (a
+   * logout token naming the user: its tokens for them are refused from now on); without one, its access tokens end with
+   * their lifetime (5 minutes, or its API's access_token_seconds, ub.register_client).
    */
-  async withdrawConsent(userId: string, clientId: string): Promise<void> {
-    const found = await this.#db.asSystem(async (sql) => {
-      const deleted = await sql`
-        DELETE FROM ub.oauth_consents WHERE user_id = ${userId} AND client_id = ${clientId} RETURNING id`;
-      if (deleted.length === 0) return null;
+  async #consentWithdrawn(userId: string, clientId: string): Promise<void> {
+    const [client] = await this.#db.asSystem(async (sql) => {
       await sql`
         UPDATE ub.oauth_refresh_tokens SET revoked = now()
         WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
-      const [client] = await sql<{ uri: string | null }[]>`
+      return sql<{ uri: string | null }[]>`
         SELECT backchannel_logout_uri AS uri FROM ub.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
-      return { backchannel: client?.uri ?? null };
     });
-    if (!found) {
-      throw ApiError.notFound('This app has no access to your account');
-    }
-    if (found.backchannel) await this.#backchannelLogout(found.backchannel, clientId, userId);
+    if (client?.uri) await this.#backchannelLogout(client.uri, clientId, userId);
   }
 
   /**

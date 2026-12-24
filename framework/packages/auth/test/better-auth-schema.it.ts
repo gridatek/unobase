@@ -12,14 +12,14 @@ import { getMigrations } from 'better-auth/db/migration';
 import { type Database, startDatabase } from '@unobase/testing';
 
 import { createBetterAuth } from '../../auth/src/better-auth.ts';
+import { dbFor } from '../../core/src/db.ts';
 import { loadConfig } from '../../core/src/config.ts';
 
 let db: Database;
-const NO_EMAILS = {
-  sendResetPassword: async () => {},
-  sendVerification: async () => {},
-  sendEmailLogin: async () => {},
-  rolesOf: async () => [],
+const NO_EVENTS = {
+  loggedOut: () => {},
+  userDelete: async () => async () => {},
+  consentWithdrawn: async () => {},
 };
 
 before(async () => {
@@ -43,7 +43,8 @@ test('ub has every table and column Better Auth expects', async () => {
       'auth.two-factor.issuer': 'localhost',
       'auth.login-server': 'true',
     }),
-    NO_EMAILS,
+    dbFor(db.app),
+    NO_EVENTS,
   );
   const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
   assert.deepEqual(
@@ -58,7 +59,7 @@ test('ub has every table and column Better Auth expects', async () => {
 test('a missing column is reported', async () => {
   await db.owner`ALTER TABLE ub.sessions DROP COLUMN user_agent`;
   try {
-    const auth = createBetterAuth(db.app, loadConfig(db.env()), NO_EMAILS);
+    const auth = createBetterAuth(db.app, loadConfig(db.env()), dbFor(db.app), NO_EVENTS);
     const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
     assert.deepEqual(
       plan.toBeAdded.map((t) => [t.table, Object.keys(t.fields)]),

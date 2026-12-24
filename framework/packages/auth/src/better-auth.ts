@@ -54,6 +54,7 @@ export function createBetterAuth(
   const instance = betterAuth({
     baseURL: config.backendUrl,
     basePath: '/auth',
+    disabledPaths: NOT_SERVED,
     secret: auth.secret,
     trustedOrigins: [
       config.appUrl,
@@ -258,6 +259,21 @@ export function createBetterAuth(
   return instance;
 }
 
+/**
+ * Better Auth's endpoints that aren't served. Its codes by email are for logging in (docs/auth/passwordless.md): a password is
+ * reset and an address confirmed with a link. A session is no token of the login server: apps get theirs with a code.
+ */
+const NOT_SERVED = [
+  '/email-otp/check-verification-otp',
+  '/email-otp/verify-email',
+  '/email-otp/request-password-reset',
+  '/forget-password/email-otp',
+  '/email-otp/reset-password',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+  '/token',
+];
+
 /** The endpoints limited as login attempts, whatever the email: a password or a code can be guessed there. */
 const LOGIN_PATHS = [
   '/sign-in/*',
@@ -331,6 +347,9 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
       },
       allowDynamicClientRegistration: false,
       allowUnauthenticatedClientRegistration: false,
+      // The apps and their APIs are registered from SQL (ub.register_client). Better Auth's default: by any logged-in user.
+      clientPrivileges: () => false,
+      resourcePrivileges: () => false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
       // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (auth.external.roles-claim=roles): the
       // ones given in this app (metadata.app, its client id, set by ub.register_client), never the login server's.

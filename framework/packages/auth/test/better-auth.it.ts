@@ -9,7 +9,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { Device } from './better-auth-client.ts';
+import { aMinuteLater as later, Device, emailsTo as queued, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -52,13 +52,7 @@ async function newUser(name = 'Ada'): Promise<{ id: string; email: string; brows
   return { id: data!.user.id, email, browser };
 }
 
-/** The emails queued for an address, oldest first. */
-async function emailsTo(address: string): Promise<{ subject: string; text: string }[]> {
-  const emails = await db.owner<{ subject: string; text: string }[]>`
-    SELECT payload ->> 'subject' AS subject, payload ->> 'text' AS text FROM ub.jobs
-    WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY created_at, id`;
-  return [...emails];
-}
+const emailsTo = (address: string) => queued(db, address);
 const subjects = async (address: string) => (await emailsTo(address)).map((email) => email.subject);
 const linkIn = (text: string) => /https?:\/\/\S+/.exec(text)![0];
 async function lastLink(address: string, subject: string): Promise<string> {
@@ -74,7 +68,7 @@ async function open(browser: Device, link: string): Promise<string> {
   assert.equal(response.status, 302, await response.text());
   return response.headers.get('location')!;
 }
-const aMinuteLater = () => db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'`;
+const aMinuteLater = () => later(db);
 const verified = async (id: string) =>
   (await db.owner`SELECT email_verified FROM ub.users WHERE id = ${id}`)[0]!['email_verified'];
 
@@ -116,6 +110,16 @@ describe('sign up, sign in, sign out', () => {
       assert.equal((await browser.post(`/auth/${path}`)).status, 404, path);
     }
     assert.equal((await browser.fetch('/auth/me')).status, 404);
+  });
+
+  test("Better Auth's endpoints that would send a login code for something else: not served", async () => {
+    const { email, browser } = await newUser();
+    for (const path of ['email-otp/request-password-reset', 'email-otp/verify-email', 'forget-password/email-otp']) {
+      assert.equal((await browser.post(`/auth/${path}`, { email })).status, 404, path);
+    }
+    const other = await browser.auth.emailOtp.sendVerificationOtp({ email, type: 'forget-password' });
+    assert.equal(other.error?.code, 'OTP_TYPE_NOT_SUPPORTED');
+    assert.deepEqual(await subjects(email), ['Confirm your email address']);
   });
 
   test("another site's page can't log a visitor in, nor act for them", async () => {
@@ -164,6 +168,52 @@ describe('emails', () => {
     const nobody = uniqueEmail();
     assert.equal((await visitor.auth.requestPasswordReset({ email: nobody })).error, null);
     assert.deepEqual(await emailsTo(nobody), []);
+  });
+
+  test('a user whose login provider gave no address: nothing is sent to the made-up one, and they give theirs', async () => {
+    const { id, browser } = await newUser();
+    const madeUp = `${id}@tiktok.placeholder.invalid`;
+    await db.owner`UPDATE ub.users SET email = ${madeUp} WHERE id = ${id}`;
+    await aMinuteLater();
+    await browser.auth.sendVerificationEmail({ email: madeUp });
+    const email = uniqueEmail();
+    assert.equal((await browser.auth.changeEmail({ newEmail: email })).error, null);
+    await open(browser, await lastLink(email, 'Confirm your email address'));
+    const { user } = (await browser.auth.getSession()).data!;
+    assert.deepEqual([user.email, user.emailVerified], [email, true]);
+    assert.deepEqual(await emailsTo(madeUp), []);
+  });
+
+  test("the project's texts: ub.auth_email(kind, link, code) answers for the kinds it wants", async () => {
+    await db.owner.unsafe(`
+      CREATE FUNCTION ub.auth_email(kind text, link text, code text)
+      RETURNS TABLE (subject text, body text, html text)
+      LANGUAGE sql
+      AS $$
+          SELECT 'Welcome to Demo', 'Confirm here: ' || link, '<a href="' || link || '">Confirm</a>'
+          WHERE kind = 'verification'
+      $$`);
+    try {
+      const { email } = await newUser();
+      const [sent] = await emailsTo(email);
+      assert.equal(sent!.subject, 'Welcome to Demo');
+      assert.match(sent!.html!, /^<a href="http/);
+      assert.equal(await open(device(), linkIn(sent!.text)), `${APP}/`);
+      // No row for password_reset: the framework's text.
+      await device().auth.requestPasswordReset({ email });
+      assert.equal((await subjects(email)).at(-1), 'Reset your password');
+    } finally {
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
+    }
+  });
+
+  test('ub.email_verified() in SQL, for policies and functions', async () => {
+    const { id } = await newUser();
+    const inSql = (user: string | null) =>
+      server.db.asUser(user, async (sql) => (await sql<{ v: boolean }[]>`SELECT ub.email_verified() AS v`)[0]!.v);
+    assert.equal(await inSql(id), false);
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
+    assert.deepEqual([await inSql(id), await inSql(null)], [true, false]);
   });
 
   test('the page of the reset link, when none is asked: /reset-password', async () => {
@@ -250,7 +300,14 @@ describe('the account', () => {
     assert.deepEqual([kept.error?.status, kept.error?.code], [409, 'ACCOUNT_IN_USE']);
     assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
     await db.owner`DELETE FROM public.invoices WHERE user_id = ${id}`;
+    const form = new FormData();
+    form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
+    assert.equal((await browser.fetch('/storage/files', { method: 'POST', body: form })).status, 201);
+    const [file] = await db.owner<{ path: string }[]>`SELECT path FROM ub.files WHERE owner_id = ${id}`;
+    assert.ok(await server.storage.get(file!.path));
+
     assert.equal((await browser.auth.deleteUser({ password: PASSWORD })).error, null);
+    assert.equal(await server.storage.get(file!.path).catch(() => null), null, 'their files go too');
     assert.equal((await browser.post('/rpc/list_my_projects')).status, 401);
     assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${id}`).length, 0);
     assert.equal((await subjects(email)).at(-1), 'Your account was deleted');
@@ -260,11 +317,7 @@ describe('the account', () => {
 describe('two-factor', () => {
   async function withTwoFactor() {
     const user = await newUser();
-    const { data } = await user.browser.auth.twoFactor.enable({ password: PASSWORD });
-    const secret = new URL((data as { totpURI: string }).totpURI).searchParams.get('secret')!;
-    const on = await user.browser.auth.twoFactor.verifyTotp({ code: totp(secret, -1) });
-    assert.equal(on.error, null);
-    return { ...user, secret, backupCodes: (data as { backupCodes: string[] }).backupCodes };
+    return { ...user, ...(await enableTwoFactor(db, user.browser, PASSWORD)) };
   }
   const passed = async (browser: Device) =>
     ((await browser.auth.getSession()).data?.session as { twoFactor?: boolean } | undefined)?.twoFactor;

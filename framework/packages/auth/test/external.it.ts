@@ -55,6 +55,9 @@ function call(path: string, { token, body }: { token?: string; body?: unknown } 
   }) as Promise<TestResponse>;
 }
 
+/** The user of a token, as Better Auth's client reads it; null for a visitor. */
+const userOf = async (token?: string) => (await (await call('/auth/get-session', { token })).json())?.user ?? null;
+
 /** A login server user: its `sub` and the claims of its tokens. */
 function person(claims: Record<string, unknown> = {}): Record<string, unknown> {
   const sub = randomUUID();
@@ -62,7 +65,7 @@ function person(claims: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 describe('tokens', () => {
-  test('GET /auth/config: the login server for the frontend; in default mode, { mode: default }', async () => {
+  test('GET /auth/config: the login server for the frontend; in default mode, the ways to log in', async () => {
     assert.deepEqual(await (await call('/auth/config')).json(), {
       mode: 'external',
       issuer: provider.issuer,
@@ -73,7 +76,7 @@ describe('tokens', () => {
     const plain = await start({ env: db.env() });
     try {
       const answer = await fetch(`http://localhost:${plain.port}/auth/config`);
-      assert.deepEqual(await answer.json(), { mode: 'default' });
+      assert.equal(((await answer.json()) as { mode: string }).mode, 'default');
     } finally {
       await plain.close();
     }
@@ -81,9 +84,7 @@ describe('tokens', () => {
 
   test('a valid token: the user, copied into ub.users with its account', async () => {
     const claims = person({ email: 'Ada.Lovelace@Example.com' });
-    const me = await call('/auth/me', { token: provider.accessToken(claims) });
-    assert.equal(me.status, 200);
-    const user = await me.json();
+    const user = await userOf(provider.accessToken(claims));
     assert.deepEqual(
       { ...user, id: undefined },
       {
@@ -93,7 +94,7 @@ describe('tokens', () => {
         name: 'Ada',
         image: null,
         roles: [],
-        twoFactor: false,
+        twoFactorEnabled: false,
       },
     );
     const [row] = await db.owner`
@@ -111,10 +112,9 @@ describe('tokens', () => {
     );
 
     // The same user later: the same copy; a new address or name at the login server updates it.
-    const again = await (await call('/auth/me', { token: provider.accessToken(claims) })).json();
-    assert.equal(again.id, user.id);
+    assert.equal((await userOf(provider.accessToken(claims))).id, user.id);
     const renamed = { ...claims, email: 'ada@example.org', name: 'Ada L.' };
-    assert.equal((await (await call('/auth/me', { token: provider.accessToken(renamed) })).json()).id, user.id);
+    assert.equal((await userOf(provider.accessToken(renamed))).id, user.id);
     const [updated] = await db.owner`SELECT email, name FROM ub.users WHERE id = ${user.id}`;
     assert.deepEqual({ ...updated }, { email: 'ada@example.org', name: 'Ada L.' });
     const [count] =
@@ -137,25 +137,25 @@ describe('tokens', () => {
       garbage: 'not-a-token',
     };
     for (const [what, token] of Object.entries(tokens)) {
-      assert.equal((await call('/auth/me', { token })).status, 401, what);
-      // Not an anonymous call either: the client knows it must log in again.
+      // Not an anonymous call: the client knows it must log in again.
       assert.equal((await call('/rpc/hello', { token, body: {} })).status, 401, what);
     }
     // A few seconds of clock difference are allowed.
-    assert.equal((await call('/auth/me', { token: provider.accessToken({ ...claims, exp: now - 2 }) })).status, 200);
+    const late = provider.accessToken({ ...claims, exp: now - 2 });
+    assert.equal((await call('/rpc/list_my_projects', { token: late, body: {} })).status, 200);
   });
 
   test("an address already another user's here: 409 email_taken", async () => {
     const first = person();
-    assert.equal((await call('/auth/me', { token: provider.accessToken(first) })).status, 200);
+    assert.equal((await userOf(provider.accessToken(first))).email, first['email']);
     const second = person({ email: first['email'] });
-    const answer = await call('/auth/me', { token: provider.accessToken(second) });
+    const answer = await call('/rpc/list_my_projects', { token: provider.accessToken(second), body: {} });
     assert.equal(answer.status, 409);
     assert.equal((await answer.json()).error, 'email_taken');
   });
 
   test('no token: anonymous, as in default mode', async () => {
-    assert.equal((await call('/auth/me')).status, 401);
+    assert.equal(await userOf(), null);
     assert.equal(await (await call('/rpc/hello', { body: { name: 'anon' } })).json(), 'Hello, anon!');
     // Without @public in its comment, a function needs a login.
     assert.equal((await call('/rpc/list_my_projects', { body: {} })).status, 401);
@@ -163,9 +163,9 @@ describe('tokens', () => {
 });
 
 describe('roles from the token', () => {
-  test('ub.has_role() reads the token: admin_overview for an admin only; /auth/me shows them', async () => {
+  test('ub.has_role() reads the token: admin_overview for an admin only; the user has them', async () => {
     const admin = provider.accessToken(person({ realm_access: { roles: ['offline_access', 'admin', 'admin'] } }));
-    assert.deepEqual((await (await call('/auth/me', { token: admin })).json()).roles, ['admin', 'offline_access']);
+    assert.deepEqual((await userOf(admin)).roles, ['admin', 'offline_access']);
     assert.equal((await call('/rpc/admin_overview', { token: admin, body: {} })).status, 200);
 
     const user = provider.accessToken(person());
@@ -174,7 +174,7 @@ describe('roles from the token', () => {
 
   test("ub.grant_role refuses a login server's user", async () => {
     const claims = person();
-    const { id } = await (await call('/auth/me', { token: provider.accessToken(claims) })).json();
+    const { id } = await userOf(provider.accessToken(claims));
     await assert.rejects(db.owner`SELECT ub.grant_role(${id}, 'admin')`, /roles come from the login server/);
     await assert.rejects(db.owner`SELECT ub.revoke_role(${id}, 'admin')`, /roles come from the login server/);
   });
@@ -183,13 +183,11 @@ describe('roles from the token', () => {
 test("default mode's auth endpoints answer 404, with or without a token", async () => {
   const token = provider.accessToken(person());
   for (const [path, body] of [
-    ['/auth/login', { email: 'a@example.com', password: 'x' }],
-    ['/auth/signup', { email: 'a@example.com', password: 'x' }],
-    ['/auth/logout', {}],
-    ['/auth/providers', undefined],
-    ['/auth/email-login', { email: 'a@example.com' }],
-    ['/auth/passkeys', undefined],
-    ['/auth/two-factor/setup', {}],
+    ['/auth/sign-in/email', { email: 'a@example.com', password: 'x' }],
+    ['/auth/sign-up/email', { email: 'a@example.com', password: 'x', name: '' }],
+    ['/auth/sign-out', {}],
+    ['/auth/providers/oidc/login', undefined],
+    ['/auth/two-factor/enable', {}],
     ['/auth/sign-in/social', { provider: 'oidc' }],
     ['/auth/list-accounts', undefined],
   ] as const) {
