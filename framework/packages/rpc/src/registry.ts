@@ -88,16 +88,11 @@ export class FunctionRegistry {
       return Promise.resolve(this.#functions);
     }
     // One check at a time: concurrent requests share it.
-    this.#checking ??= this.#check(false).finally(() => (this.#checking = undefined));
+    this.#checking ??= this.#check().finally(() => (this.#checking = undefined));
     return this.#checking;
   }
 
-  /** Reloads the functions from the database catalog now. */
-  refresh(): Promise<Map<string, RpcFunction>> {
-    return this.#check(true);
-  }
-
-  async #check(force: boolean): Promise<Map<string, RpcFunction>> {
+  async #check(): Promise<Map<string, RpcFunction>> {
     // The last Flyway runs: a row is added to a history table each time a migration or a repeatable script is
     // applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
     const [{ version }] = (await this.#db.sql`
@@ -106,7 +101,7 @@ export class FunctionRegistry {
         + (SELECT coalesce(max(installed_rank), 0) FROM public.flyway_schema_history) AS integer) AS version`) as unknown as [
       { version: number },
     ];
-    if (force || !this.#functions || version !== this.#version) {
+    if (!this.#functions || version !== this.#version) {
       this.#functions = await this.#load();
       this.#version = version;
     }
@@ -186,7 +181,6 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
     fn: {
       name: row.name,
       returnsSet: row.returns_set,
-      returnKind: row.return_kind,
       returnType: row.return_type,
       args,
       methods,

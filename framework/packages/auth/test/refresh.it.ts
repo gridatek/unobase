@@ -136,7 +136,7 @@ test("a @max-body-size-kb that isn't one size: the function keeps the setting's 
   ]);
 });
 
-test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
+test('dev mode off (no check interval): the list is read once', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();
 
@@ -147,5 +147,5 @@ test('dev mode off (no check interval): the list is read once; refresh() reloads
   await db.migrate(folder);
 
   assert.equal(await registry.all(), first);
-  assert.ok((await registry.refresh()).has('added_much_later'));
+  assert.ok((await new FunctionRegistry(dbFor(db.app)).all()).has('added_much_later'), 'after a restart');
 });

@@ -56,7 +56,7 @@ export const FLYWAY_ARCHIVES: Record<string, FlywayArchive> = {
 };
 
 /** Where the archives are: Flyway's GitHub release of FLYWAY_VERSION. */
-export const FLYWAY_RELEASE = `https://github.com/flyway/flyway/releases/download/flyway-${FLYWAY_VERSION}`;
+const FLYWAY_RELEASE = `https://github.com/flyway/flyway/releases/download/flyway-${FLYWAY_VERSION}`;
 
 /** Whether this Linux has musl's C library (Alpine), not glibc's. */
 function musl(): boolean {

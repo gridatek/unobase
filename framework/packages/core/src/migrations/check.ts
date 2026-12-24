@@ -7,17 +7,16 @@ import { checkFnSchema } from '../fn-schema-guard.ts';
 import { compareVersions, findScripts, locations, type Script, versionKey } from './scripts.ts';
 
 /** Flyway's default schema for the project's SQL: names without a schema, and the project's history table, are here. */
-export const DEFAULT_SCHEMA = 'public';
+const DEFAULT_SCHEMA = 'public';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/database/migrations.md). */
-export const FRAMEWORK_HISTORY_TABLE = 'ub.flyway_schema_history';
+const FRAMEWORK_HISTORY_TABLE = 'ub.flyway_schema_history';
 
 /** The framework's SQL: this package's sql/ folder, next to src/ (and dist/ in the npm package). */
 export const FRAMEWORK_SQL = fileURLToPath(new URL('../../sql/', import.meta.url));
 
 /** A row of Flyway's history table. */
 export interface AppliedMigration {
-  installed_rank: number;
   version: string | null;
   description: string;
   type: string;
@@ -87,7 +86,7 @@ export async function verifyDatabase(
 async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
   try {
     return await sql.unsafe<AppliedMigration[]>(
-      `SELECT installed_rank, version, description, type, script, checksum, success FROM ${table} ORDER BY installed_rank`,
+      `SELECT version, description, type, script, checksum, success FROM ${table} ORDER BY installed_rank`,
     );
   } catch (e) {
     // 42P01: no such table; 3F000: no such schema.

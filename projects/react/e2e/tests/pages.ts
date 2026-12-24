@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 
 /** What the tests do on Better Auth UI's own login screens, unchanged, on an Unobase backend. */
 export const PASSWORD = 'correct-horse-battery';
-export const uniqueEmail = () => `react-${randomUUID()}@example.com`;
+const uniqueEmail = () => `react-${randomUUID()}@example.com`;
 
 export const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

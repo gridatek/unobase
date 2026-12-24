@@ -9,7 +9,7 @@ import { ApiError, type Db } from '@unobase/core';
 import { type Context, requireRole, type Router } from '@unobase/core/internal';
 
 /** The role the admin API needs outside dev mode (docs/features/admin.md). */
-export const ADMIN_ROLE = 'admin';
+const ADMIN_ROLE = 'admin';
 
 /** How many rows a list answers at most: the newest. */
 const LIMIT = 100;
@@ -34,7 +34,7 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-real-ip'];
  * `X-Real-IP` (nginx may send only that one). A proxy on this machine (Caddy, nginx, a dev server's) connects from
  * loopback whoever the browser is.
  */
-export function fromThisMachine(c: Context): boolean {
+function fromThisMachine(c: Context): boolean {
   const headers = c.req.raw.headers;
   return isLoopback(c.remoteAddress) && !PROXY_HEADERS.some((name) => headers.has(name));
 }

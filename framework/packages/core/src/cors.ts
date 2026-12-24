@@ -11,10 +11,10 @@ import type { Handler } from './http/router.ts';
  * - everything else passes through unchanged. No origins (everything on the backend's origin): no CORS at all.
  */
 
-export const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
+const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
 // X-Captcha-Response: Better Auth's captcha plugin (docs/auth/plugins.md).
-export const CORS_HEADERS = 'Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response';
-export const CORS_MAX_AGE = '3600';
+const CORS_HEADERS = 'Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response';
+const CORS_MAX_AGE = '3600';
 
 /** `scheme://host[:port]`, as a browser sends it in `Origin`: no path, no trailing slash, no default port. */
 export function isOrigin(value: string): boolean {

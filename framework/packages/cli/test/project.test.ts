@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { findProject, loadProject, workspaceRoot } from '../src/project.ts';
+import { findProject, workspaceRoot } from '../src/project.ts';
 
 const CONFIG = 'project: shop\n';
 
@@ -56,7 +56,6 @@ test('unobase.yaml is required: no older layout is looked for', () => {
   withProject({ 'unobase/.env.example': 'db.port=10302\n' }, (dir) => {
     assert.throws(() => findProject(dir), refused(/No unobase\.yaml in/));
     assert.throws(() => findProject(join(dir, 'unobase')), refused(/No unobase\.yaml in/));
-    assert.throws(() => loadProject(dir), refused(/unobase\.yaml is missing/));
     writeFileSync(join(dir, 'unobase', 'unobase.yaml'), CONFIG);
     assert.equal(findProject(join(dir, 'unobase')).name, 'shop');
   });
@@ -72,11 +71,7 @@ test('the Unobase folder: any name, the one with unobase.yaml; one per project',
     assert.throws(() => findProject(dir), /It is in database\/: cd database/);
     // unobase/ (withProject's, without unobase.yaml) is just another folder; a second one with it is refused.
     writeFileSync(join(dir, 'unobase', 'unobase.yml'), CONFIG);
-    assert.throws(
-      () => loadProject(dir),
-      /two folders with unobase\.yaml, (database\/ and unobase\/|unobase\/ and database\/)/,
-    );
-    // Run in either of them, refused too: a copy would be the same project (its name), its containers and database.
+    // Run in either of them, refused: a copy would be the same project (its name), its containers and database.
     for (const folder of ['unobase', 'database']) {
       assert.throws(
         () => findProject(join(dir, folder)),

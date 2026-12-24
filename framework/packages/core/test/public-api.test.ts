@@ -33,7 +33,7 @@ test('each HTTP adapter exposes a single integration API', () => {
 test('@unobase/core/internal: everything the public entry has, and the plumbing', async () => {
   const internal = await import('../src/internal.ts');
   for (const name of Object.keys(await import('../src/index.ts'))) assert.ok(name in internal, name);
-  for (const name of ['Router', 'Context', 'setCookie', 'streamSSE', 'readToken', 'verifyDatabase', 'loadConfig']) {
+  for (const name of ['Router', 'Context', 'deleteSessionCookie', 'streamSSE', 'readToken', 'loadConfig']) {
     assert.ok(name in internal, name);
   }
   const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'));

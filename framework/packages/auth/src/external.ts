@@ -14,7 +14,7 @@ import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
 import { rolesIn } from './better-auth.ts';
 
 /** The provider of the users' copies in `ub.accounts`; `accountId` is the token's `sub`. */
-export const EXTERNAL_PROVIDER = 'external';
+const EXTERNAL_PROVIDER = 'external';
 /** Users whose copy is known to be up to date, per backend instance. */
 const CACHED_USERS = 10_000;
 /** Seconds of clock difference with the login server allowed on `exp`, `nbf` and `iat`. */
@@ -341,7 +341,7 @@ export class ExternalAuth implements Sessions {
 }
 
 /** The roles at a dotted path of the token (`realm_access.roles`): its strings, sorted, without duplicates. */
-export function rolesOf(payload: JWTPayload, claim: string): string[] {
+function rolesOf(payload: JWTPayload, claim: string): string[] {
   let value: unknown = payload;
   for (const key of claim.split('.')) {
     value = value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;

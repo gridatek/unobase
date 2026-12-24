@@ -1,7 +1,7 @@
 import { Context, withContextHeaders } from './context.ts';
 
 /** Calls the next matching middleware or route. */
-export type Next = () => Promise<void>;
+type Next = () => Promise<void>;
 
 /**
  * A route or middleware: returns a response, or calls `next()` (middleware, or a route that lets the next one answer).
@@ -52,14 +52,6 @@ export class Router {
 
   post(path: string, ...handlers: Handler[]): this {
     return this.#add('POST', path, handlers);
-  }
-
-  put(path: string, ...handlers: Handler[]): this {
-    return this.#add('PUT', path, handlers);
-  }
-
-  patch(path: string, ...handlers: Handler[]): this {
-    return this.#add('PATCH', path, handlers);
   }
 
   delete(path: string, ...handlers: Handler[]): this {

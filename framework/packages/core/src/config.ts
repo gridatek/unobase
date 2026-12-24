@@ -6,25 +6,25 @@ import { type LoginProviders, oauthProviders, settingName } from './login-provid
 import { isOrigin } from './cors.ts';
 import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
-export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
+export { ConfigError, type Env } from './settings.ts';
 
 /**
  * Unobase settings (docs/get-started/configuration.md), by key, as unobase.yaml writes them (src/settings.ts).
  * createUnobase gives the file's; from the environment, only UB_ENV and UB_DEV_MODE.
  */
-export type { LoginProviders, OAuthClient } from './login-providers.ts';
+export type { LoginProviders } from './login-providers.ts';
 
 /**
  * The usual deployments, made by `unobase init` (a `db/seeds/<environment>` folder each, but production: seeds never run
  * there). A project may add its own: any other name that has a `db/seeds/<name>` folder
  * (docs/get-started/configuration.md#dev-mode-and-environment).
  */
-export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
+const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 /** A deployment's name: one of {@link ENVIRONMENTS}, or the project's own. */
 export type Environment = string;
 
 /** Passkeys' settings (docs/auth/passwordless.md, "The app's identity"). */
-export interface Passkeys {
+interface Passkeys {
   /** `auth.passkeys.rp-id`: the domain passkeys belong to; default the host of frontend.url. */
   rpId: string;
   /** `auth.passkeys.rp-name`: the app's name the device shows; default the RP ID. */
@@ -34,7 +34,7 @@ export interface Passkeys {
 }
 
 /** Two-factor settings (docs/auth/two-factor.md). */
-export interface TwoFactor {
+interface TwoFactor {
   /** `auth.two-factor.issuer`: the name the authenticator app shows; default the host of frontend.url. */
   issuer: string;
   /**
@@ -45,8 +45,8 @@ export interface TwoFactor {
 }
 
 /** The ways to authenticate (docs/auth/authentication.md; docs/auth/external-auth.md). */
-export const AUTH_MODES = ['default', 'external'] as const;
-export type AuthMode = (typeof AUTH_MODES)[number];
+const AUTH_MODES = ['default', 'external'] as const;
+type AuthMode = (typeof AUTH_MODES)[number];
 
 /** External mode's settings (docs/auth/external-auth.md): the login server whose access tokens the backend accepts. */
 export interface ExternalAuthSettings {
@@ -237,11 +237,11 @@ export interface UnobaseConfig {
 }
 
 /** `db.ssl`: none, encrypted, or encrypted with the server's certificate checked. */
-export const DB_SSL = ['disable', 'require', 'verify-full'] as const;
-export type DbSsl = (typeof DB_SSL)[number];
+const DB_SSL = ['disable', 'require', 'verify-full'] as const;
+type DbSsl = (typeof DB_SSL)[number];
 
-export const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const;
-export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
+const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const;
+type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 
 /** An http(s) URL without a trailing slash, query or fragment, as in frontend.url. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;

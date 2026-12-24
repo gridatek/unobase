@@ -1,7 +1,7 @@
 import type { Db, TransactionSql } from '@unobase/core';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
-export const JOBS_CHANNEL = 'unobase_jobs';
+const JOBS_CHANNEL = 'unobase_jobs';
 const KIND = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** Refuses a job kind `ub.enqueue_job()` would refuse: lowercase letters, digits and _, starting with a letter. */
@@ -107,16 +107,6 @@ export class JobWorker {
     }
     this.#handlers.set(kind, handler);
     return this;
-  }
-
-  /** False when the database has no `ub.jobs` table (no jobs migration). */
-  get enabled(): boolean {
-    return this.#enabled;
-  }
-
-  /** The jobs running now on this instance. */
-  get runningCount(): number {
-    return this.#running.size;
   }
 
   async start(): Promise<void> {
@@ -297,7 +287,7 @@ export class JobWorker {
  * A failed job's error, never empty: a connection refused on every address of a host is an
  * AggregateError without a message, e.g. an SMTP server that is down.
  */
-export function errorText(e: unknown): string {
+function errorText(e: unknown): string {
   if (e instanceof AggregateError && !e.message) {
     const inner = e.errors.map(errorText).filter((text, i, all) => all.indexOf(text) === i);
     if (inner.length > 0) return inner.join('; ');

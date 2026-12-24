@@ -5,7 +5,7 @@ import { loadConfig } from '@unobase/core/internal';
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 import type { Job } from '@unobase/jobs';
 
-import { createMailer, type EmailMessage, sendEmailHandler } from '../src/index.ts';
+import { createMailer, type EmailMessage, sendEmailHandler } from '../src/mailer.ts';
 
 test('the startup log says where emails go: the SMTP server and its security, or the log', () => {
   const smtp = { host: 'smtp.example.com', port: 587, username: '', password: '', security: 'starttls' as const };

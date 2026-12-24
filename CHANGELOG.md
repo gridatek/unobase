@@ -65,6 +65,10 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
+### Removed
+
+- **What nobody used in the packages.** `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi` and `admin` export their feature and the types a backend writes with, no longer their own parts (`AuthService`, `createMailer`, `S3FileStore`…).
+
 ### Fixed
 
 - **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.

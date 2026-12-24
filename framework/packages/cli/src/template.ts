@@ -1,14 +1,5 @@
-/** What the files the CLI generates share: the project's name, number and layout, its ports, the version. */
-import { readFileSync } from 'node:fs';
-
+/** What the files the CLI generates share: the project's name, number and layout, its ports. */
 export type Layout = 'repository' | 'standalone';
-
-/** This package's folder: src/ in this repository, dist/ in the npm package, both one level down. */
-const PACKAGE_DIR = new URL('..', import.meta.url);
-
-/** The version of @unobase/cli, and of the backend packages (released together): a standalone project depends on it. */
-export const VERSION = (JSON.parse(readFileSync(new URL('package.json', PACKAGE_DIR), 'utf8')) as { version: string })
-  .version;
 
 export const DOCS = 'https://github.com/gridatek/unobase/blob/main/docs';
 
@@ -25,4 +16,3 @@ export interface NewProject {
 }
 
 export const port = (p: NewProject, offset: number) => 10000 + p.number * 100 + offset;
-export const pascal = (name: string) => name.replace(/(^|-)([a-z0-9])/g, (_, __, c: string) => c.toUpperCase());

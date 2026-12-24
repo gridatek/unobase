@@ -26,7 +26,7 @@ import {
 } from './ports.ts';
 import { DOCS, type Layout, type NewProject, port } from './template.ts';
 
-export { type Layout, type NewProject, VERSION } from './template.ts';
+export type { Layout, NewProject } from './template.ts';
 
 const NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 
@@ -177,7 +177,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
  * every environment's (a deployment provides its ${NAME}); unobase-local.yaml, what differs on this machine (made-up
  * accounts, its ports), on top. Every value written: the code has none of its own.
  */
-export function configFiles(p: NewProject, schemas: string, downloads = true): Record<string, string> {
+function configFiles(p: NewProject, schemas: string, downloads = true): Record<string, string> {
   return {
     'unobase.yaml': appYaml(p, `${schemas}/config.schema.json`),
     'unobase-local.yaml': localYaml(p, `${schemas}/environment.schema.json`, downloads),

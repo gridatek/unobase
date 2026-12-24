@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 
 import { parseProjectText } from '../src/config.ts';
 import { init, newProject } from '../src/init.ts';
-import { CliError, loadProject } from '../src/project.ts';
+import { CliError, findProject } from '../src/project.ts';
 import { configReport } from '../src/tasks.ts';
 
 const REPO = resolve(import.meta.dirname, '../../../..');
@@ -92,7 +92,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
     read('projects/shop/unobase/unobase-local.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/environment\.schema\.json$/m,
   );
-  const project = loadProject(join(root, 'projects/shop'));
+  const project = findProject(join(root, 'projects/shop/unobase'));
   const env = project.env;
   assert.deepEqual(
     [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url']],
@@ -135,7 +135,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
 test('the next project gets the next port block; --name names it', () => {
   const created = init(projectFolder('books'), { ...FREE, name: 'my-books' });
   assert.equal(created.project.number, 3);
-  const env = loadProject(join(root, 'projects/books')).env;
+  const env = findProject(join(root, 'projects/books/unobase')).env;
   assert.deepEqual([env['db.port'], env['db.migration-user']], ['10302', 'my_books_owner']);
 });
 
@@ -154,9 +154,9 @@ test("init in the builder's repository: its name from package.json, the schemas 
       readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'),
       /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
-    assert.equal(loadProject(dir).config.project, 'invoice-app');
+    assert.equal(findProject(join(dir, 'unobase')).config.project, 'invoice-app');
     // How unobase migrate runs Flyway: its command line, downloaded, in every environment (docs/database/migrations.md).
-    assert.equal(loadProject(dir).env['migrate.runner'], 'download');
+    assert.equal(findProject(join(dir, 'unobase')).env['migrate.runner'], 'download');
     assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^migrate:\n  runner: download /m);
     assert.doesNotMatch(readFileSync(join(dir, 'unobase', 'unobase-local.yaml'), 'utf8'), /runner/);
     // email: written, commented (no real server yet: without smtp, emails go to the log), its secrets as ${…}.
@@ -227,7 +227,7 @@ test('init makes no folder: it writes in the one it runs in, empty, any name; th
     mkdirSync(join(repo, 'node_modules', '@unobase', 'cli'), { recursive: true });
     const sql = init(made(join(repo, 'apps', 'shop', 'sql')), FREE);
     assert.deepEqual([sql.unobase, sql.project.name], [join(repo, 'apps', 'shop', 'sql'), 'shop']);
-    assert.equal(loadProject(join(repo, 'apps', 'shop')).configFile, join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
+    assert.equal(findProject(join(repo, 'apps', 'shop', 'sql')).configFile, join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
     assert.deepEqual(readdirSync(join(repo, 'apps', 'shop')), ['sql'], 'no folder of its own');
     assert.match(
       read(join(repo, 'apps', 'shop', 'sql', 'unobase.yaml')),
@@ -326,7 +326,7 @@ test('init on Linux arm64 (no Flyway download there, e.g. a dev container on App
     init(join(dir, 'unobase'), { ...FREE, system: { platform: 'linux', arch: 'arm64' } });
     const local = readFileSync(join(dir, 'unobase', 'unobase-local.yaml'), 'utf8');
     assert.match(local, /^migrate:\n  runner: docker /m);
-    assert.equal(loadProject(dir).env['migrate.runner'], 'docker', 'this machine: docker');
+    assert.equal(findProject(join(dir, 'unobase')).env['migrate.runner'], 'docker', 'this machine: docker');
     assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^  runner: download /m, 'deployments: download');
   } finally {
     rmSync(dir, { recursive: true, force: true });
