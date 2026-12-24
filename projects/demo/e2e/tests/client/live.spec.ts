@@ -9,7 +9,7 @@ import {
 } from '@unobase/client';
 import { type DemoFunctions, values } from '../../../shared/types';
 import { randomUUID } from 'node:crypto';
-import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
+import { authClient, baseURL, loginWith, signupWith } from '../helpers';
 
 /**
  * Live channels over WebSocket through the TypeScript client (client.realtime.channel, docs/features/realtime.md) against the
@@ -31,10 +31,13 @@ async function loggedIn(
     WebSocket: options.WebSocket,
   });
   clients.push(client);
-  if (options.email) await client.auth.login(options.email, PASSWORD);
-  else await client.auth.signup(uniqueEmail(), PASSWORD);
+  if (options.email) await loginWith(client, options.email);
+  else await signupWith(client);
   return client;
 }
+
+const userId = async (client: UnobaseClient<DemoFunctions>): Promise<string> =>
+  (await authClient(client).getSession()).data!.user.id;
 
 /** An event name of this test only: room:lobby is shared by the tests running in parallel. */
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
@@ -61,7 +64,7 @@ test('a broadcast reaches the others in the channel, not the sender', async () =
   const bob = await loggedIn();
   const a = await join(alice, 'room:lobby', [event]);
   const b = await join(bob, 'room:lobby', [event]);
-  const aliceId = (await alice.auth.me())!.id;
+  const aliceId = await userId(alice);
 
   expect(a.channel.broadcast(event, { text: 'hello' })).toBe(true);
   await expect.poll(() => b.received.length).toBe(1);
@@ -76,10 +79,9 @@ test('a broadcast reaches the others in the channel, not the sender', async () =
 });
 
 test("the user channel reaches the user's other devices", async () => {
-  const email = uniqueEmail();
   const phone = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(phone);
-  await phone.auth.signup(email, PASSWORD);
+  const email = await signupWith(phone);
   const laptop = await loggedIn({ email });
 
   const onPhone = await join(phone, 'user');
@@ -129,19 +131,18 @@ test('after the connection drops, it reconnects and joins its channels again', a
 });
 
 test('logout closes the socket; logging in again reconnects and joins again', async () => {
-  const email = uniqueEmail();
   const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(client);
-  await client.auth.signup(email, PASSWORD);
+  const email = await signupWith(client);
   const { channel } = await join(client, 'room:lobby');
   expect(client.realtime.socketConnected).toBe(true);
 
-  await client.auth.logout();
+  await authClient(client).signOut();
   expect(client.realtime.socketConnected).toBe(false);
   expect(channel.joined).toBe(false);
 
   const joined = new Promise<void>((resolve) => channel.onJoined(() => resolve()));
-  await client.auth.login(email, PASSWORD);
+  await loginWith(client, email);
   await joined;
   expect(client.realtime.socketConnected).toBe(true);
 });
@@ -167,7 +168,7 @@ test('presence: members tracked in a channel, with their state; leaving removes 
   const bobKey = bob.realtime.connectionId!;
   expect(b.channel.presence.find((m) => m.key === aliceKey)).toEqual({
     key: aliceKey,
-    user: (await alice.auth.me())!.id,
+    user: await userId(alice),
     state: { name: 'Alice' },
   });
 
@@ -197,8 +198,8 @@ test('presence: tracking is sent again after a reconnect', async () => {
   const a = await join(alice, 'room:lobby');
   a.channel.track({ name: 'Alice' });
   const b = await join(bob, 'room:lobby');
-  const userId = (await alice.auth.me())!.id;
-  const alicePresent = () => b.channel.presence.filter((m) => m.user === userId).length;
+  const aliceId = await userId(alice);
+  const alicePresent = () => b.channel.presence.filter((m) => m.user === aliceId).length;
   await expect.poll(alicePresent).toBe(1);
 
   sockets.at(-1)!.close(4000, 'test: dropped');
@@ -209,6 +210,6 @@ test('presence: tracking is sent again after a reconnect', async () => {
     })
     .toBe(true);
   await expect
-    .poll(() => b.channel.presence.filter((m) => m.user === userId).map((m) => m.key))
+    .poll(() => b.channel.presence.filter((m) => m.user === aliceId).map((m) => m.key))
     .toEqual([alice.realtime.connectionId]);
 });

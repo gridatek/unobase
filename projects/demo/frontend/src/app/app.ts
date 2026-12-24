@@ -468,7 +468,8 @@ export class App implements OnInit {
       // Out of the lobby's members (the next login may be someone else).
       this.lobbyChannel?.untrack();
       if (this.client.external) await this.client.external.logout();
-      else await answer(this.auth.signOut());
+      // Of this app only: without it, the browser goes on to log out of the login provider too, when it has a page for it.
+      else await answer(this.auth.signOut({ disableRedirect: true }));
       this.forget();
     });
   }

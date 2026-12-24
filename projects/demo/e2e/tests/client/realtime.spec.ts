@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createClient, type RealtimeEvent, UnobaseClient, UnobaseError } from '@unobase/client';
 import { type DemoFunctions, values } from '../../../shared/types';
-import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
+import { authClient, baseURL, loginWith, signupWith } from '../helpers';
 
 /**
  * The TypeScript client's realtime API (client.realtime, docs/features/realtime.md) against the real backend, in Node (token
@@ -20,7 +20,7 @@ async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunct
     fetch: fetchFn,
   });
   clients.push(client);
-  await client.auth.signup(uniqueEmail(), PASSWORD);
+  await signupWith(client);
   return client;
 }
 
@@ -156,18 +156,17 @@ test('a refused channel stops the stream with an error, without retrying', async
 });
 
 test('logout closes the stream; logging in again reopens it', async () => {
-  const email = uniqueEmail();
   const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(client);
-  await client.auth.signup(email, PASSWORD);
+  const email = await signupWith(client);
   const events = collect(client, 'user');
   await ready(client);
 
-  await client.auth.logout();
+  await authClient(client).signOut();
   expect(client.realtime.connected).toBe(false);
 
   const again = ready(client);
-  await client.auth.login(email, PASSWORD);
+  await loginWith(client, email);
   await again;
   await client.rpc('create_project', { project_name: 'After login' });
   expect((await events.waitFor(1))[0]!.event).toBe('project_created');

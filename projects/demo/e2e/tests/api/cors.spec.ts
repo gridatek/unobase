@@ -35,10 +35,17 @@ test('preflight: 204 with methods and headers for an allowed origin, 403 otherwi
 });
 
 test('answers carry the CORS headers for an allowed origin, errors included', async ({ request }) => {
-  const me = await request.get('/auth/me', { headers: { Origin: ALLOWED! } });
-  expect(me.status()).toBe(401);
-  expect(me.headers()['access-control-allow-origin']).toBe(ALLOWED);
-  expect(me.headers()['access-control-allow-credentials']).toBe('true');
+  const refused = await request.post('/rpc/list_my_projects', { headers: { Origin: ALLOWED! }, data: {} });
+  expect(refused.status()).toBe(401);
+  expect(refused.headers()['access-control-allow-origin']).toBe(ALLOWED);
+  expect(refused.headers()['access-control-allow-credentials']).toBe('true');
+
+  // Better Auth's endpoints too; and a login's token, for the clients that keep one, can be read by the page.
+  const user = { email: `cors-${crypto.randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' };
+  const login = await request.post('/auth/sign-up/email', { headers: { Origin: ALLOWED! }, data: user });
+  expect(login.status()).toBe(200);
+  expect(login.headers()['access-control-allow-origin']).toBe(ALLOWED);
+  expect(login.headers()['access-control-expose-headers']).toContain('set-auth-token');
 
   const hello = await request.post('/rpc/hello', { headers: { Origin: ALLOWED! }, data: { name: 'cors' } });
   expect(hello.status()).toBe(200);

@@ -39,7 +39,7 @@ export interface TwoFactor {
   issuer: string;
   /**
    * `auth.two-factor.required-roles`: users with one of these roles must pass a second step; their sessions without
-   * one only reach /auth/me, /auth/providers, logout, and setting up or passing two-factor.
+   * one only reach /auth: setting up or passing two-factor, their account, logout.
    */
   requiredRoles: string[];
 }
@@ -125,7 +125,7 @@ export interface UnobaseConfig {
     /**
      * `auth.mode`: `default`, the app has its accounts (docs/auth/authentication.md); `external`, a login server has
      * them and the backend accepts its access tokens (docs/auth/external-auth.md). In external mode, the settings below are
-     * off and the auth endpoints but `/auth/me` and `/auth/config` answer 404.
+     * off and the auth endpoints but `/auth/get-session` and `/auth/config` answer 404.
      */
     mode: AuthMode;
     /** External mode's settings; null in default mode. */

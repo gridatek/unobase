@@ -1,12 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import { createClient } from '@unobase/client';
 import { type DemoFunctions, values } from '../../../shared/types';
-import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
+import { baseURL, loginWith, PASSWORD, uniqueEmail } from '../helpers';
 
 test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
   // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
   const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;
-  const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/me');
+  const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/get-session');
   await page.goto('/');
   expect(new URL((await request).url()).origin).toBe(expected);
 });
@@ -102,7 +102,7 @@ test('the project list updates live when a project is created elsewhere', async 
 
   // The same user on another device (the TypeScript client in Node, token mode).
   const elsewhere = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
-  await elsewhere.auth.login(email, PASSWORD);
+  await loginWith(elsewhere, email);
   await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
 
   // No reload: the realtime event (docs/features/realtime.md) refreshes the list.

@@ -43,7 +43,7 @@ test('add a passkey, log out, log in with it; rename and remove it', async ({ pa
 
   await expect(page.getByTestId('passkeys')).toContainText('No passkey yet');
   await page.getByTestId('add-passkey').click();
-  await expect(page.getByTestId('notice')).toContainText('Passkey "Passkey" added');
+  await expect(page.getByTestId('notice')).toContainText('Passkey added');
   await expect(page.getByTestId('passkey')).toHaveCount(1);
   // The user is told by email.
   await expect
@@ -54,11 +54,11 @@ test('add a passkey, log out, log in with it; rename and remove it', async ({ pa
   await expect(page.getByTestId('passkey-login')).toBeVisible();
   await page.getByTestId('passkey-login').click();
   await expect(page.getByTestId('current-user')).toContainText(email);
-  await expect(page.getByTestId('passkey')).toContainText('Used');
+  await expect(page.getByTestId('passkey')).toHaveCount(1);
 
   await page.getByTestId('passkey-name').fill('My laptop');
   await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/auth/passkeys/') && r.request().method() === 'PATCH'),
+    page.waitForResponse((r) => r.url().endsWith('/auth/passkey/update-passkey')),
     page.getByTestId('passkey-name').press('Enter'),
   ]);
   await page.reload();
@@ -69,5 +69,5 @@ test('add a passkey, log out, log in with it; rename and remove it', async ({ pa
   await expect(page.getByTestId('passkey')).toHaveCount(0);
   await page.getByTestId('logout').click();
   await page.getByTestId('passkey-login').click();
-  await expect(page.getByTestId('error')).toContainText('This passkey cannot log in here');
+  await expect(page.getByTestId('error')).toContainText('Passkey not found');
 });

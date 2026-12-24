@@ -47,8 +47,8 @@ BEGIN
 END
 $$;
 
--- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's
--- /verify-email page (frontend.url). Valid 24 hours.
+-- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
+-- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours.
 CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -62,7 +62,7 @@ AS $$
                'The link is valid for 24 hours. If you didn''t create an account, you can ignore this email.', link))
 $$;
 
--- Sent by the backend on POST /auth/forgot-password: the link opens the frontend's /reset-password page
+-- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
 -- (frontend.url). Valid 1 hour.
 CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text)
 RETURNS bigint
@@ -78,7 +78,7 @@ AS $$
                'stays the same.', link))
 $$;
 
--- Sent by the backend on POST /auth/email-login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
+-- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
 -- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once.
 CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text)
 RETURNS bigint
@@ -140,7 +140,7 @@ AS $$
                'for a code.\n\nIf it wasn''t you, log in, turn it on again and change your password:\n\n%s', link))
 $$;
 
--- Sent when a recovery code is used to log in or to turn two-factor off: how many are left.
+-- Sent when a recovery code is used to log in: how many are left.
 CREATE OR REPLACE FUNCTION ub.send_recovery_code_used_email(recipient text, link text, codes_left integer)
 RETURNS bigint
 LANGUAGE sql
@@ -156,8 +156,8 @@ AS $$
         NULL, jsonb_build_object('codesLeft', codes_left))
 $$;
 
--- Sent instead of the verification email when someone signs up with, or changes their address to, the address of an
--- account (docs/auth/account.md): the page doesn't say that it exists. link: the frontend's login page.
+-- Sent instead of the verification email when someone signs up with the address of an account, and the backend requires
+-- confirmed addresses (docs/auth/authentication.md): the page doesn't say that it exists. link: the frontend's login page.
 CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql

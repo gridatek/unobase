@@ -182,7 +182,7 @@
           <ul data-testid="passkeys">
             @for (passkey of passkeys(); track passkey.id) {
               <li class="row spread" data-testid="passkey">
-                <input aria-label="Passkey name" data-testid="passkey-name" [value]="passkey.name"
+                <input aria-label="Passkey name" data-testid="passkey-name" placeholder="Passkey" [value]="passkey.name ?? ''"
                        (change)="renamePasskey(passkey, value($event))" />
                 <button type="button" data-testid="remove-passkey" (click)="removePasskey(passkey)">Remove</button>
               </li>

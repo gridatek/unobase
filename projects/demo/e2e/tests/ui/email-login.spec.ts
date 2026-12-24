@@ -50,6 +50,6 @@ test('a wrong code is refused', async ({ page }) => {
   const { code } = await loginEmail(email);
   await page.getByTestId('login-code').fill(code === '000000' ? '111111' : '000000');
   await page.getByTestId('verify-code').click();
-  await expect(page.getByTestId('error')).toContainText('This code is wrong or has expired');
+  await expect(page.getByTestId('error')).toContainText('Invalid OTP');
   await expect(page.getByTestId('current-user')).toHaveCount(0);
 });
