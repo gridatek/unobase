@@ -77,7 +77,8 @@ export function createBetterAuth(
     onAPIError: { errorURL: `${config.appUrl}/login` },
     telemetry: { enabled: false },
     logger: { level: 'error' },
-    database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub' },
+    // A sign-up that fails halfway leaves nothing: Better Auth's own choice when it opens the PostgreSQL connection itself.
+    database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub', transaction: true },
     advanced: {
       database: { generateId: 'uuid' },
       // The cookies' names as written: over HTTPS, Better Auth adds `__Secure-` to them, and the backend reads the
@@ -252,6 +253,12 @@ const SIGNUP_PATHS = [
 /** The roles in Better Auth's field: names separated by commas. */
 export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
 
+/** Banned, and until later than now (docs/features/admin.md, "The users"). */
+export function isBanned(user: object): boolean {
+  const { banned, banExpires } = user as { banned?: boolean | null; banExpires?: Date | null };
+  return banned === true && (!banExpires || banExpires > new Date());
+}
+
 /** The emailed code is one factor, as a password: with two-factor on, that login waits for the second step too. */
 function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
   const after = plugin.hooks!.after!.map((hook) => ({
@@ -298,8 +305,7 @@ function loginServerPlugins(config: UnobaseConfig) {
       customAccessTokenClaims: ({ user }) => {
         if (!user) return {};
         // An app's refresh token outlives the sessions a ban ends.
-        const until = user['banExpires'] as Date | null;
-        if (user['banned'] && (!until || until > new Date())) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
+        if (isBanned(user)) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
         return { email: user.email, email_verified: user.emailVerified, name: user.name };
       },
     })),

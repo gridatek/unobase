@@ -21,7 +21,9 @@ export interface FoundSession {
 export interface Sessions {
   /**
    * The session of a token (Bearer header or session cookie), or null: none, expired or invalid. An error when it can't
-   * tell (the database doesn't answer): never a logout. `renew`: an active session is extended, once a day.
+   * tell (the database doesn't answer): never a logout. `renew`: an active session is extended, once a day. `headers`:
+   * the request's, where one of Better Auth's plugins may find the user (an API key: docs/auth/plugins.md); an error when
+   * it refuses what they carry.
    */
-  session(token: string | null, options?: { renew?: boolean }): Promise<FoundSession | null>;
+  session(token: string | null, options?: { renew?: boolean; headers?: Headers }): Promise<FoundSession | null>;
 }

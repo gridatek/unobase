@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
+import { apiKey } from '@better-auth/api-key';
 import { auth, type AuthOptions } from '@unobase/auth';
+import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
@@ -15,7 +17,7 @@ import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
 import { admin, anonymous, organization, twoFactor, username } from 'better-auth/plugins';
 
-import { Browser } from './browser.ts';
+import { Browser, type TestResponse } from './browser.ts';
 import { Device, emailsTo, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
@@ -49,6 +51,14 @@ const house = {
             },
           },
         },
+        // The second step of a sign-up fails: the user is made, not their password.
+        account: {
+          create: {
+            before: async (_: object, ctx: { body?: { email?: string } } | null) => {
+              if (ctx?.body?.email?.startsWith('halfway')) throw new APIError('BAD_REQUEST', { code: 'HALFWAY', message: 'No' });
+            },
+          },
+        },
       },
     },
   }),
@@ -60,6 +70,7 @@ const options: AuthOptions = {
     organization({ sendInvitationEmail: async ({ id }) => void invitations.push(id) }),
     username(),
     anonymous(),
+    apiKey({ enableSessionForAPIKeys: true }),
     house,
   ],
 };
@@ -69,7 +80,7 @@ const settings = () => ({
   'auth.two-factor.enabled': 'true',
   'auth.two-factor.issuer': 'localhost',
 });
-const features = (given: AuthOptions = options) => [auth(given), rpc()];
+const features = (given: AuthOptions = options) => [auth(given), rpc(), realtime()];
 
 let db: Database;
 let server: RunningServer;
@@ -174,7 +185,68 @@ describe('the endpoints', () => {
   });
 });
 
+describe('an API key', () => {
+  const call = (path: string, key: string, method = 'POST') =>
+    fetch(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-api-key': key },
+      ...(method === 'POST' && { body: '{}' }),
+    }) as Promise<TestResponse>;
+  async function withKey() {
+    const user = await newUser();
+    const made = await user.browser.post('/api/auth/api-key/create', { name: 'ci' });
+    assert.equal(made.status, 200, await made.clone().text());
+    const { id: keyId, key } = (await made.json()) as { id: string; key: string };
+    return { ...user, keyId, key };
+  }
+
+  test('its user, in SQL functions as in Better Auth; each call counted once', async () => {
+    const { browser, key, keyId } = await withKey();
+    await browser.post('/api/auth/organization/create', { name: 'Keys', slug: `keys-${randomUUID()}` });
+    const answer = await call('/rpc/my_organizations', key);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    assert.deepEqual(await answer.json(), ['Keys']);
+    assert.equal((await call('/api/auth/get-session', key, 'GET')).status, 200);
+    const [row] = await db.owner`SELECT request_count FROM ub.apikeys WHERE id = ${keyId}`;
+    assert.equal(row!['request_count'], 2);
+  });
+
+  test('refused: an error, not a visitor, on a public function too', async () => {
+    const { key, keyId } = await withKey();
+    for (const path of ['/rpc/my_organizations', '/rpc/hello']) {
+      const answer = await call(path, 'x'.repeat(64));
+      assert.deepEqual([answer.status, (await answer.json()).error], [401, 'invalid_api_key'], path);
+    }
+    await db.owner`UPDATE ub.apikeys SET rate_limit_max = 1 WHERE id = ${keyId}`;
+    assert.equal((await call('/rpc/my_organizations', key)).status, 200);
+    const tooMany = await call('/rpc/my_organizations', key);
+    assert.deepEqual([tooMany.status, (await tooMany.json()).error], [429, 'rate_limited']);
+  });
+
+  test("a banned user's: nobody's", async () => {
+    const { id, key } = await withKey();
+    await db.owner`UPDATE ub.users SET banned = true WHERE id = ${id}`;
+    assert.equal((await call('/rpc/my_organizations', key)).status, 401);
+    await db.owner`UPDATE ub.users SET ban_expires = now() - interval '1 second' WHERE id = ${id}`;
+    assert.equal((await call('/rpc/my_organizations', key)).status, 200);
+  });
+
+  test('no stream of events: that needs a session', async () => {
+    const { key } = await withKey();
+    const answer = await call('/realtime/events?channels=user', key, 'GET');
+    await answer.body?.cancel();
+    assert.equal(answer.status, 401);
+  });
+});
+
 describe('what they change on the other endpoints', () => {
+  test('a sign-up that fails halfway leaves nothing', async () => {
+    const email = `halfway-${randomUUID()}@example.com`;
+    const answer = await new Browser(base, base, APP).post('/api/auth/sign-up/email', { email, password: PASSWORD, name: '' });
+    assert.equal((await answer.json()).code, 'HALFWAY');
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE email = ${email}`).length, 0);
+  });
+
   test("a plugin's hook refuses", async () => {
     const answer = await new Browser(base, base, APP).post('/api/auth/sign-up/email', {
       email: `banned-${randomUUID()}@example.com`,

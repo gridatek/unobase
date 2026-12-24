@@ -378,17 +378,20 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use(async (c, next) => {
     const token = readToken(c, config.auth.cookieName);
-    const session = await backend.sessions.session(token, { renew: true });
+    const allowsRefused = features.some((feature) => feature.allowsRefusedToken?.(c.req.path));
+    // Better Auth's own endpoints read an API key themselves: read here too, each call would count twice.
+    const headers = allowsRefused ? undefined : c.req.raw.headers;
+    const session = await backend.sessions.session(token, { renew: true, headers });
     // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/auth/authentication.md) is a 401,
     // not an anonymous call, so the client knows it was logged out. Not where a feature allows it (logging in again,
     // public files); nor for a stale cookie, which browsers keep sending: that one stays anonymous.
-    if (!session && hasBearer(c) && !features.some((feature) => feature.allowsRefusedToken?.(c.req.path))) {
+    if (!session && hasBearer(c) && !allowsRefused) {
       throw ApiError.refusedToken();
     }
     c.set('user', session?.user ?? null);
     c.set('twoFactorPassed', session?.twoFactor ?? false);
     c.set('tokenRoles', session?.tokenRoles ?? null);
-    if (session?.renewed && !hasBearer(c)) setSessionCookie(c, config.auth, token!);
+    if (session?.renewed && token && !hasBearer(c)) setSessionCookie(c, config.auth, token);
     await next();
   });
 

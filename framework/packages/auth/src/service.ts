@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
+import { ApiError, type CurrentUser, type Db, type UnobaseConfig } from '@unobase/core';
 import { createDriverPool, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
 import { APIError } from 'better-auth/api';
 
-import { type BetterAuth, type BetterAuthParts, createBetterAuth } from './better-auth.ts';
+import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn } from './better-auth.ts';
 import { checkTables } from './plugins.ts';
 
 /**
@@ -18,12 +18,15 @@ export class AuthService implements Sessions {
   readonly #auth: BetterAuth;
   /** The login server's issuer, as in its tokens and discovery document: the backend's URL + /api/auth. */
   readonly #issuer: string;
+  /** The project's plugins: one may find a request's user without a session (an API key). */
+  readonly #hasPlugins: boolean;
   readonly #logoutListeners: ((key: string) => void)[] = [];
   #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
   constructor(db: Db, config: UnobaseConfig, parts: BetterAuthParts) {
     this.#db = db;
     this.#issuer = `${config.backendUrl}/api/auth`;
+    this.#hasPlugins = (parts.plugins ?? []).length > 0;
     this.#driver = createDriverPool(config.db);
     const events = {
       loggedOut: (token: string) => {
@@ -55,26 +58,44 @@ export class AuthService implements Sessions {
     this.#userDelete = work;
   }
 
-  /** The user of a valid session token, and whether the session passed a second step (docs/auth/two-factor.md); or null. */
-  async session(token: string | null, { renew = false }: { renew?: boolean } = {}): Promise<FoundSession | null> {
-    if (!token || token.trim() === '') return null;
+  /**
+   * The user of a valid session token, or the one a plugin finds in the request's headers (an API key), and whether the
+   * session passed a second step (docs/auth/two-factor.md); or null.
+   */
+  async session(
+    token: string | null,
+    { renew = false, headers }: { renew?: boolean; headers?: Headers } = {},
+  ): Promise<FoundSession | null> {
+    const forPlugins = this.#hasPlugins ? headers : undefined;
+    if (!token?.trim() && !forPlugins) return null;
+    const given = new Headers(forPlugins);
+    // The session is `token`'s, whichever way it came.
+    given.delete('cookie');
+    given.delete('authorization');
+    if (token?.trim()) given.set('authorization', `Bearer ${token}`);
     let found;
     try {
       found = await this.#auth.api.getSession({
-        headers: new Headers({ authorization: `Bearer ${token}` }),
+        headers: given,
         query: { disableRefresh: !renew },
         returnHeaders: true,
       });
     } catch (e) {
-      // Ended meanwhile. Anything else (the database doesn't answer) isn't a logout.
-      if (e instanceof APIError && e.status === 'UNAUTHORIZED') return null;
+      if (!(e instanceof APIError)) throw e;
+      const { code, message } = (e.body ?? {}) as { code?: string; message?: string };
+      // Ended meanwhile. Anything else (the database doesn't answer: the same code, a 500) isn't a logout.
+      if (e.status === 'UNAUTHORIZED' && code === 'FAILED_TO_GET_SESSION') return null;
+      // What a plugin refuses, as its own endpoints do: a wrong API key, or one used too much.
+      if (e.statusCode < 500) throw new ApiError(e.statusCode, (code ?? 'refused').toLowerCase(), message ?? e.message);
       throw e;
     }
     if (!found.response) return null;
     const { session, user } = found.response as {
       session: { twoFactor?: boolean | null };
-      user: Omit<CurrentUser, 'twoFactor'> & { twoFactorEnabled?: boolean | null };
+      user: Omit<CurrentUser, 'twoFactor' | 'roles'> & { role?: string | null; twoFactorEnabled?: boolean | null };
     };
+    // A ban ends the sessions, not the API keys.
+    if (isBanned(user)) return null;
     return {
       user: {
         id: user.id,
@@ -82,13 +103,13 @@ export class AuthService implements Sessions {
         emailVerified: user.emailVerified,
         name: user.name,
         image: user.image ?? null,
-        roles: user.roles,
+        roles: rolesIn(user.role),
         twoFactor: user.twoFactorEnabled === true,
       },
       twoFactor: session.twoFactor === true,
       tokenRoles: null,
-      // Better Auth sets its cookie again when it extends the session.
-      renewed: found.headers.getSetCookie().length > 0,
+      // Better Auth sets its cookie again when it extends the session. No headers at all for a plugin's user.
+      renewed: ((found.headers as Headers | undefined)?.getSetCookie().length ?? 0) > 0,
     };
   }
 

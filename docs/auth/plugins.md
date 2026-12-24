@@ -77,6 +77,27 @@ CREATE POLICY members_read ON public.organization_notes FOR SELECT
 
 In your backend's code, call Better Auth itself: `unobase.auth.betterAuth.api`.
 
+## API keys
+
+For a script or another server that calls your app as one of its users, with [Better Auth's plugin](https://better-auth.com/docs/plugins/api-key), `@better-auth/api-key`:
+
+```ts
+import { apiKey } from '@better-auth/api-key';
+
+auth({ plugins: [apiKey({ enableSessionForAPIKeys: true, rateLimit: { maxRequests: 1000, timeWindow: 60_000 } })] });
+```
+
+```bash
+curl -X POST https://api.example.com/rpc/list_my_projects -H 'x-api-key: <key>' -H 'Content-Type: application/json' -d '{}'
+```
+
+The key is its user everywhere: your SQL functions and policies, your routes, files. Without `enableSessionForAPIKeys`, it is nobody.
+
+- **Its limit:** Better Auth allows a key **10 requests a day** unless you set `rateLimit`. Over it: `429`, `rate_limited`.
+- **A wrong or expired key** is refused with the plugin's own error (`401`, `invalid_api_key`), on a public function too. A banned user's key is nobody's on your functions and routes, but Better Auth's own endpoints (`/api/auth/*`) still take it: delete the key too.
+- **No second step:** `ub.two_factor()` is false for a key, and a [role that requires two-factor](two-factor.md#requiring-it) can't use one on your functions and routes.
+- **No realtime:** a stream or a socket needs a session.
+
 ## What changes in your app
 
 - **The plugin's endpoints** are under `/api/auth`, next to Better Auth's others, open to the backend's login check: Better Auth checks the session itself.
