@@ -13,7 +13,7 @@
 
 # Flyway's settings, shared by the two migrate services below.
 x-flyway: &flyway
-  image: flyway/flyway:13.13.0-alpine
+  image: flyway/flyway:13.15.0-alpine
   command: migrate
   volumes:
     - type: bind
@@ -83,7 +83,7 @@ services:
 
   # S3-compatible storage (RustFS), used when storage.type: s3. Console: http://localhost:${UB_SERVICES_S3_CONSOLE}
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ACCESS_KEY: ${UB_STORAGE_S3_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${UB_STORAGE_S3_SECRET_KEY}
@@ -102,7 +102,7 @@ services:
   # Catches the emails the backend sends (docs/features/email.md): nothing leaves the machine. Read them at
   # http://localhost:${UB_SERVICES_MAILPIT}; the backend sends to its SMTP port, ${UB_SERVICES_MAILPIT_SMTP}.
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     ports:
       - "${UB_SERVICES_MAILPIT}:8025"
       - "${UB_SERVICES_MAILPIT_SMTP}:1025"
@@ -119,7 +119,7 @@ services:
   #   unobase compose --profile keycloak up -d --wait
   keycloak:
     profiles: [keycloak]
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.4
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin

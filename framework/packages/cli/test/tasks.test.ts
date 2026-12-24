@@ -175,7 +175,7 @@ test("migrate: TLS as db.ssl says, the backend's: verify-full checks the server'
 test("docker run's arguments: the folders read-only, the settings by name; on Linux the machine's network (localhost, a tunnel)", () => {
   const settings = { FLYWAY_URL: 'jdbc:postgresql://localhost:5432/shop', FLYWAY_PASSWORD: 'secret' };
   const mounts = { framework: '/fw/sql', db: '/p/unobase/db' };
-  const common = ['-v', '/fw/sql:/framework:ro', '-v', '/p/unobase/db:/db:ro', '-e', 'FLYWAY_URL', '-e', 'FLYWAY_PASSWORD', 'flyway/flyway:13.13.0-alpine', 'migrate'];
+  const common = ['-v', '/fw/sql:/framework:ro', '-v', '/p/unobase/db:/db:ro', '-e', 'FLYWAY_URL', '-e', 'FLYWAY_PASSWORD', 'flyway/flyway:13.15.0-alpine', 'migrate'];
   assert.deepEqual(imageArgs(settings, mounts, 'linux'), ['run', '--rm', '--network', 'host', ...common]);
   // Docker Desktop (Windows, macOS): its own network; the machine is host.docker.internal there.
   assert.deepEqual(imageArgs(settings, mounts, 'win32'), ['run', '--rm', ...common]);

@@ -16,10 +16,10 @@
     "@unobase/core": "*"
   },
   "peerDependencies": {
-    "@better-auth/oauth-provider": ">=1.7.29",
-    "@better-auth/passkey": ">=1.7.29",
-    "better-auth": ">=1.7.29",
-    "jose": ">=6.3.0",
+    "@better-auth/oauth-provider": ">=1.7.32",
+    "@better-auth/passkey": ">=1.7.32",
+    "better-auth": ">=1.7.32",
+    "jose": ">=6.3.1",
     "kysely-postgres-js": ">=5.1.0"
   }
 }

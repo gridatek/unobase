@@ -16,7 +16,7 @@ let rustfs: StartedTestContainer;
 let endpoint: string;
 
 before(async () => {
-  rustfs = await new GenericContainer('rustfs/rustfs:1.0.7')
+  rustfs = await new GenericContainer('rustfs/rustfs:1.1.0')
     .withEnvironment({ RUSTFS_ACCESS_KEY: ACCESS_KEY, RUSTFS_SECRET_KEY: SECRET_KEY })
     .withExposedPorts(9000)
     .withWaitStrategy(Wait.forHttp('/health', 9000).forStatusCode(200))

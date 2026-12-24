@@ -437,10 +437,11 @@ export function frameworkTests(
     // Another method, another route: an encoded slash is part of :id.
     assert.deepEqual(await visit('/custom/open/tea', 'DELETE'), refused);
     assert.deepEqual(await visit('/custom/open/a%2Fb', 'DELETE'), refused);
-    // An address fetch would clean before sending it: some frameworks route it as it is sent.
+    // An address fetch would clean before sending it: some frameworks route it as it is sent, Hono's server refuses an
+    // encoded dot (400).
     for (const path of ['/custom/open/./tea', '/custom/open/%2e/tea', '/custom/open/x/../tea', '/custom/open/./tea?a=1']) {
       const answer = await sentAsIs(path);
-      assert.ok([200, 401].includes(answer.status), path);
+      assert.ok([200, 400, 401].includes(answer.status), path);
       assert.doesNotMatch(answer.body, /private/, path);
     }
 

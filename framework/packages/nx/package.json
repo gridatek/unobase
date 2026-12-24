@@ -14,8 +14,8 @@
   },
   "generators": "./generators.json",
   "peerDependencies": {
-    "@nx/devkit": ">=24.1.0",
-    "nx": ">=24.1.0",
+    "@nx/devkit": ">=24.2.1",
+    "nx": ">=24.2.1",
     "yaml": ">=2.9.1"
   }
 }

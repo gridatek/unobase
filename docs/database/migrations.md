@@ -47,7 +47,7 @@ framework/packages/core/sql/
 
 | Environment | Who runs Flyway | Image |
 |---|---|---|
-| **Local development** | `unobase up`, `unobase migrate`, before the backend starts, as `migrate.runner` says: Flyway's command line (`download`, what `unobase init` writes), or the `migrate` services in Docker Compose (`docker`) | Flyway 13.13.0's command line, or the `flyway/flyway:13.13.0-alpine` image |
+| **Local development** | `unobase up`, `unobase migrate`, before the backend starts, as `migrate.runner` says: Flyway's command line (`download`, what `unobase init` writes), or the `migrate` services in Docker Compose (`docker`) | Flyway 13.15.0's command line, or the `flyway/flyway:13.15.0-alpine` image |
 | **CI tests** | `unobase up` (E2E: the command line, cached), or a Flyway container in Testcontainers (backend integration tests) | Both |
 | **Production** | `UB_ENV=production unobase migrate` in a GitHub Actions job, **before** the deploy | The command line |
 

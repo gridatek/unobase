@@ -16,8 +16,8 @@
     "@unobase/core": "*"
   },
   "peerDependencies": {
-    "@nestjs/common": ">=12.6.3",
-    "@nestjs/core": ">=12.6.3",
+    "@nestjs/common": ">=12.7.6",
+    "@nestjs/core": ">=12.7.6",
     "reflect-metadata": ">=0.2.2",
     "rxjs": ">=7.8.2"
   }
