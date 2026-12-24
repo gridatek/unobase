@@ -41,7 +41,7 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 |---|---|
 | Access token | A JWT signed RS256, **5 minutes** (less with its API's `access_token_seconds`), made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), `email`, `email_verified`, `name`, `roles` (the user's roles [in that app](#roles-per-app)) |
 | ID token | For the app's frontend (logging out with it) |
-| Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
+| Refresh token | With the `offline_access` scope, stored hashed, for 30 days, renewed at each use. It outlives the login app's session, as Better Auth has it: the tokens it then gives have no `sid`, and the client [logs its user out](#logging-out) |
 
 - The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub.jwks`, the private key encrypted with `auth.secret`.
 - An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](../get-started/client.md)).
@@ -116,6 +116,8 @@ The app's client opens `/api/auth/oauth2/end-session` with its ID token: the log
 
 - **An app with a back-channel logout URI: at once.** The login app sends its backend a logout token (a JWT it signs, OpenID Connect Back-Channel Logout) naming the session; the backend refuses that session's tokens from then on, and closes its realtime streams and sockets ([external-auth.md](external-auth.md#logging-out)).
 - **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most, or its API's `access_token_seconds`).
+
+In both, it is the app that logs its user out: its refresh token still works, and the new token has no `sid`. Unobase's client does it by itself; an app without it must ([limits.md](../contributing/limits.md#an-apps-refresh-token-outlives-the-logout)).
 
 Limits:
 

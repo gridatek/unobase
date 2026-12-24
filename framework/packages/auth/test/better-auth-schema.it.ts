@@ -56,7 +56,7 @@ async function tables(sql: DriverSql): Promise<Map<string, string[]>> {
   return found;
 }
 
-test("the auth tables are what Better Auth's generator makes, but the end of an app's tokens", async () => {
+test("the auth tables are what Better Auth's generator makes", async () => {
   await db.owner`CREATE DATABASE generated`;
   const config = loadConfig({
     ...db.env(),
@@ -70,10 +70,6 @@ test("the auth tables are what Better Auth's generator makes, but the end of an 
     const { options } = createBetterAuth(empty, config, dbFor(db.app), NO_EVENTS);
     await empty.unsafe(await (await getMigrations(options, { throwOnUnsafe: false })).compileMigrations());
     const [ours, generated] = [await tables(db.owner), await tables(empty)];
-    // With the session, not after it: docs/auth/login-server.md.
-    for (const table of ['oauthRefreshToken', 'oauthAccessToken']) {
-      generated.set(table, generated.get(table)!.map((part) => part.replace('ON DELETE SET NULL', 'ON DELETE CASCADE')));
-    }
     assert.equal(generated.size, 15);
     for (const [table, parts] of generated) assert.deepEqual(ours.get(table), parts, table);
   } finally {

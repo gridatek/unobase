@@ -1505,17 +1505,19 @@ class ExternalSession implements ExternalLogin {
   #refresh(): Promise<void> {
     if (!this.#refreshing) {
       this.#refreshing = (async () => {
-        const refreshToken = this.#tokens?.refreshToken;
-        if (!refreshToken) {
-          if (this.#tokens && this.#tokens.expiresAt <= Date.now()) this.#loggedOut();
+        const before = this.#tokens;
+        if (!before?.refreshToken) {
+          if (before && before.expiresAt <= Date.now()) this.#loggedOut();
           return;
         }
         try {
           await this.#token(await this.#loginServer(), {
             grant_type: 'refresh_token',
-            refresh_token: refreshToken,
+            refresh_token: before.refreshToken,
           });
-          this.deps.changed('token');
+          // A Unobase login server's refresh token outlives its session, and then gives tokens that don't name it.
+          if (sessionId(before) && !sessionId(this.#tokens)) this.#loggedOut();
+          else this.deps.changed('token');
         } catch (e) {
           if (e instanceof UnobaseError && e.status >= 400 && e.status < 500) this.#loggedOut();
           else this.#schedule(10_000); // the login server can't be reached: try again
@@ -1627,6 +1629,16 @@ class ExternalSession implements ExternalLogin {
  */
 function resourceOf(server: LoginServer): { resource?: string } {
   return /^[a-z][a-z0-9+.-]*:/i.test(server.audience) ? { resource: server.audience } : {};
+}
+
+/** The login server's session (`sid`), when the access token is a JWT that names it. */
+function sessionId(tokens: TokenSet | null): unknown {
+  try {
+    const payload = tokens?.accessToken.split('.')[1] ?? '';
+    return (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { sid?: unknown }).sid;
+  } catch {
+    return undefined;
+  }
 }
 
 function sessionStorageOrNull(): Storage | null {

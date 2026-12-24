@@ -540,7 +540,7 @@ describe('the login server', () => {
     }
   });
 
-  test('logging out: the login server session ends and the refresh tokens stop working', async () => {
+  test("logging out: the login server's session ends; an app's refresh token goes on, without the session's id", async () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);
     const query = new URLSearchParams({
@@ -558,7 +558,10 @@ describe('the login server', () => {
       refresh_token: tokens.refresh_token,
       client_id: CLIENT,
     });
-    assert.equal(refreshed.status, 400);
+    // Better Auth's way (docs/contributing/limits.md): the id gone tells the app (the client logs its user out).
+    assert.equal(refreshed.status, 200);
+    assert.equal(typeof claims(tokens.access_token).sid, 'string');
+    assert.equal(claims((await refreshed.json()).access_token).sid, undefined);
   });
 
   test('the apps are the company\'s: a user can neither register one, nor read, change or delete them, nor sign a token', async () => {
