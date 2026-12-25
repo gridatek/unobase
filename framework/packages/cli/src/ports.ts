@@ -1,7 +1,7 @@
 /**
  * A project's ports on this machine (docs/get-started/configuration.md, "Ports"): written one by one in its local environment,
  * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
- * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
+ * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10307), or the
  * one --base-port gives (its first port).
  *
  * A block is free when no other project of the repository (or of the monorepo around it: Nx, Turborepo, workspaces)
@@ -19,8 +19,8 @@ import { CliError } from './errors.ts';
 export const FIRST_BLOCK = 10100;
 const LAST_BLOCK = 65400;
 
-/** The ports of a block the project's apps and services listen on: frontend +0 … admin +8. */
-const BLOCK_PORTS = 9;
+/** The ports of a block the project's apps and services listen on: frontend +0 … Keycloak +7. */
+const BLOCK_PORTS = 8;
 
 /** Which of these ports something listens on now. */
 export type PortsInUse = (ports: number[]) => number[];
@@ -70,7 +70,6 @@ export function projectPorts(settings: Record<string, string>): number[] {
     // Mailpit's, never email.smtp.port: that one can be a real server's.
     'services.mailpit-smtp',
     'services.keycloak',
-    'admin-backend.port',
   ]) {
     ports.push(settings[variable] ? Number(settings[variable]) : undefined);
   }

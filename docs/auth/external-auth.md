@@ -62,7 +62,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-**The app's own, in `ub.users.role`** of its copy of the user, as in default mode: given with `ub.grant_role` or on the [admin page](../features/admin.md), once the user has logged in here; a new user has `user`. They are read on each request, so a change applies at once ([authentication.md](authentication.md#roles)). With a [Unobase login server](login-server.md#roles), always these.
+**The app's own, in `ub.users.role`** of its copy of the user, as in default mode: given with `ub.grant_role` or the [admin's routes](../features/admin.md#the-admin-api), once the user has logged in here; a new user has `user`. They are read on each request, so a change applies at once ([authentication.md](authentication.md#roles)). With a [Unobase login server](login-server.md#roles), always these.
 
 **Or from the token**, when the login server has the roles: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them: functions and policies are the same. Then:
 

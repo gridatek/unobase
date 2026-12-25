@@ -102,7 +102,7 @@ export class Docs {
             if (links.length === 1 && dash > 0) {
               const summary = text.slice(dash + ' — '.length).trim();
               const route = routeFor(['docs', ...links[0].href.split('#')[0].split('/')].join('/'));
-              // Capitalised, unless it starts with code (`unobase.yaml`, `npx unobase admin`).
+              // Capitalised, unless it starts with code (`unobase.yaml`, `npx unobase`).
               const code = item.text
                 .slice(item.text.indexOf(' — ') + ' — '.length)
                 .trimStart()

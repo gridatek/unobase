@@ -54,10 +54,7 @@ const LIVE = SOURCES.find((s) => s.file.endsWith(LIVE_FILE))!.text;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
 
-// But the admin page (its files, open to all), which isn't the API.
-const ROUTES = SOURCES.flatMap(({ text }) => all(text, /\.(?:get|post|put|patch|delete)\(\s*['`](\/[^'`]+)['`]/g)).filter(
-  (route) => route !== '/admin' && route !== '/admin/*',
-);
+const ROUTES = SOURCES.flatMap(({ text }) => all(text, /\.(?:get|post|put|patch|delete)\(\s*['`](\/[^'`]+)['`]/g));
 
 test('every route the features serve is under /api: one rule for a proxy, and the pages are the frontend\'s', () => {
   assert.ok(ROUTES.includes('/api/health') && ROUTES.includes('/api/storage/files'), ROUTES.join(' '));

@@ -84,7 +84,7 @@ function allDocs(): string[] {
     readdirSync(resolve(REPO, dir), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() && existsSync(resolve(REPO, dir, e.name, 'README.md')) ? [`${dir}/${e.name}/README.md`] : [],
     );
-  return [...typedDocs(), ...docsIn('docs/deploy'), ...readmes('framework/packages'), ...readmes('framework/apps'), ...readmes('projects')];
+  return [...typedDocs(), ...docsIn('docs/deploy'), ...readmes('framework/packages'), ...readmes('projects')];
 }
 
 function docsIn(dir: string): string[] {

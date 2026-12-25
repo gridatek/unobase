@@ -18,7 +18,7 @@ Write SQL functions, get a typed API, and add authentication, storage, realtime 
 - **Background jobs and email:** enqueued from SQL in the same transaction, retried, scheduled; emails over SMTP.
 - **Migrations:** your SQL files, numbered for you, applied with Flyway after the framework's own.
 - **A typed client and OpenAPI:** `@unobase/client` for your frontend, TypeScript types generated from your database, Swagger UI in dev mode.
-- **An admin app:** users and roles, jobs, emails and files of a project (`npx unobase admin`).
+- **The admin's routes:** users and roles, jobs, emails and files of a project, for admin pages of your own ([an Angular example](projects/angular)).
 - **One command for local development:** `unobase up` starts PostgreSQL, storage and a mail catcher in Docker, and migrates.
 
 ## Quick start

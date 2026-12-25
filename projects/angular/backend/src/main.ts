@@ -19,7 +19,7 @@ import { Hono } from 'hono';
 
 const app = new Hono();
 const unobase = await mountUnobase(app, {
-  features: [auth(), rpc(), storage(), jobs(), email(), openapi(), admin({ page: false })],
+  features: [auth(), rpc(), storage(), jobs(), email(), openapi(), admin()],
 });
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());

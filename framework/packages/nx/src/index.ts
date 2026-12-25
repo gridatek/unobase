@@ -21,7 +21,6 @@ export interface UnobaseNxOptions {
   downTargetName?: string;
   migrateTargetName?: string;
   dbResetTargetName?: string;
-  adminTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
   /** Only when unobase.yaml has its types settings: their files and name. */
@@ -29,34 +28,21 @@ export interface UnobaseNxOptions {
   typesCheckTargetName?: string;
   /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
-  /** Only when unobase.yaml has admin-frontend.config-dir: the admin page hosted on its own. */
-  adminFrontendConfigTargetName?: string;
-  /** Only when unobase.yaml has admin-backend.config-dir: an admin backend of the project's own. */
-  adminBackendConfigTargetName?: string;
 }
 
 export const name = '@unobase/nx';
 
-/** Every target: the unobase command, what it does, and whether it keeps running. */
+/** Every target: the unobase command, and what it does. */
 const TARGETS = {
   up: ['unobase up', 'Starts PostgreSQL, storage and Mailpit in Docker, then migrates'],
   down: ['unobase down', 'Stops the services; the data stays'],
   migrate: ['unobase migrate', "Applies the framework's SQL, then unobase/db/, to the database"],
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
-  admin: ['unobase admin', "The framework's admin on the project's database, in dev mode", 'continuous'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
-  adminFrontendConfig: [
-    'unobase frontend-config --admin',
-    "Writes the admin page's config.json (admin-frontend.config-dir), when it is hosted on its own",
-  ],
-  adminBackendConfig: [
-    'unobase backend-config --admin',
-    "Writes the admin backend's config.yaml (admin-backend.config-dir), the settings it reads",
-  ],
 } as const;
 
 type TargetKey = keyof typeof TARGETS;
@@ -66,14 +52,11 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   down: 'down',
   migrate: 'migrate',
   dbReset: 'db-reset',
-  admin: 'admin',
   config: 'config',
   backendConfig: 'backend-config',
   types: 'types',
   typesCheck: 'types-check',
   frontendConfig: 'frontend-config',
-  adminFrontendConfig: 'admin-frontend-config',
-  adminBackendConfig: 'admin-backend-config',
 };
 
 /** A target's name: the option's (`upTargetName`), else its usual one. */
@@ -92,23 +75,18 @@ export function unobaseProject(
   const types = data['types'] as { out?: unknown; name?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
-  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config', 'backendConfig'];
+  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'config', 'backendConfig'];
   const out = types?.out;
   if ((typeof out === 'string' || (Array.isArray(out) && out.length > 0)) && typeof types?.name === 'string') {
     keys.push('types', 'typesCheck');
   }
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
   if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
-  const adminFrontend = data['admin-frontend'] as { 'config-dir'?: unknown } | undefined;
-  if (typeof adminFrontend?.['config-dir'] === 'string') keys.push('adminFrontendConfig');
-  const adminBackend = data['admin-backend'] as { 'config-dir'?: unknown } | undefined;
-  if (typeof adminBackend?.['config-dir'] === 'string') keys.push('adminBackendConfig');
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
-    const [command, description, continuous] = TARGETS[key] as readonly [string, string, string?];
+    const [command, description] = TARGETS[key];
     targets[targetName(key, options)] = {
       executor: 'nx:run-commands',
-      ...(continuous ? { continuous: true } : {}),
       options: { command, cwd: root },
       metadata: { description, technologies: ['unobase'] },
     };

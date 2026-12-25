@@ -1,9 +1,9 @@
 /**
- * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services, the migrations, the
- * TypeScript types of its API, its backend in dev mode, and the framework's admin.
+ * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services, the migrations, and the
+ * TypeScript types of its API.
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +16,10 @@ import {
   resolvePlaceholders,
 } from '@unobase/core/settings';
 
-import { adminConfig, typesConfig, typesConfigPath } from './backend-config.ts';
+import { typesConfig, typesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { FLYWAY_IMAGE, flywayArchive, installFlyway, progressLine } from './flyway.ts';
-import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
@@ -537,64 +536,6 @@ export function typesCommand(project: Project, options: TypesOptions): { args: s
     // ${…} from this machine's variables, as a backend's.
     env: process.env,
   };
-}
-
-/** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */
-function projectEnv(): NodeJS.ProcessEnv {
-  return { UB_DEV_MODE: 'true', ...process.env };
-}
-
-/**
- * `unobase admin`: `up`, then the framework's admin on the project's database, with dev mode on (docs/features/admin.md): the
- * admin backend, which serves the admin frontend at /admin/. In the Unobase repository, framework/apps/admin-backend;
- * elsewhere the project's @unobase/admin-backend, else the one of this version, through the project's package manager
- * (npx, pnpm dlx: nothing to install).
- */
-export async function admin(project: Project, repository: string | null): Promise<number> {
-  await up(project);
-  // Like a project's backend, the admin backend reads a config.yaml, never unobase.yaml: this one, the local
-  // environment's settings at the admin's own address (admin-backend).
-  const file = adminConfig(project);
-  const url = setting(project, 'admin-backend.url');
-  const env = projectEnv();
-  console.log(`Admin: ${url.replace(/\/$/, '')}/admin/`);
-  if (repository) {
-    const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
-    return wait(process.execPath, [main, file], project.dir, env);
-  }
-  const installed = installedAdmin(project);
-  if (installed) return wait(process.execPath, [installed, file], project.dir, env);
-  // Through a shell, where npx is npx.cmd on Windows. npx asks before installing: --yes.
-  const pm = projectPackageManager(project.dir);
-  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`, JSON.stringify(file)]).replace(
-    /^npx /,
-    'npx --yes ',
-  );
-  return wait(run, [], project.dir, env, true);
-}
-
-/** This command's version: the admin backend's is the same (they are released together). */
-const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string })
-  .version;
-
-/** The admin backend's command, when the project has @unobase/admin-backend installed; else null. */
-function installedAdmin(project: Project): string | null {
-  try {
-    const manifest = createRequire(join(project.dir, 'package.json')).resolve('@unobase/admin-backend/package.json');
-    const bin = (JSON.parse(readFileSync(manifest, 'utf8')) as { bin: Record<string, string> }).bin;
-    return join(dirname(manifest), bin['unobase-admin-backend']!);
-  } catch {
-    return null;
-  }
-}
-
-/** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */
-function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, shell = false): Promise<number> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, { cwd, env, stdio: 'inherit', shell });
-    child.on('error', reject);
-    child.on('exit', (code, signal) => resolvePromise(code ?? (signal ? 1 : 0)));
-  });
 }
 
 /** A database setting: the environment, else the project's local settings (unobase.yaml). */

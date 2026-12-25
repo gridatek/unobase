@@ -34,7 +34,7 @@ const unobase = await mountUnobase(app, {
     // In dev mode: the API's documentation at /api/docs, and the functions' answers checked against their types.
     openapi(),
     // Better Auth's admin endpoints. Its page isn't served: the frontend has Better Auth UI's.
-    admin({ page: false }),
+    admin(),
   ],
 });
 app.onError(unobaseErrorHandler(unobase));

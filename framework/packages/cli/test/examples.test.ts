@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
 
 import { environmentSettings, placeholders, type ProjectFile, readProjectFile } from '@unobase/core/settings';
 
@@ -76,35 +75,6 @@ test("the examples' email, deployed: a real SMTP server, every value from its va
     assert.deepEqual([defaults['email.smtp.port'], defaults['email.smtp.security']], ['587', 'starttls'], name);
     assert.throws(() => deployed({}), new RegExp(`\\$\\{${prefix}_SMTP_HOST\\} is not set`), name);
   }
-});
-
-const ADMIN_FRONTEND = resolve(import.meta.dirname, '../../../apps/admin-frontend');
-const ADMIN_BACKEND = resolve(import.meta.dirname, '../../../apps/admin-backend');
-
-/** The admin page's dev server forwards to this address (proxy.conf.mjs), run as `nx serve admin-frontend -c <c>`. */
-async function proxyTarget(configuration: string | undefined): Promise<string> {
-  if (configuration === undefined) delete process.env['NX_TASK_TARGET_CONFIGURATION'];
-  else process.env['NX_TASK_TARGET_CONFIGURATION'] = configuration;
-  const url = `${pathToFileURL(join(ADMIN_FRONTEND, 'proxy.conf.mjs')).href}?${configuration}`;
-  const proxy = (await import(url)).default as Record<string, { target: string }>;
-  return proxy['/api']!.target;
-}
-
-test("the admin page's dev server: nx serve admin-frontend -c <example>, at that project's admin (no variable)", async () => {
-  const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
-  const page = json(join(ADMIN_FRONTEND, 'project.json')).targets.serve.configurations;
-  const backend = json(join(ADMIN_BACKEND, 'project.json')).targets.serve.configurations;
-  // Not angular's: it has admin pages of its own.
-  for (const { name, file } of EXAMPLES.filter((example) => example.name !== 'angular')) {
-    // The page and the admin backend it starts (the same configuration), in the project's Unobase folder.
-    assert.ok(page[name], `admin-frontend:serve:${name}`);
-    assert.equal(backend[name]?.cwd, `projects/${name}/unobase`, `admin-backend:serve:${name}`);
-    const admin = environmentSettings(file, 'local', {})['admin-backend.url'];
-    assert.equal(await proxyTarget(name), admin, name);
-  }
-  // By default, and with Angular's own configurations: the demo's.
-  assert.equal(await proxyTarget(undefined), 'http://localhost:10108');
-  assert.equal(await proxyTarget('development'), 'http://localhost:10108');
 });
 
 test("the examples' local CORS: their frontend allowed by itself (frontend.url), no cors-origins written", () => {

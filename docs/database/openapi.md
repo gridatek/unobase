@@ -182,7 +182,7 @@ components:
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/api/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
-  - Paths must not be the framework's: nothing under `/api/auth`, `/api/rpc`, `/api/storage`, `/api/realtime`, `/api/admin` or `/admin`, nor `/api/health`, `/api/openapi.json` or `/api/docs`. A path of the fixed spec can't be redefined.
+  - Paths must not be the framework's: nothing under `/api/auth`, `/api/rpc`, `/api/storage`, `/api/realtime` or `/api/admin`, nor `/api/health`, `/api/openapi.json` or `/api/docs`. A path of the fixed spec can't be redefined.
   - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`public.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
 - **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.

@@ -62,7 +62,7 @@ backend:
 
 ### Endpoints provided by the framework
 
-All under `/api`, so a proxy has one path to forward, and your frontend's pages can have any other address. Your own routes can be there too, or anywhere else: `/api/orders` is yours, only the names below are taken, with `/api/admin` and `/admin` (the [admin page](../features/admin.md)).
+All under `/api`, so a proxy has one path to forward, and your frontend's pages can have any other address. Your own routes can be there too, or anywhere else: `/api/orders` is yours, only the names below are taken, with `/api/admin` (the [admin's routes](../features/admin.md)).
 
 | Endpoint | Purpose |
 |---|---|

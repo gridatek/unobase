@@ -7,12 +7,12 @@ import type { RouteInfo } from './http/router.ts';
  */
 
 /**
- * The framework's paths, and what is under them: all in `/api`, but the admin page. The rest of `/api` is the project's.
+ * The framework's paths, and what is under them: all in `/api`, the rest of which is the project's.
  * Never the project's to open, but `/api/rpc/<name>`: a SQL function moved to code.
  */
 export const FRAMEWORK_PATHS: readonly string[] = [
   ...['/api/auth', '/api/rpc', '/api/storage', '/api/realtime', '/api/admin'],
-  ...['/api/health', '/api/openapi.json', '/api/docs', '/admin'],
+  ...['/api/health', '/api/openapi.json', '/api/docs'],
 ];
 const RPC_FUNCTION = /^\/api\/rpc\/[^/]+$/;
 

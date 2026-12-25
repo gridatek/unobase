@@ -30,7 +30,9 @@ test('for admins only', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
   await page.goto('/admin/users');
   await expect(page).toHaveURL(/:\d+\/$/);
-  expect((await page.request.get('/api/auth/admin/list-users')).status()).toBe(403);
+  for (const path of ['/api/auth/admin/list-users', '/api/admin/jobs']) {
+    expect((await page.request.get(path)).status(), path).toBe(403);
+  }
 });
 
 test('a user: banned, back, made an admin', async ({ page, browser }) => {

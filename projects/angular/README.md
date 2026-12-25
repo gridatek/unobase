@@ -10,8 +10,7 @@ An Angular app on Unobase, with **admin pages of its own**, made with
   - **Users:** search, create, ban, make an admin, end a session, set a password, act as them, delete: Better Auth's admin
     endpoints.
   - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)).
-  - The backend has the `admin({ page: false })` feature: the endpoints, without Unobase's own page. It checks each call;
-    the frontend only hides the pages from the others, who never load them.
+  - The backend has the `admin()` feature: the endpoints. It checks each call; the frontend only hides the pages from the others, who never load them.
 - **Each user's notes and files:** SQL functions and a table's policies (`unobase/db`), and the
   [storage](../../docs/features/storage.md).
 - **A nightly job** deletes the accounts never confirmed after 30 days (`unobase/db/functions/R__2_020_unconfirmed_accounts.sql`).

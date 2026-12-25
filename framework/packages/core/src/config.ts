@@ -176,16 +176,10 @@ export interface UnobaseConfig {
   cors: {
     /**
      * The origins allowed to call the API with the session cookie (docs/deploy/README.md): `cors-origins`', then
-     * `frontend.url`'s and `admin-frontend.url`'s when they differ from `backend.url`'s. Empty: all on its origin.
+     * `frontend.url`'s when it differs from `backend.url`'s. Empty: all on its origin.
      */
     origins: string[];
   };
-  /**
-   * The admin page (docs/features/admin.md). `admin-frontend.url`: where it is when hosted on its own, its origin
-   * allowed (in cors.origins); empty: at this backend's /admin/. `admin-frontend.auth-client-id`: external mode, its own
-   * client at the login server (its config.json's authClientId); empty: the backend's.
-   */
-  adminFrontend: { url: string; authClientId: string };
   realtime: {
     /** `realtime.retention-hours`: how long events are kept for clients to resume (docs/features/realtime.md). */
     retentionHours: number;
@@ -267,7 +261,7 @@ export function devModeWarning(config: Pick<UnobaseConfig, 'devMode' | 'environm
   if (!config.devMode || config.environment === 'local') return null;
   return (
     `dev mode is on in ${config.environment}: error details and the API docs are public. Turn it off when you are ` +
-    'done (UB_DEV_MODE=false). The admin still needs a login here.'
+    'done (UB_DEV_MODE=false).'
   );
 }
 
@@ -388,20 +382,13 @@ export function loadConfig(
     problems.push(`backend.url must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
   }
 
-  // The frontend and the admin page on another origin than this API call it: their origins allowed, as a cors-origins
-  // frontend's (cors-origins: other frontends only).
-  const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
-  const pageOrigins: string[] = [];
-  const allow = (url: string) => {
-    const origin = new URL(url).origin;
-    if (origin !== own && !corsOrigins.includes(origin) && !pageOrigins.includes(origin)) pageOrigins.push(origin);
-  };
-  if (appUrl && APP_URL.test(appUrl)) allow(appUrl);
-  const adminPage = optional('admin-frontend.url');
-  if (adminPage && !/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(adminPage)) {
-    problems.push(`admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: ${adminPage}`);
-  } else if (adminPage) {
-    allow(adminPage);
+  // The frontend on another origin than this API calls it: its origin allowed, as a cors-origins frontend's
+  // (cors-origins: other frontends only).
+  const origins = [...corsOrigins];
+  if (appUrl && APP_URL.test(appUrl)) {
+    const origin = new URL(appUrl).origin;
+    const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
+    if (origin !== own && !origins.includes(origin)) origins.push(origin);
   }
 
   // A provider is on when any of its settings is set; then all of them are required (docs/auth/social-login.md).
@@ -620,8 +607,7 @@ export function loadConfig(
       providers: external ? {} : providers,
     },
     warnings,
-    cors: { origins: [...corsOrigins, ...pageOrigins] },
-    adminFrontend: { url: adminPage, authClientId: optional('admin-frontend.auth-client-id') },
+    cors: { origins },
     realtime: {
       retentionHours: hours('realtime.retention-hours'),
     },

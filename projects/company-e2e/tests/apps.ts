@@ -6,8 +6,6 @@ export const SHOP = process.env['E2E_SHOP_URL'] ?? 'http://localhost:10300';
 export const HELPDESK = process.env['E2E_HELPDESK_URL'] ?? 'http://localhost:10400';
 /** An app of another company (not trusted on accounts: the consent page). */
 export const PARTNER = process.env['E2E_PARTNER_URL'] ?? 'http://localhost:10500';
-/** The partner's admin, apart from its backend (docs/features/admin.md, option 3): projects/partner/admin-backend. */
-export const PARTNER_ADMIN = process.env['E2E_PARTNER_ADMIN_URL'] ?? 'http://localhost:10508';
 /** The shop's Mailpit (docs/features/email.md): the emails the shop sent. */
 export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://localhost:10305';
 
@@ -16,7 +14,7 @@ export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://local
  * of the helpdesk, by their own local seeds.
  */
 export const ADMIN = 'admin@accounts.localhost';
-/** An admin of the partner (its local seed): its admin page shows it the admin. */
+/** An admin of the partner (its local seed): its admin routes are theirs. */
 export const PARTNER_ADMIN_USER = 'partner.admin@accounts.localhost';
 export const PASSWORD = 'correct-horse-battery';
 
@@ -56,9 +54,10 @@ export const helpdeskLogin = (page: Page, email: string, signup = false) =>
 
 /**
  * Logs in to the partner. The login server's form when not logged in there; then its consent page, unless the user
- * allowed the partner before: `allow` answers it (true or false), or the test checks it isn't shown (null).
+ * allowed the partner before: `allow` answers it (true or false), allows it if it is shown ('if-asked': an account of the
+ * local seeds, which may have in an earlier run), or the test checks it isn't shown (null).
  */
-export async function partnerLogin(page: Page, email: string, options: { signup?: boolean; allow?: boolean | null } = {}) {
+export async function partnerLogin(page: Page, email: string, options: { signup?: boolean; allow?: boolean | 'if-asked' | null } = {}) {
   await page.goto(PARTNER);
   await page.getByTestId('login').click();
   const consent = page.getByTestId('consent');
@@ -72,7 +71,8 @@ export async function partnerLogin(page: Page, email: string, options: { signup?
     await page.getByTestId(options.signup ? 'signup' : 'login').click();
     await expect(consent.or(loggedIn)).toBeVisible();
   }
-  if (options.allow === null || options.allow === undefined) {
+  if (options.allow === 'if-asked' && (await consent.isVisible())) await page.getByTestId('consent-allow').click();
+  if (typeof options.allow !== 'boolean') {
     await expect(loggedIn).toContainText(email);
     return;
   }

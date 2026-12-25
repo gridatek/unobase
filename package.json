@@ -28,13 +28,11 @@
     "framework/packages/nestjs",
     "framework/packages/cli",
     "framework/packages/nx",
-    "framework/apps/admin-backend",
     "projects/demo/backend",
     "projects/accounts/backend",
     "projects/shop/backend",
     "projects/helpdesk/backend",
     "projects/partner/backend",
-    "projects/partner/admin-backend",
     "projects/react/backend",
     "projects/react/frontend",
     "projects/angular/backend"

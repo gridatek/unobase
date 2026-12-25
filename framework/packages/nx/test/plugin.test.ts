@@ -32,13 +32,11 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   const shop = found['apps/shop/unobase'];
   assert.equal(shop.name, 'shop-unobase');
   assert.deepEqual(shop.tags, ['project:shop', 'type:unobase']);
-  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'admin', 'config', 'backend-config']);
+  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'config', 'backend-config']);
   assert.deepEqual(shop.targets.up.options, { command: 'unobase up', cwd: 'apps/shop/unobase' });
   // The backend reads only the config.yaml it writes: a backend's serve depends on it.
   assert.equal(shop.targets['backend-config'].options.command, 'unobase backend-config');
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
-  // The admin keeps running; the others end.
-  assert.equal(shop.targets.admin.continuous, true);
   assert.equal(shop.targets.up.continuous, undefined);
   // Nothing cached: each one acts on the database or Docker.
   assert.ok(Object.values(shop.targets).every((target: any) => target.cache === undefined));
@@ -58,7 +56,6 @@ test("types and types-check when unobase.yaml has types' files and name; target 
     'down',
     'migrate',
     'db-reset',
-    'admin',
     'config',
     'backend-config',
     'db-types',
@@ -80,28 +77,6 @@ test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's 
   write('apps/plain/unobase/unobase.yaml', 'project: plain\nfrontend:\n  url: https://plain.example.com\n');
   const plain = (await projects(['apps/plain/unobase/unobase.yaml']))['apps/plain/unobase'];
   assert.equal(plain.targets['frontend-config'], undefined);
-});
-
-test("admin-backend-config when unobase.yaml has admin-backend.config-dir: the admin backend's config.yaml", async () => {
-  write('apps/crm/unobase/unobase.yaml', 'project: crm\nadmin-backend:\n  url: https://admin.crm.example.com\n  config-dir: ../admin-backend\n');
-  const crm = (await projects(['apps/crm/unobase/unobase.yaml']))['apps/crm/unobase'];
-  assert.deepEqual(crm.targets['admin-backend-config'].options, { command: 'unobase backend-config --admin', cwd: 'apps/crm/unobase' });
-  const renamed = await projects(['apps/crm/unobase/unobase.yaml'], { adminBackendConfigTargetName: 'admin-config' });
-  assert.ok(renamed['apps/crm/unobase'].targets['admin-config']);
-  // Without config-dir (the admin in the backend, or unobase admin's): no target.
-  write('apps/blog/unobase/unobase.yaml', 'project: blog\nadmin-backend:\n  url: https://admin.blog.example.com\n');
-  assert.equal((await projects(['apps/blog/unobase/unobase.yaml']))['apps/blog/unobase'].targets['admin-backend-config'], undefined);
-});
-
-test("admin-frontend-config when unobase.yaml has admin-frontend.config-dir: the admin page's config.json", async () => {
-  write('apps/desk/unobase/unobase.yaml', 'project: desk\nadmin-frontend:\n  config-dir: ../admin-page\n');
-  const desk = (await projects(['apps/desk/unobase/unobase.yaml']))['apps/desk/unobase'];
-  assert.deepEqual(desk.targets['admin-frontend-config'].options, {
-    command: 'unobase frontend-config --admin',
-    cwd: 'apps/desk/unobase',
-  });
-  const renamed = await projects(['apps/desk/unobase/unobase.yaml'], { adminFrontendConfigTargetName: 'admin-page' });
-  assert.ok(renamed['apps/desk/unobase'].targets['admin-page']);
 });
 
 test('nx add runs init: the plugin registered in nx.json, once', async () => {
@@ -247,7 +222,7 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
 
 test("the example projects run their Unobase project's config targets the same way: <project>-unobase:<target>", () => {
   const projects = join(import.meta.dirname, '../../../../projects');
-  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react']) {
+  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react', 'angular']) {
     for (const [app, target, names] of [
       ['frontend', 'frontend-config', ['serve', 'build']],
       ['backend', 'backend-config', ['serve', 'dev']],
@@ -259,11 +234,5 @@ test("the example projects run their Unobase project's config targets the same w
         assert.ok(dependsOn.includes(`${p}-unobase:${target}`), `${p}/${app} ${name}: ${JSON.stringify(dependsOn)}`);
       }
     }
-  }  // The partner's admin backend, a backend of its own (option 3): its config.yaml first, as the backend's.
-  const { targets } = JSON.parse(readFileSync(join(projects, 'partner', 'admin-backend', 'project.json'), 'utf8')) as {
-    targets: Record<string, { dependsOn?: unknown[] }>;
-  };
-  for (const name of ['serve', 'dev']) {
-    assert.ok(targets[name]?.dependsOn?.includes('partner-unobase:admin-backend-config'), `partner/admin-backend ${name}`);
   }
 });

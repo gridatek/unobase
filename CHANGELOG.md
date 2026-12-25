@@ -40,7 +40,7 @@ A proxy now has one path to forward to the backend, `/api`, and your frontend's 
 | `/storage/…` | `/api/storage/…` |
 | `/realtime/…` | `/api/realtime/…` |
 | `/actuator/health` | `/api/health` |
-| `/admin/api/…` | `/api/admin/…`; the admin page stays at `/admin` |
+| `/admin/api/…` | `/api/admin/…` |
 | `/openapi.json`, `/docs` (dev mode) | `/api/openapi.json`, `/api/docs` |
 
 - **To change in your project:** your proxies, your host's health check, and the `/rpc/<name>` paths written in your code: `publicRoutes`, `openapi.yaml`, the routes that replace a SQL function. Then run `unobase types`.
@@ -60,10 +60,19 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 `ub.auth_email(kind text, link text, details jsonb)` ([authentication.md](docs/auth/authentication.md#email-texts)): the third argument was the login code, it is now everything the templates have. Write `details ->> 'code'` instead of `code`. `unobase migrate` warns about the old form.
 
+### Breaking: no admin page, only its routes
+
+Unobase has no page of its own any more: an admin is part of your app, in your framework and your design. `admin()` gives your backend the routes ([admin.md](docs/features/admin.md)), and `projects/angular` has every page of the old admin, to copy.
+
+- **Gone:** the page at `/admin` (the address is yours now), `@unobase/admin-backend`, `unobase admin`, `backend-config --admin` and `frontend-config --admin`, the Nx targets `admin`, `admin-backend-config` and `admin-frontend-config`.
+- **To remove from `unobase.yaml` and `unobase-local.yaml`:** `admin-frontend` and `admin-backend`, unknown settings now.
+- **`admin()` takes no options:** it was `admin({ page: false })` for the routes alone.
+- **`/api/admin` asks for a user with the `admin` role in dev mode too.** It was open to your own machine, for the page.
+
 ### Added
 
 - **An Angular example, `projects/angular`,** with admin pages of its own to copy: users, jobs, emails and files, on [the admin's endpoints](docs/features/admin.md#the-admin-api) and made with [semantic components](https://www.semantic-components.com).
-- **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), on the admin page and with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
+- **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
 - **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client. An [API key](docs/auth/plugins.md#api-keys) of its plugin is its user in your SQL functions and routes too.
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
 - **A React example** (`projects/react`), with Better Auth UI's login, settings, organization and admin pages, and usernames.

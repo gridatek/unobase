@@ -39,7 +39,7 @@ tags:
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
   - name: admin
-    description: The admin feature's API, for its page (docs/features/admin.md); a user with the admin role, or this machine in dev mode
+    description: The admin feature's API, for an app's admin pages (docs/features/admin.md); a user with the admin role
 
 security:
   - session: []

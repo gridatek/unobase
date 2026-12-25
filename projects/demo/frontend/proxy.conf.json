@@ -1,4 +1,3 @@
 {
-  "/api": { "target": "http://localhost:10101", "secure": false, "ws": true },
-  "/admin": { "target": "http://localhost:10101", "secure": false }
+  "/api": { "target": "http://localhost:10101", "secure": false, "ws": true }
 }

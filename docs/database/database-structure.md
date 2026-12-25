@@ -111,7 +111,7 @@ CREATE POLICY own_projects ON public.projects
 
 - **A policy that calls a helper function** (`public.is_member(team_id)`): the function must exist when the policy is created. It is the schema's, not the API's: create it in a migration before the policy (the same `V__`, or the repeatable file that creates the policy). The framework's functions (`ub.user_id()`, `ub.has_role()`) always exist: its SQL runs first.
 - **A lock:** creating or dropping a policy locks its table, reads included, until the migration ends. It is brief, but it waits for the queries running on the table, and the queries that arrive meanwhile wait behind it: change policies when no long query runs.
-- **Seeing a table's current policies:** in the database, `\d public.projects` in psql or `SELECT * FROM pg_policies`, or in the [admin](../features/admin.md).
+- **Seeing a table's current policies:** in the database, `\d public.projects` in psql or `SELECT * FROM pg_policies`.
 
 ### `seeds/` — development and test data (repeatable, never in production)
 
