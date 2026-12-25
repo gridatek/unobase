@@ -50,7 +50,7 @@ export class Browser {
   delete = (path: string, body?: unknown) => this.request('DELETE', path, body);
 
   /** The user of the session, or null. */
-  async user(): Promise<{ id: string; email: string; emailVerified: boolean; roles: string[] } | null> {
+  async user(): Promise<{ id: string; email: string; name: string; emailVerified: boolean; roles: string[] } | null> {
     return (await (await this.get('/api/auth/get-session')).json())?.user ?? null;
   }
 

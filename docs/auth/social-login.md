@@ -40,7 +40,7 @@ ub.accounts   user_id → ub.users, provider_id ('credential' for the password, 
 | X | `twitter` | |
 | Atlassian, Cloudflare, Discord, Dropbox, Figma, Hugging Face, Kakao, Kick, LINE, Linear, LinkedIn, Naver, Notion, Paybin, Polar, Railway, Reddit, Roblox, Slack, Spotify, Twitch, Vercel, VK, WeChat, Zoom | `atlassian`, `cloudflare`, `discord`, `dropbox`, `figma`, `huggingface`, `kakao`, `kick`, `line`, `linear`, `linkedin`, `naver`, `notion`, `paybin`, `polar`, `railway`, `reddit`, `roblox`, `slack`, `spotify`, `twitch`, `vercel`, `vk`, `wechat`, `zoom` | |
 
-These are Better Auth's providers. Google, Microsoft, Apple, GitHub and Facebook are tried by hand before a release; for the others, the tests check only that a login starts at the right address.
+These are Better Auth's providers. The tests log in with copies of Google, Microsoft, Apple, GitHub and Facebook, and the real ones are tried by hand before a release; for the others, the tests check only that a login starts at the right address ([Tests](#tests)).
 
 A provider is on when its settings are set; the backend refuses to start when some are missing, and names them.
 
@@ -196,9 +196,10 @@ const config = await client.authConfig(); // { mode: 'default', password: true, 
 
 Real providers can't log in from CI. So:
 
-- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, a password reset on an address never confirmed, cancelling, the state cookie (another browser), the trusted callback addresses, a login without cookies, its code (once) and its state, linking without cookies, linking from the settings and its email, the same login sent twice at once, never removing the last way, `auth.require-verified-email`, `auth.password-login: false`, and Apple's own dialog.
+- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, a password reset on an address never confirmed, cancelling, the state cookie (another browser), the trusted callback addresses, a login without cookies, its code (once) and its state, linking without cookies, linking from the settings and its email, the same login sent twice at once, never removing the last way, `auth.require-verified-email` and `auth.password-login: false`.
+- **The same file, with copies of Google, GitHub, Apple, Microsoft and Facebook** (`known-providers.ts`): those of [`emulate`](https://github.com/vercel-labs/emulate), and Facebook's, which it doesn't have, written with it. The backend calls the real addresses, which the tests take to the copies, so Better Auth's own code for each provider runs. They cover a new user who comes back, whether the address is confirmed, linked or not to an account that has it, an address hidden or missing, and Google's and Apple's own dialogs.
 - **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked. The Angular and React examples: their buttons and settings, with a provider the browser is told of.
-- **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps. Their settings never go into the repository.
+- **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps: a copy can't tell that they still answer the same, nor that the settings in their consoles are right. Those never go into the repository.
 
 ## Later
 
