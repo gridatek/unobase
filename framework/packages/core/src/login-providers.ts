@@ -106,8 +106,11 @@ export interface LoginProviders extends Partial<Record<OAuthProviderId, OAuthCli
   gitlab?: OAuthClient & { issuer?: string };
   paypal?: OAuthClient & { environment: 'sandbox' | 'live' };
   salesforce?: OAuthClient & { environment: 'sandbox' | 'production' };
-  /** Apple's client secret is a JWT the backend signs with this key (`privateKey`: the .p8 file's PEM). */
-  apple?: { clientId: string; teamId: string; keyId: string; privateKey: string };
+  /**
+   * Apple's client secret is a JWT the backend signs with this key (`privateKey`: the .p8 file's PEM). `bundleId`: the
+   * iPhone app's, which Apple's own dialog there makes its tokens for.
+   */
+  apple?: { clientId: string; teamId: string; keyId: string; privateKey: string; bundleId?: string };
   /** Any OpenID Connect provider, found from its issuer's discovery document; `name`: the button's label. */
   oidc?: OAuthClient & { issuer: string; name: string };
 }

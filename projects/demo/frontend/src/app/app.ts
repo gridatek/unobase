@@ -25,7 +25,13 @@ interface AdminOverview {
 const LOGIN_ERRORS: Record<string, string> = {
   access_denied: 'Login cancelled.',
   account_not_linked:
-    'An account already uses this email address. Log in with your password, then link this provider under "Ways to log in".',
+    'An account already uses this email address. Log in to it as you usually do, and confirm its address if you never did. ' +
+    "If this provider doesn't say that the address is yours, it can't open the account.",
+  unable_to_link_account: "This provider doesn't say that your email address is yours: it can't be linked.",
+  email_not_verified: 'Confirm your email address with the link we sent you, then log in again.',
+  state_mismatch: 'This login took too long, or started in another browser. Try again.',
+  oauth_provider_not_found: "This provider doesn't answer: try again later.",
+  BANNED_USER: 'This account is banned.',
   email_not_found: 'The provider gave no email address: an account needs one.',
   account_already_linked_to_different_user:
     'This provider account is already linked to another user.',
@@ -227,7 +233,11 @@ export class App implements OnInit {
 
   protected unlink(method: LoginMethod): Promise<void> {
     return this.run(async () => {
-      await answer(this.auth.unlinkAccount({ accountId: method.id }));
+      const unlinked = await this.auth.unlinkAccount({ accountId: method.id });
+      if (unlinked.error?.code === 'SESSION_NOT_FRESH') {
+        throw new Error('Log out and in again first: your login is more than a day old.');
+      }
+      await answer(Promise.resolve(unlinked));
       await this.loadLoginMethods();
     });
   }

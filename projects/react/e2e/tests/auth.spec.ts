@@ -118,10 +118,10 @@ test('the settings: a new password, which logs the other devices out', async ({ 
   await field(page, 'Current password').fill(PASSWORD);
   await field(page, 'New password').fill(NEW_PASSWORD);
   await button(page, 'Update password').click();
-  await expect.poll(async () => {
+  await expect(async () => {
     await phone.goto('/');
-    return phone.getByRole('link', { name: 'Log in' }).isVisible();
-  }).toBe(true);
+    await expect(phone.getByRole('link', { name: 'Log in' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await signIn(phone, email, NEW_PASSWORD);
   await expect(phone.getByTestId('current-user')).toHaveText(email);
   await phone.context().close();

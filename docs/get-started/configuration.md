@@ -248,6 +248,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.providers.apple.team-id` |  | Login with Apple: the team's id. |
 | `auth.providers.apple.key-id` |  | Login with Apple: the key's id. |
 | `auth.providers.apple.private-key` |  | Login with Apple: the key's .p8 file, as PEM: ${…}. |
+| `auth.providers.apple.bundle-id` |  | Login with Apple: the iPhone app's bundle id, for Apple's own dialog in it. Not written: no app. |
 | `auth.providers.oidc.issuer` |  | Login with any OpenID Connect provider: its issuer. |
 | `auth.providers.oidc.client-id` |  | OpenID Connect provider: the client's id. |
 | `auth.providers.oidc.client-secret` |  | OpenID Connect provider: the client's secret: ${…}. |
@@ -274,6 +275,10 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.templates.passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
 | `email.templates.passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
 | `email.templates.passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.provider-linked.subject` |  | Single-line subject without template variables. |
+| `email.templates.provider-linked.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}. |
+| `email.templates.provider-linked.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}. |
+| `email.templates.provider-linked.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
 | `email.templates.two-factor-enabled.subject` |  | Single-line subject without template variables. |
 | `email.templates.two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
 | `email.templates.two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |

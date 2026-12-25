@@ -32,6 +32,7 @@ export function App() {
         <Route path="/" element={<MyNotes />} />
         <Route path="/auth/:path" element={<AuthPage />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/login" element={<Login />} />
         <Route path="/settings/:path" element={<SettingsPage />} />
         <Route path="/organization/:slug/:path" element={<OrganizationPage />} />
         <Route path="/admin/:path" element={<AdminPage />} />
@@ -55,6 +56,12 @@ function AuthPage() {
 function ResetPassword() {
   const { search } = useLocation();
   return <Navigate to={`/auth/reset-password${search}`} replace />;
+}
+
+/** Where the backend sends a login that a provider, or itself, refused (`?error=`): Better Auth UI's page for it. */
+function Login() {
+  const { search } = useLocation();
+  return <Navigate to={search.includes('error=') ? `/auth/error${search}` : '/auth/sign-in'} replace />;
 }
 
 /** Better Auth UI's settings: account, security, organizations. */

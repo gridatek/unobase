@@ -18,6 +18,7 @@ const OURS: Record<string, string> = {
   admin: 'always on',
   'custom-session': "always on: add to the session with your plugin's hooks",
   'one-time-token': 'always on',
+  unobase: 'always on',
 };
 
 /** Refuses a plugin given to `auth()` that Unobase runs itself, or given twice. */

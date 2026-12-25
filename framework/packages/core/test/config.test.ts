@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -386,6 +387,11 @@ test('the app URL, for the links in emails: http(s), no trailing slash; verified
 });
 
 test('login providers: on when their settings are set, all of them required; password login can be turned off', () => {
+  const pem = (type: 'ec' | 'rsa') =>
+    (type === 'ec' ? generateKeyPairSync('ec', { namedCurve: 'P-256' }) : generateKeyPairSync('rsa', { modulusLength: 2048 }))
+      .privateKey.export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+  const appleKey = pem('ec');
   const config = loadConfig({
     ...REQUIRED,
     'backend.url': 'https://api.example.com',
@@ -397,7 +403,9 @@ test('login providers: on when their settings are set, all of them required; pas
     'auth.providers.apple.client-id': 'com.example.web',
     'auth.providers.apple.team-id': 'TEAM',
     'auth.providers.apple.key-id': 'KEY',
-    'auth.providers.apple.private-key': 'line1\nline2',
+    // As in a .env file: on one line.
+    'auth.providers.apple.private-key': appleKey.replaceAll('\n', '\\n'),
+    'auth.providers.apple.bundle-id': 'com.example.app',
     'auth.providers.oidc.issuer': 'https://sso.example.com/realms/app',
     'auth.providers.oidc.client-id': 'o-id',
     'auth.providers.oidc.client-secret': 'o-secret',
@@ -409,7 +417,7 @@ test('login providers: on when their settings are set, all of them required; pas
   assert.deepEqual(config.auth.providers, {
     google: { clientId: 'g-id', clientSecret: 'g-secret' },
     microsoft: { clientId: 'm-id', clientSecret: 'm-secret', tenant: 'common' },
-    apple: { clientId: 'com.example.web', teamId: 'TEAM', keyId: 'KEY', privateKey: 'line1\nline2' },
+    apple: { clientId: 'com.example.web', teamId: 'TEAM', keyId: 'KEY', privateKey: appleKey, bundleId: 'com.example.app' },
     oidc: {
       issuer: 'https://sso.example.com/realms/app',
       clientId: 'o-id',
@@ -447,6 +455,21 @@ test('login providers: on when their settings are set, all of them required; pas
         'auth.password-login false needs another way to log in: a login provider (docs/auth/social-login.md) or ' +
           'auth.email-login.enabled (docs/auth/passwordless.md)',
   );
+  for (const key of ['not a key', pem('rsa')]) {
+    assert.throws(
+      () =>
+        loadConfig({
+          ...REQUIRED,
+          'auth.providers.apple.client-id': 'com.example.web',
+          'auth.providers.apple.team-id': 'TEAM',
+          'auth.providers.apple.key-id': 'KEY',
+          'auth.providers.apple.private-key': key,
+        }),
+      (e: unknown) =>
+        e instanceof ConfigError &&
+        e.problems.join() === "auth.providers.apple.private-key must be the text of the .p8 file from Apple's console",
+    );
+  }
   // Email login alone is enough.
   const emailOnly = loadConfig({
     ...REQUIRED,

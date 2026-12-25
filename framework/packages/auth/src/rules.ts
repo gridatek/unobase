@@ -9,6 +9,8 @@ import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'bet
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
 
+import { providerList } from './providers.ts';
+
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
 const VERIFY_EMAIL_SECONDS = 24 * 60 * 60;
 export const RESET_PASSWORD_SECONDS = 60 * 60;
@@ -20,7 +22,7 @@ const USED_CODE_SECONDS = 120;
 /** So many wrong passwords in a row lock an account's logins by password this long (seconds): as its second step. */
 export const PASSWORD_LOCK = { max: 10, window: 15 * 60 };
 /** Those logins, the `username` and `phoneNumber` plugins' too, and the field that names the user. */
-const PASSWORD_LOGINS: Record<string, string> = {
+export const PASSWORD_LOGINS: Record<string, string> = {
   '/sign-in/email': 'email',
   '/sign-in/username': 'username',
   '/sign-in/phone-number': 'phoneNumber',
@@ -48,6 +50,8 @@ const CONFIRMED_ADDRESS: Record<string, string> = {
   '/passkey/generate-register-options': 'adding a passkey',
   '/two-factor/enable': 'turning on two-factor authentication',
 };
+/** What removes a way to log in, and the field that names it. */
+const REMOVED_WAYS: Record<string, string> = { '/unlink-account': 'accountId', '/passkey/delete-passkey': 'id' };
 /** What needs the password, or a recent login of a user who has none. */
 const TWO_FACTOR_CHANGES = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
 /** The session passed a second step: a code, or a passkey (docs/auth/two-factor.md). */
@@ -153,12 +157,10 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     const { secret, baseURL, password, internalAdapter } = await context();
     const hash = (await internalAdapter.findCredentialAccount(user.id))?.password;
     if (!hash || !(await password.verify({ hash, password: body.password }))) {
-      await db.asSystem(async (sql) => {
-        await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id} AND provider_id = 'credential'`;
-        await sql`
-          INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
-          VALUES (${user.id}, 'credential', ${user.id}, now())`;
-      });
+      await db.sql`
+        INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
+        VALUES (${user.id}, 'credential', ${user.id}, now())
+        ON CONFLICT (provider_id, account_id) DO UPDATE SET password = NULL, updated_at = now()`;
     }
     const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, { userId: user.id });
     const back = page(typeof body.callbackURL === 'string' ? body.callbackURL : '/');
@@ -203,6 +205,24 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     }
   };
 
+  /** Whether the user can still log in once this one is removed: an account at a provider now off opens nothing. */
+  const keepsAWay = async (ctx: GenericEndpointContext, user: User, removed: string): Promise<boolean> => {
+    const { passwordLogin, emailLogin, passkeys } = config.auth;
+    if (emailLogin && user.emailVerified) return true;
+    const accounts = await ctx.context.internalAdapter.findAccounts(user.id);
+    const opens = ({ providerId, password }: (typeof accounts)[number]) =>
+      providerId === 'credential'
+        ? passwordLogin && !!password
+        : ctx.context.socialProviders.some(({ id }) => id === providerId);
+    if (accounts.some((account) => account.id !== removed && opens(account))) return true;
+    if (!passkeys) return false;
+    const others = await db.sql`SELECT 1 FROM ub.passkeys WHERE user_id = ${user.id} AND id::text <> ${removed} LIMIT 1`;
+    return others.length > 0;
+  };
+
+  /** The requests that made a user: the provider's account that comes with it was not linked to an existing one. */
+  const signups = new WeakSet<object>();
+
   /** A new password, whoever set it: a reset link asked before (by someone else, maybe) no longer works, a lock ends. */
   const passwordChanged = async (userId: string): Promise<void> => {
     await db.sql`DELETE FROM ub.verifications WHERE value = ${userId} AND identifier LIKE 'reset-password:%'`;
@@ -234,6 +254,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     },
     emailVerification: {
       sendOnSignUp: true,
+      // Refused for its address: another link, the first may be too old. A provider's login has no page to ask for it.
+      sendOnSignIn: true,
       expiresIn: VERIFY_EMAIL_SECONDS,
       sendVerificationEmail: ({ user, url }) => sendVerification(user, url),
       beforeEmailVerification: confirmed,
@@ -255,8 +277,22 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     },
     databaseHooks: {
       session: { delete: { after: async (session) => events.loggedOut(session.token) } },
+      account: {
+        create: {
+          after: async ({ userId, providerId }, ctx) => {
+            if (providerId === 'credential' || !ctx || signups.has(ctx)) return;
+            const name = providerList(config.auth.providers).find(({ id }) => id === providerId)?.name ?? providerId;
+            await db.sql`SELECT ub.send_provider_linked_email(u.email, ${app}, ${name}) FROM ub.users u WHERE u.id = ${userId}`;
+          },
+        },
+      },
       user: {
-        create: { before: async (user) => withRoles(user) },
+        create: {
+          before: async (user, ctx) => {
+            if (ctx) signups.add(ctx);
+            return withRoles(user);
+          },
+        },
         // By the user or by an admin.
         delete: {
           before: async (user) => checkDeletable(user.id),
@@ -289,6 +325,13 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           }
         }
         const input = ctx.body as Record<string, unknown> | undefined;
+        const removed = input?.[REMOVED_WAYS[ctx.path] ?? ''];
+        if (typeof removed === 'string') {
+          const session = await sessionOf(ctx);
+          if (session && !(await keepsAWay(ctx, session.user, removed))) {
+            throw refused('BAD_REQUEST', 'FAILED_TO_UNLINK_LAST_ACCOUNT', "You can't remove your last way to log in");
+          }
+        }
         const account = config.auth.rateLimit.enabled && (await passwordLogin(ctx));
         if (account && !(await mayTryPassword(account))) {
           const message = 'Too many wrong passwords. Try again in 15 minutes, or reset your password.';

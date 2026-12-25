@@ -818,6 +818,10 @@
                 "private-key": {
                   "description": "Login with Apple: the key's .p8 file, as PEM: ${…}.",
                   "type": ["string", "number", "boolean"]
+                },
+                "bundle-id": {
+                  "description": "Login with Apple: the iPhone app's bundle id, for Apple's own dialog in it. Not written: no app.",
+                  "type": ["string", "number", "boolean"]
                 }
               }
             },
@@ -969,6 +973,28 @@
                 },
                 "html": {
                   "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html-file": {
+                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "provider-linked": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "subject": {
+                  "description": "Single-line subject without template variables.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "text": {
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "html": {
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {

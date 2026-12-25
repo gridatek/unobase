@@ -16,8 +16,6 @@ test('sign up with Keycloak, log out, log in again', async ({ page }) => {
   await expect(page.getByTestId('unverified')).toBeHidden();
   await expect(page.getByTestId('login-methods')).toHaveText(/Keycloak/);
   await expect(page.getByTestId('login-method-credential')).toHaveCount(0);
-  // The only way to log in can't be removed.
-  await expect(page.getByTestId('unlink-oidc')).toBeDisabled();
 
   await page.getByTestId('logout').click();
   await expect(page.getByTestId('provider-oidc')).toBeVisible();

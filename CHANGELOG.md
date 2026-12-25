@@ -87,6 +87,8 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 - **10 wrong passwords in a row lock the account's login by password for 15 minutes**, from any address, with the `username` and `phoneNumber` plugins too ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)): `429 ACCOUNT_TEMPORARILY_LOCKED`. The limits per address let an attacker with many addresses try without end.
 - **A function that doesn't keep its types is said in dev mode** ([openapi.md](docs/database/openapi.md#hints)): the backend's log names the function and the field, when a `@not-null` one is null or a `jsonb` isn't its `@schema`.
 - **The API's documentation** (`/api/docs`, in dev mode) shows only the endpoints of the features your backend has, and all of Better Auth's, your plugins' included ([openapi.md](docs/database/openapi.md#served-in-dev-mode-only)).
+- **An email tells the user that a login provider was linked** to their account ([social-login.md](docs/auth/social-login.md#linking-accounts)): the kind `provider_linked` of the email hook, the template `provider-linked`.
+- **On a phone** ([social-login.md](docs/auth/social-login.md#without-cookies-a-mobile-app)): linking a provider without cookies, and Apple's own dialog in an iPhone app (`auth.providers.apple.bundle-id`).
 - **5 emails of a kind an hour to an address** ([authentication.md](docs/auth/authentication.md#email-verification-and-password-reset)), with `auth.rate-limit.enabled`. There was only the one a minute: anyone could send someone emails all day.
 - **`NoRetry`**, thrown by a job handler when another attempt can't work either ([jobs.md](docs/features/jobs.md#handlers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
@@ -95,6 +97,7 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 - **A SQL function's argument takes the JSON of its type** ([backend.md](docs/get-started/backend.md#arguments-and-results)): an object or a list given for a `text` is a `400`, no longer its JSON as a text. The errors name the argument: `height: invalid input syntax for type integer: "tall"`. Composite types, lists of them, lists of lists and domains over lists work. `null` is `NULL` for every type, and typed so for an argument whose default is `NULL`: run `unobase types`.
 - **A division by zero in your SQL** is a `500`, in the backend's log, no longer the caller's `400`.
+- **A provider login without cookies needs a `state`** ([social-login.md](docs/auth/social-login.md#without-cookies-a-mobile-app)): a random value of the app, which comes back with the code. Without it, someone could log your user in to their own account.
 - **Newer libraries.** The packages ask for at least the versions we test: hono 5, nodemailer 11, better-auth 1.7.32, postgres 4.3, and Nx 24.2 for the plugin. In a Hono backend, `c.req.json()` is `unknown` now: write `c.req.json<{ name: string }>()` ([Hono's guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)). nodemailer refuses a malformed address it used to repair: check `email.from`.
 - **Flyway 13.15,** and newer RustFS, Mailpit and Keycloak on your machine: `unobase migrate` downloads Flyway once more, `unobase up` the images.
 
@@ -151,6 +154,14 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
   - **A user's files** didn't tell a shared cache in front of the backend not to keep them.
 - **With a mail provider's login in `unobase.yaml`,** every `unobase` command stopped on the developer's machine, asking for its variables: `unobase init` now writes `username:` and `password:` empty in `unobase-local.yaml`. In a project you have already, add them under `email.smtp`.
 - **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.
+- **Login with a provider** ([social-login.md](docs/auth/social-login.md)):
+  - **`auth.require-verified-email`** didn't count for it: an address nobody had confirmed was logged in.
+  - **The same login sent twice at once** could link the provider twice, and it no longer opened the account. The table refuses it now.
+  - **The last way to log in:** with `auth.password-login: false`, the only one that worked could be removed; with a passkey or email login, one that wasn't the last couldn't.
+  - **With `auth.password-login: false`,** a password could still be reset and changed.
+  - **The page after a login without cookies** logged out a user already in that browser, and put a code for their account in the address.
+  - **5 minutes** at the provider were the limit in a browser, not 10.
+  - **An OpenID Connect provider that doesn't answer** sent a login without cookies to `undefined`. A wrong Apple key stops the start with the name of its setting.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.
 - **Two-factor couldn't be set up after a provider login** in a browser, nor its second step counted.
 - **Many email logins at once, or many wrong two-factor codes, froze the backend** until a restart: each waited for a database connection another one held.

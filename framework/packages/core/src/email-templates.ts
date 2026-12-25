@@ -4,6 +4,7 @@ export const AUTH_EMAIL_VARIABLES = {
   'password-reset': ['to', 'link'],
   'email-login': ['to', 'link', 'code'],
   'passkey-added': ['to', 'link', 'passkeyName'],
+  'provider-linked': ['to', 'link', 'providerName'],
   'two-factor-enabled': ['to', 'link'],
   'two-factor-disabled': ['to', 'link'],
   'recovery-code-used': ['to', 'link', 'codesLeft'],

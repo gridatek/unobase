@@ -16,7 +16,6 @@ export { ApiError, errorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { FRAMEWORK_PATHS } from './public-routes.ts';
 export { BodyTooLargeError } from './http/context.ts';
 export { Context, RequestReader } from './http/context.ts';
-export { deleteSessionCookie } from './http/cookie.ts';
 export { sendResponse, toRequest } from './http/node.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';

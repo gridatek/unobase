@@ -131,6 +131,8 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.templates.email-login.text': '{{ code }} or {{ link }}',
       'email.templates.passkey-added.subject': 'New passkey',
       'email.templates.passkey-added.text': '{{ passkeyName }}',
+      'email.templates.provider-linked.subject': 'New login provider',
+      'email.templates.provider-linked.text': '{{ providerName }}',
       'email.templates.two-factor-enabled.subject': 'Enabled',
       'email.templates.two-factor-enabled.text': '{{ link }}',
       'email.templates.two-factor-disabled.subject': 'Disabled',
@@ -163,6 +165,7 @@ test('auth templates render in the worker, including SQL-only notifications and 
     await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
     await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
     await sql`SELECT ub.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
+    await sql`SELECT ub.send_provider_linked_email(${user.email}, ${link}, 'GitHub')`;
     await sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
@@ -172,12 +175,13 @@ test('auth templates render in the worker, including SQL-only notifications and 
     await sql`SELECT ub.send_account_deleted_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_email(${user.email}, 'Export', 'Ready')`;
   });
-  const messages = await inbox(user.email, 12);
+  const messages = await inbox(user.email, 13);
   assert.deepEqual(Object.fromEntries(messages.map((m) => [m.Subject, m.Text.trim()])), {
     Welcome: user.email,
     Reset: link,
     'Sign in': `001234 or ${link}`,
     'New passkey': 'My phone',
+    'New login provider': 'GitHub',
     Enabled: link,
     Disabled: link,
     Recovery: '0 left',
@@ -210,7 +214,7 @@ const queued = async (to: string) =>
     payload: { subject: string; text: string; validUntil?: string };
   }[];
 
-test("ub.auth_email gets what the templates do: the address, the code, the passkey's name, the codes left, the new address", async (t) => {
+test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address", async (t) => {
   await database.owner`
     CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT kind, CAST(details AS text), NULL::text $$`;
@@ -219,6 +223,7 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
   await db.asSystem(async (sql) => {
     await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234')`;
     await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
+    await sql`SELECT ub.send_provider_linked_email(${to}, 'https://example.com', 'GitHub')`;
     await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
     await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example')`;
     await sql`SELECT ub.send_account_deleted_email(${to}, 'https://example.com')`;
@@ -226,6 +231,7 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
   assert.deepEqual(Object.fromEntries((await queued(to)).map(({ payload }) => [payload.subject, JSON.parse(payload.text)])), {
     email_login: { to, code: '001234' },
     passkey_added: { to, passkeyName: 'My phone' },
+    provider_linked: { to, providerName: 'GitHub' },
     recovery_code_used: { to, codesLeft: 3 },
     email_change: { to, newEmail: 'ada@new.example' },
     account_deleted: { to },
