@@ -76,12 +76,17 @@ export const aMinuteLater = (db: Database) =>
 const forgetUsedCodes = (db: Database) =>
   db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
 
-/** Turns two-factor on, with the user's password if they have one: the secret (for codes) and the backup codes. */
+/**
+ * Turns two-factor on, with the user's password if they have one: the secret (for codes) and the backup codes. Their
+ * address is confirmed first, as it must be.
+ */
 export async function enableTwoFactor(
   db: Database,
   { auth }: Device,
   password?: string,
 ): Promise<{ secret: string; backupCodes: string[] }> {
+  const { id } = (await auth.getSession()).data!.user;
+  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
   const { data, error } = await auth.twoFactor.enable({ password } as { password: string });
   assert.equal(error, null);
   const { totpURI, backupCodes } = data as { totpURI: string; backupCodes: string[] };

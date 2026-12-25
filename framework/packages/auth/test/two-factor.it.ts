@@ -12,7 +12,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 import WebSocket from 'ws';
 
 import { dbFor } from '../../core/src/db.ts';
-import { codeFor, Device, emailsTo, enableTwoFactor } from './device.ts';
+import { aMinuteLater, codeFor, Device, emailsTo, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -58,7 +58,42 @@ async function newAdmin() {
 }
 const overview = (browser: Device) => browser.post('/api/rpc/admin_overview');
 
+/** Opens the last link sent to an address, in this browser: where it leads. */
+async function openLink(browser: Device, email: string): Promise<string> {
+  const link = new URL(/https?:\/\/\S+/.exec((await emailsTo(db, email)).at(-1)!.text)![0]);
+  const response = await browser.fetch(link.pathname + link.search);
+  assert.equal(response.status, 302, await response.text());
+  return response.headers.get('location')!;
+}
+
+test("an address never confirmed can't turn it on: its owner, back with a password reset, would be locked out", async () => {
+  const { email, browser: stranger } = await newUser();
+  const refused = await stranger.auth.twoFactor.enable({ password: PASSWORD });
+  assert.deepEqual([refused.error?.status, refused.error?.code], [403, 'EMAIL_NOT_VERIFIED']);
+
+  const owner = new Device(stranger.base, APP);
+  await owner.auth.requestPasswordReset({ email });
+  const token = new URL(await openLink(owner, email)).searchParams.get('token')!;
+  assert.equal((await owner.auth.resetPassword({ token, newPassword: 'the-owners-password' })).error, null);
+  const { data } = await owner.auth.signIn.email({ email, password: 'the-owners-password' });
+  assert.equal(data?.user?.email, email, 'logged in, no code asked');
+  // Confirmed by the reset: theirs to turn on.
+  assert.equal((await owner.auth.twoFactor.enable({ password: 'the-owners-password' })).error, null);
+});
+
 describe('requiring it: auth.two-factor.required-roles', () => {
+  test("an admin who hasn't confirmed their address: another link, opened while logged in, then two-factor", async () => {
+    const { email, browser } = await newAdmin();
+    assert.equal((await browser.auth.twoFactor.enable({ password: PASSWORD })).error?.code, 'EMAIL_NOT_VERIFIED');
+    await aMinuteLater(db);
+    assert.equal((await browser.auth.sendVerificationEmail({ email })).error, null);
+    assert.equal((await emailsTo(db, email)).length, 2);
+    assert.equal(await openLink(browser, email), `${APP}/`);
+    assert.equal((await browser.auth.twoFactor.enable({ password: PASSWORD })).error, null);
+    // The rest still waits for the second step.
+    assert.equal((await overview(browser)).status, 403);
+  });
+
   test('an admin without it can only set it up; then everything', async () => {
     const { browser } = await newAdmin();
     const blocked = await overview(browser);

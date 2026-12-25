@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import { PASSWORD, uniqueEmail } from '../helpers';
+import { emailLink, mailpitUrl } from '../mailpit';
 import { totp } from '../totp';
 
 /**
@@ -7,8 +8,10 @@ import { totp } from '../totp';
  * are computed from it, as an authenticator app does), then logins ask for a code or a recovery code.
  *
  * Each code works once: the codes used here are one 30-second step apart (current, next), both accepted even when a step
- * ends in between.
+ * ends in between. Turning it on needs a confirmed address: the link is read in Mailpit.
  */
+test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
+
 async function passwordLogin(page: Page, email: string): Promise<void> {
   await page.getByTestId('email').fill(email);
   await page.getByTestId('password').fill(PASSWORD);
@@ -25,6 +28,12 @@ test('turn it on, log in with a code, then with a recovery code; turn it off', a
   await expect(page.getByTestId('current-user')).toContainText(email);
 
   await expect(page.getByTestId('two-factor-status')).toContainText('Off');
+  await page.getByTestId('two-factor-password').fill(PASSWORD);
+  await page.getByTestId('set-up-two-factor').click();
+  await expect(page.getByTestId('error')).toContainText('Confirm your email address');
+  await page.goto(await emailLink(email, 'Confirm your email address'));
+  await expect(page.getByTestId('notice')).toHaveText('Your email address is confirmed.');
+
   await page.getByTestId('two-factor-password').fill(PASSWORD);
   await page.getByTestId('set-up-two-factor').click();
   await expect(page.getByTestId('two-factor-qr')).toBeVisible();
