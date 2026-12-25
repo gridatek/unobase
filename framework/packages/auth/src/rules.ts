@@ -4,7 +4,7 @@
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
 import type { Db, UnobaseConfig } from '@unobase/core';
-import { hashToken, plainToken } from '@unobase/core/internal';
+import { DOCS, hashToken, plainToken } from '@unobase/core/internal';
 import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
@@ -200,7 +200,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       if (e === works) return;
       const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
       if (code !== '23503' && code !== '23001') throw e;
-      console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (docs/auth/account.md)`);
+      console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (${DOCS}/auth/account.md)`);
       throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'The account cannot be deleted: some of its data must be kept');
     }
   };

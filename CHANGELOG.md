@@ -96,6 +96,8 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 ### Changed
 
+- **The `unobase` command says what to do when something is wrong** ([cli.md](docs/get-started/cli.md#running-a-project)): Docker isn't running, a port is in use, no database answers, the database has another password, a migration was edited after it ran. `up` ends with where each service is, `migrate` names the database, and `unobase --version` is new. The messages link to the documentation's pages.
+- **`unobase db-reset` deletes the uploaded files too** (`storage.type: local`, in the Unobase folder's `data/`), as their rows are gone.
 - **A SQL function's argument takes the JSON of its type** ([backend.md](docs/get-started/backend.md#arguments-and-results)): an object or a list given for a `text` is a `400`, no longer its JSON as a text. The errors name the argument: `height: invalid input syntax for type integer: "tall"`. Composite types, lists of them, lists of lists and domains over lists work. `null` is `NULL` for every type, and typed so for an argument whose default is `NULL`: run `unobase types`.
 - **In external mode, the tabs of an app share one login** ([external-auth.md](docs/auth/external-auth.md#the-client)): a new tab is logged in, and logging out of one logs out of all.
 - **A login server's tokens hold only what the app asked for** ([login-server.md](docs/auth/login-server.md#the-tokens)): the address with the scope `email`, the name with `profile`. An app in external mode needs `email` in `auth.external.scope`.
@@ -111,6 +113,16 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 ### Fixed
 
 - **A page on another subdomain could act for your user:** browsers send it the session cookie, and the SQL functions and your routes took it. It counts from your app's pages only now ([deployment](docs/deploy/README.md#b-the-api-on-its-own-origin)).
+- **The `unobase` command could reach the wrong database** ([cli.md](docs/get-started/cli.md#running-a-project)):
+  - **Two projects with the same name,** in two folders, shared one: `db-reset` in the second deleted the first one's data. The second is refused now.
+  - **`unobase migrate --env staging`** migrated your own database, and said it was done. An option or an argument a command doesn't have is refused.
+  - **`unobase up` with `UB_ENV=staging`** in the terminal migrated staging. It is always for this machine.
+- **`unobase init`:**
+  - **In a new project's own folder,** still empty, it took the folder above as the project. It says to make `unobase/` first.
+  - **A `.gitignore` already there** was replaced.
+  - **A `package.json` written by Windows PowerShell,** or an `nx.json` with comments, stopped it with a stack trace.
+- **`unobase types --out a.ts --out b.ts`** wrote only the second file.
+- **An interrupted download of Flyway** stayed on the disk (up to 900 MB), and a failed one didn't say why.
 - **SQL functions** at `/api/rpc`:
   - **A result with a column named `r`** gave that column instead of the rows.
   - **`char(2)` and `bit(4)` arguments** were cut to their first character.

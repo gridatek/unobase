@@ -279,7 +279,7 @@ test('a kind without a handler is said in the log, once: a typo would wait witho
   await w.warnUnhandled();
   assert.deepEqual(
     warn.mock.calls.map((call) => call.arguments[0]),
-    ['Unobase: jobs of kind send_welcom wait: this instance has no handler for them (docs/features/jobs.md)'],
+    ['Unobase: jobs of kind send_welcom wait: this instance has no handler for them (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)'],
   );
 });
 

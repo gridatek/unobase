@@ -22,9 +22,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { DOCS } from './docs.ts';
 import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
 import { oauthProviders } from './login-providers.ts';
 
+export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -798,7 +800,8 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
 
 /** Every setting as a Markdown table (docs/get-started/configuration.md, "Every setting"): key, when required, what. */
 export function settingsTable(): string {
-  const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const cell = (text: string) =>
+    text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(DOCS_PAGE, '[$2](../$1/$2)');
   const families = new Set<string>();
   const listed = SETTINGS.flatMap((setting) => {
     if (!setting.family) return [setting];
@@ -820,9 +823,16 @@ export function settingsTable(): string {
   return ['| Key | Required | What |', '|---|---|---|', ...rows].join('\n') + '\n';
 }
 
+/** A page of the documentation, as the descriptions name it. */
+const DOCS_PAGE = /\bdocs\/([a-z-]+)\/([a-z-]+\.md)/g;
+
+/** A schema whose descriptions link to the documentation's pages: editors show them to builders. */
+const withLinks = (schema: Record<string, unknown>): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(schema).replace(DOCS_PAGE, `${DOCS}/$1/$2`));
+
 /** The JSON schema of unobase.yaml (config.schema.json): what editors complete and check. */
 export function configSchema(): Record<string, unknown> {
-  return {
+  return withLinks({
     $schema: 'http://json-schema.org/draft-07/schema#',
     $id: 'https://github.com/gridatek/unobase/blob/main/framework/packages/cli/config.schema.json',
     title: 'unobase.yaml',
@@ -872,19 +882,19 @@ export function configSchema(): Record<string, unknown> {
         additionalProperties: blockSchema(false),
       },
     },
-  };
+  });
 }
 
 /** The JSON schema of an environment's own file, unobase-<name>.yaml (environment.schema.json): its settings. */
 export function environmentSchema(): Record<string, unknown> {
-  return {
+  return withLinks({
     $schema: 'http://json-schema.org/draft-07/schema#',
     $id: 'https://github.com/gridatek/unobase/blob/main/framework/packages/cli/environment.schema.json',
     title: 'unobase-<name>.yaml',
     description:
       "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/get-started/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
     ...blockSchema(true),
-  };
+  });
 }
 
 /** An environment's block in the schema: every setting, the local services' only in local. */

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { isOrigin } from './cors.ts';
+import { DOCS } from './docs.ts';
 import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS } from './settings.ts';
 
 export { ConfigError, type Env } from './settings.ts';
@@ -466,8 +467,8 @@ export function loadConfig(
   const noLogin = !passwordLogin && optional('auth.password-login') !== '';
   if (accounts && noLogin && !emailLogin && Object.keys(providers).length === 0) {
     problems.push(
-      `auth.password-login false needs another way to log in: a login provider (docs/auth/social-login.md) or ` +
-        'auth.email-login.enabled (docs/auth/passwordless.md)',
+      `auth.password-login false needs another way to log in: a login provider (${DOCS}/auth/social-login.md) or ` +
+        `auth.email-login.enabled (${DOCS}/auth/passwordless.md)`,
     );
   }
 
@@ -537,7 +538,7 @@ export function loadConfig(
       )
       .sort();
     if (ignored.length > 0) {
-      warnings.push(`external mode (docs/auth/external-auth.md) ignores ${ignored.join(', ')}`);
+      warnings.push(`external mode (${DOCS}/auth/external-auth.md) ignores ${ignored.join(', ')}`);
     }
   } else {
     for (const name of EXTERNAL_SETTINGS) {

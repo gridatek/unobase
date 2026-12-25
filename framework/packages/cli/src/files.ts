@@ -5,6 +5,8 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { DOCS } from '@unobase/core/settings';
+
 import { addEnvironment } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
@@ -74,7 +76,7 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
       return {
         folder: 'functions',
         fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
-        content: `-- Exposed at POST /api/rpc/${id}: functions in the fn schema are the API (docs/contributing/architecture.md).
+        content: `-- Exposed at POST /api/rpc/${id}: functions in the fn schema are the API (${DOCS}/contributing/architecture.md).
 -- ub.user_id() is the logged-in user: to read or change their own rows only, WHERE owner_id = ub.user_id().
 -- It needs a login: for visitors too, add @public to the comment below, on a line of its own (E'…\\n@public').
 CREATE OR REPLACE FUNCTION fn.${id}()

@@ -1,8 +1,6 @@
 /** What the files the CLI generates share: the project's name, number and layout, its ports. */
 export type Layout = 'repository' | 'standalone';
 
-export const DOCS = 'https://github.com/gridatek/unobase/blob/main/docs';
-
 /** Everything about the project that its files depend on. */
 export interface NewProject {
   /** Folder and Compose name, e.g. `my-shop`. */

@@ -118,6 +118,35 @@ test('install: a wrong sha256 is refused, and leaves nothing in the cache', asyn
   }
 });
 
+test("install: a download that fails says why; one interrupted is cleaned by the next, not one still running", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-flyway-'));
+  const { bytes } = fakeArchive(dir);
+  const server = await serve(bytes);
+  const half = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Length': bytes.length }).write(bytes.subarray(0, 50));
+    setTimeout(() => response.destroy(), 50);
+  });
+  await new Promise<void>((done) => half.listen(0, '127.0.0.1', done));
+  try {
+    const cache = join(dir, 'cache', FLYWAY_VERSION);
+    const archive = { file: 'archive.tar.gz', sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
+    const fails = (base: string, why: RegExp) =>
+      assert.rejects(installFlyway({ cache, archive, base, log: () => {} }), (e: Error) => e instanceof CliError && why.test(e.message));
+    await fails('http://127.0.0.1:9', /download failed.*(ECONNREFUSED|bad port)/);
+    await fails(`http://127.0.0.1:${(half.address() as AddressInfo).port}`, /download failed.*(closed|terminated)/);
+
+    const ended = spawnSync(process.execPath, ['--version']).pid;
+    const [interrupted, running] = [`.${FLYWAY_VERSION}-${ended}-a`, `.${FLYWAY_VERSION}-${process.ppid}-b`];
+    for (const name of [interrupted, running]) mkdirSync(join(dir, 'cache', name), { recursive: true });
+    await installFlyway({ cache, archive, base: server.base, log: () => {} });
+    assert.deepEqual(readdirSync(join(dir, 'cache')).sort(), [running, FLYWAY_VERSION].sort());
+  } finally {
+    half.close();
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the same Flyway as the Docker image's: one version for both", () => {
   const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
   assert.equal(FLYWAY_IMAGE, `flyway/flyway:${FLYWAY_VERSION}-alpine`);

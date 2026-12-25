@@ -90,6 +90,21 @@ UB_ENV=production SHOP_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" SHOP_DB_APP_PASSW
 - **One version:** the CLI's Flyway is the image's (a test checks), so both runners apply the same SQL the same way.
 - **The PostgreSQL itself is yours** with `download` outside `local`, already running; locally, `unobase up` starts it in Docker either way.
 
+### When a migration is refused
+
+Each run says first which database it migrates: `Migrating staging: shop at db.example.com:5432`. Flyway stops before it changes anything when the project's files don't follow what the database ran, and `unobase migrate` says which file, and what to do:
+
+| Found | What to do |
+|---|---|
+| A `V__` file edited or renamed after it ran | Put it back as it was, and write the change in a new migration (`unobase new migration <name>`) |
+| A `V__` file deleted after it ran | Put it back |
+| A new file numbered below one that ran (two branches merged) | Give it the next number |
+| The framework's own SQL changed: a new version of Unobase, before 1.0 | On your machine, start over: `unobase db-reset`, then `unobase up` |
+
+- **Flyway's advice to "run repair"** isn't for this: it only makes the history accept the edited file, whose change never reaches the database.
+- **On your machine,** starting over with an empty database is always possible (`unobase db-reset`, then `unobase up`): its data is deleted, the seeds run again.
+- **A mistake in the SQL** changes nothing: each migration runs in one transaction, and those before it stay. Correct the file, and run it again.
+
 ### Production: migrate in CI, then deploy
 
 ```text
@@ -135,7 +150,7 @@ Then the backend checks at startup, using the app login (read-only), and **refus
 
 | Found | Means |
 |---|---|
-| A `V__` script whose version isn't in the history | Pending migration |
+| A `V__` script whose version isn't in the history | Pending migration; numbered below one that ran, it needs the next number |
 | An `R__` script whose checksum differs from the last applied one | Pending change (for example an edited function) |
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
@@ -155,4 +170,5 @@ The app login's password is set by `beforeMigrate.sql` from the `app_password` p
 
 - **E2E:** `unobase up` migrates before the backends start, as in development, with Flyway's command line; CI's new project migrates with the image too.
 - **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `unobase/db/` folder), then the app. The same Flyway version and settings, so the tests migrate the way production does.
+- **The commands** (`framework/packages/cli/test/commands.it.ts`): `up`, `migrate` and `db-reset` on a builder's projects, with Docker: another project's name or ports, a migration edited, deleted or numbered too low, a changed password, no database, no Docker.
 - **Startup check tests:** an app started on a database with a pending script must refuse to start, and say which script.

@@ -33,13 +33,13 @@ services:                             # this machine's other services: local onl
 
 **`unobase init` chooses them, once:** eight ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the repository where `@unobase/cli` is installed: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10107, the next project 10200-10207. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10707).
 
-- **No clashes:** in this repository, every command refuses a project with a port another one has.
+- **No clashes:** `unobase up` starts nothing when one of its ports is in use: it says by whom, and which setting to change. In this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
 - The frontend's own files (its dev server's port, its proxy) are the builder's to update.
 
 ## Docker names
 
-Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`unobase.yaml`'s `project`), so two projects never share containers or a **database volume**.
+Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`unobase.yaml`'s `project`). Two projects never share containers or a **database volume**: `unobase up` writes the Unobase folder on the volume (its label `dev.unobase.folder`), and another folder with the same name is refused ([cli.md](cli.md#running-a-project)).
 
 ## The project's configuration: `unobase.yaml`
 
@@ -209,7 +209,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `db.migration-user` | Yes | The account migrations run as: the owner of the project's objects. |
 | `db.migration-password` | Yes | The migrations' account's password: ${…}. |
 | `db.ssl` | Yes | TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). One of: `disable`, `require`, `verify-full`. |
-| `db.pool-size` | Yes | Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all. From 1 to 1000. |
+| `db.pool-size` | Yes | Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's ([types.md](../database/types.md)). Up to twice this many in all. From 1 to 1000. |
 | `auth.mode` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
 | `auth.secret` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
 | `auth.cookie-secure` | When auth.mode is default | HTTPS-only session cookie: false on plain HTTP (this machine). |
@@ -221,22 +221,22 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.rate-limit.userinfo` | When auth.rate-limit.enabled is true | The user read by apps (/api/auth/oauth2/userinfo) a minute per address, e.g. 60. From 1 to 100000. |
 | `auth.password-login` | When auth.mode is default | Email and password login. |
 | `auth.require-verified-email` |  | No session before the email address is confirmed. Not written: off. |
-| `auth.email-login.enabled` |  | Login with a code sent by email (docs/auth/passwordless.md). Not written: off. |
+| `auth.email-login.enabled` |  | Login with a code sent by email ([passwordless.md](../auth/passwordless.md)). Not written: off. |
 | `auth.email-login.signup` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
-| `auth.passkeys.enabled` |  | Passkeys (docs/auth/passwordless.md). Not written: off. |
+| `auth.passkeys.enabled` |  | Passkeys ([passwordless.md](../auth/passwordless.md)). Not written: off. |
 | `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: frontend.url's host or a parent domain. |
 | `auth.passkeys.rp-name` | When auth.passkeys.enabled is true | The app's name devices show. |
-| `auth.two-factor.enabled` |  | Two-factor authentication (docs/auth/two-factor.md). Not written: off. |
+| `auth.two-factor.enabled` |  | Two-factor authentication ([two-factor.md](../auth/two-factor.md)). Not written: off. |
 | `auth.two-factor.issuer` | When auth.two-factor.enabled is true | The name authenticator apps show. |
 | `auth.two-factor.required-roles` |  | Users with one of these roles must use two-factor authentication. A list. |
-| `auth.login-server` |  | This app is the company's login server too (docs/auth/login-server.md). Not written: off. |
+| `auth.login-server` |  | This app is the company's login server too ([login-server.md](../auth/login-server.md)). Not written: off. |
 | `auth.external.issuer` | When auth.mode is external | The login server's issuer, where its discovery document is. |
 | `auth.external.audience` | When auth.mode is external | The tokens must be made for this API. |
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
 | `auth.external.other-client-ids` |  | This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too. A list. |
 | `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role. |
 | `auth.external.scope` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
-| `auth.providers.<provider>.client-id` |  | Login with a provider (docs/auth/social-login.md lists them, e.g. google): the OAuth client's id. |
+| `auth.providers.<provider>.client-id` |  | Login with a provider ([social-login.md](../auth/social-login.md) lists them, e.g. google): the OAuth client's id. |
 | `auth.providers.<provider>.client-secret` |  | Login with a provider: the OAuth client's secret: ${…}. |
 | `auth.providers.microsoft.tenant` | When auth.providers.microsoft.client-id is written | Login with Microsoft: common, consumers, organizations or a tenant id. |
 | `auth.providers.cognito.domain` | When auth.providers.cognito.client-id is written | Login with Amazon Cognito: the user pool's domain, e.g. shop.auth.eu-west-1.amazoncognito.com. |
@@ -336,7 +336,7 @@ Not settings, so not in the file: how this process runs. The framework reads the
 
 | Variable | What |
 |---|---|
-| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. For `unobase migrate`, it selects `db/seeds/<env>` too (no seeds in production) |
+| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. For `unobase migrate`, it names the database to migrate, and selects `db/seeds/<env>` (no seeds in production). `unobase up` and `unobase db-reset` are for this machine only: they don't read it |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default). See [Dev mode and environment](#dev-mode-and-environment) |
 
 Each example's `unobase/` files (`projects/demo`, `projects/shop`…) show them in use; `unobase config` shows what its backend gets.

@@ -8,6 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 
 import { resolveCommand } from 'package-manager-detector/commands';
 
+import { CliError } from './errors.ts';
+
 const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
 type PackageManagerName = (typeof PACKAGE_MANAGERS)[number];
 
@@ -18,6 +20,25 @@ export interface PackageManager {
 }
 
 const NPM: PackageManager = { name: 'npm' };
+
+interface Package {
+  name?: string;
+  version?: string;
+  packageManager?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+/** The package.json of `dir`; null if none. Windows PowerShell starts the files it writes with a byte order mark. */
+export function readPackage(dir: string): Package | null {
+  const file = join(dir, 'package.json');
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8').replace(/^\ufeff/, '')) as Package;
+  } catch (e) {
+    throw new CliError(`${file} isn't valid JSON: ${(e as Error).message}`);
+  }
+}
 
 /** `name@version`, as package.json's `packageManager` has it (`pnpm@10.15.0`). */
 function parse(value: string | undefined): { name: string; version?: string } | null {
@@ -49,14 +70,9 @@ export function projectPackageManager(dir: string): PackageManager {
 
 /** The package manager `dir` declares (`packageManager`) or locks with; null if none. */
 function declaredIn(dir: string): PackageManager | null {
-  const file = join(dir, 'package.json');
-  if (existsSync(file)) {
-    const field = (JSON.parse(readFileSync(file, 'utf8')) as { packageManager?: string }).packageManager;
-    const declared = parse(field);
-    const pm = declared && known(declared.name, declared.version);
-    // One it declares but isn't supported (Yarn 1): npm's commands, not a folder above's.
-    if (declared) return pm || NPM;
-  }
+  const declared = parse(readPackage(dir)?.packageManager);
+  // One it declares but isn't supported (Yarn 1): npm's commands, not a folder above's.
+  if (declared) return known(declared.name, declared.version) ?? NPM;
   if (existsSync(join(dir, 'pnpm-lock.yaml')) || existsSync(join(dir, 'pnpm-workspace.yaml'))) return { name: 'pnpm' };
   if (existsSync(join(dir, '.yarnrc.yml')) || existsSync(join(dir, 'yarn.lock'))) return { name: 'yarn' };
   if (existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb'))) return { name: 'bun' };

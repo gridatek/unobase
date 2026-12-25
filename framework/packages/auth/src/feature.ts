@@ -1,5 +1,5 @@
 import { ApiError, type FeatureContext, type Feature } from '@unobase/core';
-import { checkOptions, type Context, openCors } from '@unobase/core/internal';
+import { checkOptions, type Context, DOCS, openCors } from '@unobase/core/internal';
 import type { BetterAuthPlugin } from 'better-auth';
 
 import { clientAddress } from './address.ts';
@@ -98,7 +98,7 @@ export function auth(options: AuthOptions = {}): Feature {
       if (external) {
         app.use('/api/auth/*', async (c, next) => {
           if (c.req.path !== '/api/auth/get-session' && c.req.path !== '/api/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
-            throw ApiError.notFound('Not found: the login server has the accounts (docs/auth/external-auth.md)');
+            throw ApiError.notFound(`Not found: the login server has the accounts (${DOCS}/auth/external-auth.md)`);
           }
           await next();
         });

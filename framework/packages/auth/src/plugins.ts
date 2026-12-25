@@ -3,7 +3,7 @@
  * `ub`, named as the framework names its own (names.ts), made by a migration of the project; their endpoints are under
  * `/api/auth`, for Better Auth's own client.
  */
-import { ConfigError } from '@unobase/core/internal';
+import { ConfigError, DOCS } from '@unobase/core/internal';
 import type { BetterAuthOptions, BetterAuthPlugin } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 
@@ -51,7 +51,7 @@ export async function checkTables(options: BetterAuthOptions): Promise<void> {
   const warnings = plan.unsafeChanges.map((change) => `-- ${change}\n`);
   throw new Error(
     `Unobase: the database misses what Better Auth uses, for a plugin of auth() or in a newer version: ${missing.join(', ')}. ` +
-      'Put this SQL in a new migration (db/migrations), then run it (docs/auth/plugins.md):\n\n' +
+      `Put this SQL in a new migration (db/migrations), then run it (${DOCS}/auth/plugins.md):\n\n` +
       `${warnings.join('')}${statements.join('\n\n')}\n`,
   );
 }

@@ -3,12 +3,14 @@
  * TypeScript types of its API.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { Sql } from '@unobase/core';
 import {
+  DOCS,
   environmentPlace,
   environmentSettings,
   missingSettings,
@@ -18,29 +20,10 @@ import {
 
 import { typesConfig, typesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
+import { checkName, checkPorts, createVolume, NoDockerError } from './docker.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { FLYWAY_IMAGE, flywayArchive, installFlyway, progressLine } from './flyway.ts';
-import { CliError, inFolder, type Project } from './project.ts';
-
-/** Runs a command in the project folder, showing its output; throws when it fails. */
-function run(
-  project: Project,
-  command: string,
-  args: string[],
-  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
-): void {
-  const result = spawnSync(command, args, { cwd: options.cwd ?? project.dir, stdio: 'inherit', env: options.env });
-  if (result.error) {
-    throw new CliError(
-      (result.error as NodeJS.ErrnoException).code === 'ENOENT'
-        ? `${command} is not installed, or not on the PATH`
-        : `${command}: ${result.error.message}`,
-    );
-  }
-  if (result.status !== 0) {
-    throw new CliError(`${[command, ...args].join(' ')} failed (exit code ${result.status ?? result.signal})`);
-  }
-}
+import { CliError, inFolder, localFile, type Project } from './project.ts';
 
 /** The framework's Compose file, part of this package: the services of every project (docs/contributing/development-and-testing.md). */
 export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml', import.meta.url));
@@ -75,13 +58,8 @@ export function composeCommand(
   };
 }
 
-const compose = (project: Project, ...args: string[]) => {
-  const command = composeCommand(project, frameworkSql());
-  run(project, 'docker', [...command.args, ...args], { env: { ...process.env, ...command.env } });
-};
-
-/** `unobase compose <arguments>`: any Docker Compose command on the project's services (logs, ps, exec...). */
-export function composeAny(project: Project, args: string[]): number {
+/** Runs Docker Compose on the project's services, showing its output: its exit code. */
+function runCompose(project: Project, args: string[]): number {
   const command = composeCommand(project, frameworkSql());
   const result = spawnSync('docker', [...command.args, ...args], {
     cwd: command.cwd,
@@ -95,14 +73,55 @@ export function composeAny(project: Project, args: string[]): number {
   return result.status ?? 1;
 }
 
+const compose = (project: Project, ...args: string[]) => {
+  const status = runCompose(project, args);
+  if (status === 0) return;
+  // The migrate step, in its container.
+  if (args[0] === 'run') throw new CliError(`flyway migrate failed (exit code ${status})`);
+  const command = args.find((arg, i) => !arg.startsWith('-') && args[i - 1] !== '--profile');
+  throw new CliError(
+    `docker compose ${command} failed (exit code ${status}): Docker says why above; a service's log: unobase compose logs <service>`,
+  );
+};
+
+/** `unobase compose <arguments>`: any Docker Compose command on the project's services (logs, ps, exec...). */
+export function composeAny(project: Project, args: string[]): number {
+  checkName(project);
+  return runCompose(project, args);
+}
+
 /**
  * `unobase up`: the project's services (every one without a profile: PostgreSQL, storage, Mailpit), then the
- * migrations. Its apps run on their own: the builder's backend and frontend.
+ * migrations, on this machine whatever UB_ENV says. Its apps run on their own: the builder's backend and frontend.
  */
 export async function up(project: Project): Promise<void> {
-  const all = services(project);
-  compose(project, 'up', '-d', '--wait', ...all.filter((s) => !MIGRATE_STEPS.includes(s)));
-  await migrate(project, { ...STEPS, services: () => all });
+  checkName(project);
+  const { services: all } = JSON.parse(composeConfig(project, '--format', 'json')) as {
+    services: Record<string, { ports?: { published?: string }[] }>;
+  };
+  const started = Object.keys(all).filter((name) => !MIGRATE_STEPS.includes(name));
+  checkPorts(
+    project,
+    started.flatMap((name) => all[name]!.ports ?? []).map((port) => Number(port.published)).filter((port) => port > 0),
+  );
+  createVolume(project);
+  compose(project, 'up', '-d', '--wait', ...started);
+  await migrate(project, { ...STEPS, services: () => Object.keys(all) }, 'local');
+  console.log(running(project, started));
+}
+
+/** Where the services are, for the end of `up`. */
+function running(project: Project, started: string[]): string {
+  const { env } = project;
+  const places = {
+    postgres: ['Database', `postgresql://localhost:${env['db.port']}/${env['db.name']}`],
+    mailpit: ['Emails', `http://localhost:${env['services.mailpit']}`],
+    rustfs: ['S3 console', `http://localhost:${env['services.s3-console']}`],
+  };
+  const lines = Object.entries(places).flatMap(([name, [what, where]]) =>
+    started.includes(name) ? [`  ${what!.padEnd(12)}${where}`] : [],
+  );
+  return ['', `Running, with the accounts in ${localFile(project)}:`, ...lines].join('\n');
 }
 
 /** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/database/migrations.md). */
@@ -126,6 +145,11 @@ export interface MigrateSteps {
    * though no SQL file says `@public` anymore; and a warning for each one nothing calls as it is.
    */
   functions: (settings: Record<string, string>, project: Project, environment: string) => Promise<FunctionsCheck>;
+  /** Before a local migration: the database is this project's, runs and takes its account; else a CliError. */
+  ready: (settings: Record<string, string>, project: Project) => Promise<void>;
+  /** After a run that failed: why the files can't follow the database's history, when that is the reason. */
+  blocked: (settings: Record<string, string>, project: Project, environment: string) => Promise<string | null>;
+  log: (line: string) => void;
   warn: (line: string) => void;
 }
 
@@ -140,6 +164,9 @@ const STEPS: MigrateSteps = {
   flyway: runFlyway,
   image: runImage,
   functions: checkFunctions,
+  ready: checkDatabase,
+  blocked: blockedMigrations,
+  log: (line) => console.log(line),
   warn: (line) => console.error(`unobase: warning: ${line}`),
   frameworkSql: () => frameworkSql(),
 };
@@ -150,40 +177,52 @@ const STEPS: MigrateSteps = {
  * Flyway's command line, downloaded once for the machine; docker, its image: the migrate services of compose.yaml
  * locally, else the image run with the same settings as the command line's (Linux on arm64, which has no download).
  */
-export async function migrate(project: Project, steps: MigrateSteps = STEPS): Promise<void> {
-  const { environment, settings } = migrationEnvironment(project);
+export async function migrate(
+  project: Project,
+  steps: MigrateSteps = STEPS,
+  environment = process.env['UB_ENV'] || 'local',
+): Promise<void> {
+  const settings = migrationSettings(project, environment);
   const runner = settings['migrate.runner'];
   if (!runner) {
     const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
     throw new CliError(
-      `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (docs/database/migrations.md)`,
+      `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (${DOCS}/database/migrations.md)`,
     );
   }
-  if (runner === 'docker' && environment === 'local') {
-    const all = steps.services(project);
-    for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
-  } else if (runner === 'docker') {
-    // The folders as the container sees them, mounted read-only.
-    const mounts = { framework: steps.frameworkSql(), db: project.db };
-    for (const run of flywayRuns(project, '/framework', '/db')) steps.image(run, mounts);
-  } else if (runner === 'download') {
-    const runs = flywayRuns(project, steps.frameworkSql());
-    const executable = await steps.install();
-    for (const run of runs) steps.flyway(executable, run, project.dir);
-  } else {
+  if (runner !== 'docker' && runner !== 'download') {
     throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
+  }
+  if (environment === 'local') await steps.ready(settings, project);
+  const executable = runner === 'download' ? await steps.install() : '';
+  // Flyway hides the address.
+  steps.log(`Migrating ${environment}: ${settings['db.name']} at ${settings['db.host']}:${settings['db.port']}`);
+  try {
+    if (runner === 'download') {
+      for (const run of flywayRuns(project, steps.frameworkSql(), environment)) steps.flyway(executable, run, project.dir);
+    } else if (environment === 'local') {
+      const all = steps.services(project);
+      for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+    } else {
+      // The folders as the container sees them, mounted read-only.
+      const mounts = { framework: steps.frameworkSql(), db: project.db };
+      for (const run of flywayRuns(project, '/framework', environment, '/db')) steps.image(run, mounts);
+    }
+  } catch (e) {
+    const why = await steps.blocked(settings, project, environment);
+    throw why ? new CliError(why) : e;
   }
   // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
   const { withoutFile, stillPublic, uncalled } = await steps.functions(settings, project, environment);
   for (const name of withoutFile) {
     const where = name.startsWith('fn.') ? 'still exposed at /api/rpc' : 'still in the database';
     steps.warn(
-      `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
+      `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (${DOCS}/database/database-structure.md#removing-a-function)`,
     );
   }
   for (const name of stillPublic) {
     steps.warn(
-      `${name}: visitors can still call it: no SQL file says @public anymore, but its comment in the database does: write the comment again without it (docs/get-started/backend.md#who-may-call-public)`,
+      `${name}: visitors can still call it: no SQL file says @public anymore, but its comment in the database does: write the comment again without it (${DOCS}/get-started/backend.md#who-may-call-public)`,
     );
   }
   for (const problem of uncalled) steps.warn(problem);
@@ -200,10 +239,25 @@ interface FunctionsCheck {
  * the migration account after Flyway's runs (@unobase/core's functionsWithoutFile, stillPublicFunctions, uncalledFunctions). Loaded only here. A failed check warns: the migration itself succeeded.
  */
 async function checkFunctions(settings: Record<string, string>, project: Project, environment: string): Promise<FunctionsCheck> {
-  const [{ functionsWithoutFile, stillPublicFunctions, uncalledFunctions }, { default: postgres }] = await Promise.all([
-    import('@unobase/core/internal'),
-    import('postgres'),
-  ]);
+  const { functionsWithoutFile, stillPublicFunctions, uncalledFunctions } = await import('@unobase/core/internal');
+  const sql = await connect(settings);
+  try {
+    return {
+      withoutFile: await functionsWithoutFile(sql, project.db, environment, frameworkSql()),
+      stillPublic: await stillPublicFunctions(sql, project.db, environment),
+      uncalled: await uncalledFunctions(sql),
+    };
+  } catch (e) {
+    console.error(`unobase: warning: the database's functions were not checked: ${(e as Error).message}`);
+    return { withoutFile: [], stillPublic: [], uncalled: [] };
+  } finally {
+    await sql.end();
+  }
+}
+
+/** One connection with the migration account. Loaded only here. */
+async function connect(settings: Record<string, string>): Promise<Sql> {
+  const { default: postgres } = await import('postgres');
   const ssl = settings['db.ssl'];
   const sql = postgres({
     host: settings['db.host'],
@@ -215,17 +269,64 @@ async function checkFunctions(settings: Record<string, string>, project: Project
     onnotice: () => {},
     ...(ssl === 'disable' ? {} : { ssl: ssl === 'verify-full' ? ('verify-full' as const) : ('require' as const) }),
   });
+  // Texts and numbers only: the backend's value types, which core's Sql carries, don't matter here.
+  return sql as unknown as Sql;
+}
+
+/** How to start over, on this machine. */
+const START_OVER = 'start over with an empty database (its data is deleted): unobase db-reset, then unobase up';
+
+/**
+ * On this machine, what Flyway and Java would say in thirty lines: no database there, or one made with other accounts.
+ * The name first: with another project's, its database would be migrated. Without Docker (a PostgreSQL of the
+ * developer's), there is no other.
+ */
+async function checkDatabase(settings: Record<string, string>, project: Project): Promise<void> {
   try {
-    // Names only (text): the backend's value types, which core's Sql carries, don't matter here.
-    const db = sql as unknown as Parameters<typeof functionsWithoutFile>[0];
-    return {
-      withoutFile: await functionsWithoutFile(db, project.db, environment, frameworkSql()),
-      stillPublic: await stillPublicFunctions(db, project.db, environment),
-      uncalled: await uncalledFunctions(db),
-    };
+    checkName(project);
   } catch (e) {
-    console.error(`unobase: warning: the database's functions were not checked: ${(e as Error).message}`);
-    return { withoutFile: [], stillPublic: [], uncalled: [] };
+    if (!(e instanceof NoDockerError)) throw e;
+  }
+  const at = `${settings['db.host']}:${settings['db.port']}`;
+  const sql = await connect(settings);
+  try {
+    await sql`SELECT 1`;
+  } catch (e) {
+    const { name, code, message } = e as Error & { code?: string };
+    // Refused, or closed at once: Docker Desktop still answers for a container that has gone.
+    if (name !== 'PostgresError') throw new CliError(`No database answers at ${at} (${code ?? message}): unobase up starts it.`);
+    if (code === '28P01' || code === '28000' || code === '3D000') {
+      throw new CliError(
+        `The database at ${at} refuses this account: ${message}. PostgreSQL keeps the name, the account and the password ` +
+          `of its first start: put them back in ${localFile(project)}, or ${START_OVER}.`,
+      );
+    }
+    // Anything else: Flyway says it.
+  } finally {
+    await sql.end();
+  }
+}
+
+/** Flyway's "run repair", which would hide the difference, in the builder's terms. */
+async function blockedMigrations(settings: Record<string, string>, project: Project, environment: string): Promise<string | null> {
+  const { blockedByHistory } = await import('@unobase/core/internal');
+  const sql = await connect(settings);
+  try {
+    const { framework, project: own } = await blockedByHistory(sql, project.db, environment, frameworkSql());
+    const local = environment === 'local';
+    if (framework.length > 0) {
+      return (
+        "Unobase's own tables changed since this database was made, and before Unobase 1.0 they aren't updated in place" +
+        `${local ? `: ${START_OVER}` : ' (its changelog says what changed)'}.`
+      );
+    }
+    if (own.length === 0) return null;
+    return (
+      `the migrations don't follow what this database ran, each once:\n  ${own.join('\n  ')}` +
+      (local ? `\nOr, on this machine, ${START_OVER}.` : '')
+    );
+  } catch {
+    return null; // Flyway's own error stands.
   } finally {
     await sql.end();
   }
@@ -243,11 +344,16 @@ const JDBC_SSL: Record<string, string> = {
 
 /**
  * The two Flyway runs of `unobase migrate`, as the Flyway command line's settings (environment variables): the same as
- * the migrate services of compose.yaml, with the database of the environment UB_ENV names (local by default), as its
- * backend gets it: the files' settings, their `${…}` from this machine's variables.
+ * the migrate services of compose.yaml, with the environment's database, as its backend gets it: the files' settings,
+ * their `${…}` from this machine's variables.
  */
-export function flywayRuns(project: Project, frameworkSql: string, db = project.db): Record<string, string>[] {
-  const { environment, settings } = migrationEnvironment(project);
+export function flywayRuns(
+  project: Project,
+  frameworkSql: string,
+  environment = 'local',
+  db = project.db,
+): Record<string, string>[] {
+  const settings = migrationSettings(project, environment);
   const get = (key: string) => setting(project, key, environment, settings);
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
   const shared = {
@@ -302,19 +408,21 @@ const MIGRATION_KEYS = [
 ];
 
 /**
- * The environment UB_ENV names (local by default) and its settings, as its backend gets them: the files' settings,
- * their `${…}` from this machine's variables (local: this machine's own, project.env). Another environment's: only
- * what a migration reads, so its job needs the database's secrets, none of the app's (the auth secret, SMTP…).
+ * An environment's settings, as its backend gets them: the files' settings, their `${…}` from this machine's variables
+ * (local: this machine's own, project.env). Another environment's: only what a migration reads, so its job needs the
+ * database's secrets, none of the app's (the auth secret, SMTP…).
  */
-function migrationEnvironment(project: Project): { environment: string; settings: Record<string, string> } {
-  const environment = process.env['UB_ENV'] || 'local';
+function migrationSettings(project: Project, environment: string): Record<string, string> {
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // As the backend: the project's own environment needs its seeds folder (docs/get-started/configuration.md).
-    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
+    if (!ENVIRONMENT_NAME.test(environment)) {
+      throw new CliError(`UB_ENV=${environment}: an environment's name is lowercase letters, digits and dashes (${ENVIRONMENTS.join(', ')} or your own)`);
+    }
+    if (!existsSync(join(project.db, 'seeds', environment))) {
       throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
     }
   }
-  if (environment === 'local') return { environment, settings: project.env };
+  if (environment === 'local') return project.env;
   let written: Record<string, string>;
   try {
     written = environmentSettings(project.config, environment, null);
@@ -332,7 +440,7 @@ function migrationEnvironment(project: Project): { environment: string; settings
     }
   }
   if (problems.length > 0) throw new CliError(problems.join('\n'));
-  return { environment, settings };
+  return settings;
 }
 
 /** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
@@ -405,13 +513,10 @@ function frameworkSql(): string {
   return sql;
 }
 
-/** The project's services (without a profile). */
-const services = (project: Project) => composeList(project, '--services');
-
-/** A list from `docker compose config`: the services (`--services`), the profiles (`--profiles`). */
-function composeList(project: Project, what: '--services' | '--profiles'): string[] {
+/** What `docker compose config` says of the project's services. */
+function composeConfig(project: Project, ...what: string[]): string {
   const command = composeCommand(project, frameworkSql());
-  const listed = spawnSync('docker', [...command.args, 'config', what], {
+  const listed = spawnSync('docker', [...command.args, 'config', ...what], {
     cwd: project.dir,
     encoding: 'utf8',
     env: { ...process.env, ...command.env },
@@ -422,17 +527,38 @@ function composeList(project: Project, what: '--services' | '--profiles'): strin
   if (listed.error || listed.status !== 0) {
     throw new CliError(`docker compose config failed: ${listed.error?.message ?? listed.stderr.trim()}`);
   }
-  return listed.stdout.split(/\r?\n/).filter((s) => s !== '');
+  return listed.stdout;
 }
 
+const lines = (text: string) => text.split(/\r?\n/).filter((line) => line !== '');
+
+/** The project's services (without a profile). */
+const services = (project: Project) => lines(composeConfig(project, '--services'));
+
 /** Every profile of the project's own services (the demo's Keycloak): down stops them too. */
-const everyProfile = (project: Project) => composeList(project, '--profiles').flatMap((p) => ['--profile', p]);
+const everyProfile = (project: Project) => lines(composeConfig(project, '--profiles')).flatMap((p) => ['--profile', p]);
 
 /** `unobase down`: stops every service; the data stays. */
-export const down = (project: Project) => compose(project, ...everyProfile(project), 'down');
+export function down(project: Project): void {
+  checkName(project);
+  compose(project, ...everyProfile(project), 'down');
+}
 
-/** `unobase db-reset`: stops every service and deletes the data (database and storage volumes). */
-export const dbReset = (project: Project) => compose(project, ...everyProfile(project), 'down', '-v');
+/**
+ * `unobase db-reset`: stops every service and deletes the data: the database and storage volumes, and the uploaded files
+ * of storage.type: local, when they are in the Unobase folder's data/, which holds only what this machine wrote.
+ */
+export function dbReset(project: Project): void {
+  checkName(project);
+  compose(project, ...everyProfile(project), 'down', '-v');
+  const written = project.env['storage.local.path'];
+  const files = written && resolve(project.unobase, written);
+  if (files && existsSync(files)) {
+    if (files.startsWith(join(project.unobase, 'data') + sep)) rmSync(files, { recursive: true, force: true, maxRetries: 3 });
+    else console.log(`The uploaded files are still in ${files} (storage.local.path): unobase deletes only what is in ${inFolder(project, 'data')}/.`);
+  }
+  console.log('The data is deleted. unobase up starts again, with an empty database.');
+}
 
 /**
  * `unobase config [--env <name>]`: an environment's settings, as unobase.yaml gives them (`${…}` as written), and the
@@ -475,7 +601,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
 }
 
 export interface TypesOptions {
-  out?: string;
+  out?: string[];
   name?: string;
   endpoints?: string;
   spec?: string;
@@ -501,7 +627,7 @@ export function types(project: Project, options: TypesOptions): void {
  */
 export function typesCommand(project: Project, options: TypesOptions): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
   const settings = project.config.types ?? {};
-  const outs = options.out ? [options.out] : (settings.out ?? []);
+  const outs = options.out ?? settings.out ?? [];
   const name = options.name ?? settings.name;
   const endpoints = options.endpoints ?? settings.endpoints;
   const spec = options.spec ?? settings.spec;

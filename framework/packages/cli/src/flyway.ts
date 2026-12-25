@@ -5,11 +5,13 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+
+import { DOCS } from '@unobase/core/settings';
 
 import { CliError } from './project.ts';
 
@@ -72,7 +74,7 @@ export function flywayArchive(platform: string = process.platform, arch: string 
   const archive = FLYWAY_ARCHIVES[key];
   if (!archive) {
     throw new CliError(
-      `Flyway ${FLYWAY_VERSION} has no download for ${system} ${arch}: use the Docker image there, migrate.runner: docker in unobase.yaml (docs/database/migrations.md)`,
+      `Flyway ${FLYWAY_VERSION} has no download for ${system} ${arch}: use the Docker image there, migrate.runner: docker in unobase.yaml (${DOCS}/database/migrations.md)`,
     );
   }
   return archive;
@@ -125,6 +127,28 @@ function tar(): string {
   return process.platform === 'win32' ? join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 }
 
+/** Why a download failed: fetch keeps it in the cause (no such host, a refused connection, a certificate). */
+function reason(error: unknown): string {
+  const { message, cause } = error as Error & { cause?: Error & { code?: string } };
+  const why = cause && (cause.message || cause.code);
+  return why ? `${message} (${why})` : message;
+}
+
+/** Removes what interrupted installs left next to the cache (Ctrl+C): those whose process has ended. */
+function removeInterrupted(folder: string): void {
+  if (!existsSync(folder)) return;
+  for (const name of readdirSync(folder)) {
+    const pid = /^\.[\d.]+-(\d+)-/.exec(name)?.[1];
+    if (!pid) continue;
+    try {
+      process.kill(Number(pid), 0);
+    } catch (e) {
+      // EPERM: it runs, as another user's.
+      if ((e as NodeJS.ErrnoException).code === 'ESRCH') rmSync(join(folder, name), { recursive: true, force: true });
+    }
+  }
+}
+
 /**
  * `unobase flyway install`, and `unobase migrate` with migrate.runner: download: Flyway's command line in the cache,
  * downloaded if it isn't there yet. Its executable.
@@ -138,12 +162,13 @@ export async function installFlyway(options: InstallOptions = {}): Promise<strin
 
   const url = `${options.base ?? FLYWAY_RELEASE}/${archive.file}`;
   // Downloaded and unpacked next to the cache, then moved in: an interrupted install leaves no half of one.
-  const work = join(dirname(cache), `.${FLYWAY_VERSION}-${randomUUID()}`);
+  removeInterrupted(dirname(cache));
+  const work = join(dirname(cache), `.${FLYWAY_VERSION}-${process.pid}-${randomUUID()}`);
   mkdirSync(work, { recursive: true });
   try {
     log(`Downloading Flyway ${FLYWAY_VERSION} (${Math.round(archive.size / 1048576)} MB, once for this machine): ${url}`);
     const response = await fetch(url).catch((error: unknown) => {
-      throw new CliError(`Flyway's download failed: ${url}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new CliError(`Flyway's download failed: ${url}: ${reason(error)}`);
     });
     if (!response.ok || !response.body) throw new CliError(`Flyway's download failed: ${url}: ${response.status} ${response.statusText}`);
     const file = join(work, archive.file);
@@ -158,7 +183,9 @@ export async function installFlyway(options: InstallOptions = {}): Promise<strin
         done(null, chunk);
       },
     });
-    await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), hashing, createWriteStream(file));
+    await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), hashing, createWriteStream(file)).catch((error: unknown) => {
+      throw new CliError(`Flyway's download failed after ${Math.round(received / 1048576)} MB: ${url}: ${reason(error)}`);
+    });
     const sha256 = hash.digest('hex');
     if (sha256 !== archive.sha256) {
       throw new CliError(`Flyway's download is not the expected file: ${url}: sha256 ${sha256}, expected ${archive.sha256}`);

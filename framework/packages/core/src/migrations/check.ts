@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Sql } from '../db.ts';
+import { DOCS } from '../docs.ts';
 import { checkFnSchema } from '../fn-schema-guard.ts';
 import { compareVersions, findScripts, locations, type Script, versionKey } from './scripts.ts';
 
@@ -82,6 +83,25 @@ export async function verifyDatabase(
   return [...frameworkApplied, ...projectApplied].filter((row) => row.success).length;
 }
 
+/**
+ * What stops Flyway before it runs anything: the versioned migrations that don't follow the database's history (edited,
+ * renamed or deleted after they ran, or new and numbered below one that ran), the framework's and the project's. For
+ * `unobase migrate`, which says what to do.
+ */
+export async function blockedByHistory(
+  sql: Sql,
+  dbLocation: string,
+  environment: string,
+  frameworkSql: string = FRAMEWORK_SQL,
+): Promise<{ framework: string[]; project: string[] }> {
+  const blocked = async (folders: string[], table: string) =>
+    differences(findScripts(folders), await history(sql, table)).flatMap(({ problem, blocks }) => (blocks ? [problem] : []));
+  const framework = await blocked([join(frameworkSql, 'migrations')], FRAMEWORK_HISTORY_TABLE);
+  // Flyway stopped at the framework's: nothing to say of the project's.
+  if (framework.length > 0) return { framework, project: [] };
+  return { framework, project: await blocked(locations(dbLocation, environment), HISTORY_TABLE) };
+}
+
 /** The rows of a history table; fails when there is none (never migrated). */
 async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
   try {
@@ -102,12 +122,21 @@ async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
  * Compares the local scripts with the history table, with the rules Flyway's `validate` applies by default
  * (docs/database/migrations.md#startup-check). Returns one message per problem, naming the script.
  */
-export function compareWithHistory(scripts: readonly Script[], applied: readonly AppliedMigration[]): string[] {
-  const problems: string[] = [];
+export const compareWithHistory = (scripts: readonly Script[], applied: readonly AppliedMigration[]): string[] =>
+  differences(scripts, applied).map(({ problem }) => problem);
+
+/** Each problem, and whether it stops Flyway: the others are what its next run applies. */
+function differences(
+  scripts: readonly Script[],
+  applied: readonly AppliedMigration[],
+): { problem: string; blocks: boolean }[] {
+  const problems: { problem: string; blocks: boolean }[] = [];
+  const blocks = (problem: string) => problems.push({ problem, blocks: true });
+  const pending = (problem: string) => problems.push({ problem, blocks: false });
 
   for (const row of applied) {
     if (!row.success) {
-      problems.push(`${row.script}: failed migration (fix it, then run the migrate step again)`);
+      blocks(`${row.script}: failed migration (fix it, then run the migrate step again)`);
     }
   }
 
@@ -118,7 +147,7 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
     const key = versionKey(script.version!);
     const other = local.get(key);
     if (other) {
-      problems.push(`${script.script}: more than one migration with version ${script.version} (also ${other.script})`);
+      blocks(`${script.script}: more than one migration with version ${script.version} (also ${other.script})`);
     }
     local.set(key, script);
   }
@@ -131,6 +160,8 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
     }
   }
 
+  const latestApplied = [...appliedVersions.values()].map((row) => row.version!).sort(compareVersions).at(-1);
+
   // A database Flyway took over (`flyway baseline`): it never runs the versions up to the baseline's, nor checks them.
   const baseline = applied.find((row) => row.type === 'BASELINE' && row.success)?.version;
 
@@ -139,15 +170,17 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
       continue;
     }
     const row = appliedVersions.get(versionKey(script.version!));
-    if (!row) {
-      problems.push(`${script.script}: pending migration (not applied yet)`);
+    if (!row && latestApplied !== undefined && compareVersions(script.version!, latestApplied) < 0) {
+      blocks(`${script.script}: pending migration, but V${latestApplied} ran before it: give it the next number`);
+    } else if (!row) {
+      pending(`${script.script}: pending migration (not applied yet)`);
     } else if (row.checksum !== script.checksum) {
-      problems.push(
+      blocks(
         `${script.script}: changed after it was applied (checksum ${row.checksum} in the database, ` +
           `${script.checksum} locally). Applied migrations must not be edited: add a new one instead`,
       );
     } else if (row.description !== script.description) {
-      problems.push(`${script.script}: description changed after it was applied (was '${row.description}')`);
+      blocks(`${script.script}: description changed after it was applied (was '${row.description}')`);
     }
   }
 
@@ -162,7 +195,7 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
       continue;
     }
     if (latestLocal !== undefined && compareVersions(row.version!, latestLocal) <= 0) {
-      problems.push(`${row.script}: applied to the database but not found locally`);
+      blocks(`${row.script}: applied to the database but not found locally: put the file back`);
     }
   }
 
@@ -178,9 +211,9 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
   for (const script of scripts.filter((s) => s.kind === 'repeatable')) {
     const row = lastRun.get(script.description);
     if (!row) {
-      problems.push(`${script.script}: pending (not applied yet)`);
+      pending(`${script.script}: pending (not applied yet)`);
     } else if (row.checksum !== script.checksum) {
-      problems.push(`${script.script}: changed since it was applied`);
+      pending(`${script.script}: changed since it was applied`);
     }
   }
   return problems;
@@ -332,7 +365,7 @@ export async function uncalledFunctions(sql: Sql): Promise<string[]> {
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'ub' AND p.prokind = 'f' AND (p.proname IN ${sql(names)} OR p.proname ~ '^job_.')
     ORDER BY 1, 2`;
-  const docs = '(docs/database/database-structure.md#the-rule)';
+  const docs = `(${DOCS}/database/database-structure.md#the-rule)`;
   const misplaced = rows.map(({ schema, name, hook, hint }) =>
     hook
       ? `${schema}.${name}: the framework calls this hook only in ub: create it as ub.${name} ${docs}`

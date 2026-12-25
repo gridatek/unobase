@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/gridatek/unobase/blob/main/framework/packages/cli/config.schema.json",
   "title": "unobase.yaml",
-  "description": "A Unobase project's configuration (docs/get-started/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
+  "description": "A Unobase project's configuration (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": "object",
   "additionalProperties": false,
   "required": ["project"],
@@ -117,7 +117,7 @@
           "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "pool-size": {
-          "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all. Required.",
+          "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (https://github.com/gridatek/unobase/blob/main/docs/database/types.md). Up to twice this many in all. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 1000 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -205,7 +205,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
+              "description": "Login with a code sent by email (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "signup": {
@@ -219,7 +219,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
+              "description": "Passkeys (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
@@ -237,7 +237,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
+              "description": "Two-factor authentication (https://github.com/gridatek/unobase/blob/main/docs/auth/two-factor.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "issuer": {
@@ -252,7 +252,7 @@
           }
         },
         "login-server": {
-          "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
+          "description": "This app is the company's login server too (https://github.com/gridatek/unobase/blob/main/docs/auth/login-server.md). Not written: off.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "external": {
@@ -1284,7 +1284,7 @@
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
     },
     "types": {
-      "description": "unobase types: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md).",
+      "description": "unobase types: the project's TypeScript types, the same for its frontend and its backend (https://github.com/gridatek/unobase/blob/main/docs/database/types.md).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1296,7 +1296,7 @@
         "endpoints": { "type": "string", "description": "Your backend's endpoints' type (with spec)." },
         "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." },
         "names": {
-          "description": "TypeScript names of your choice for some tables, views, composite types and enums, e.g. public.ticket: Ticket. The others follow the rule (docs/database/types.md).",
+          "description": "TypeScript names of your choice for some tables, views, composite types and enums, e.g. public.ticket: Ticket. The others follow the rule (https://github.com/gridatek/unobase/blob/main/docs/database/types.md).",
           "type": "object",
           "propertyNames": { "pattern": "^[^.]+\\..+$" },
           "additionalProperties": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
@@ -1428,7 +1428,7 @@
                   ]
                 },
                 "pool-size": {
-                  "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all. Required.",
+                  "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (https://github.com/gridatek/unobase/blob/main/docs/database/types.md). Up to twice this many in all. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 1000 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -1532,7 +1532,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
+                      "description": "Login with a code sent by email (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -1554,7 +1554,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
+                      "description": "Passkeys (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -1576,7 +1576,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
+                      "description": "Two-factor authentication (https://github.com/gridatek/unobase/blob/main/docs/auth/two-factor.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -1595,7 +1595,7 @@
                   }
                 },
                 "login-server": {
-                  "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
+                  "description": "This app is the company's login server too (https://github.com/gridatek/unobase/blob/main/docs/auth/login-server.md). Not written: off.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -2794,7 +2794,7 @@
                 "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
               },
               "pool-size": {
-                "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all. Required.",
+                "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (https://github.com/gridatek/unobase/blob/main/docs/database/types.md). Up to twice this many in all. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 1000 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -2898,7 +2898,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
+                    "description": "Login with a code sent by email (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -2920,7 +2920,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
+                    "description": "Passkeys (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -2942,7 +2942,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
+                    "description": "Two-factor authentication (https://github.com/gridatek/unobase/blob/main/docs/auth/two-factor.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -2961,7 +2961,7 @@
                 }
               },
               "login-server": {
-                "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
+                "description": "This app is the company's login server too (https://github.com/gridatek/unobase/blob/main/docs/auth/login-server.md). Not written: off.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
