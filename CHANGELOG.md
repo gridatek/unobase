@@ -104,6 +104,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **Emails were given up after 75 seconds** without the mail server. They are tried 12 times now, over about 2 hours and a half, and a server that doesn't answer no longer holds the other jobs for minutes.
 - **Emails of the accounts:**
   - **With `auth.require-verified-email`, someone who signed up with your address before you** could get your account their own password, when you opened the link. After signups with different passwords, the link now lets you choose one.
+  - **Someone who made an account with your address at a login provider** that doesn't check it kept their way in after you reset the password. The reset removes it now, on an address never confirmed.
   - **A template of `email-change` with `{{ newEmail }}`** was never sent.
   - **A mistake in your `ub.auth_email`** made a password change or an account deletion answer `500`, though it was done, and other emails never left. The default text is sent now, with a warning in the log.
   - **A typo in a new address** couldn't be corrected for a minute: the answer said yes, and no email left.

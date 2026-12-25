@@ -127,6 +127,8 @@ TikTok, Roblox, X, WeChat and Reddit may give no address. The user is created wi
 - Without the first rule, someone could create a Facebook account with another person's email and take over their account here.
 - Without the second, someone could sign up here with another person's email and a password, never confirm it, and keep a way in once the real owner logs in with Google.
 
+**The other way round,** someone who made the account at a provider with another person's email loses it when the owner logs in by code or resets the password ([authentication.md](authentication.md#email-verification-and-password-reset)).
+
 **From the settings, while logged in:**
 
 ```ts
@@ -156,7 +158,7 @@ const config = await client.authConfig(); // { mode: 'default', password: true, 
 
 Real providers can't log in from CI. So:
 
-- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, a login without cookies and its code (once), linking from the settings, never removing the last way, `auth.password-login: false`.
+- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, a password reset on an address never confirmed, cancelling, the state cookie (another browser), the trusted callback addresses, a login without cookies and its code (once), linking from the settings, never removing the last way, `auth.password-login: false`.
 - **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps. Their settings never go into the repository.
 
