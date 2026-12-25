@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# angular (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# ${…} variables (unobase config --env production lists them, https://github.com/gridatek/unobase/blob/main/docs/deploy/README.md): never a secret in this file.
+# An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this
+# machine). Your editor completes and checks it (the schema above; VS Code: the YAML extension).
+
+project: angular
+
+# Where unobase types writes the project's TypeScript types (docs/database/types.md).
+types:
+  out: ../frontend/src/types.ts
+  name: AngularFunctions
+
+frontend:
+  url: https://angular.example.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
+backend:
+  url: https://angular.example.com     # the frontend's: its host forwards /api
+  port: ${PORT:3000}                # the platform's PORT, if it gives one
+  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
+db:
+  host: db.example.com
+  port: 5432
+  name: angular
+  app-user: angular_app
+  app-password: ${ANGULAR_DB_APP_PASSWORD}
+  migration-user: angular_owner
+  migration-password: ${ANGULAR_DB_MIGRATION_PASSWORD}
+  ssl: require
+  pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;
+                                # or docker (its image, where Flyway has no download: Linux on arm64)
+auth:
+  mode: default
+  secret: ${ANGULAR_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit:                   # requests a minute per address
+    enabled: true
+    login: 10                     # login attempts
+    signup: 5                     # accounts made and emails asked
+    authorize: 30                 # an app's logins (the login server)
+    token: 20                     # tokens made and refreshed
+    userinfo: 60                  # the user read by apps
+  password-login: true
+email:                             # a real SMTP server: its variables
+  from: ${ANGULAR_EMAIL_FROM}
+  smtp:
+    host: ${ANGULAR_SMTP_HOST}
+    port: ${ANGULAR_SMTP_PORT:587}
+    username: ${ANGULAR_SMTP_USERNAME}
+    password: ${ANGULAR_SMTP_PASSWORD}
+    security: ${ANGULAR_SMTP_SECURITY:starttls}
+storage:
+  type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
+  max-file-size-mb: 10
+  local:
+    path: data/storage           # from this folder: unobase/data/storage (keep data/ out of Git)
+realtime:
+  retention-hours: 24          # events kept for clients to resume
+jobs:
+  concurrency: 2               # jobs run at once by each backend
+  retention-days: 7            # done and failed jobs kept

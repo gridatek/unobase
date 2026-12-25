@@ -1,0 +1,34 @@
+{
+  "name": "angular-backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Angular demo's backend: Hono with the Unobase features it uses.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/admin": "*",
+    "@unobase/auth": "*",
+    "@unobase/rpc": "*",
+    "@unobase/storage": "*",
+    "@unobase/jobs": "*",
+    "@unobase/email": "*",
+    "@unobase/openapi": "*",
+    "@unobase/hono": "*",
+    "@better-auth/oauth-provider": "*",
+    "@better-auth/passkey": "*",
+    "@hono/node-server": "*",
+    "ajv": "*",
+    "ajv-formats": "*",
+    "aws4fetch": "*",
+    "better-auth": "*",
+    "hono": "*",
+    "jose": "*",
+    "kysely-postgres-js": "*",
+    "nodemailer": "*",
+    "postgres": "*",
+    "yaml": "*"
+  }
+}

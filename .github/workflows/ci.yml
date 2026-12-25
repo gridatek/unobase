@@ -403,10 +403,23 @@ jobs:
         if: always()
         run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
-  e2e-react:
-    name: E2E (React, Better Auth UI's own pages on Unobase's endpoints)
+  # An app in each framework: its accounts, its pages and its admin.
+  e2e-apps:
+    name: E2E (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: React, Better Auth UI's own pages on Unobase's endpoints
+            project: react
+            ports: 106
+            built: dist/projects/react/frontend
+          - name: Angular, its own admin pages on semantic components
+            project: angular
+            ports: 107
+            built: dist/projects/angular/frontend/browser
     steps:
       - uses: actions/checkout@v7
 
@@ -426,46 +439,46 @@ jobs:
 
       - name: Start its services, its backend, then its built frontend, which forwards /api to it
         run: |
-          (cd projects/react/unobase && npx unobase up)
-          UB_DEV_MODE=true tools/start-backend.sh projects/react
-          npx nx run react-frontend:build
-          (PROXY_URL=http://localhost:10601 \
-            nohup node tools/serve-frontend.ts dist/projects/react/frontend 10600 > "$RUNNER_TEMP/react-frontend.log" 2>&1 &)
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10600/ && break; sleep 1; done
+          (cd projects/${{ matrix.project }}/unobase && npx unobase up)
+          UB_DEV_MODE=true tools/start-backend.sh projects/${{ matrix.project }}
+          npx nx run ${{ matrix.project }}-frontend:build
+          (PROXY_URL=http://localhost:${{ matrix.ports }}01 \
+            nohup node tools/serve-frontend.ts ${{ matrix.built }} ${{ matrix.ports }}00 > "$RUNNER_TEMP/${{ matrix.project }}-frontend.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:${{ matrix.ports }}00/ && break; sleep 1; done
         env:
           NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the database's tables, types and functions
-        run: cd projects/react/unobase && npx unobase types --check
+        run: cd projects/${{ matrix.project }}/unobase && npx unobase types --check
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Sign up, log in, usernames, a forgotten password, two-factor, the settings, organizations, the users' admin
-        run: npx nx run react-e2e:e2e
+      - name: Its browser tests
+        run: npx nx run ${{ matrix.project }}-e2e:e2e
         env:
           CI: 'true'
           NX_DAEMON: 'false'
-          E2E_MAILPIT_URL: http://localhost:10605
+          E2E_MAILPIT_URL: http://localhost:${{ matrix.ports }}05
 
       - name: Show the logs
         if: failure()
         run: |
-          cat "$RUNNER_TEMP"/react-*.log
-          cd projects/react/unobase && npx unobase compose logs --no-color
+          cat "$RUNNER_TEMP"/${{ matrix.project }}-*.log
+          cd projects/${{ matrix.project }}/unobase && npx unobase compose logs --no-color
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-react
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Stop the services
         if: always()
-        run: cd projects/react/unobase && npx unobase db-reset
+        run: cd projects/${{ matrix.project }}/unobase && npx unobase db-reset
 
   new-project:
     name: A new project from unobase init, with a builder's backend

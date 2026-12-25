@@ -87,6 +87,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
 | **E2E (company apps)** | `projects/accounts` (the login server), `projects/shop`, `projects/helpdesk` and `projects/partner` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across them ([limits.md](limits.md)) |
 | **E2E (React)** | `projects/react`, its services, backend (in dev mode, with the API's documentation) and built frontend on the runner: Better Auth UI's own pages (sign up, log in, usernames, a forgotten password, two-factor, settings, organizations, the users' admin) on Unobase's endpoints |
+| **E2E (Angular)** | `projects/angular`, the same way: its own pages (sign up, log in, a forgotten password, notes, files) and its admin pages (users, jobs, emails, files) |
 | **New project** | `unobase init` in a new folder, its services in Docker and a builder's backend on the runner |
 | **Standalone project** | The packages as published, from a local registry (Verdaccio): a builder's repository outside this one, `unobase init` and a backend, started, then used |
 

@@ -9,7 +9,7 @@ import { environmentSettings, placeholders, type ProjectFile, readProjectFile } 
 const PROJECTS = resolve(import.meta.dirname, '../../../../projects');
 
 /** The example projects, and their variables' prefix. */
-const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react'].map((name) => ({
+const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react', 'angular'].map((name) => ({
   name,
   prefix: name.toUpperCase(),
   file: readProjectFile(resolve(PROJECTS, name, 'unobase', 'unobase.yaml')),
@@ -94,7 +94,8 @@ test("the admin page's dev server: nx serve admin-frontend -c <example>, at that
   const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
   const page = json(join(ADMIN_FRONTEND, 'project.json')).targets.serve.configurations;
   const backend = json(join(ADMIN_BACKEND, 'project.json')).targets.serve.configurations;
-  for (const { name, file } of EXAMPLES) {
+  // Not angular's: it has admin pages of its own.
+  for (const { name, file } of EXAMPLES.filter((example) => example.name !== 'angular')) {
     // The page and the admin backend it starts (the same configuration), in the project's Unobase folder.
     assert.ok(page[name], `admin-frontend:serve:${name}`);
     assert.equal(backend[name]?.cwd, `projects/${name}/unobase`, `admin-backend:serve:${name}`);
@@ -116,7 +117,7 @@ test("the examples' local CORS: their frontend allowed by itself (frontend.url),
 });
 
 test("the examples with accounts of their own: no limits per address on this machine, on elsewhere", () => {
-  for (const name of ['accounts', 'demo', 'react']) {
+  for (const name of ['accounts', 'demo', 'react', 'angular']) {
     const local = readFileSync(join(PROJECTS, name, 'unobase', 'unobase-local.yaml'), 'utf8');
     assert.match(local, /^  rate-limit:[^\n]*\n    enabled: false\b/m, name);
     assert.match(readFileSync(join(PROJECTS, name, 'unobase', 'unobase.yaml'), 'utf8'), /^  rate-limit:[^\n]*\n    enabled: true\n    login: \d+[^\n]*\n    signup: \d+[^\n]*\n    authorize: \d+[^\n]*\n    token: \d+[^\n]*\n    userinfo: \d+/m, name);
