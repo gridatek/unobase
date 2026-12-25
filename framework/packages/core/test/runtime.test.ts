@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { type AddressInfo, createServer as createTcpServer } from 'node:net';
 import { test } from 'node:test';
 
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
-import { createUnobase } from '../src/index.ts';
+import { createUnobase, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
 import { requestContext } from '../src/request.ts';
 
@@ -45,9 +47,28 @@ test('native startup validates routes, needs a server for HTTP features and unwi
   const options = { settings, publicRoutes: ['/public'], features: [feature] };
   const make = () => createRuntime(options, () => [{ method: 'GET', path: '/public' }]);
   await assert.rejects((await createUnobase(options)).start(), /no route/);
-  await assert.rejects((await make()).start(), /sockets needs an HTTP server/);
+  await assert.rejects((await make()).start(), /sockets needs the HTTP server: .*unobase\.start\(server\).*docs\/get-started\/backend\.md#native-startup/);
   await assert.rejects((await make()).start(createServer()), /attach failed/);
   assert.equal(stopped, 3);
+});
+
+test("no database, when a feature first asks for it: where it was looked for, and what starts it", async () => {
+  const asks = { name: 'asks', start: ({ db }: { db: { sql: Sql } }) => db.sql`SELECT 1`.then(() => {}) };
+  // Nothing on the port; or Docker, which takes the connection and closes it while PostgreSQL isn't there.
+  const closing = createTcpServer((socket) => socket.destroy()).listen(0, '127.0.0.1');
+  await once(closing, 'listening');
+  const { port } = closing.address() as AddressInfo;
+  try {
+    for (const at of ['9', String(port)]) {
+      const ub = await createUnobase({ settings: { ...settings, 'db.host': '127.0.0.1', 'db.port': at }, features: [asks] });
+      await assert.rejects(ub.start(), (e: Error) => {
+        assert.match(e.message, new RegExp(`cannot reach PostgreSQL at 127\\.0\\.0\\.1:${at} .*unobase up`));
+        return true;
+      });
+    }
+  } finally {
+    closing.close();
+  }
 });
 
 test('shutdown continues when a stop hook fails', async () => {

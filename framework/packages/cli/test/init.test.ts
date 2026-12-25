@@ -58,6 +58,10 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   assert.equal(created.project.layout, 'repository');
   // unobase/ only: no backend, no frontend, no package.json; the builder's stack is theirs.
   assert.deepEqual(readdirSync(join(root, 'projects/shop')), ['unobase']);
+  for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
+    const lines = readFileSync(join(root, 'projects/shop/unobase', file), 'utf8').split('\n');
+    assert.deepEqual(lines.filter((line) => line.startsWith('# ') && !line.includes('$schema') && line.length > 120), [], file);
+  }
   assert.deepEqual(readdirSync(join(root, 'projects/shop/unobase')).sort(), [
     '.gitignore',
     'db',

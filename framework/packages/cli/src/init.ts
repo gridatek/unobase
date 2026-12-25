@@ -211,10 +211,11 @@ function appYaml(p: NewProject, schema: string): string {
   const prefix = p.id.toUpperCase();
   const url = `https://${p.name}.example.com`;
   return `# yaml-language-server: $schema=${schema}
-# ${p.name} (${DOCS}/get-started/configuration.md): the app as it runs, every environment's settings. A deployment provides the
-# \${…} variables (unobase config --env production lists them, ${DOCS}/deploy/README.md): never a secret in this file.
-# An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this
-# machine). Your editor completes and checks it (the schema above; VS Code: the YAML extension).
+# ${p.name}: the app as it runs, every environment's settings. A deployment provides the \${…} variables (unobase config
+# --env production lists them): never a secret in this file. An environment's own file next to this one,
+# unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this machine). Your editor completes and checks
+# it (the schema above; VS Code: the YAML extension).
+# ${DOCS}/get-started/configuration.md
 
 project: ${p.name}
 
@@ -286,9 +287,10 @@ function localYaml(p: NewProject, schema: string, downloads: boolean): string {
     .map((word) => word[0]!.toUpperCase() + word.slice(1))
     .join(' ');
   return `# yaml-language-server: $schema=${schema}
-# ${p.name} on this machine (${DOCS}/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
-# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
-# free ones, change any (two projects never share one).
+# ${p.name} on this machine: unobase.yaml's settings, with what differs here on top: the services' made-up accounts,
+# never a deployment's. A key written empty is unset here. Its ports: unobase init chose free ones, change any (two
+# projects never share one).
+# ${DOCS}/get-started/configuration.md
 
 frontend:
   url: http://localhost:${port(p, 0)}        # your frontend

@@ -110,6 +110,26 @@ const client = createClient({ backendUrl, storageUrl });
 - `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and `frontend.url` set to the frontend's address (the backend allows its origin); across sites, use token mode.
 
+### The dev server: its port and its proxy
+
+On your machine, the page and the API have one address, as in most deployments: `backend.url` is `frontend.url`'s, and the frontend's dev server forwards `/api` to the backend. Give it both ports of `unobase/unobase-local.yaml` (`frontend.url`, `backend.port`):
+
+```ts
+// Vite (React, Vue, Svelte…): vite.config.ts
+export default defineConfig({
+  server: { port: 10100, proxy: { '/api': { target: 'http://localhost:10101', ws: true } } },
+});
+```
+
+```jsonc
+// Angular: proxy.conf.json, with "port": 10100 and "proxyConfig" in the serve target's options
+{ "/api": { "target": "http://localhost:10101", "ws": true } }
+```
+
+- **`ws`** is for the [live channels](../features/realtime.md#live-channels-websocket).
+- **On another port,** the emails' links and the logins with a provider go to `frontend.url`, where nothing answers.
+- **Without a proxy,** write `backend.url: http://localhost:10101` in `unobase-local.yaml`, then run both `npx unobase frontend-config` and `npx unobase backend-config`, and restart the backend. It then takes calls from `frontend.url` only: from any other address, the browser says they are blocked by CORS.
+
 ## Session: cookie or token
 
 | Mode | Default when | How it works |
@@ -147,7 +167,7 @@ const client = createClient<DemoFunctions>({ values });
 const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
 ```
 
-An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
+An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Temporal's types come with the client.
 
 **Sent:** a Temporal value in the arguments or a body goes as the text PostgreSQL reads, as core's pool sends it: years before 1 as BC (`0044-03-15 BC`), a negative duration signed by part (`PT-2H`; PostgreSQL refuses `-PT2H`), a `ZonedDateTime` with its offset.
 

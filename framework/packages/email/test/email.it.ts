@@ -114,6 +114,17 @@ test('ub.send_email: text and HTML, from email.from, sent after the transaction 
   assert.equal(mail!.HTML.trim(), '<p>Hi <b>there</b></p>');
 });
 
+test("without email(), the backend's log says that the accounts' emails wait", async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'log', (line: string) => void lines.push(line));
+  for (const features of [[auth()], [auth(), jobs(), email()]]) {
+    await (await start({ env: database.env(), features })).close();
+  }
+  const said = lines.filter((line) => line.includes('no email() feature'));
+  assert.equal(said.length, 1, lines.join('\n'));
+  assert.match(said[0]!, /a forgotten password.* wait until .*docs\/features\/email\.md/);
+});
+
 test('auth templates render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
   const server = await start({
     env: {

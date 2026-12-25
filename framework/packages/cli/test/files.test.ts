@@ -29,7 +29,12 @@ test('repeatables: the next multiple of 10 in their group', () => {
 });
 
 test('each kind: its folder, its group and a starting content', () => {
-  assert.equal(plan('migration', 'add invoices', ['V3__x.sql']).fileName, 'V4__add_invoices.sql');
+  const migration = plan('migration', 'add invoices', ['V3__x.sql']);
+  assert.equal(migration.fileName, 'V4__add_invoices.sql');
+  // How to write a table of users' rows, as a comment: nothing runs until something is written.
+  assert.match(migration.content, /owner_id .* REFERENCES ub\.users .*[^]*ENABLE ROW LEVEL SECURITY[^]*CREATE POLICY/);
+  assert.match(migration.content, /docs\/get-started\/first-table\.md/);
+  assert.deepEqual(migration.content.split('\n').filter((line) => line !== '' && !line.startsWith('--')), []);
   const fn = plan('function', 'list invoices', ['R__2_020_x.sql']);
   assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__2_030_list_invoices.sql']);
   assert.match(fn.content, /CREATE OR REPLACE FUNCTION fn\.list_invoices\(\)/);
@@ -57,7 +62,7 @@ test('creates the file in the project, once per name', () => {
     const project = findProject(join(dir, 'unobase'));
 
     assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
-    assert.equal(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), '');
+    assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- /);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
     // A missing folder is created; a new environment gets its own file (none in unobase.yaml), so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');

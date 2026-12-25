@@ -28,12 +28,12 @@ function commands(file: string): [string, string][] {
 }
 
 for (const file of ['README.md', 'framework/packages/cli/README.md']) {
-  test(`${file}: the unobase commands in unobase/, the others in the project folder`, () => {
+  test(`${file}: the unobase commands in unobase/, the others in the project folder or its frontend/`, () => {
     const run = commands(file);
     assert.ok(run.some(([, command]) => command.startsWith('npx unobase init')), 'it has a quick start');
     for (const [cwd, command] of run) {
-      const where = /(^|\s)npx unobase /.test(command) ? 'unobase' : command.startsWith('mkdir') ? cwd : '.';
-      assert.equal(cwd, where, `${command}: run in ${cwd}`);
+      const where = /(^|\s)npx unobase /.test(command) ? ['unobase'] : command.startsWith('mkdir') ? [cwd] : ['.', 'frontend'];
+      assert.ok(where.includes(cwd), `${command}: run in ${cwd}`);
     }
   });
 }

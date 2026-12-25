@@ -635,6 +635,12 @@ jobs:
               --//registry.local:4873/:_authToken=local
           done
 
+      # First, on a machine without a project: the README's ports are a first project's.
+      - name: The README's quick start and "Your first table", typed word for word, their page in a browser
+        run: |
+          npx playwright install --with-deps chromium
+          node tools/quick-start.ts "$RUNNER_TEMP/quick-start"
+
       - name: NestJS on native Node HTTP without Express or Fastify
         working-directory: ${{ runner.temp }}
         run: |

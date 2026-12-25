@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
+import { DOCS } from './docs.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
@@ -296,8 +297,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
     buildApp(backend, features, publicRoutes);
   } catch (e) {
+    const error = await startupError(e, db, config);
     await close().catch(() => {});
-    throw e;
+    throw error;
   }
 
   const onError = createErrorHandler(config.devMode);
@@ -320,7 +322,12 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
       for (const feature of features) await feature.start?.(backend);
       const needsServer = features.find((feature) => feature.listening);
-      if (!server && needsServer) throw new Error('Unobase: ' + needsServer.name + ' needs an HTTP server at startup');
+      if (!server && needsServer) {
+        throw new Error(
+          `Unobase: ${needsServer.name} needs the HTTP server: create it, then await unobase.start(server), then ` +
+            `server.listen(…) (${DOCS}/get-started/backend.md#native-startup)`,
+        );
+      }
       for (const feature of features) {
         if (server) await feature.listening?.(backend, server);
         await feature.ready?.(backend);
@@ -333,8 +340,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       if (publicRoutes.length) log('routes without a login: [' + publicRoutes.join(', ') + ']');
       ready = true;
     } catch (e) {
+      const error = await startupError(e, db, config);
       await close().catch(() => {});
-      throw e;
+      throw error;
     }
   };
 
@@ -428,16 +436,36 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */
+/** Node's and postgres.js's codes when nothing answers (Docker takes a connection and closes it). */
+const UNREACHABLE = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'CONNECTION_CLOSED',
+  'CONNECT_TIMEOUT',
+]);
+
 function connectionError(e: unknown, config: UnobaseConfig): Error | null {
   const code = (e as { code?: unknown }).code;
   const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
-  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EAI_AGAIN') {
+  if (typeof code === 'string' && UNREACHABLE.has(code)) {
     return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: unobase up`, { cause: e });
   }
   if (code === '28P01' || code === '28000' || code === '3D000') {
     return new Error(`Unobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
   }
   return null;
+}
+
+/** Why a feature didn't start: the database, when it is what doesn't answer, not another server (S3, the login server). */
+async function startupError(e: unknown, db: Db, config: UnobaseConfig): Promise<unknown> {
+  if (!connectionError(e, config)) return e;
+  return db.sql`SELECT 1`.then(
+    () => e,
+    (cause: unknown) => connectionError(cause, config) ?? e,
+  );
 }
 
 function log(message: string): void {

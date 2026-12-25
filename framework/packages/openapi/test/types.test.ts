@@ -78,6 +78,8 @@ test('row interfaces and the function map, as the client expects them', () => {
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed \`| null\`.
 
+/// <reference lib="esnext.temporal" />
+
 export interface OtherStatusRow {}
 
 export interface PointRow {
