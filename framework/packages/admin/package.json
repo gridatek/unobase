@@ -1,6 +1,6 @@
 {
   "name": "@unobase/admin",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Unobase admin feature: the admin API at /api/admin/, for users with the admin role.",
   "license": "MIT",

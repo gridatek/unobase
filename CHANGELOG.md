@@ -2,7 +2,7 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
-## Unreleased
+## 0.14.0 (2026-12-25)
 
 ### Breaking: Better Auth's own endpoints
 
