@@ -74,7 +74,7 @@ Most hosts can do it, for example:
 | Cloudflare | A Worker or Origin Rules sending `/api/*` to the backend |
 | Your own nginx or Caddy | `proxy_pass` (nginx) or `reverse_proxy` (Caddy) for `/api/`, the path kept as it is, with the WebSocket upgrade and no buffering |
 
-Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work).
+Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work). Serve the browser over HTTP/2 when the app uses events ([why](../features/realtime.md#infrastructure)).
 
 **Behind a proxy** (any of these, a load balancer, a tunnel), the backend sees the proxy's address, not the browser's. Name the header where the proxy puts the browser's, `backend.client-address-header` (`cf-connecting-ip` behind Cloudflare), so that the limits per address count each browser apart ([login-server.md](../auth/login-server.md#limits-per-address)).
 

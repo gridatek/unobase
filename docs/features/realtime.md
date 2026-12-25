@@ -200,13 +200,14 @@ room.presence;                             // the members now; client.realtime.c
 Events:
 
 - **One stream** for all the channels with a handler; adding or removing a channel reconnects it with the new list, from the last position.
-- **Reconnects** after a network error or when the backend ends the stream (1 s, then doubling up to 30 s), with `Last-Event-ID`: missed events are replayed.
+- **Reconnects** after a network error or when the backend ends the stream (1 s, then doubling up to 30 s), with `Last-Event-ID`: missed events are replayed. So it does after a minute without anything, not even a ping: the connection is dead (another network, a computer that slept).
+- **A handler that throws** stops neither the others nor the stream: its error is in the console. Its event isn't sent again. The same for live channels.
 - **Sessions:** logging out closes the stream; logging in reopens it for the handlers still registered (from now, not from the old position). Cookie mode and token mode work the same (the stream is read with `fetch`).
 
 Live channels:
 
 - **One socket** for all the channels; joined once the backend answers `ready`, and joined again after a reconnect (1 s, then doubling up to 30 s). A refused channel isn't joined again until `channel()` is called again.
-- **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` or `4403` close stops it and reaches `client.realtime.onError` (`unauthorized`, `two_factor_required`).
+- **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. In external mode, an access token about to expire is refreshed first. A `4401` or `4403` close stops it and reaches `client.realtime.onError` (`unauthorized`, `two_factor_required`).
 - **The second step:** once passed with Better Auth's client ([`client.authOptions`](../get-started/client.md#logging-in-better-auths-client)), what was refused for it opens, the socket and the stream.
 - **Heartbeat:** a `ping` every 25 seconds; no `pong` within 10 seconds means the connection is dead: it reconnects.
 - **Presence:** the members are replaced at each join and cleared while disconnected (`onPresence` is called with the empty list), so they are never stale.
@@ -230,6 +231,7 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realt
 
 ## Infrastructure
 
+- **HTTP/2 for the browser**, which HTTPS hosts and proxies usually have (nginx: `http2 on;`). Over HTTP/1.1 a browser opens at most 6 connections to a site, and each tab's events stream holds one: with 6 tabs open, the site no longer answers.
 - **A proxy in front of the backend** (nginx, a CDN): `/api/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/api/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
 - **Angular dev server:** `/api` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /api/realtime/events` is in the fixed spec (`text/event-stream`, and its error answers), and `GET /api/realtime/socket` (the upgrade). [The messages](#messages) are JSON Schemas there.
