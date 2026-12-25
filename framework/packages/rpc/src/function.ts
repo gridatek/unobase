@@ -21,10 +21,22 @@ export interface RpcFunction {
 
 export interface RpcArg {
   name: string;
+  /** As SQL writes it: `integer`, `text[]`, `public.sale`. */
   type: string;
-  /** PostgreSQL's category of its type (`pg_type.typcategory`), of its elements' for an array: S text, N number… */
-  category?: string;
+  value: ValueType;
   hasDefault: boolean;
+}
+
+/** What a type is made of, a domain being the type under it: which JSON it takes, and whether a query string holds it. */
+export interface ValueType {
+  /** `text`, `jsonb`, `uuid`… */
+  name: string;
+  /** PostgreSQL's category of the type (`pg_type.typcategory`): S text, N number, B boolean… */
+  category: string;
+  /** A list's elements. */
+  element?: ValueType;
+  /** A composite type's fields. */
+  fields?: ReadonlyMap<string, ValueType>;
 }
 
 /** The methods a function can answer (docs/get-started/backend.md, "Endpoints"). */
@@ -38,20 +50,31 @@ const READING = new Set<RpcMethod>(['GET', 'QUERY']);
 const QUERY_STRING_CATEGORIES = new Set(['S', 'N', 'B', 'D', 'T', 'E']);
 
 /**
- * The methods a function answers, from the `@method` hint of its comment, on a line of its own (`@method get, query`):
- * the first is its main one. No hint: POST. GET and QUERY only read, so they need a STABLE or IMMUTABLE function
- * (`volatility`: `pg_proc.provolatile`, i, s or v); GET takes its arguments from the query string, so simple types
- * only. What can't be answered is left out, with the reason.
+ * The methods a function answers, from the `@method` hint of its comment, on a line of its own (`@method get, query`),
+ * once: the first is its main one. No hint, or one that isn't written so: POST. GET and QUERY only read, so they need a
+ * STABLE or IMMUTABLE function (`volatility`: `pg_proc.provolatile`, i, s or v); GET takes its arguments from the query
+ * string, so simple types only. What can't be answered is left out, with the reason.
  */
 export function methodsOf(fn: { comment: string | null; volatility: string; args: readonly RpcArg[] }): {
   methods: RpcMethod[];
   problems: string[];
 } {
-  const hint = /(?:^|\n)@method[ \t]+([^\n]*)/.exec(fn.comment ?? '');
-  if (!hint) return { methods: ['POST'], problems: [] };
+  const lines = (fn.comment ?? '').split(/\r?\n/).filter((line) => /^[ \t]*@method/.test(line));
+  if (lines.length === 0) return { methods: ['POST'], problems: [] };
+  if (lines.length > 1) {
+    const problem = `@method is written ${lines.length} times: keep one; until then, the function answers POST`;
+    return { methods: ['POST'], problems: [problem] };
+  }
+  const words = /^@method[ \t]+(\S.*)$/.exec(lines[0]!)?.[1];
+  if (words === undefined) {
+    const problem =
+      `"${lines[0]}" is not the hint: write @method and its methods (@method get, post), at the start of its line; ` +
+      'the function answers POST';
+    return { methods: ['POST'], problems: [problem] };
+  }
   const methods: RpcMethod[] = [];
   const problems: string[] = [];
-  for (const word of hint[1]!.split(/[\s,]+/).filter(Boolean)) {
+  for (const word of words.split(/[\s,]+/).filter(Boolean)) {
     const method = word.toUpperCase() as RpcMethod;
     const at = `@method ${word.toLowerCase()}`;
     if (!(RPC_METHODS as readonly string[]).includes(method)) {
@@ -63,7 +86,7 @@ export function methodsOf(fn: { comment: string | null; volatility: string; args
       problems.push(`${at}: GET and QUERY only read, so the function must be STABLE or IMMUTABLE`);
       continue;
     }
-    const complex = method === 'GET' ? fn.args.find((arg) => !inQueryString(arg)) : undefined;
+    const complex = method === 'GET' ? fn.args.find((arg) => !inQueryString(arg.value)) : undefined;
     if (complex) {
       problems.push(
         `${at}: its arguments come from the query string (text, numbers, booleans, dates, uuids, enums, arrays of them), ` +
@@ -111,9 +134,44 @@ export function bodySizeOf(comment: string | null): { maxBodySizeKb?: number; pr
   };
 }
 
-/** Whether a query string can carry the argument: a simple type, or an array of one. */
-function inQueryString(arg: RpcArg): boolean {
-  return QUERY_STRING_CATEGORIES.has(arg.category ?? '') || arg.type.replace(/\[\]$/, '') === 'uuid';
+/** Whether a query string can carry the value: a simple type, or a list of one. */
+function inQueryString(type: ValueType): boolean {
+  const { name, category, element } = type;
+  return element ? !element.fields && inQueryString(element) : QUERY_STRING_CATEGORIES.has(category) || name === 'uuid';
+}
+
+/** A list may hold lists, as deep as PostgreSQL's arrays go. */
+const MAX_DIMENSIONS = 6;
+
+/**
+ * What is wrong with a value for its type, after its name (` must be string`, `.0.quantity must be number`), or null: its
+ * JSON type only (docs/database/types.md), said as for the routes that openapi.yaml describes. PostgreSQL reads the value
+ * itself. A text is right for every type but a list and a row: numbers past what JavaScript holds, a query string's values.
+ */
+function valueProblem(type: ValueType, value: unknown, dimension = 1): string | null {
+  // null is NULL.
+  if (value === null || isJson(type)) return null;
+  if (type.element) {
+    if (!Array.isArray(value)) return ' must be array';
+    // The first item says whether they are lists, as for PostgreSQL.
+    const nested = Array.isArray(value[0]) && dimension < MAX_DIMENSIONS && !isJson(type.element);
+    for (const [index, item] of value.entries()) {
+      const problem = nested ? valueProblem(type, item, dimension + 1) : valueProblem(type.element, item);
+      if (problem) return `.${index}${problem}`;
+    }
+    return null;
+  }
+  if (type.fields) {
+    if (typeof value !== 'object' || Array.isArray(value)) return ' must be object';
+    for (const [name, item] of Object.entries(value)) {
+      const field = type.fields.get(name);
+      const problem = field ? valueProblem(field, item) : ' is unknown';
+      if (problem) return `.${name}${problem}`;
+    }
+    return null;
+  }
+  const takes = { N: 'number', B: 'boolean' }[type.category] ?? 'string';
+  return typeof value === 'string' || typeof value === takes ? null : ` must be ${takes}`;
 }
 
 /** Quotes an identifier: `my"name` becomes `"my""name"`. */
@@ -121,71 +179,69 @@ function ident(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-/** Quotes a string literal: `it's` becomes `'it''s'`. */
-function literal(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-/** The JSON request body, bound as the only parameter. Cast to text first so postgres.js sends it as is. */
-const BODY = 'CAST(CAST($1 AS text) AS jsonb)';
-
 export function isVoid(fn: RpcFunction): boolean {
   return !fn.returnsSet && fn.returnType === 'void';
 }
 
+/** The JSON body as columns, one per argument, of its type: PostgreSQL's own conversion. JSON null is NULL. */
+function argumentsSql(args: readonly RpcArg[]): string {
+  // The body is the only parameter: a text first, so that postgres.js sends it as it is.
+  const columns = args.map((arg) => `${ident(arg.name)} ${isJsonList(arg) ? 'jsonb' : arg.type}`);
+  return `jsonb_to_record(CAST(CAST($1 AS text) AS jsonb)) AS args(${columns.join(', ')})`;
+}
+
+const isJson = (type: ValueType): boolean => type.name === 'json' || type.name === 'jsonb';
+/** A list of any JSON: PostgreSQL would read a list among its elements as another dimension. */
+const isJsonList = (arg: RpcArg): boolean => !!arg.value.element && isJson(arg.value.element);
+
+function argumentSql(arg: RpcArg): string {
+  const column = `args.${ident(arg.name)}`;
+  if (!isJsonList(arg)) return column;
+  const elements = `ARRAY(SELECT nullif(item, 'null') FROM jsonb_array_elements(${column}) AS item)`;
+  return `CASE WHEN ${column} IS NOT NULL THEN CAST(${elements} AS ${arg.type}) END`;
+}
+
 /**
- * The SQL call, e.g. `fn."create_project"("project_name" => CAST(… AS text))`. Values are read from the JSON body.
- * Only provided arguments are passed, so SQL defaults apply to the others.
+ * The call, e.g. `fn."create_project"("project_name" => args."project_name")`: one row, one column, the result as JSON
+ * text (nothing useful for void functions). Only the arguments given are passed, so SQL defaults apply to the others.
  */
-function callSql(fn: RpcFunction, provided: ReadonlySet<string>): string {
-  const params = fn.args
-    .filter((arg) => provided.has(arg.name))
-    .map((arg) => `${ident(arg.name)} => ${valueExpression(arg)}`)
-    .join(', ');
-  return `fn.${ident(fn.name)}(${params})`;
-}
-
-function valueExpression(arg: RpcArg): string {
-  const key = literal(arg.name);
-  if (arg.type === 'json' || arg.type === 'jsonb') {
-    return `CAST((${BODY} -> ${key}) AS ${arg.type})`;
-  }
-  if (arg.type.endsWith('[]')) {
-    return `CAST(ARRAY(SELECT jsonb_array_elements_text(${BODY} -> ${key})) AS ${arg.type})`;
-  }
-  return `CAST((${BODY} ->> ${key}) AS ${arg.type})`;
-}
-
-/** The full query: one row, one column, the result as JSON text (nothing useful for void functions). */
-export function querySql(fn: RpcFunction, provided: ReadonlySet<string>): string {
-  const call = callSql(fn, provided);
-  if (isVoid(fn)) {
-    return `SELECT ${call}`;
-  }
+export function querySql(fn: RpcFunction, given: ReadonlySet<string>): string {
+  const args = fn.args.filter((arg) => given.has(arg.name));
+  const call = `fn.${ident(fn.name)}(${args.map((arg) => `${ident(arg.name)} => ${argumentSql(arg)}`).join(', ')})`;
+  const from = args.length > 0 ? [argumentsSql(args)] : [];
   if (fn.returnsSet) {
-    return `SELECT CAST(coalesce(jsonb_agg(to_jsonb(r)), CAST('[]' AS jsonb)) AS text) FROM ${call} AS r`;
+    // The rows' name is no column's: `r` would be the column r of rows that have one.
+    const rows = [...from, `${call} AS "the row"`].join(', ');
+    return `SELECT CAST(coalesce(jsonb_agg(to_jsonb("the row")), CAST('[]' AS jsonb)) AS text) FROM ${rows}`;
   }
   // One value, a row included: called as a value, so a function that returns no row gives SQL NULL, JSON null. (In
   // FROM, it would give one row of NULL columns: an object whose fields are all null.)
-  return `SELECT CAST(to_jsonb(${call}) AS text)`;
+  const value = isVoid(fn) ? call : `CAST(to_jsonb(${call}) AS text)`;
+  return `SELECT ${value}${from.length > 0 ? ` FROM ${from[0]}` : ''}`;
 }
 
-/** The problem with the provided arguments (unknown or missing ones), or null. */
-export function argumentProblem(
-  fn: RpcFunction,
-  provided: ReadonlySet<string>,
-): { code: string; message: string } | null {
+/** Reads one argument only: fails as the call does, when it's the one PostgreSQL can't read. */
+export function readingSql(arg: RpcArg): string {
+  return `SELECT ${argumentSql(arg)} FROM ${argumentsSql([arg])}`;
+}
+
+/** The problem with the arguments given: an unknown one, a missing one, one of another JSON type; or null. */
+export function argumentProblem(fn: RpcFunction, given: Readonly<Record<string, unknown>>): { code: string; message: string } | null {
   const names = new Set(fn.args.map((arg) => arg.name));
-  const unknown = [...provided].filter((name) => !names.has(name)).sort();
+  const unknown = Object.keys(given).filter((name) => !names.has(name)).sort();
   if (unknown.length > 0) {
     return { code: 'unknown_argument', message: `Unknown argument(s): ${unknown.join(', ')}` };
   }
   const missing = fn.args
-    .filter((arg) => !arg.hasDefault && !provided.has(arg.name))
+    .filter((arg) => !arg.hasDefault && !Object.hasOwn(given, arg.name))
     .map((arg) => arg.name)
     .sort();
   if (missing.length > 0) {
     return { code: 'missing_argument', message: `Missing argument(s): ${missing.join(', ')}` };
+  }
+  for (const arg of fn.args) {
+    const problem = Object.hasOwn(given, arg.name) ? valueProblem(arg.value, given[arg.name]) : null;
+    if (problem) return { code: 'invalid_input', message: arg.name + problem };
   }
   return null;
 }

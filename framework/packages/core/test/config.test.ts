@@ -19,6 +19,7 @@ test('every value from the settings: none in the code', () => {
   assert.equal(config.environment, 'local');
   assert.equal(config.port, 3000);
   assert.equal(config.maxBodySizeKb, 1024);
+  assert.equal(config.functionTimeoutSeconds, 30);
   assert.deepEqual(config.db, {
     host: 'localhost',
     port: 5432,
@@ -220,6 +221,16 @@ test('email: security none with a login only on this machine: elsewhere it sends
   assert.equal(server('smtp.example.com', 'starttls').email.smtp.security, 'starttls');
 });
 
+test('backend.function-timeout-seconds: from 1 second to an hour', () => {
+  assert.equal(loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': '3600' }).functionTimeoutSeconds, 3600);
+  for (const value of ['0', '3601', '1.5', '30s']) {
+    assert.throws(
+      () => loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': value }),
+      new RegExp(`backend\\.function-timeout-seconds must be a number of seconds \\(1 to 3600\\), got: ${value}`),
+    );
+  }
+});
+
 test('backend.max-body-size-kb: from 1 KB to 100 MB', () => {
   assert.equal(loadConfig({ ...REQUIRED, 'backend.max-body-size-kb': '102400' }).maxBodySizeKb, 102400);
   for (const value of ['0', '102401', '1.5', '1mb']) {
@@ -304,6 +315,7 @@ test('every problem is listed at once: each value not given, named (the code has
         'db.ssl is required',
         'backend.port is required',
         'backend.max-body-size-kb is required',
+        'backend.function-timeout-seconds is required',
         'db.host is required',
         'db.port must be a port number, got: abc',
         'db.name is required',

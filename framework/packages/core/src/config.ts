@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { isOrigin } from './cors.ts';
-import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
+import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS } from './settings.ts';
 
 export { ConfigError, type Env } from './settings.ts';
 
@@ -85,6 +85,8 @@ export interface UnobaseConfig {
   port: number;
   /** `backend.max-body-size-kb`: the largest body of the framework's routes and of the described ones, from 1 to 102400 KB. */
   maxBodySizeKb: number;
+  /** `backend.function-timeout-seconds`: how long a SQL function called at `/api/rpc` may run, from 1 to 3600 seconds. */
+  functionTimeoutSeconds: number;
   /**
    * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`: the pages logins and the links in emails go to
    * (`/login`, `/reset-password`, docs/auth/authentication.md). Required.
@@ -572,6 +574,13 @@ export function loadConfig(
     environment,
     port: int('backend.port'),
     maxBodySizeKb: range('backend.max-body-size-kb', undefined, BODY_SIZE_KB.minimum, BODY_SIZE_KB.maximum, 'a number of KB'),
+    functionTimeoutSeconds: range(
+      'backend.function-timeout-seconds',
+      undefined,
+      FUNCTION_TIMEOUT_SECONDS.minimum,
+      FUNCTION_TIMEOUT_SECONDS.maximum,
+      'a number of seconds',
+    ),
     appUrl,
     backendUrl,
     clientAddressHeader,

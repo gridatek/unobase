@@ -9,15 +9,21 @@ type Say = (name: string, json: string) => void;
 
 /**
  * The results of the SQL functions, checked against the schemas their types are made from (docs/database/openapi.md,
- * "Hints"): PostgreSQL holds no function to a hint. What doesn't fit is said in the log, once; the answer is the same.
+ * "Hints"): PostgreSQL holds no function to a hint. What doesn't fit is said in the log, once; the answer is the same,
+ * also when the check itself fails (the database doesn't answer): the next call tries again.
  */
 export function resultsCheck(db: Db, functions: FunctionRegistry): (name: string, json: string) => Promise<void> {
   let read: { functions: unknown; say: Promise<Say> } | undefined;
   return async (name, json) => {
-    // Another list after a migration, whose hints may have changed.
-    const current = await functions.all();
-    if (read?.functions !== current) read = { functions: current, say: readHints(db, functions) };
-    (await read.say)(name, json);
+    try {
+      // Another list after a migration, whose hints may have changed.
+      const current = await functions.all();
+      if (read?.functions !== current) read = { functions: current, say: readHints(db, functions) };
+      (await read.say)(name, json);
+    } catch (e) {
+      read = undefined;
+      console.warn(`Unobase: fn.${name}'s result wasn't checked: ${(e as Error).message}`);
+    }
   };
 }
 

@@ -26,7 +26,7 @@ export type DriverSql = postgres.Sql;
  *
  * Settings are transaction-local: they are wiped at commit or rollback, before the connection returns to the pool.
  */
-/** What SQL knows of the request's session, besides its user. */
+/** What SQL knows of the request's session, besides its user; and whether its caller is still there. */
 export interface AsUserOptions {
   /** The session passed a second step, for `ub.two_factor()` (docs/auth/two-factor.md). */
   twoFactor?: boolean;
@@ -35,6 +35,8 @@ export interface AsUserOptions {
    * (`app.roles`, a JSON array). Null or absent: the roles of `ub.users`.
    */
   roles?: readonly string[] | null;
+  /** The request's: once it aborts, work still waiting for a connection doesn't start. */
+  signal?: AbortSignal;
 }
 
 export interface Db {
@@ -175,7 +177,8 @@ export function createDriverPool(config: UnobaseConfig['db']): DriverSql {
 
 /** Wraps an existing pool (for example one created by tests). */
 export function dbFor(sql: Sql): Db {
-  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> => sql.begin(work) as Promise<T>;
+  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>, signal?: AbortSignal): Promise<T> =>
+    sql.begin(work).signal(signal) as Promise<T>;
 
   return {
     sql,
@@ -192,7 +195,7 @@ export function dbFor(sql: Sql): Db {
           }
         }
         return work(tx);
-      }),
+      }, options?.signal),
     asSystem: (work) => transaction(work),
     close: () => sql.end({ timeout: 5 }),
   };

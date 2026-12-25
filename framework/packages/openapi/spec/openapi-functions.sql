@@ -1,5 +1,4 @@
 -- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /api/openapi.json in dev mode.
--- Every backend runs this same query, so they all serve the same document.
 --
 -- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
 -- whether visitors may call it without a login, and its own limit for its body, if any
@@ -16,6 +15,7 @@
 --   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number (decimal: $2);
 --   boolean -> boolean; with $2, timestamp -> string local-date-time, time -> string time, interval -> string duration;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
+--   an argument whose default is NULL -> its type or null;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
 -- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
@@ -128,11 +128,10 @@ WITH RECURSIVE
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
   ),
-  -- A domain stands for its base type.
+  -- A domain stands for its base type, through the domains it is made of.
   resolved AS (
-    SELECT t.oid AS type_oid, CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END AS target
+    SELECT nd.type_oid, CAST(pg_basetype(nd.type_oid) AS oid) AS target
     FROM needed nd
-    JOIN pg_type t ON t.oid = nd.type_oid
   ),
   -- The schema of every needed type.
   schema_of AS (
@@ -152,7 +151,7 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.text, '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
@@ -169,22 +168,25 @@ WITH RECURSIVE
                      CASE WHEN pg_input_is_valid(m[3], 'jsonb') THEN CAST(m[3] AS jsonb)
                           ELSE jsonb_build_object('description', 'Not JSON: the @schema in this comment')
                      END)
-            FROM regexp_matches(c.comment, '(^|\n)@schema[ \t]+([a-z_][a-z0-9_]*)[ \t]+(\{[^\n]*)', 'g') AS m
+            FROM regexp_matches(c.text, '(^|\n)@schema[ \t]+([a-z_][a-z0-9_]*)[ \t]+(\{[^\n]*)', 'g') AS m
            ) AS column_schemas
     FROM (
-      SELECT raw_comment AS comment FROM fn
-      UNION
-      SELECT coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
-      FROM pg_type t WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
-      UNION
-      SELECT col_description(a.attrelid, a.attnum)
-      FROM pg_type t
-      JOIN pg_attribute a ON a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
-      WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
+      SELECT k.comment, replace(k.comment, E'\r\n', E'\n') AS text
+      FROM (
+        SELECT raw_comment AS comment FROM fn
+        UNION
+        SELECT coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
+        FROM pg_type t WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
+        UNION
+        SELECT col_description(a.attrelid, a.attnum)
+        FROM pg_type t
+        JOIN pg_attribute a ON a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
+      ) k
+      WHERE k.comment IS NOT NULL
     ) c
-    CROSS JOIN LATERAL regexp_match(c.comment, '(^|\n)@not-null([ \t][^\n]*)?(\n|$)') AS nn
-    CROSS JOIN LATERAL regexp_match(c.comment, '(^|\n)@schema[ \t]+(\{[^\n]*)') AS sc
-    WHERE c.comment IS NOT NULL
+    CROSS JOIN LATERAL regexp_match(c.text, '(^|\n)@not-null([ \t][^\n]*)?(\n|$)') AS nn
+    CROSS JOIN LATERAL regexp_match(c.text, '(^|\n)@schema[ \t]+(\{[^\n]*)') AS sc
   ),
   -- Tables and composite types: shared schemas. Every column is present in the JSON (null when NULL), so all are
   -- required; columns without NOT NULL (or @not-null on the type) may be null.
@@ -230,7 +232,7 @@ WITH RECURSIVE
              'type', 'string',
              'enum', coalesce((SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
                               CAST('[]' AS jsonb)),
-             'description', nullif(btrim(regexp_replace(obj_description(t.oid, 'pg_type'), '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
+             'description', nullif(btrim(regexp_replace(replace(obj_description(t.oid, 'pg_type'), E'\r\n', E'\n'), '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -240,6 +242,10 @@ WITH RECURSIVE
     SELECT fn.oid,
            a.name,
            s.schema,
+           -- In a body: null too when its default is NULL, which says that the function takes it.
+           CASE WHEN s.schema <> CAST('{}' AS jsonb) AND pg_get_function_arg_default(fn.oid, CAST(a.pos AS integer)) ~ '^NULL(::|$)'
+                THEN jsonb_build_object('anyOf', jsonb_build_array(s.schema, jsonb_build_object('type', 'null')))
+                ELSE s.schema END AS body_schema,
            a.pos <= fn.arg_count - fn.default_count AS required,
            a.pos
     FROM fn
@@ -289,7 +295,7 @@ WITH RECURSIVE
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(
                  'type', 'object',
                  'properties', coalesce(
-                   (SELECT jsonb_object_agg(args.name, args.schema) FROM args WHERE args.oid = fn.oid),
+                   (SELECT jsonb_object_agg(args.name, args.body_schema) FROM args WHERE args.oid = fn.oid),
                    CAST('{}' AS jsonb)),
                  'required', (SELECT jsonb_agg(args.name ORDER BY args.pos) FROM args WHERE args.oid = fn.oid AND args.required),
                  'additionalProperties', false))))),
@@ -318,7 +324,8 @@ WITH RECURSIVE
                '404', jsonb_build_object('$ref', '#/components/responses/FunctionNotFound'),
                '409', jsonb_build_object('$ref', '#/components/responses/FunctionConflict'),
                '413', jsonb_build_object('$ref', '#/components/responses/PayloadTooLarge'),
-               '500', jsonb_build_object('$ref', '#/components/responses/InternalError')))) AS operation
+               '500', jsonb_build_object('$ref', '#/components/responses/InternalError'),
+               '504', jsonb_build_object('$ref', '#/components/responses/FunctionTimeout')))) AS operation
     FROM fn
     JOIN pg_type rt ON rt.oid = fn.ret
     LEFT JOIN hints h ON h.comment = fn.raw_comment

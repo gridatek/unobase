@@ -5,7 +5,7 @@ import type { AddressInfo, Socket } from 'node:net';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { CurrentUser, Db } from '@unobase/core';
+import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import type { FoundSession } from '@unobase/core/internal';
 import WebSocket from 'ws';
 
@@ -15,7 +15,7 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
   const COUNT = 4000;
   let found!: (session: FoundSession) => void;
   const session = new Promise<FoundSession>((resolve) => (found = resolve));
-  const hub = new LiveHub({} as Db, { session: () => session }, 'session');
+  const hub = new LiveHub({} as Db, { session: () => session }, { auth: { cookieName: 'session' } } as UnobaseConfig);
   const server = createServer().listen(0);
   hub.attach(server);
   let connection!: Socket;

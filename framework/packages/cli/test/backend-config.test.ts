@@ -45,7 +45,7 @@ test('init writes the backend section: its URL and its config folder, in unobase
   }
   // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
   // reads only the config.yaml backend-config writes there.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}max-body-size-kb: 1024 .*\n {2}config-dir: \.\.\/backend +#/m);
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}max-body-size-kb: 1024 .*\n {2}function-timeout-seconds: 30 .*\n {2}config-dir: \.\.\/backend +#/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 

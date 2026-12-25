@@ -7,6 +7,7 @@ export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   'backend.url': 'https://app.example.com',
   'backend.port': '3000',
   'backend.max-body-size-kb': '1024',
+  'backend.function-timeout-seconds': '30',
   'db.host': 'localhost',
   'db.port': '5432',
   'db.name': 'demo',

@@ -60,6 +60,13 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 `ub.auth_email(kind text, link text, details jsonb)` ([authentication.md](docs/auth/authentication.md#email-texts)): the third argument was the login code, it is now everything the templates have. Write `details ->> 'code'` instead of `code`. `unobase migrate` warns about the old form.
 
+### Breaking: a SQL function has a time limit
+
+A slow function held its connection to the database until it ended, even after its caller had left: ten of them, and the backend answered nobody. A call to `/api/rpc` now has a limit ([backend.md](docs/get-started/backend.md#how-long-a-function-may-run)): past it, `504 timeout`, and nothing is changed. When the caller leaves, the function is stopped too.
+
+- **To add to `unobase.yaml`,** under `backend`: `function-timeout-seconds: 30`, or the time you want, up to an hour.
+- **Longer work** is a background job.
+
 ### Breaking: no admin page, only its routes
 
 Unobase has no page of its own any more: an admin is part of your app, in your framework and your design. `admin()` gives your backend the routes ([admin.md](docs/features/admin.md)), and `projects/angular` has every page of the old admin, to copy.
@@ -86,6 +93,8 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 ### Changed
 
+- **A SQL function's argument takes the JSON of its type** ([backend.md](docs/get-started/backend.md#arguments-and-results)): an object or a list given for a `text` is a `400`, no longer its JSON as a text. The errors name the argument: `height: invalid input syntax for type integer: "tall"`. Composite types, lists of them, lists of lists and domains over lists work. `null` is `NULL` for every type, and typed so for an argument whose default is `NULL`: run `unobase types`.
+- **A division by zero in your SQL** is a `500`, in the backend's log, no longer the caller's `400`.
 - **Newer libraries.** The packages ask for at least the versions we test: hono 5, nodemailer 11, better-auth 1.7.32, postgres 4.3, and Nx 24.2 for the plugin. In a Hono backend, `c.req.json()` is `unknown` now: write `c.req.json<{ name: string }>()` ([Hono's guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)). nodemailer refuses a malformed address it used to repair: check `email.from`.
 - **Flyway 13.15,** and newer RustFS, Mailpit and Keycloak on your machine: `unobase migrate` downloads Flyway once more, `unobase up` the images.
 
@@ -95,6 +104,15 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 ### Fixed
 
+- **A page on another subdomain could act for your user:** browsers send it the session cookie, and the SQL functions and your routes took it. It counts from your app's pages only now ([deployment](docs/deploy/README.md#b-the-api-on-its-own-origin)).
+- **SQL functions** at `/api/rpc`:
+  - **A result with a column named `r`** gave that column instead of the rows.
+  - **`char(2)` and `bit(4)` arguments** were cut to their first character.
+  - **Startup said nothing:** the list of the functions and the warnings about their hints came with the first call. A misspelled, indented or repeated `@method` had no warning at all.
+  - **An error answered to a `GET`** didn't tell a shared cache to keep it apart, nor did a `GET` allowed from another origin.
+  - **In dev mode,** a connection lost while the backend checked a result made every later call fail until a restart, and `db-reset` could leave the old list of functions.
+  - **A domain over another domain of numbers** was typed `string`, and the hints of a comment with Windows line endings showed in the API's documentation.
+  - **A value given twice in a query string,** for an argument that is no list, was the first one without a word. It is a `400` now, as is a body nested too deeply (it was a `500`).
 - **Realtime lost events:** when their number gained a digit (from 99 to 100, from 999 to 1000), the later ones were sent first and the others dropped. They are read in the order of the numbers now, not of their texts.
 - **A role that requires two-factor** ([two-factor.md](docs/auth/two-factor.md#requiring-it)) didn't stop a session without its second step from using the live channels: the socket closes with `4403` now. Once the code is given, the client opens its connections again.
 - **A page that stopped reading its events** (a phone asleep, a stopped tab) was never disconnected, and the backend kept all it missed in memory. It is, after 1000 events, and gets the rest when it comes back.

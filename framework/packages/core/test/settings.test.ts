@@ -376,6 +376,7 @@ environments:
     'backend.url',
     'backend.port',
     'backend.max-body-size-kb',
+    'backend.function-timeout-seconds',
     'db.port',
     'db.migration-password',
     'db.ssl',
@@ -419,6 +420,7 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
       url: ${url}
       port: ${port}
       max-body-size-kb: 1024
+      function-timeout-seconds: 30
     db:
       host: ${host}
       port: ${port + 1}

@@ -1,7 +1,7 @@
 import { ApiError, type Db } from '@unobase/core';
 import { errorBody, type RouteInfo, type Router, sqlOptions } from '@unobase/core/internal';
 
-import { argumentProblem, isVoid, querySql, RPC_METHODS, type RpcFunction } from './function.ts';
+import { argumentProblem, isVoid, querySql, readingSql, RPC_METHODS, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
 
 /**
@@ -12,8 +12,10 @@ import type { FunctionRegistry } from './registry.ts';
  *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
  * (`?n=2&tags=a&tags=b`). The call runs as the current user, whom `ub.user_id()` gives (null for an anonymous visitor):
- * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL parses the body and writes the result as JSON, so both
- * backends answer byte for byte the same.
+ * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL reads the values and writes the
+ * result as JSON: numbers stay exact.
+ *
+ * A call runs `timeoutSeconds` at most (504), and as long as its caller waits for it.
  *
  * A project route on `/api/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
@@ -22,10 +24,11 @@ export function rpcRoutes(
   app: Router,
   registry: FunctionRegistry,
   db: Db,
-  { projectRoutes, loginRequired, checkResult }: {
+  { projectRoutes, loginRequired, checkResult, timeoutSeconds }: {
     projectRoutes: () => RouteInfo[];
     loginRequired: boolean;
     checkResult: ((name: string, json: string) => Promise<void>) | undefined;
+    timeoutSeconds: number;
   },
 ): void {
   /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
@@ -37,6 +40,11 @@ export function rpcRoutes(
     if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/api/rpc/${name}`)) {
       await next();
       return undefined;
+    }
+    // A GET answer may be cached, an error too: never a user's by a shared cache, and apart by session.
+    if (method === 'GET') {
+      c.header('Vary', 'Cookie, Authorization', { append: true });
+      if (c.get('user')) c.header('Cache-Control', 'private');
     }
     const fn = await registry.find(name);
     if (!fn) {
@@ -57,74 +65,125 @@ export function rpcRoutes(
     // transaction does. A link on another site can't make the user's browser change data (the cookie is SameSite=Lax).
     const reading = method === 'GET' || method === 'QUERY';
     const maxBytes = fn.maxBodySizeKb === undefined ? undefined : fn.maxBodySizeKb * 1024;
-    const json = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : await bodyArguments(c.req.text(maxBytes));
+    const { json, given } =
+      method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : bodyArguments(await c.req.text(maxBytes));
+    const problem = argumentProblem(fn, given);
+    if (problem) {
+      throw ApiError.badRequest(problem.code, problem.message);
+    }
 
-    const call = db.asUser(
-      c.get('user')?.id ?? null,
-      async (sql) => {
-        if (reading) await sql.unsafe('SET TRANSACTION READ ONLY');
-        // PostgreSQL reads the argument names: invalid JSON fails here as invalid_input (22P02).
-        const [{ keys }] = (await sql.unsafe(
-          `SELECT CASE WHEN jsonb_typeof(b) = 'object' THEN ARRAY(SELECT jsonb_object_keys(b)) END AS keys
-         FROM (SELECT CAST(CAST($1 AS text) AS jsonb) AS b) AS x`,
-          [json],
-        )) as unknown as [{ keys: string[] | null }];
-        if (keys === null) {
-          throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
-        }
-        const provided = new Set(keys);
-        const problem = argumentProblem(fn, provided);
-        if (problem) {
-          throw ApiError.badRequest(problem.code, problem.message);
-        }
-        // The body ($1) appears in the SQL only when arguments are passed: PostgreSQL refuses an unused parameter
-        // whose type it cannot infer.
-        const params = provided.size > 0 ? [json] : [];
-        const rows = (await sql.unsafe(querySql(fn, provided), params).values()) as unknown as unknown[][];
-        return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
-      },
-      sqlOptions(c),
-    );
+    const { signal } = c.req.raw;
+    const asCaller: AsCaller = (work) =>
+      db.asUser(
+        c.get('user')?.id ?? null,
+        async (sql) => {
+          await sql.unsafe(`${reading ? 'SET TRANSACTION READ ONLY; ' : ''}SET LOCAL statement_timeout = '${timeoutSeconds}s'`);
+          return work(async (text, params) => (await sql.unsafe(text, params).values().signal(signal)) as unknown as unknown[][]);
+        },
+        { ...sqlOptions(c), signal },
+      );
+    const names = new Set(Object.keys(given));
     let result: string | null;
     try {
-      result = await call;
-    } catch (e) {
-      // 25006: a write in a read-only transaction.
-      if (!reading || (e as { code?: string }).code !== '25006') throw e;
-      const others = methods.filter((m) => m !== 'GET' && m !== 'QUERY');
-      // The client only sees the 405: the log says what to fix, in the function's comment, once.
-      if (!warned.has(name)) {
-        warned.add(name);
-        console.warn(`Unobase: fn.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
+      // The body ($1) is in the SQL only when arguments are passed: PostgreSQL refuses a parameter it doesn't use.
+      const rows = await asCaller((query) => query(querySql(fn, names), names.size > 0 ? [json] : []));
+      result = isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
+    } catch (error) {
+      // Nobody waits for the answer: PostgreSQL stopped the function, or it never started.
+      if (signal.aborted) return c.body(null, 499);
+      const e = error as DatabaseError;
+      if (reading && e.code === '25006') {
+        // A write in a read-only transaction.
+        const others = methods.filter((m) => m !== 'GET' && m !== 'QUERY');
+        // The client only sees the 405: the log says what to fix, in the function's comment, once.
+        if (!warned.has(name)) {
+          warned.add(name);
+          console.warn(`Unobase: fn.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
+        }
+        return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
       }
-      return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
+      // 57014 from PostgreSQL's own check, not a function's RAISE: statement_timeout.
+      if (e.code === '57014' && e.routine === 'ProcessInterrupts') {
+        const time = `${timeoutSeconds} second${timeoutSeconds === 1 ? '' : 's'}`;
+        console.warn(
+          `Unobase: fn.${name} took more than ${time} (backend.function-timeout-seconds): make it faster, or a background job (docs/features/jobs.md)`,
+        );
+        throw new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
+      }
+      // Without a `where`, no function was running: the arguments, or the function's SQL as part of the call's.
+      if (!e.where && e.code === '54001') {
+        throw ApiError.badRequest('invalid_body', 'The request body is nested too deeply');
+      }
+      if (!e.where && /^2[23]/.test(e.code ?? '')) {
+        const arg = await unreadable(asCaller, fn.args.filter((arg) => names.has(arg.name)), json, e);
+        if (arg) e.message = `${arg.name}: ${e.message}`;
+      }
+      throw e;
     }
     if (result !== null) await checkResult?.(name, result);
 
-    // A GET answer may be cached: never a user's by a shared cache, and apart by session.
-    const headers: Record<string, string> = method === 'GET' ? { Vary: 'Cookie, Authorization' } : {};
-    if (method === 'GET' && c.get('user')) headers['Cache-Control'] = 'private';
     if (isVoid(fn)) {
-      return c.body(null, 204, headers);
+      return c.body(null, 204);
     }
-    return c.body(result ?? 'null', 200, { ...headers, 'Content-Type': 'application/json' });
+    return c.body(result ?? 'null', 200, { 'Content-Type': 'application/json' });
   });
 }
 
-/** The arguments of a JSON body: an empty one is none. */
-async function bodyArguments(text: Promise<string>): Promise<string> {
-  const body = await text;
-  return body.trim() === '' ? '{}' : body;
+/** Runs queries as the caller, in a transaction, while the caller is there. */
+type AsCaller = <T>(work: (query: (text: string, params: string[]) => Promise<unknown[][]>) => Promise<T>) => Promise<T>;
+
+/** The argument whose value gives this error: PostgreSQL says what it can't read, not where it was. */
+async function unreadable(asCaller: AsCaller, args: readonly RpcArg[], json: string, error: Error): Promise<RpcArg | undefined> {
+  let read: RpcArg | undefined;
+  try {
+    await asCaller(async (query) => {
+      // The body itself first: its error is no argument's.
+      await query('SELECT CAST(CAST($1 AS text) AS jsonb) IS NULL', [json]);
+      for (read of args) await query(readingSql(read), [json]);
+    });
+  } catch (failure) {
+    if ((failure as Error).message === error.message) return read;
+  }
+  return undefined;
 }
 
-/** The arguments of GET, from the query string, as JSON: an array argument from its repeated parameter. */
-function queryArguments(fn: RpcFunction, params: URLSearchParams): string {
-  const values: Record<string, string | string[] | null> = {};
-  for (const key of new Set(params.keys())) {
-    const arg = fn.args.find((a) => a.name === key);
-    // An empty array: its name with no value (`?tags=`), which a query string can't say otherwise.
-    const all = params.getAll(key);
-    values[key] = arg?.type.endsWith('[]') ? (all.length === 1 && all[0] === '' ? [] : all) : params.get(key);
+/** What a PostgreSQL error says of itself, as postgres.js gives it. */
+type DatabaseError = Error & { code?: string; routine?: string; where?: string };
+
+/** The arguments of a call: as they were sent, for PostgreSQL, and read, to check their names and JSON types. */
+interface Arguments {
+  json: string;
+  given: Record<string, unknown>;
+}
+
+/** The arguments of a JSON body: an empty one is none. */
+function bodyArguments(body: string): Arguments {
+  const json = body.trim() === '' ? '{}' : body;
+  let given: unknown;
+  try {
+    given = JSON.parse(json);
+  } catch {
+    throw ApiError.badRequest('invalid_input', 'invalid input syntax for type json');
   }
-  return JSON.stringify(values);
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) {
+    throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
+  }
+  return { json, given: given as Record<string, unknown> };
+}
+
+/** The arguments of GET, from the query string: a list from its repeated parameter. */
+function queryArguments(fn: RpcFunction, params: URLSearchParams): Arguments {
+  // fromEntries: any name is one of its own (`__proto__`).
+  const given = Object.fromEntries(
+    [...new Set(params.keys())].map((name) => {
+      const all = params.getAll(name);
+      if (fn.args.find((arg) => arg.name === name)?.value.element) {
+        // An empty list: its name with no value (`?tags=`), which a query string can't say otherwise.
+        return [name, all.length === 1 && all[0] === '' ? [] : all];
+      }
+      if (all.length > 1) throw ApiError.badRequest('invalid_input', `${name} must be given once`);
+      return [name, all[0]];
+    }),
+  );
+  return { json: JSON.stringify(given), given };
 }

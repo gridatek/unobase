@@ -83,7 +83,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // Its configuration: the name; local has its ports, the next free ones, written one by one.
   const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
   assert.equal(config['project'], 'shop');
-  assert.deepEqual(config['backend'], { url: 'https://shop.example.com', port: '${PORT:3000}', 'max-body-size-kb': '1024', 'config-dir': '../backend' });
+  assert.deepEqual(config['backend'], { url: 'https://shop.example.com', port: '${PORT:3000}', 'max-body-size-kb': '1024', 'function-timeout-seconds': '30', 'config-dir': '../backend' });
   assert.match(
     read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,

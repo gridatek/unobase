@@ -29,7 +29,7 @@ export function realtimeRoutes(
   app.get('/api/realtime/events', async (c) => {
     const user = requireUser(c);
     // Checked again while the stream is open: a session, not an API key.
-    const token = readToken(c, config.auth.cookieName);
+    const token = readToken(c, config);
     if (!token) throw ApiError.unauthorized();
     // Client names (as sent back in each event) → stored names.
     const names = parseChannels(c.req.query('channels'));

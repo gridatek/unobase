@@ -47,7 +47,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   // It comes back here (its callbackURL); the session it opened, from the cookie, becomes a one-time code for the
   // frontend, which exchanges it at /api/auth/one-time-token/verify.
   app.get('/api/auth/providers/finish', async (c) => {
-    const code = await auth.oneTimeCode(readToken(c, config.cookieName));
+    const code = await auth.oneTimeCode(readToken(c, unobase));
     if (code === null) {
       return c.redirect(`${unobase.appUrl}/login?error=no_session`, 302);
     }

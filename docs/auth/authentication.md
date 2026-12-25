@@ -194,7 +194,7 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
   - Only the password is locked: a code by email, a passkey and a login provider still work, and who is logged in stays so.
   - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
-- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`. Clients that aren't browsers send none.
+- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 

@@ -371,7 +371,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
 
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use(async (c, next) => {
-    const token = readToken(c, config.auth.cookieName);
+    const token = readToken(c, config);
     const allowsRefused = features.some((feature) => feature.allowsRefusedToken?.(c.req.path));
     // Better Auth's own endpoints read an API key themselves: read here too, each call would count twice.
     const headers = allowsRefused ? undefined : c.req.raw.headers;

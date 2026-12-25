@@ -103,11 +103,12 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
-| The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing or an unknown one |
+| The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing one, an unknown one, or one of another JSON type |
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
+| At most `backend.function-timeout-seconds` | No limit: `SET LOCAL statement_timeout` in your transaction gives one to its queries |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
 | `SECURITY DEFINER`, for everyone's rows | `unobase.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |

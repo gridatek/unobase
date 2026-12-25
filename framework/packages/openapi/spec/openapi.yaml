@@ -351,6 +351,7 @@ paths:
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
     get:
       tags: [rpc]
       operationId: callFunctionGet
@@ -374,6 +375,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
     query:
       tags: [rpc]
       operationId: callFunctionQuery
@@ -395,6 +397,7 @@ paths:
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
     put:
       tags: [rpc]
       operationId: callFunctionPut
@@ -416,6 +419,7 @@ paths:
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
     patch:
       tags: [rpc]
       operationId: callFunctionPatch
@@ -437,6 +441,7 @@ paths:
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
     delete:
       tags: [rpc]
       operationId: callFunctionDelete
@@ -458,6 +463,7 @@ paths:
         '409': { $ref: '#/components/responses/FunctionConflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '504': { $ref: '#/components/responses/FunctionTimeout' }
 
   /api/realtime/events:
     get:
@@ -851,8 +857,8 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     FunctionBadRequest:
       description: |
-        `invalid_body` (not a JSON object), `unknown_argument`, `missing_argument`, `invalid_input` (a value
-        PostgreSQL rejects: bad data or a constraint), `function_error` (`RAISE EXCEPTION` in the function) or the
+        `invalid_body` (not a JSON object, or nested too deeply), `unknown_argument`, `missing_argument`,
+        `invalid_input` (a value of another type than its argument's, named, or that a constraint refuses), `function_error` (`RAISE EXCEPTION` in the function) or the
         function's own code (`USING ERRCODE = 'SH001'`: `SH001`)
       content:
         application/json:
@@ -879,6 +885,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
       description: '`payload_too_large`: the request body is over `backend.max-body-size-kb`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    FunctionTimeout:
+      description: '`timeout`: the function took more than `backend.function-timeout-seconds`; it was stopped, and changed nothing'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1020,6 +1031,7 @@ components:
         - missing_file
         - not_found
         - payload_too_large
+        - timeout
         - two_factor_required
         - unauthorized
         - unavailable

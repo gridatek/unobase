@@ -104,6 +104,7 @@ export function frameworkTests(
       COMMENT ON FUNCTION fn.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
       CREATE FUNCTION fn.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
       COMMENT ON FUNCTION fn.small_filter(text) IS '@max-body-size-kb 1';
+      CREATE FUNCTION fn.slow() RETURNS void LANGUAGE sql AS $$ SELECT pg_sleep(20) $$;
       CREATE FUNCTION fn.taken() RETURNS void LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'Name taken' USING ERRCODE = 'unique_violation', CONSTRAINT = 'things_name_key'; END $$;`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
@@ -379,6 +380,21 @@ export function frameworkTests(
     } finally {
       agent.destroy();
     }
+  });
+
+  test(`${framework}: a caller who leaves: the SQL function is stopped`, async () => {
+    const running = async () =>
+      (await db.owner`SELECT count(*)::int AS n FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%"slow"%' AND pid <> pg_backend_pid()`)[0]!.n;
+    const until = async (n: number) => {
+      for (let i = 0; i < 100 && (await running()) !== n; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(await running(), n);
+    };
+    const leave = new AbortController();
+    const slow = call('/api/rpc/slow', { method: 'POST', signal: leave.signal });
+    await until(1);
+    leave.abort();
+    await assert.rejects(slow);
+    await until(0);
   });
 
   test(`${framework}: a limit of its own, larger or smaller: @max-body-size-kb in SQL, x-max-body-size-kb in openapi.yaml`, async () => {

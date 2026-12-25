@@ -68,7 +68,7 @@ becomes:
       '403': { $ref: '#/components/responses/Forbidden' }
 ```
 
-- **Which functions:** exactly the ones exposed at `/api/rpc` (same rules: `fn` schema, no overloads, named input arguments only, not from an extension).
+- **Which functions:** exactly the ones exposed at `/api/rpc` (same rules: `fn` schema, no overloads, named input arguments only, of real types, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS public.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.

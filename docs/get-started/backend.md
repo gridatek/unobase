@@ -140,7 +140,8 @@ COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@meth
 | `POST`, `PUT`, `PATCH`, `DELETE` | A JSON body | any |
 
 - **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed, and the backend's log names the function.
-- **Cache:** a `GET` answer says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
+- **Anything else on that line** (`@methods get`, no method, spaces before it) isn't the hint, nor is the hint written twice: the function answers `POST`, and the backend warns at startup.
+- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
 - **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method, `QUERY`'s too (OpenAPI 3.2, [openapi.md](../database/openapi.md)).
 - **Moved to code:** a route on the same method and path replaces the function for that method.
@@ -158,16 +159,43 @@ COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
 - **A route of yours** has the same in `openapi.yaml`, functions moved to code included ([openapi.md](../database/openapi.md#arguments-checked)).
 
-**`/api/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`).
+### Arguments and results
 
-Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
+PostgreSQL reads the arguments' values, and writes the result. An argument takes the JSON of its type:
+
+| Its type | In JSON |
+|---|---|
+| `text`, a date, a time, `uuid`, an enum… | A string |
+| `integer`, `numeric`… | A number, or its text: `"9007199254740993.1"` stays exact |
+| `boolean` | `true`, `false` |
+| A list: `text[]`, `integer[][]` | An array, of arrays for `[][]` |
+| A composite type | An object of its fields; a missing one is `NULL` |
+| `json`, `jsonb` | Anything |
+| A domain | As the type under it |
+
+- **`null` is `NULL`,** whatever the type. An argument left out has its SQL default.
+- **Another JSON type** answers `400 invalid_input`, naming the value: `{"name": ["Ada"]}` → `name must be string`, or `lines.0.quantity must be number`. So does a value PostgreSQL can't read, with its message: `height: invalid input syntax for type integer: "tall"`.
+- **An unknown or a missing argument** answers `400` (`unknown_argument`, `missing_argument`), an unknown function `404`.
+- **The result:** a row → an object, or `null` when there is none; `SETOF` → an array; `RETURNS TABLE (…)` → an array of objects of its columns, or of values for one column; a scalar → its value; `void` → `204`.
+
+### How long a function may run
+
+At most `backend.function-timeout-seconds` (30 in a new project): past it, PostgreSQL stops the function, which changed nothing, and the call answers `504 timeout`. The backend's log names the function. Without a limit, a few slow calls would hold every connection of `db.pool-size`, and the others would wait.
+
+- **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
+- **Longer work** is a [background job](../features/jobs.md), which has no such limit.
+- **Your own routes** have no limit from Unobase, functions moved to code included. In a transaction, `SET LOCAL statement_timeout = '30s'` gives one to its queries.
+
+### What is exposed
+
+The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
 A function can move to code at any time: a route on the same `/api/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub.send_email()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
 - **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions and your `publicRoutes` are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
-- **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
+- **Exposed functions** are read from the catalog when the backend starts, which lists them in its log. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` or `db-reset` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 - **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework, and for the JSON body of your own routes that `openapi.yaml` describes ([your framework's limit](#frameworks) applies after it). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)). In NestJS, your app's unknown paths keep Nest's 404.
@@ -183,9 +211,10 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/api/rp
 | `PERFORM ub.require_role('admin')` without the [role](../auth/authentication.md#roles), `RAISE EXCEPTION … USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
 | A unique constraint: the value is already there | `23505` | 409 `conflict` |
 | An exclusion constraint: the value overlaps another (two bookings of the same slot) | `23P01` | 409 `conflict` |
-| Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
+| Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid), but not a division by zero | `23…`, `22…` | 400 `invalid_input` |
 | `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001'` | your own | 400 `SH001`, the code itself |
-| Anything else: a bug in the SQL, a deadlock, a timeout | | 500 `internal_error`, logged. The message only in dev mode |
+| A function called at `/api/rpc` runs [too long](#how-long-a-function-may-run) | | 504 `timeout`, logged |
+| Anything else: a bug in the SQL (a division by zero), a deadlock | | 500 `internal_error`, logged. The message only in dev mode |
 
 **Your own codes** let a frontend tell your errors apart without reading the message. A code is five digits or capital letters. Start yours with a letter from I to Z (the SQL standard keeps A to H for itself), and check that PostgreSQL doesn't use its first two characters ([its list](https://www.postgresql.org/docs/current/errcodes-appendix.html)): `SH001` works, `P0010` and `XX001` stay a 500.
 

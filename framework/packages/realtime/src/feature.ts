@@ -22,8 +22,7 @@ export function realtime(): Feature {
       // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       const hub = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
-      const live = new LiveHub(db, sessions, config.auth.cookieName);
-      live.allowOrigins(config.cors.origins);
+      const live = new LiveHub(db, sessions, config);
       sessionEvents.onLogout((key) => {
         hub.closeSession(key);
         live.closeSession(key);

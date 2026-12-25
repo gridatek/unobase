@@ -60,7 +60,8 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `P0002` (no data found: raised with this code, or `INTO STRICT` without a row): 404 `not_found`
  * - `23505` (a unique constraint: the value is already there) and `23P01` (an exclusion constraint: an overlapping
  *   booking): 409 `conflict`
- * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`
+ * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`; not `22012` (a division by zero):
+ *   the SQL's mistake, not the caller's
  * - a code of the project's own (`USING ERRCODE = 'SH001'`, in a class PostgreSQL doesn't use): 400, the code itself
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
@@ -101,7 +102,7 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
     const name = (e as { constraint_name?: unknown }).constraint_name;
     return { status, body: typeof name === 'string' && name ? { ...body, constraint: name } : body };
   }
-  if (state?.startsWith('22')) {
+  if (state?.startsWith('22') && state !== '22012') {
     return json(400, 'invalid_input', e.message);
   }
   if (state !== null && isOwnCode(state)) {

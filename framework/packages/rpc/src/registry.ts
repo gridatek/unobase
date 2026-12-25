@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import { bodySizeOf, methodsOf, publicOf, type RpcArg, type RpcFunction } from './function.ts';
+import { bodySizeOf, methodsOf, publicOf, type RpcArg, type RpcFunction, type ValueType } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -10,15 +10,13 @@ const QUERY = `
          CAST(p.proargmodes AS text[])               AS arg_modes,
          p.pronargs                                  AS arg_count,
          p.pronargdefaults                           AS default_count,
-         ARRAY(SELECT format_type(a.oid, NULL)
+         -- -1: without a length, but as a name that means the type. (NULL: char(2) is character, which means char(1).)
+         ARRAY(SELECT format_type(a.oid, -1)
                FROM unnest(CAST(p.proargtypes AS oid[])) WITH ORDINALITY AS a(oid, pos)
                ORDER BY a.pos)                       AS arg_types,
-         -- Each argument's type category, its elements' for an array (whether a query string can carry it: GET).
-         ARRAY(SELECT CAST(coalesce(e.typcategory, t2.typcategory) AS text)
+         ARRAY(SELECT CAST(CAST(pg_basetype(a.oid) AS oid) AS text)
                FROM unnest(CAST(p.proargtypes AS oid[])) WITH ORDINALITY AS a(oid, pos)
-               JOIN pg_type t2 ON t2.oid = a.oid
-               LEFT JOIN pg_type e ON e.oid = t2.typelem AND t2.typcategory = 'A'
-               ORDER BY a.pos)                       AS arg_categories,
+               ORDER BY a.pos)                       AS arg_values,
          CAST(p.provolatile AS text)                 AS volatility,
          obj_description(p.oid, 'pg_proc')           AS comment
   FROM pg_proc p
@@ -29,6 +27,43 @@ const QUERY = `
     AND NOT EXISTS (SELECT 1 FROM pg_depend d
                     WHERE d.classid = CAST('pg_proc' AS regclass) AND d.objid = p.oid AND d.deptype = 'e')
   ORDER BY p.proname`;
+
+/** The types of the arguments, and those they are made of: a list's elements, a composite type's fields. Domains: the type under them. */
+const TYPES = `
+  WITH RECURSIVE used(oid) AS (
+    SELECT CAST(pg_basetype(a.oid) AS oid)
+    FROM pg_proc p, unnest(CAST(p.proargtypes AS oid[])) AS a(oid)
+    WHERE p.pronamespace = CAST('fn' AS regnamespace)
+    UNION
+    SELECT CAST(pg_basetype(part.oid) AS oid)
+    FROM used
+    JOIN pg_type t ON t.oid = used.oid
+    CROSS JOIN LATERAL (
+      SELECT t.typelem WHERE t.typcategory = 'A'
+      UNION ALL
+      SELECT a.atttypid FROM pg_attribute a WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
+    ) AS part(oid)
+  )
+  SELECT CAST(t.oid AS text)                                                     AS id,
+         t.typname                                                               AS name,
+         CAST(t.typcategory AS text)                                             AS category,
+         t.typtype = 'p'                                                         AS pseudo,
+         CASE WHEN t.typcategory = 'A'
+              THEN CAST(CAST(pg_basetype(t.typelem) AS oid) AS text) END         AS element,
+         (SELECT jsonb_object_agg(a.attname, CAST(CAST(pg_basetype(a.atttypid) AS oid) AS text))
+          FROM pg_attribute a
+          WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped) AS fields
+  FROM used
+  JOIN pg_type t ON t.oid = used.oid`;
+
+interface TypeRow {
+  id: string;
+  name: string;
+  category: string;
+  pseudo: boolean;
+  element: string | null;
+  fields: Record<string, string> | null;
+}
 
 interface CatalogRow {
   name: string;
@@ -41,7 +76,8 @@ interface CatalogRow {
   arg_count: number;
   default_count: number;
   arg_types: string[];
-  arg_categories: string[];
+  /** The ids of the types under them (TYPES). */
+  arg_values: string[];
   /** i (immutable), s (stable) or v (volatile: it may change data). */
   volatility: string;
   comment: string | null;
@@ -51,12 +87,12 @@ interface CatalogRow {
  * The functions exposed at `POST /api/rpc/<name>`: every function in the `fn` schema, except
  * functions that belong to an extension.
  *
- * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, and functions returning
- * a pseudo-type other than `void` (e.g. `trigger`). `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
+ * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, those of a pseudo-type
+ * (`anyelement`), and functions returning a pseudo-type other than `void` (e.g. `trigger`). `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
  *
  * The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest entry of
- * Flyway's history table; when a migration ran since the last load, it reloads the list. So after
- * `unobase migrate`, new and changed functions are exposed without restarting the backend.
+ * Flyway's history tables; when another migration ran since the last load, it reloads the list. So after
+ * `unobase migrate` or `unobase db-reset`, new and changed functions are exposed without restarting the backend.
  * Outside dev mode the list is read once (`checkIntervalMs: null`): a deploy restarts the backend.
  */
 export class FunctionRegistry {
@@ -65,7 +101,7 @@ export class FunctionRegistry {
   readonly #db: Db;
   readonly #checkIntervalMs: number | null;
   #functions: Map<string, RpcFunction> | undefined;
-  #version = -1;
+  #version = '';
   #checkedAt = 0;
   #checking: Promise<Map<string, RpcFunction>> | undefined;
 
@@ -93,14 +129,13 @@ export class FunctionRegistry {
   }
 
   async #check(): Promise<Map<string, RpcFunction>> {
-    // The last Flyway runs: a row is added to a history table each time a migration or a repeatable script is
-    // applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
+    // The last Flyway runs: a row is added to a history table each time a migration or a repeatable script is applied,
+    // the framework's or the project's. With its time: a database made again has the same number of them.
     const [{ version }] = (await this.#db.sql`
-      SELECT CAST(
-        (SELECT coalesce(max(installed_rank), 0) FROM ub.flyway_schema_history)
-        + (SELECT coalesce(max(installed_rank), 0) FROM public.flyway_schema_history) AS integer) AS version`) as unknown as [
-      { version: number },
-    ];
+      SELECT concat_ws(' ',
+        (SELECT concat_ws(' ', installed_rank, installed_on) FROM ub.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1),
+        (SELECT concat_ws(' ', installed_rank, installed_on) FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1)
+      ) AS version`) as unknown as [{ version: string }];
     if (!this.#functions || version !== this.#version) {
       this.#functions = await this.#load();
       this.#version = version;
@@ -110,7 +145,10 @@ export class FunctionRegistry {
   }
 
   async #load(): Promise<Map<string, RpcFunction>> {
-    const rows = await this.#db.asSystem((sql) => sql.unsafe<CatalogRow[]>(QUERY));
+    const { rows, types } = await this.#db.asSystem(async (sql) => ({
+      rows: await sql.unsafe<CatalogRow[]>(QUERY),
+      types: typesOf(await sql.unsafe<TypeRow[]>(TYPES)),
+    }));
     const counts = new Map<string, number>();
     for (const row of rows) {
       counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
@@ -119,7 +157,7 @@ export class FunctionRegistry {
     const result = new Map<string, RpcFunction>();
     const skipped = new Set<string>();
     for (const row of rows) {
-      const candidate = toFunction(row);
+      const candidate = toFunction(row, types);
       const problem = counts.get(row.name)! > 1 ? 'overloaded name' : candidate.problem;
       if (problem) {
         if (!skipped.has(row.name)) {
@@ -138,7 +176,20 @@ export class FunctionRegistry {
   }
 }
 
-function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
+type Types = ReadonlyMap<string, ValueType & { pseudo: boolean }>;
+
+/** The types by id, each with its parts. */
+function typesOf(rows: readonly TypeRow[]): Types {
+  const types = new Map(rows.map(({ id, name, category, pseudo }) => [id, { name, category, pseudo } as ValueType & { pseudo: boolean }]));
+  for (const { id, element, fields } of rows) {
+    const type = types.get(id)!;
+    if (element) type.element = types.get(element);
+    if (fields) type.fields = new Map(Object.entries(fields).map(([name, field]) => [name, types.get(field)!]));
+  }
+  return types;
+}
+
+function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?: string } {
   const modes = row.arg_modes;
   if (modes && modes.some((mode) => mode !== 'i' && mode !== 't')) {
     return { problem: 'OUT, INOUT or VARIADIC arguments are not supported' };
@@ -156,10 +207,15 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
     if (!name) {
       return { problem: 'all arguments must have a name' };
     }
+    const type = row.arg_types[i]!;
+    const value = types.get(row.arg_values[i]!)!;
+    if (value.pseudo) {
+      return { problem: `${name} has the pseudo-type ${type}` };
+    }
     args.push({
       name,
-      type: row.arg_types[i]!,
-      category: row.arg_categories[i]!,
+      type,
+      value,
       hasDefault: i >= row.arg_count - row.default_count,
     });
   }

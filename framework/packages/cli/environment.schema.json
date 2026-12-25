@@ -48,6 +48,14 @@
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
+        "function-timeout-seconds": {
+          "description": "How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 3600 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
         "client-address-header": {
           "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
           "type": ["string", "number", "boolean"]
