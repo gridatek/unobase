@@ -20,6 +20,7 @@ backend:
   url: https://demo.example.com
   port: ${PORT:3000}
   max-body-size-kb: 1024
+  function-timeout-seconds: 30
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 db:
   host: db.example.com

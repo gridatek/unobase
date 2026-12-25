@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-import type { AsUserOptions, CurrentUser, Db } from '@unobase/core';
-import { type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
+import type { AsUserOptions, CurrentUser, Db, UnobaseConfig } from '@unobase/core';
+import { cookieCounts, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import {
@@ -113,7 +113,7 @@ class Connection {
 export class LiveHub {
   readonly #db: Db;
   readonly #sessions: Sessions;
-  readonly #cookieName: string;
+  readonly #config: UnobaseConfig;
   readonly #authMs: number;
   readonly #idleMs: number;
   readonly #checkMs: number;
@@ -125,24 +125,15 @@ export class LiveHub {
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
   #detach?: () => void;
-  #allowedOrigins = new Set<string>();
 
-  constructor(db: Db, sessions: Sessions, cookieName: string, timing: LiveTiming = {}) {
+  constructor(db: Db, sessions: Sessions, config: UnobaseConfig, timing: LiveTiming = {}) {
     this.#db = db;
     this.#sessions = sessions;
-    this.#cookieName = cookieName;
+    this.#config = config;
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
     this.#presenceMs = timing.presenceMs ?? 20_000;
-  }
-
-  /**
-   * The origins whose sockets may log in with the session cookie, besides the backend's own: config.cors.origins
-   * (`cors-origins`' and `frontend.url`'s, docs/deploy/README.md).
-   */
-  allowOrigins(origins: readonly string[]): void {
-    this.#allowedOrigins = new Set(origins);
   }
 
   /** Accepts WebSocket upgrades on `/api/realtime/socket`; leave other paths to the application's upgrade listeners. */
@@ -215,11 +206,11 @@ export class LiveHub {
         });
     });
 
-    // Logged in when it opens: Authorization header (non-browser clients), or the session cookie from the same origin
-    // or an allowed frontend.
+    // Logged in when it opens: Authorization header (non-browser clients), or the session cookie, from the app's pages.
     connection.queue = connection.queue.then(async () => {
+      const { origin, host } = request.headers;
       const token =
-        bearer(request) ?? (cookieOrigin(request, this.#allowedOrigins) ? cookie(request, this.#cookieName) : null);
+        bearer(request) ?? (cookieCounts(origin, host, this.#config) ? cookie(request, this.#config.auth.cookieName) : null);
       if (token && (await this.#login(connection, token))) return;
       setTimeout(() => {
         if (!connection.user) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
@@ -631,19 +622,4 @@ function cookie(request: IncomingMessage, name: string): string | null {
     }
   }
   return null;
-}
-
-/**
- * A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin and the
- * allowed frontends.
- */
-function cookieOrigin(request: IncomingMessage, allowed: ReadonlySet<string>): boolean {
-  const origin = request.headers.origin;
-  if (!origin) return true; // not a browser
-  if (allowed.has(origin)) return true;
-  try {
-    return new URL(origin).host === request.headers.host;
-  } catch {
-    return false;
-  }
 }

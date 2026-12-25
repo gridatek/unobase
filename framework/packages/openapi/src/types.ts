@@ -376,7 +376,6 @@ function json(content: Content | undefined): Schema | undefined {
   return content?.['application/json']?.schema;
 }
 
-/** The TypeScript source: row interfaces, the function map and the project's endpoints, in a stable order. */
 /**
  * The project's TypeScript types (`unobase types`, docs/database/types.md), the same in its frontend and its backend:
  * every table, view, composite type and enum of `document` (openapi-functions.sql with all of them), the exposed

@@ -136,6 +136,24 @@ test("a @max-body-size-kb that isn't one size: the function keeps the setting's 
   ]);
 });
 
+test('a database made again (db-reset), with as many scripts: the list is read again', async () => {
+  const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: 0 });
+  const names = async () => (await registry.find('added_later'))?.args.map((arg) => arg.name);
+  assert.deepEqual(await names(), ['amount']);
+  writeFileSync(
+    join(folder, 'functions', 'R__9_000_added_later.sql'),
+    'CREATE OR REPLACE FUNCTION fn.added_later(total integer)\nRETURNS integer LANGUAGE sql STABLE AS $$ SELECT total $$;\n',
+  );
+  const rank = async () => (await db.owner`SELECT max(installed_rank)::int AS n FROM public.flyway_schema_history`)[0]!.n;
+  const before = await rank();
+  await db.owner.unsafe('DROP SCHEMA fn CASCADE; DROP SCHEMA ub CASCADE; DROP SCHEMA public CASCADE');
+  await db.migrate(folder);
+  // As many as before: the script changed once above.
+  await db.owner`UPDATE public.flyway_schema_history SET installed_rank = ${before} WHERE installed_rank = (SELECT max(installed_rank) FROM public.flyway_schema_history)`;
+  assert.equal(await rank(), before);
+  assert.deepEqual(await names(), ['total']);
+});
+
 test('dev mode off (no check interval): the list is read once', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();

@@ -79,6 +79,15 @@ before(async () => {
     CREATE FUNCTION fn.mood_of(m public.spec_mood) RETURNS public.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
     CREATE TYPE public.spec_nothing AS ENUM ();
     CREATE FUNCTION fn.nothing_of() RETURNS public.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::public.spec_nothing $$;`);
+  // An argument whose default is NULL, a domain over a domain, a comment with Windows' line ends.
+  await db.owner.unsafe(`
+    CREATE DOMAIN public.spec_count AS integer CHECK (value >= 0);
+    CREATE DOMAIN public.spec_stock AS public.spec_count;
+    CREATE FUNCTION fn.set_due(id integer, due date DEFAULT NULL, stock public.spec_stock DEFAULT 1, label text DEFAULT 'NULL')
+      RETURNS public.spec_stock STABLE LANGUAGE sql AS $$ SELECT stock $$;
+    COMMENT ON FUNCTION fn.set_due IS E'Sets it.\\r\\n@method post, get\\r\\n@public\\r\\n';
+    CREATE FUNCTION fn.windows(meta jsonb DEFAULT NULL) RETURNS TABLE (a integer, b jsonb) STABLE LANGUAGE sql AS $$ SELECT 1, '{}'::jsonb $$;
+    COMMENT ON FUNCTION fn.windows IS E'Reads.\\r\\nTwo lines.\\r\\n@not-null a, b\\r\\n@schema b {"type": "object"}\\r\\n@public';`);
   // numeric, in a function (the public document) and a partitioned table (unobase types: one interface, not one a partition).
   await db.owner.unsafe(`
     CREATE FUNCTION fn.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
@@ -156,8 +165,10 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/api/rpc/read_tags',
     '/api/rpc/search_it',
     '/api/rpc/set_avatar',
+    '/api/rpc/set_due',
     '/api/rpc/settings',
     '/api/rpc/tagged',
+    '/api/rpc/windows',
   ]);
 });
 
@@ -481,6 +492,8 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual(remove.responses['404'], { $ref: '#/components/responses/FunctionNotFound' });
   assert.deepEqual(remove.responses['409'], { $ref: '#/components/responses/FunctionConflict' });
   assert.deepEqual(remove.responses['413'], { $ref: '#/components/responses/PayloadTooLarge' });
+  assert.deepEqual(remove.responses['504'], { $ref: '#/components/responses/FunctionTimeout' });
+  assert.ok(doc.components.responses.FunctionTimeout);
   assert.ok(doc.components.responses.PayloadTooLarge);
   // Its own limit (@max-body-size-kb), as openapi.yaml writes it; not in its description.
   const change = doc.paths['/api/rpc/change_it'].put;
@@ -488,6 +501,30 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   const { get, post } = doc.paths['/api/rpc/read_tags'];
   assert.deepEqual([post['x-max-body-size-kb'], 'x-max-body-size-kb' in get, 'x-max-body-size-kb' in remove], [3, false, false]);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
+});
+
+test('an argument that may be null: its default is NULL', async () => {
+  const doc = await document();
+  const { post, get } = doc.paths['/api/rpc/set_due'];
+  const properties = {
+    id: { type: 'integer' },
+    due: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
+    stock: { type: 'integer' },
+    label: { type: 'string' },
+  };
+  assert.deepEqual(post.requestBody.content['application/json'].schema.properties, properties);
+  // Any JSON: null is one.
+  assert.deepEqual(doc.paths['/api/rpc/windows'].post.requestBody.content['application/json'].schema.properties, { meta: {} });
+  // A query string has no null: it is left out.
+  assert.deepEqual(get.parameters.map((p: any) => [p.name, p.schema]), Object.entries({ ...properties, due: { type: 'string', format: 'date' } }));
+});
+
+test("hints in a comment with Windows' line ends: applied, and not in the description", async () => {
+  const doc = await document();
+  const { post } = doc.paths['/api/rpc/windows'];
+  assert.deepEqual([post.summary, post.description], ['Reads.', 'Reads.\nTwo lines.']);
+  assert.deepEqual(post.responses['200'].content['application/json'].schema.items.properties, { a: { type: 'integer' }, b: { type: 'object' } });
+  assert.equal(doc.paths['/api/rpc/set_due'].post.description, 'Sets it.');
 });
 
 test('results: a value, a row, a set of rows; rows are shared schemas', async () => {
@@ -626,6 +663,8 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     assert.match(source, /export interface HintedThing \{/);
     assert.match(source, /\n  hinted: \{ args: \{\}; returns: HintedThing \};/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
+    // null where the default is NULL; a domain over a domain is a number.
+    assert.match(source, /\n  set_due: \{ args: \{ due\?: Temporal\.PlainDate \| null; id: number; label\?: string; stock\?: number \}; returns: number \};/);
     // Not the framework's (ub), nor Flyway's history table.
     assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
     assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);

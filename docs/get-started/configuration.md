@@ -68,6 +68,7 @@ backend:
   url: https://shop.company.com
   port: ${PORT:3000}              # a default, in the file: the platform's PORT, else 3000
   max-body-size-kb: 1024
+  function-timeout-seconds: 30
 db:
   host: db.company.com
   port: 5432
@@ -195,6 +196,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
+| `backend.function-timeout-seconds` | Yes | How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |

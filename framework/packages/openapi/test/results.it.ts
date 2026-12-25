@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { FunctionRegistry } from '@unobase/rpc';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
+import { resultsCheck } from '../src/results.ts';
 
 let db: Database;
 let dev: RunningServer;
@@ -153,6 +156,20 @@ test('a migration changes the hints: the new ones are checked', async () => {
     said.filter((text) => text.includes('fn.changing')),
     [line('changing', '0.a must be string, got null'), line('changing', '0.b must be string, got null')],
   );
+});
+
+test("the check can't read the database: the answer is the same, and the next call is checked", async () => {
+  const functions = new FunctionRegistry(dev.db, { checkIntervalMs: null });
+  const { unsafe } = dev.db.sql;
+  let lost = 0;
+  const sql = Object.assign(Object.create(dev.db.sql), {
+    unsafe: (...args: Parameters<typeof unsafe>) => (lost++ === 0 ? Promise.reject(new Error('connection lost')) : unsafe(...args)),
+  });
+  const check = resultsCheck({ ...dev.db, sql }, functions);
+  await check('names', '["a", null]');
+  assert.deepEqual(said.splice(0), ["Unobase: fn.names's result wasn't checked: connection lost"]);
+  await check('names', '["a", null]');
+  assert.deepEqual(said, [line('names', '1 must be string, got null')]);
 });
 
 test('production: no check', async () => {

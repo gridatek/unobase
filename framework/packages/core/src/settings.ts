@@ -95,6 +95,9 @@ export const BODY_SIZE_KB = { minimum: 1, maximum: 102_400 };
 export const isBodySizeKb = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= BODY_SIZE_KB.minimum && (value as number) <= BODY_SIZE_KB.maximum;
 
+/** How long `backend.function-timeout-seconds` can be. */
+export const FUNCTION_TIMEOUT_SECONDS = { minimum: 1, maximum: 3600 };
+
 /** A limit a minute per address (auth.rate-limit): written when the limits are on. */
 const RATE = { minimum: 1, maximum: 100_000, required: on('auth.rate-limit.enabled') };
 const DEFAULT_MODE = { required: is('auth.mode', 'default') };
@@ -132,6 +135,12 @@ export const SETTINGS: readonly Setting[] = [
     'integer',
     "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb.",
     { ...ALWAYS, ...BODY_SIZE_KB },
+  ),
+  s(
+    'backend.function-timeout-seconds',
+    'integer',
+    'How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job.',
+    { ...ALWAYS, ...FUNCTION_TIMEOUT_SECONDS },
   ),
   s(
     'backend.client-address-header',

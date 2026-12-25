@@ -23,4 +23,4 @@ export { checkOptions } from './options.ts';
 export { streamSSE } from './http/sse.ts';
 export { FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, uncalledFunctions } from './migrations/check.ts';
 export type { FoundSession, Sessions } from './sessions.ts';
-export { hashToken, plainToken, readToken, sessionKey } from './tokens.ts';
+export { cookieCounts, hashToken, plainToken, readToken, sessionKey } from './tokens.ts';

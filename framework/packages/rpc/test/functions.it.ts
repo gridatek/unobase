@@ -1,0 +1,319 @@
+/**
+ * The calls of the SQL functions (docs/get-started/backend.md, "Endpoints"): how their arguments are read and refused,
+ * what comes back, how long they may run. A real server, on PostgreSQL migrated by Flyway. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
+let db: Database;
+let server: RunningServer;
+/** What the backend wrote in its log while it started, before any call. */
+let startup: string[];
+
+/** Runs `work` and gives what it wrote in the log. */
+async function logged(work: () => Promise<void>): Promise<string[]> {
+  const { log, warn, error } = console;
+  const lines: string[] = [];
+  console.log = console.warn = console.error = (...args: unknown[]) => void lines.push(args.join(' '));
+  try {
+    await work();
+  } finally {
+    Object.assign(console, { log, warn, error });
+  }
+  return lines;
+}
+
+before(async () => {
+  db = await startDatabase();
+  await db.owner.unsafe(`
+    CREATE TABLE public.shades (id integer PRIMARY KEY, r integer, g integer, b integer);
+    INSERT INTO public.shades VALUES (1, 10, 20, 30), (2, 11, 21, 31);
+    GRANT SELECT ON public.shades TO PUBLIC;
+    CREATE FUNCTION fn.shades() RETURNS SETOF public.shades STABLE LANGUAGE sql AS $$ SELECT * FROM public.shades ORDER BY id $$;
+    CREATE FUNCTION fn.ratios() RETURNS TABLE (r integer, label text) STABLE LANGUAGE sql AS $$ VALUES (1, 'a'), (2, 'b') $$;
+
+    CREATE FUNCTION fn.codes(country char(2), countries char(2)[], flags bit(4), masks bit(4)[]) RETURNS text[] LANGUAGE sql
+      AS $$ SELECT ARRAY[country::text, countries::text, flags::text, masks::text] $$;
+
+    CREATE TYPE public.product AS (name text, price numeric(10, 2));
+    CREATE TYPE public.sale AS (product public.product, quantity integer, day date);
+    CREATE FUNCTION fn.sold(sale public.sale) RETURNS public.sale LANGUAGE sql AS $$ SELECT sale $$;
+    CREATE FUNCTION fn.sales(sales public.sale[]) RETURNS public.sale[] LANGUAGE sql AS $$ SELECT sales $$;
+    CREATE FUNCTION fn.grid(cells integer[][]) RETURNS integer LANGUAGE sql AS $$ SELECT cells[2][1] $$;
+    CREATE DOMAIN public.tag_list AS text[];
+    CREATE DOMAIN public.options AS jsonb;
+    CREATE DOMAIN public.positive AS integer CONSTRAINT positive_check CHECK (value > 0);
+    CREATE DOMAIN public.stock AS public.positive;
+    CREATE FUNCTION fn.domains(tags public.tag_list, options public.options, stock public.stock) RETURNS jsonb LANGUAGE sql
+      AS $$ SELECT jsonb_build_array(tags, options, stock) $$;
+    CREATE FUNCTION fn.documents(items jsonb[]) RETURNS jsonb LANGUAGE sql AS $$ SELECT to_jsonb(items) $$;
+
+    CREATE FUNCTION fn.nulls(tags text[] DEFAULT '{a}', meta jsonb DEFAULT '{}', sale public.sale DEFAULT NULL, day date DEFAULT NULL)
+      RETURNS boolean[] LANGUAGE sql AS $$ SELECT ARRAY[tags IS NULL, meta IS NULL, sale IS NULL, day IS NULL] $$;
+
+    CREATE FUNCTION fn.typed(name text DEFAULT '', n integer DEFAULT 0, price numeric DEFAULT 0, ok boolean DEFAULT true,
+      day date DEFAULT NULL, tags text[] DEFAULT '{}', meta jsonb DEFAULT '{}') RETURNS text LANGUAGE sql
+      AS $$ SELECT concat_ws(' ', name, n, price, ok, day, tags, meta) $$;
+    CREATE FUNCTION fn.box(width integer, height integer) RETURNS integer LANGUAGE sql AS $$ SELECT width * height $$;
+    CREATE FUNCTION fn.parse(input text) RETURNS date LANGUAGE plpgsql AS $$ BEGIN RETURN CAST(input AS date); END $$;
+    CREATE FUNCTION fn.any_type(value anyelement) RETURNS text LANGUAGE sql AS $$ SELECT value::text $$;
+    CREATE FUNCTION fn.deep(data jsonb) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    CREATE FUNCTION fn.endless(n integer) RETURNS integer LANGUAGE plpgsql AS $$ BEGIN RETURN fn.endless(n + 1); END $$;
+
+    CREATE FUNCTION fn.search(category text DEFAULT 'all') RETURNS text STABLE LANGUAGE sql AS $$ SELECT category $$;
+    COMMENT ON FUNCTION fn.search(text) IS '@method get';
+    CREATE FUNCTION fn.order_of(id integer) RETURNS integer STABLE LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'No order %', id USING ERRCODE = 'P0002'; END $$;
+    COMMENT ON FUNCTION fn.order_of(integer) IS E'@method get\\n@public';
+
+    CREATE TABLE public.visits (n integer);
+    CREATE FUNCTION fn.slow(seconds integer) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER AS $$
+      BEGIN INSERT INTO public.visits VALUES (seconds); PERFORM pg_sleep(seconds); RETURN seconds; END $$;
+    COMMENT ON FUNCTION fn.slow(integer) IS '@public';
+
+    CREATE FUNCTION fn.hint_indented() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_indented() IS E'Reads.\\n @method get';
+    CREATE FUNCTION fn.hint_alone() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_alone() IS '@method';
+    CREATE FUNCTION fn.hint_plural() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_plural() IS '@methods get';
+    CREATE FUNCTION fn.hint_twice() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_twice() IS E'@method get\\n@method query';
+    CREATE FUNCTION fn.hint_word() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_word() IS 'Its @method is POST: in a sentence.';`);
+  startup = await logged(async () => {
+    server = await start({ env: db.env() });
+  });
+  token = await signup(server);
+});
+
+after(async () => {
+  await server?.close();
+  await db?.stop();
+});
+
+let token: string;
+
+async function signup(at: RunningServer): Promise<string> {
+  const response = await fetch(`http://localhost:${at.port}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `${crypto.randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
+  });
+  return ((await response.json()) as { token: string }).token;
+}
+
+const request = (path: string, init: RequestInit = {}, at = server) =>
+  fetch(`http://localhost:${at.port}/api/rpc/${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
+
+/** The status and JSON answer of a call; `body` as it is when it's a text. */
+async function call(name: string, body: unknown = {}, at = server): Promise<[status: number, body: any]> {
+  const response = await request(name, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }, at);
+  return [response.status, await response.json()];
+}
+
+const refused = (message: string) => [400, { error: 'invalid_input', message }];
+
+describe('results', () => {
+  test('rows with a column named r: whole, like any other', async () => {
+    assert.deepEqual(await call('shades'), [200, [{ id: 1, r: 10, g: 20, b: 30 }, { id: 2, r: 11, g: 21, b: 31 }]]);
+    assert.deepEqual(await call('ratios'), [200, [{ r: 1, label: 'a' }, { r: 2, label: 'b' }]]);
+  });
+});
+
+describe('arguments', () => {
+  test('char(n) and bit(n): the whole value, not its first character', async () => {
+    const args = { country: 'FR', countries: ['FR', 'DE'], flags: '1011', masks: ['1011', '0001'] };
+    assert.deepEqual(await call('codes', args), [200, ['FR', '{FR,DE}', '1011', '{1011,0001}']]);
+  });
+
+  test('a composite type, lists of them, lists of lists, domains, json in lists: as the types say', async () => {
+    const sale = { product: { name: 'tea', price: 2.5 }, quantity: 2, day: '2026-12-25' };
+    assert.deepEqual(await call('sold', { sale }), [200, sale]);
+    // As the client's types write numeric.
+    assert.deepEqual(await call('sold', { sale: { ...sale, product: { name: 'tea', price: '2.50' } } }), [200, sale]);
+    // A field left out is NULL.
+    assert.deepEqual(await call('sold', { sale: { quantity: 1 } }), [200, { product: null, quantity: 1, day: null }]);
+    assert.deepEqual(await call('sales', { sales: [sale, sale] }), [200, [sale, sale]]);
+    assert.deepEqual(await call('sales', { sales: [] }), [200, []]);
+    assert.deepEqual(await call('grid', { cells: [[1, 2], [3, 4]] }), [200, 3]);
+    const domains = { tags: ['a', 'b,"c"'], options: { theme: 'dark' }, stock: 3 };
+    assert.deepEqual(await call('domains', domains), [200, Object.values(domains)]);
+    assert.deepEqual(await call('domains', { ...domains, options: 'dark' }), [200, [domains.tags, 'dark', 3]]);
+    const items = ['tea', '1', 1, true, { a: [null] }];
+    assert.deepEqual(await call('documents', { items }), [200, items]);
+    // Lists of any length among them: elements, not another dimension of the list.
+    assert.deepEqual(await call('documents', { items: [[1], [2, 'a'], []] }), [200, [[1], [2, 'a'], []]]);
+    assert.deepEqual(await call('documents', { items: [] }), [200, []]);
+    assert.deepEqual(await call('documents', { items: [null, 1] }), [200, [null, 1]]);
+    assert.deepEqual(await call('documents', { items: null }), [200, null]);
+  });
+
+  test('null is NULL, whatever the type; left out, the default', async () => {
+    assert.deepEqual(await call('nulls', { tags: null, meta: null, sale: null, day: null }), [200, [true, true, true, true]]);
+    assert.deepEqual(await call('nulls'), [200, [false, false, true, true]]);
+  });
+
+  test('another JSON type than its own: refused, with its name, as a described route does', async () => {
+    const refusals: [args: object, message: string][] = [
+      [{ name: { first: 'Ada' } }, 'name must be string'],
+      [{ name: ['Ada'] }, 'name must be string'],
+      [{ name: 12 }, 'name must be string'],
+      [{ name: true }, 'name must be string'],
+      [{ day: 20261225 }, 'day must be string'],
+      [{ n: true }, 'n must be number'],
+      [{ n: [1] }, 'n must be number'],
+      [{ ok: 1 }, 'ok must be boolean'],
+      [{ tags: 'a' }, 'tags must be array'],
+      [{ tags: '{a}' }, 'tags must be array'],
+      [{ tags: { a: 1 } }, 'tags must be array'],
+      [{ tags: ['a', { b: 1 }] }, 'tags.1 must be string'],
+      [{ tags: ['a', ['b']] }, 'tags.1 must be string'],
+      [{ tags: [['a'], 'b'] }, 'tags.1 must be array'],
+    ];
+    for (const [args, message] of refusals) assert.deepEqual(await call('typed', args), refused(message), JSON.stringify(args));
+    assert.deepEqual(await call('sold', { sale: '(tea,2)' }), refused('sale must be object'));
+    assert.deepEqual(await call('sold', { sale: [] }), refused('sale must be object'));
+    assert.deepEqual(await call('sales', { sales: [{ quantity: 1 }, { product: { name: 3 } }] }), refused('sales.1.product.name must be string'));
+    // A field it doesn't have, misspelled for example, isn't dropped in silence.
+    assert.deepEqual(await call('sold', { sale: { product: null, qty: 2 } }), refused('sale.qty is unknown'));
+    assert.deepEqual(await call('sold', { sale: { constructor: 2 } }), refused('sale.constructor is unknown'));
+
+    const [status, text] = await call('typed', { name: 'Ada', n: 1, price: '1.10', ok: false, day: '2026-12-25', tags: ['a'], meta: 'any' });
+    assert.deepEqual([status, text], [200, 'Ada 1 1.10 f 2026-12-25 {a} "any"']);
+    // A number as a text: what JavaScript can't hold exactly.
+    assert.deepEqual(await call('typed', { price: '9007199254740993.1' }), [200, ' 0 9007199254740993.1 t {} {}']);
+  });
+
+  test("a value PostgreSQL can't read: its message, with the argument's name", async () => {
+    assert.deepEqual(await call('box', { width: 3, height: 'tall' }), refused('height: invalid input syntax for type integer: "tall"'));
+    assert.deepEqual(await call('box', { width: 2.5, height: 1 }), refused('width: invalid input syntax for type integer: "2.5"'));
+    assert.deepEqual(await call('sales', { sales: [{ day: 'soon' }] }), refused('sales: invalid input syntax for type date: "soon"'));
+    // A domain's constraint, with its name.
+    const [status, body] = await call('domains', { tags: [], options: {}, stock: -1 });
+    assert.deepEqual([status, body.error, body.constraint], [400, 'invalid_input', 'positive_check']);
+    assert.match(body.message, /^stock: value for domain/);
+    // The function's own, on a value that is right for its argument.
+    assert.deepEqual(await call('parse', { input: 'soon' }), refused('invalid input syntax for type date: "soon"'));
+    assert.deepEqual(await call('box', '{"width": 1'), refused('invalid input syntax for type json'));
+    // The body itself, whichever argument it is in: no name rather than another one's.
+    assert.deepEqual(await call('typed', '{"n": 1, "price": 1e999999}'), refused('value overflows numeric format'));
+    assert.deepEqual(await call('typed', { n: 1, name: 'a\0b' }), refused('unsupported Unicode escape sequence'));
+  });
+
+  test('nested too deeply: the body is refused; a function that calls itself for ever is a bug, logged', async () => {
+    const deep = (n: number) => `{"data":${'['.repeat(n)}${']'.repeat(n)}}`;
+    assert.deepEqual(await call('deep', deep(1000)), [200, 1]);
+    const lines = await logged(async () => {
+      assert.deepEqual(await call('deep', deep(200_000)), [400, { error: 'invalid_body', message: 'The request body is nested too deeply' }]);
+      // PostgreSQL's lists have six levels at most.
+      assert.deepEqual(await call('grid', deep(200_000).replace('data', 'cells')), refused('cells.0.0.0.0.0.0 must be number'));
+    });
+    assert.deepEqual(lines, []);
+    const endless = await logged(async () => assert.equal((await call('endless', { n: 1 }))[0], 500));
+    assert.match(endless.join('\n'), /request failed.*stack depth limit exceeded/);
+  });
+
+  test('GET: a parameter that is no list is given once; an unknown one is refused, whatever its name', async () => {
+    const get = async (query: string) => {
+      const response = await request(`search?${query}`);
+      return [response.status, await response.json()];
+    };
+    assert.deepEqual(await get('category=tea'), [200, 'tea']);
+    assert.deepEqual(await get('category=tea&category=coffee'), refused('category must be given once'));
+    assert.deepEqual(await get('__proto__=tea'), [400, { error: 'unknown_argument', message: 'Unknown argument(s): __proto__' }]);
+  });
+});
+
+test("GET's errors: kept by no shared cache for a user, apart by session, as its answers", async () => {
+  const headers = async (path: string, init: RequestInit = {}, at = server) => {
+    const response = await request(path, init, at);
+    return [response.status, response.headers.get('cache-control'), response.headers.get('vary')];
+  };
+  const vary = 'Cookie, Authorization';
+  assert.deepEqual(await headers('search'), [200, 'private', vary]);
+  assert.deepEqual(await headers('order_of?id=5'), [404, 'private', vary]);
+  assert.deepEqual(await headers('order_of?id=x'), [400, 'private', vary]);
+  assert.deepEqual(await headers('no_such'), [404, 'private', vary]);
+  assert.deepEqual(await headers('box'), [405, 'private', vary]);
+  assert.deepEqual(await headers('order_of?id=5', { headers: { Authorization: '' } }), [404, null, vary]);
+  // Not the other methods, which no cache keeps.
+  assert.deepEqual(await headers('box', { method: 'POST' }), [400, null, null]);
+  // Next to the one of cross-origin requests.
+  const cors = await start({ env: { ...db.env(), 'cors-origins': 'https://other.example.com' } });
+  try {
+    assert.deepEqual(await headers('search', {}, cors), [200, 'private', `Origin, ${vary}`]);
+    assert.deepEqual(await headers('order_of?id=5', {}, cors), [404, 'private', `Origin, ${vary}`]);
+  } finally {
+    await cors.close();
+  }
+});
+
+describe('how long a function may run', () => {
+  const visits = async () => (await db.owner`SELECT count(*)::int AS n FROM public.visits`)[0]!.n;
+  const running = async () =>
+    (await db.owner`SELECT count(*)::int AS n FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%"slow"%' AND pid <> pg_backend_pid()`)[0]!.n;
+
+  test('past backend.function-timeout-seconds: stopped, nothing changed, said in the log', async () => {
+    const hasty = await start({ env: { ...db.env(), 'backend.function-timeout-seconds': '1' } });
+    try {
+      const began = performance.now();
+      const lines = await logged(async () => {
+        assert.deepEqual(await call('slow', { seconds: 20 }, hasty), [
+          504,
+          { error: 'timeout', message: 'slow took more than 1 second: it was stopped, and changed nothing' },
+        ]);
+      });
+      assert.ok(performance.now() - began < 5000);
+      assert.deepEqual(lines, [
+        'Unobase: fn.slow took more than 1 second (backend.function-timeout-seconds): make it faster, or a background job (docs/features/jobs.md)',
+      ]);
+      assert.equal(await visits(), 0);
+      // The connection's next call has the whole time again, as the others of the backend.
+      assert.equal((await call('search', {}, hasty))[0], 405);
+      assert.deepEqual(await call('box', { width: 1, height: 1 }, hasty), [200, 1]);
+    } finally {
+      await hasty.close();
+    }
+  });
+
+  test('its caller gone: stopped too, and those waiting for a connection never start', async () => {
+    const small = await start({ env: { ...db.env(), 'db.pool-size': '2' } });
+    try {
+      const lines = await logged(async () => {
+        const leave = new AbortController();
+        const calls = Array.from({ length: 6 }, () =>
+          fetch(`http://localhost:${small.port}/api/rpc/slow`, { method: 'POST', body: '{"seconds":20}', signal: leave.signal }),
+        );
+        while ((await running()) < 2) await sleep(20);
+        leave.abort();
+        assert.deepEqual((await Promise.allSettled(calls)).map((result) => result.status), Array(6).fill('rejected'));
+        const began = performance.now();
+        assert.equal((await fetch(`http://localhost:${small.port}/api/health`)).status, 200);
+        assert.ok(performance.now() - began < 3000, `the connections came back after ${performance.now() - began} ms`);
+        assert.equal(await running(), 0);
+      });
+      assert.equal(await visits(), 0);
+      assert.deepEqual(lines, [], 'nobody made a mistake: nothing to say');
+      assert.deepEqual(await call('box', { width: 2, height: 2 }, small), [200, 4]);
+    } finally {
+      await small.close();
+    }
+  });
+});
+
+test('at startup, before any call, the log says what is exposed, what is open, and which hints are none', () => {
+  assert.match(startup.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/api\/rpc: \[.*\bbox\b.*\]; without a login: \[hello, order_of, slow\]$/m);
+  const none = (name: string, line: string) =>
+    `Unobase: fn.${name}: "${line}" is not the hint: write @method and its methods (@method get, post), at the start of its line; the function answers POST`;
+  assert.deepEqual(startup.filter((line) => /fn\.(hint_|any_type)/.test(line)).sort(), [
+    'Unobase: fn.any_type is not exposed (value has the pseudo-type anyelement)',
+    none('hint_alone', '@method'),
+    none('hint_indented', ' @method get'),
+    none('hint_plural', '@methods get'),
+    'Unobase: fn.hint_twice: @method is written 2 times: keep one; until then, the function answers POST',
+  ]);
+});

@@ -626,8 +626,8 @@ describe('rpc', () => {
         const named = code.startsWith('23') ? { ...expected, constraint: 'labels_check' } : expected;
         assert.deepEqual(await answer('fail', { code, named: 'labels_check' }), named, code);
       }
-      // The SQL's bugs, a deadlock, a timeout, no more connections…; the last, a code PostgreSQL doesn't have today.
-      for (const code of ['P0003', 'P0004', '42P01', '40P01', '57014', '53300', '08006', '0A000', 'HV000', 'F0000', 'XX000', '42ZZZ']) {
+      // The SQL's bugs (22012: a division by zero), a deadlock, a timeout, no more connections…; the last, a code PostgreSQL doesn't have today.
+      for (const code of ['22012', 'P0003', 'P0004', '42P01', '40P01', '57014', '53300', '08006', '0A000', 'HV000', 'F0000', 'XX000', '42ZZZ']) {
         const hidden = { status: 500, error: 'internal_error', message: 'Internal error', logged: true };
         assert.deepEqual(await answer('fail', { code }), hidden, code);
         assert.deepEqual(await answer('fail', { code }, dev.port), { ...hidden, message: 'from SQL' }, `${code}, dev mode`);
@@ -742,6 +742,40 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
       assert.equal(response.headers.get('access-control-allow-credentials'), null);
       assert.match(response.headers.get('vary') ?? '', /Origin/);
     }
+  });
+
+  test('the session cookie counts from the app\'s own origins only: another page is a visitor, even of a subdomain', async () => {
+    const signedUp = await new Client().post('/api/auth/sign-up/email', { email: uniqueEmail(), password: PASSWORD, name: '' });
+    const { token } = (await signedUp.json()) as { token: string };
+    const Cookie = signedUp.headers.getSetCookie()[0]!.split(';')[0]!;
+    const projects = async () => (await (await new Client(token).post('/api/rpc/list_my_projects', {})).json()).length;
+    /** A page's POST, as a browser sends it: without a preflight, as a form's. */
+    const create = async (headers: Record<string, string>, port = cors.port) => {
+      const response = await fetch(`http://localhost:${port}/api/rpc/create_project`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain', Cookie, ...headers },
+        body: '{"project_name":"from a page"}',
+      });
+      return response.status;
+    };
+    for (const origin of [OTHER, 'null', `https://localhost.example.com:${cors.port}`, 'http://localhost:1']) {
+      assert.equal(await create({ Origin: origin }), 401, origin);
+      assert.equal(await create({ Origin: origin }, server.port), 401, origin);
+    }
+    assert.equal(await projects(), 0);
+    // Its own address, the allowed ones, and no page at all.
+    assert.equal(await create({ Origin: `http://localhost:${cors.port}` }), 200);
+    assert.equal(await create({ Origin: APP }), 200);
+    assert.equal(await create({}), 200);
+    // frontend.url, whose host forwards /api under another Host.
+    assert.equal(await create({ Origin: server.config.appUrl }, server.port), 200);
+    assert.equal(await projects(), 4);
+    // A token is chosen by who sends it, wherever the page is from.
+    assert.equal(await create({ Origin: OTHER, Cookie: '', Authorization: `Bearer ${token}` }), 200);
+    // The project's routes and the files too; what is open to visitors stays open.
+    const get = async (path: string) => (await request('GET', path, { Cookie, Origin: OTHER }, server.port)).status;
+    assert.deepEqual([await get('/custom/whoami'), await get('/api/storage/files'), await get('/api/health')], [401, 401, 200]);
+    assert.equal((await request('POST', '/api/rpc/hello', { Cookie, Origin: OTHER })).status, 200);
   });
 
   test('preflight: 204 with methods and headers for an allowed origin, 403 otherwise', async () => {

@@ -269,11 +269,16 @@ test('before login: only auth and ping; a bad token closes with 4401', async () 
   assert.equal((await s.closed).code, 4401);
 });
 
-test('the session cookie logs in, from the same origin only', async () => {
+test('the session cookie logs in, from the app\'s own origins only', async () => {
   const alice = await signup();
   const same = new Socket(server, { Cookie: alice.cookie, Origin: `http://localhost:${server.port}` });
   await same.opened();
   assert.equal((await same.next()).type, 'ready');
+
+  // frontend.url's page, whose host forwards /api under another Host.
+  const forwarded = new Socket(server, { Cookie: alice.cookie, Origin: server.config.appUrl });
+  await forwarded.opened();
+  assert.equal((await forwarded.next()).type, 'ready');
 
   // Another site's page opening a socket to the backend: the cookie is ignored, it must log in itself.
   const foreign = new Socket(server, { Cookie: alice.cookie, Origin: 'https://evil.example' });

@@ -84,7 +84,7 @@ The frontend calls the backend directly: `https://app.example.com` → `https://
 - **Frontend:** `config.json` gives the backend's URL.
 - **Backend:** it allows `frontend.url`'s origin by itself when it differs from `backend.url`'s: nothing to write for your frontend. `cors-origins` lists **other** frontends allowed to call it with the session cookie: `cors-origins: [https://other.example.com]`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup.
 - **Same site required for the cookie:** the session cookie is `SameSite=Lax`, so browsers send it with API calls only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
-- **Live channels:** the backend accepts the session cookie on `/api/realtime/socket` from its own origin, `frontend.url`'s and the origins of `cors-origins`, and from no other site.
+- **The cookie counts from your app's pages only:** those of `frontend.url`, `backend.url`, `cors-origins` and the address the request was sent to. Browsers send it from every subdomain of your domain; from another page (`blog.example.com`), the backend ignores it, on every endpoint, your routes and the live channels included: the caller is a visitor. A Bearer token counts from anywhere.
 
 What the backend answers (`cors.ts`):
 
@@ -93,7 +93,7 @@ What the backend answers (`cors.ts`):
 | From an allowed origin | `Access-Control-Allow-Origin: <origin>` and `Access-Control-Allow-Credentials: true`, on every response, errors included |
 | Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin | `204`, with `Access-Control-Allow-Methods: GET, QUERY, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response`, `Access-Control-Max-Age: 3600`. Answered before the login check. |
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
-| Anything else (same origin, other origins, no `Origin`) | Unchanged, without CORS headers: the browser blocks other origins from reading the answer |
+| Anything else (same origin, other origins, no `Origin`) | Without CORS headers: the browser blocks other origins from reading the answer. From another origin, the session cookie is ignored |
 
 ## Tests
 

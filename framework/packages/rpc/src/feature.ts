@@ -26,9 +26,18 @@ export function rpc(): Feature {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
     },
-    routes({ app, db, functions, checkResult, projectRoutes, sessions }) {
+    routes({ app, config, db, functions, checkResult, projectRoutes, sessions }) {
       // Without the auth feature nobody can log in: as for the access rule, each function decides.
-      rpcRoutes(app, functions!, db, { projectRoutes, loginRequired: sessions !== NO_SESSIONS, checkResult });
+      rpcRoutes(app, functions!, db, {
+        projectRoutes,
+        loginRequired: sessions !== NO_SESSIONS,
+        checkResult,
+        timeoutSeconds: config.functionTimeoutSeconds,
+      });
+    },
+    // Read now: the log says what is exposed, what is open and which hints are none before anyone calls.
+    async start({ functions }) {
+      await functions!.all();
     },
   };
 }

@@ -54,7 +54,7 @@ export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
   all_orders: { args: {}; returns: OrderLineTypeRow[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: ProductTypeRow };
+  create_product: { args: { description?: string; image_file_id?: string | null; price_cents: number; product_name: string }; returns: ProductTypeRow };
   /** The products, newest first. */
   list_products: { args: {}; returns: ProductTypeRow[] };
   /** My orders, newest first. */

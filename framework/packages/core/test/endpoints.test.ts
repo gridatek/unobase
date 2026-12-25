@@ -24,7 +24,10 @@ test('a session has one key, from the bearer token or the signed cookie value', 
 // ---- RPC -----------------------------------------------------------------------------------------
 
 test('methods: POST without a hint; @method lists them, the first the main one; GET and QUERY only to read', () => {
-  const arg = (name: string, type: string, category: string): RpcArg => ({ name, type, category, hasDefault: false });
+  const arg = (name: string, type: string, category: string): RpcArg => {
+    const value = { name: type.replace('[]', ''), category };
+    return { name, type, value: type.endsWith('[]') ? { name: `_${value.name}`, category: 'A', element: value } : value, hasDefault: false };
+  };
   const of = (comment: string | null, volatility = 'v', args: RpcArg[] = []) => methodsOf({ comment, volatility, args });
   assert.deepEqual(of(null), { methods: ['POST'], problems: [] });
   assert.deepEqual(of('Lists things.'), { methods: ['POST'], problems: [] });

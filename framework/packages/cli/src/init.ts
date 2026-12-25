@@ -203,6 +203,7 @@ backend:
   url: ${url}
   port: \${PORT:3000}                # the platform's PORT, if it gives one
   max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+  function-timeout-seconds: 30       # how long a SQL function (/api/rpc) may run; longer work: a background job
   config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
 db:
   host: db.example.com
