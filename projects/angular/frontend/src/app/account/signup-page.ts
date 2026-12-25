@@ -20,6 +20,7 @@ import { authClient, refusal } from '../clients';
 import { PasswordField } from '../layout/password-field';
 import { Problem } from '../layout/problem';
 import { Session } from '../session';
+import { ProviderButtons } from './providers';
 
 @Component({
   selector: 'app-signup-page',
@@ -28,6 +29,7 @@ import { Session } from '../session';
     FormRoot,
     PasswordField,
     Problem,
+    ProviderButtons,
     RouterLink,
     ScButton,
     ScCard,
@@ -63,6 +65,7 @@ import { Session } from '../session';
           <app-password-field [field]="signup.password" />
           <app-problem [text]="problem()" />
           <button scButton type="submit" [disabled]="signup().submitting()">Sign up</button>
+          <app-provider-buttons />
         </div>
       </form>
     </div>

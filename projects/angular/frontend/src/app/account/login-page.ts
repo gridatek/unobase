@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { email, form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -20,6 +20,7 @@ import { authClient, refusal } from '../clients';
 import { PasswordField } from '../layout/password-field';
 import { Problem } from '../layout/problem';
 import { Session } from '../session';
+import { ProviderButtons, providerProblem } from './providers';
 
 @Component({
   selector: 'app-login-page',
@@ -28,6 +29,7 @@ import { Session } from '../session';
     FormRoot,
     PasswordField,
     Problem,
+    ProviderButtons,
     RouterLink,
     ScButton,
     ScCard,
@@ -59,6 +61,7 @@ import { Session } from '../session';
           <app-problem [text]="problem()" />
           <button scButton type="submit" [disabled]="login().submitting()">Log in</button>
           <button scButton type="button" variant="outline" (click)="withPasskey()">Log in with a passkey</button>
+          <app-provider-buttons [returnTo]="returnTo()" />
           <a scLink class="self-center text-sm" routerLink="/forgot-password">Forgot password?</a>
         </div>
       </form>
@@ -68,7 +71,9 @@ import { Session } from '../session';
 export class LoginPage {
   /** From the address: the page that asked for a login (session.ts). */
   readonly returnTo = input<string>();
-  protected readonly problem = signal('');
+  /** From the address too: a login provider refused. */
+  readonly error = input<string>();
+  protected readonly problem = linkedSignal(() => providerProblem(this.error()));
   private readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly model = signal({ email: '', password: '' });

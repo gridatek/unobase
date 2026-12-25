@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { loadConfig, OAUTH_PROVIDERS } from '@unobase/core/internal';
+import { loadConfig, type LoginProviders, OAUTH_PROVIDERS } from '@unobase/core/internal';
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 import { socialProviderList, socialProviders as builtIn } from 'better-auth/social-providers';
 
-import { providerList, socialProviders } from '../src/better-auth.ts';
+import { providerList, socialProviders as optionsOf } from '../src/providers.ts';
 
 /** What a provider needs besides its client. */
 const MORE: Record<string, Record<string, string>> = {
@@ -16,6 +16,7 @@ const MORE: Record<string, Record<string, string>> = {
   salesforce: { environment: 'production' },
 };
 
+const socialProviders = (providers: LoginProviders) => optionsOf({ providers, requireVerifiedEmail: false });
 const providersOf = (settings: Record<string, string>) => loadConfig({ ...TEST_SETTINGS, ...settings }).auth.providers;
 
 function settingsOf(id: string): Record<string, string> {

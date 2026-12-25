@@ -80,7 +80,7 @@ describe('a social login over HTTPS', () => {
   });
 
   test('every cookie it sets is Secure', async () => {
-    const started = await deployed().get('/api/auth/providers/oidc/login?redirect=/');
+    const started = await deployed().get('/api/auth/providers/oidc/login?redirect=/&state=app-state');
     const cookies = started.headers.getSetCookie();
     assert.ok(cookies.length > 0);
     for (const cookie of cookies) assert.match(cookie, /;\s*Secure/i, cookie);
@@ -88,11 +88,9 @@ describe('a social login over HTTPS', () => {
 
   test('without cookies (a mobile app): a code in the URL, no session left in the browser', async () => {
     const browser = deployed();
-    // Better Auth sends it on to our /finish, on the public address.
-    const back = await browser.openLogin(provider, person());
-    assert.equal(new URL(back).pathname, '/api/auth/providers/finish');
-    const finished = await browser.request('GET', back);
-    assert.ok(new URL(finished.headers.get('location')!).searchParams.get('login_code'));
+    const back = new URL(await browser.openLogin(provider, person()));
+    assert.equal(back.origin, PUBLIC);
+    assert.ok(back.searchParams.get('login_code'));
     assert.equal(await browser.user(), null);
   });
 

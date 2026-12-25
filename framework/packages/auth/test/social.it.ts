@@ -3,7 +3,7 @@
  * provider (auth.providers.oidc.*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 
@@ -11,6 +11,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 
 import { Browser } from './browser.ts';
 import { FakeOidcProvider, type FakeUser } from './fake-oidc.ts';
+import { SoftAuthenticator } from './soft-authenticator.ts';
 
 const APP = 'http://localhost:10100';
 const PASSWORD = 'correct-horse-battery';
@@ -28,17 +29,14 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-before(async () => {
-  db = await startDatabase();
-  provider = new FakeOidcProvider();
-  await provider.start();
+/** A backend with the provider on, at its own address: providers send users back to it. */
+async function serve(settings: Record<string, string> = {}): Promise<{ server: RunningServer; base: string }> {
   const port = await freePort();
-  base = `http://localhost:${port}`;
-  server = await start({
+  const base = `http://localhost:${port}`;
+  const server = await start({
     env: {
       ...db.env(),
       'backend.port': String(port),
-      // The API on its own origin: providers send users back to it.
       'backend.url': base,
       'auth.providers.oidc.issuer': provider.issuer,
       'auth.providers.oidc.client-id': provider.clientId,
@@ -46,8 +44,27 @@ before(async () => {
       'auth.providers.oidc.name': 'Test SSO',
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
       'cors-origins': APP,
+      ...settings,
     },
   });
+  return { server, base };
+}
+
+/** The same with other settings, for one test: a new browser on it. */
+async function withSettings(settings: Record<string, string>, work: (open: () => Browser) => Promise<void>): Promise<void> {
+  const other = await serve(settings);
+  try {
+    await work(() => new Browser(other.base, other.base, APP));
+  } finally {
+    await other.server.close();
+  }
+}
+
+before(async () => {
+  db = await startDatabase();
+  provider = new FakeOidcProvider();
+  await provider.start();
+  ({ server, base } = await serve());
 });
 
 after(async () => {
@@ -72,6 +89,37 @@ const person = (overrides: Partial<FakeUser> = {}): FakeUser => ({
 const signup = (email: string, browser = newBrowser()) => browser.signUp(email, PASSWORD);
 
 const verify = (id: string) => db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
+
+/** A confirmed account with a password, logged in. */
+async function member(browser = newBrowser()): Promise<{ id: string; email: string; token: string; browser: Browser }> {
+  const email = `user-${randomUUID()}@example.com`;
+  const { id, token } = await signup(email, browser);
+  await verify(id);
+  return { id, email, token, browser };
+}
+
+/** Links the provider from the settings, up to where the browser comes back. */
+async function link(browser: Browser, user: FakeUser): Promise<URL> {
+  const started = await browser.post('/api/auth/link-social', { provider: 'oidc', callbackURL: '/settings', errorCallbackURL: '/settings' });
+  assert.equal(started.status, 200, await started.clone().text());
+  return new URL(await browser.throughProvider(provider, user, (await started.json()).url));
+}
+
+type Account = { id: string; providerId: string };
+const accounts = async (browser: Browser): Promise<Account[]> => (await browser.get('/api/auth/list-accounts')).json();
+const ways = async (browser: Browser) => (await accounts(browser)).map((a) => a.providerId).sort();
+
+/** Removes a way to log in: 'ok', or why not. */
+async function unlink(browser: Browser, providerId: string): Promise<string> {
+  const account = (await accounts(browser)).find((a) => a.providerId === providerId)!;
+  const answer = await browser.post('/api/auth/unlink-account', { accountId: account.id });
+  return answer.status === 200 ? 'ok' : (await answer.json()).code;
+}
+
+const emailsTo = async (address: string) =>
+  [...(await db.owner<{ subject: string; text: string }[]>`
+    SELECT payload ->> 'subject' AS subject, payload ->> 'text' AS text FROM ub.jobs
+    WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`)];
 
 describe('login providers', () => {
   test('GET /api/auth/config: the buttons to show', async () => {
@@ -154,13 +202,7 @@ describe('login providers', () => {
     const someone = person({ email_verified: false });
     await loginWith(browser, someone);
     assert.equal((await browser.user())?.emailVerified, false);
-    const emails = await db.owner`
-      SELECT payload ->> 'subject' AS subject FROM ub.jobs
-      WHERE kind = 'send_email' AND payload ->> 'to' = ${someone.email!}`;
-    assert.deepEqual(
-      emails.map((e) => e.subject),
-      ['Confirm your email address'],
-    );
+    assert.deepEqual((await emailsTo(someone.email!)).map((e) => e.subject), ['Confirm your email address']);
   });
 
   test('no email from the provider: refused', async () => {
@@ -275,21 +317,123 @@ describe('login providers', () => {
     assert.equal(response.status, 403);
   });
 
-  test('without cookies (a mobile app): a one-time code in the URL, exchanged once for the session token', async () => {
+  test('ten minutes at the provider, for the browser too', async () => {
+    const started = await newBrowser().post('/api/auth/sign-in/social', { provider: 'oidc' });
+    assert.match(started.headers.getSetCookie().find((cookie) => cookie.includes('state='))!, /Max-Age=600;/);
+  });
+
+  test('the same login sent twice at once: linked once, and the provider still opens the account', async () => {
+    const { id, email, browser } = await member();
+    const user = { sub: randomUUID(), email, email_verified: true };
+    const idToken = { token: provider.accessToken({ ...user, aud: provider.clientId }) };
+    const sent = await Promise.all(
+      Array.from({ length: 4 }, () => newBrowser().post('/api/auth/sign-in/social', { provider: 'oidc', idToken })),
+    );
+    assert.ok(sent.some((answer) => answer.status === 200));
+    assert.deepEqual(await ways(browser), ['credential', 'oidc']);
+    const again = newBrowser();
+    await loginWith(again, user);
+    assert.equal((await again.user())?.id, id);
+  });
+});
+
+describe('linking and unlinking', () => {
+  test('from the settings: listed, linked, unlinked', async () => {
+    const { id, email, browser } = await member();
+    const listed = await browser.request('GET', `${base}/api/auth/list-accounts`, undefined, { Origin: APP });
+    assert.equal(listed.headers.get('access-control-allow-origin'), APP);
+    assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
+    assert.deepEqual(await ways(browser), ['credential']);
+    assert.equal((await link(browser, person({ email }))).href, `${APP}/settings`);
+    assert.deepEqual(await ways(browser), ['credential', 'oidc']);
+
+    // Better Auth asks for a login less than a day old.
+    await db.owner`UPDATE ub.sessions SET created_at = now() - interval '25 hours' WHERE user_id = ${id}`;
+    assert.equal(await unlink(browser, 'oidc'), 'SESSION_NOT_FRESH');
+    await db.owner`UPDATE ub.sessions SET created_at = now() WHERE user_id = ${id}`;
+    assert.equal(await unlink(browser, 'oidc'), 'ok');
+    assert.deepEqual(await ways(browser), ['credential']);
+  });
+
+  test("refused: an address the provider doesn't vouch for, or another one", async () => {
+    const { email, browser } = await member();
+    const error = async (user: FakeUser) => (await link(browser, user)).searchParams.get('error');
+    assert.equal(await error(person({ email, email_verified: false })), 'unable_to_link_account');
+    assert.equal(await error(person()), 'email_does_not_match');
+    assert.deepEqual(await ways(browser), ['credential']);
+  });
+
+  test('an email tells the user: linked by a login, or from the settings; not at the signup', async () => {
+    const linked = async (address: string) =>
+      (await emailsTo(address)).filter((e) => e.subject === 'A login provider was linked to your account');
+    const byLogin = await member();
+    await loginWith(newBrowser(), person({ email: byLogin.email }));
+    const [sent, ...others] = await linked(byLogin.email);
+    assert.match(sent!.text, /Test SSO/);
+    assert.equal(others.length, 0);
+
+    const fromSettings = await member();
+    await link(fromSettings.browser, person({ email: fromSettings.email }));
+    assert.equal((await linked(fromSettings.email)).length, 1);
+
+    const someone = person();
+    await loginWith(newBrowser(), someone);
+    assert.deepEqual(await linked(someone.email!), []);
+  });
+
+  test('never the last way to log in', async () => {
+    const browser = newBrowser();
+    await loginWith(browser, person());
+    assert.equal(await unlink(browser, 'oidc'), 'FAILED_TO_UNLINK_LAST_ACCOUNT');
+  });
+
+  test("a password isn't a way to log in with auth.password-login: false", async () => {
+    const { email } = await member();
+    await withSettings({ 'auth.password-login': 'false' }, async (open) => {
+      const browser = open();
+      await loginWith(browser, person({ email }));
+      assert.deepEqual(await ways(browser), ['credential', 'oidc']);
+      assert.equal(await unlink(browser, 'oidc'), 'FAILED_TO_UNLINK_LAST_ACCOUNT');
+    });
+  });
+
+  test('a passkey is one: the provider can go, then the passkey is the last', async () => {
+    const settings = { 'auth.passkeys.enabled': 'true', 'auth.passkeys.rp-id': 'localhost', 'auth.passkeys.rp-name': 'Test' };
+    await withSettings(settings, async (open) => {
+      const browser = open();
+      await loginWith(browser, person());
+      const options = await (await browser.get('/api/auth/passkey/generate-register-options')).json();
+      const added = await browser.post('/api/auth/passkey/verify-registration', { response: new SoftAuthenticator(APP).create(options) });
+      const { id } = await added.json();
+      assert.equal(await unlink(browser, 'oidc'), 'ok');
+      const removed = await browser.post('/api/auth/passkey/delete-passkey', { id });
+      assert.deepEqual([removed.status, (await removed.json()).code], [400, 'FAILED_TO_UNLINK_LAST_ACCOUNT']);
+    });
+  });
+
+  test('a code by email is one, at a confirmed address', async () => {
+    await withSettings({ 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'true' }, async (open) => {
+      const browser = open();
+      await loginWith(browser, person({ email_verified: false }));
+      assert.equal(await unlink(browser, 'oidc'), 'FAILED_TO_UNLINK_LAST_ACCOUNT');
+      await verify((await browser.user())!.id);
+      assert.equal(await unlink(browser, 'oidc'), 'ok');
+    });
+  });
+});
+
+describe('without cookies (a mobile app)', () => {
+  const exchange = async (code: string) => newBrowser().post('/api/auth/one-time-token/verify', { token: code });
+
+  test("a login: a one-time code in the URL, with the app's state, exchanged once for the session token", async () => {
     const browser = newBrowser();
     const someone = person();
-    const finish = new URL(await browser.openLogin(provider, someone, '/projects'));
-    assert.equal(finish.origin + finish.pathname, `${base}/api/auth/providers/finish`);
-    const finished = await browser.request('GET', finish.toString());
-    assert.equal(finished.status, 302);
-    assert.ok(!browser.cookies.has('unobase_session'), 'no session stays in the browser');
-    const back = new URL(finished.headers.get('location')!);
+    const back = new URL(await browser.openLogin(provider, someone, '/projects', 'made-by-the-app'));
     assert.equal(back.origin + back.pathname, `${APP}/projects`);
+    assert.equal(back.searchParams.get('state'), 'made-by-the-app');
     const code = back.searchParams.get('login_code')!;
-    assert.ok(code);
 
-    const app = newBrowser();
-    const exchanged = await app.post('/api/auth/one-time-token/verify', { token: code });
+    const exchanged = await exchange(code);
     assert.equal(exchanged.status, 200);
     const { session, user } = (await exchanged.json()) as { session: { token: string }; user: { email: string } };
     assert.equal(user.email, someone.email);
@@ -299,98 +443,139 @@ describe('login providers', () => {
       body: '{}',
     });
     assert.equal(mine.status, 200);
-
-    const twice = await newBrowser().post('/api/auth/one-time-token/verify', { token: code });
-    assert.notEqual(twice.status, 200);
-    // Without a session, finish sends the browser to the login page; another site is never the target.
-    const lost = await newBrowser().get('/api/auth/providers/finish?redirect=//evil.example');
-    assert.equal(lost.headers.get('location'), `${APP}/login?error=no_session`);
+    assert.notEqual((await exchange(code)).status, 200);
   });
 
-  test('the ways to log in: listed, linked from the settings, never the last one removed', async () => {
-    const email = `user-${randomUUID()}@example.com`;
-    const settings = newBrowser();
-    await verify((await signup(email, settings)).id);
-    // Another site is never the target; nor a provider that isn't on.
+  test("the browser's own session stays as it is: no other in its place, and none becomes a code", async () => {
+    const { id, browser } = await member();
+    await browser.openLogin(provider, person());
+    assert.equal((await browser.user())?.id, id);
+    assert.equal((await browser.get('/api/auth/providers/finish?redirect=/&state=x')).status, 404);
+    assert.equal((await browser.user())?.id, id);
+  });
+
+  test('refused: no state of the app, another site, a provider that is off', async () => {
+    assert.equal((await newBrowser().get('/api/auth/providers/oidc/login?redirect=/')).status, 400);
     const evil = new URL(await newBrowser().openLogin(provider, person(), '//evil.example/x'));
-    assert.equal(evil.searchParams.get('redirect'), '/');
-    assert.equal((await newBrowser().get('/api/auth/providers/myspace/login')).status, 404);
-
-    const listed = await settings.request('GET', `${base}/api/auth/list-accounts`, undefined, { Origin: APP });
-    assert.equal(listed.headers.get('access-control-allow-origin'), APP);
-    assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
-    let list = await listed.json();
-    assert.deepEqual(
-      list.map((a: { providerId: string }) => a.providerId),
-      ['credential'],
-    );
-
-    // Link the provider while logged in (its email may differ: here the same).
-    provider.next(person({ email }));
-    const started = await settings.post('/api/auth/link-social', { provider: 'oidc', callbackURL: '/settings' });
-    assert.equal(started.status, 200, await started.clone().text());
-    const authorized = await settings.request('GET', (await started.json()).url);
-    const callback = await settings.request('GET', authorized.headers.get('location')!);
-    assert.equal(callback.headers.get('location'), `${APP}/settings`);
-    list = await (await settings.get('/api/auth/list-accounts')).json();
-    assert.deepEqual(list.map((a: { providerId: string }) => a.providerId).sort(), ['credential', 'oidc']);
-
-    // Unlinked again: the password stays.
-    const linked = list.find((a: { providerId: string }) => a.providerId === 'oidc');
-    const unlinked = await settings.post('/api/auth/unlink-account', { accountId: linked.id });
-    assert.equal(unlinked.status, 200, await unlinked.clone().text());
-    list = await (await settings.get('/api/auth/list-accounts')).json();
-    assert.deepEqual(
-      list.map((a: { providerId: string }) => a.providerId),
-      ['credential'],
-    );
-
-    // A provider-only user can't remove their only way to log in.
-    const only = newBrowser();
-    await loginWith(only, person());
-    const [onlyAccount] = await (await only.get('/api/auth/list-accounts')).json();
-    const removed = await only.post('/api/auth/unlink-account', { accountId: onlyAccount.id });
-    assert.equal(removed.status, 400);
-    assert.equal((await removed.json()).code, 'FAILED_TO_UNLINK_LAST_ACCOUNT');
+    assert.equal(evil.origin + evil.pathname, `${APP}/`);
+    assert.equal((await newBrowser().get('/api/auth/providers/myspace/login?state=x')).status, 404);
   });
 
+  test("the link of the verification email goes to the app's page", async () => {
+    const someone = person({ email_verified: false });
+    await newBrowser().openLogin(provider, someone, '/projects');
+    const [sent] = await emailsTo(someone.email!);
+    const opened = await newBrowser().request('GET', /http\S+verify-email\S+/.exec(sent!.text)![0]);
+    assert.equal(opened.headers.get('location'), `${APP}/projects`);
+  });
+
+  test("the provider doesn't answer: back to the login page, which says so", async () => {
+    await withSettings({ 'auth.providers.oidc.issuer': 'http://127.0.0.1:9' }, async (open) => {
+      const answer = await open().get('/api/auth/providers/oidc/login?redirect=/&state=x');
+      assert.equal(answer.headers.get('location'), `${APP}/login?error=oauth_provider_not_found`);
+    });
+  });
+
+  /** As the app does with its token: the address of the provider's page, to open in the phone's browser. */
+  async function startLink(token: string): Promise<string> {
+    const answer = await fetch(`${base}/api/auth/link-social`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'oidc', callbackURL: '/settings', errorCallbackURL: '/settings' }),
+    });
+    return ((await answer.json()) as { url: string }).url;
+  }
+  const openLink = (phone: Browser, url: string) =>
+    phone.get(`/api/auth/providers/oidc/link?url=${encodeURIComponent(url)}`);
+
+  test("linking: the app's request, opened in the phone's browser", async () => {
+    const { email, token, browser } = await member();
+    const phone = newBrowser();
+    const opened = await openLink(phone, await startLink(token));
+    assert.equal(opened.status, 302);
+    const back = await phone.throughProvider(provider, person({ email }), opened.headers.get('location')!);
+    assert.equal(back, `${APP}/settings`);
+    assert.deepEqual(await ways(browser), ['credential', 'oidc']);
+    assert.equal(await phone.user(), null);
+  });
+
+  test("linking refused: an address not confirmed, another page than the provider's, a login", async () => {
+    // Else someone who signed up with another person's address could send them this link, and get their provider.
+    const stranger = await signup(`user-${randomUUID()}@example.com`);
+    const unconfirmed = await openLink(newBrowser(), await startLink(stranger.token));
+    assert.equal(unconfirmed.headers.get('location'), `${APP}/settings?error=email_not_verified`);
+
+    const refused = `${APP}/login?error=state_mismatch`;
+    const url = new URL(await startLink((await member()).token));
+    const evil = await openLink(newBrowser(), `https://evil.example/authorize${url.search}`);
+    assert.equal(evil.headers.get('location'), refused);
+    const login = await newBrowser().post('/api/auth/sign-in/social', { provider: 'oidc' });
+    const phone = newBrowser();
+    assert.equal((await openLink(phone, (await login.json()).url)).headers.get('location'), refused);
+    assert.equal(phone.cookies.size, 0);
+  });
+
+  test("Apple's own dialog: in the iPhone app, and on the web; not another app's", async (t) => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const idToken = (aud: string) => {
+      const now = Math.floor(Date.now() / 1000);
+      const claims = { iss: 'https://appleid.apple.com', aud, sub: aud, email: person().email, email_verified: true, iat: now, exp: now + 300 };
+      const input = `${encode({ alg: 'RS256', kid: 'apple' })}.${encode(claims)}`;
+      return { token: `${input}.${sign('sha256', Buffer.from(input), privateKey).toString('base64url')}` };
+    };
+    const { fetch } = globalThis;
+    t.mock.method(globalThis, 'fetch', (input: string | URL | Request, init?: RequestInit) =>
+      String(input).startsWith('https://appleid.apple.com/auth/keys')
+        ? Promise.resolve(Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'apple', alg: 'RS256' }] }))
+        : fetch(input, init));
+    const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const apple = {
+      'auth.providers.apple.client-id': 'com.example.web',
+      'auth.providers.apple.bundle-id': 'com.example.app',
+      'auth.providers.apple.team-id': 'TEAM123',
+      'auth.providers.apple.key-id': 'KEY123',
+      'auth.providers.apple.private-key': key,
+    };
+    await withSettings(apple, async (open) => {
+      const login = async (aud: string) =>
+        (await open().post('/api/auth/sign-in/social', { provider: 'apple', idToken: idToken(aud) })).status;
+      assert.deepEqual([await login('com.example.app'), await login('com.example.web')], [200, 200]);
+      assert.equal(await login('com.example.other'), 401);
+    });
+  });
 });
 
-describe('auth.password-login=false', () => {
-  test('no login by password; the providers still work', async () => {
-    const port = await freePort();
-    const only = await start({
-      env: {
-        ...db.env(),
-        'backend.port': String(port),
-        'auth.password-login': 'false',
-        'auth.providers.oidc.issuer': provider.issuer,
-        'auth.providers.oidc.client-id': provider.clientId,
-        'auth.providers.oidc.client-secret': provider.clientSecret,
-        'auth.providers.oidc.name': 'Single sign-on',
-      },
-    });
-    try {
-      const call = (method: string, path: string) =>
-        fetch(`http://localhost:${port}${path}`, {
-          method,
-          headers: { 'Content-Type': 'application/json', Origin: APP },
-          body: method === 'POST' ? JSON.stringify({ email: 'a@example.com', password: PASSWORD, name: '' }) : undefined,
-        });
-      for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email']) {
-        assert.equal((await call('POST', path)).status, 400, path);
-      }
-      const providers = await (await call('GET', '/api/auth/config')).json();
-      assert.deepEqual(providers, {
-        mode: 'default',
-        password: false,
-        emailLogin: false,
-        passkeys: false,
-        twoFactor: false,
-        providers: [{ id: 'oidc', name: 'Single sign-on' }],
-      });
-    } finally {
-      await only.close();
+test('auth.require-verified-email: no session until the address is confirmed, by the provider or by our email', async () => {
+  await withSettings({ 'auth.require-verified-email': 'true' }, async (open) => {
+    const vouchedFor = open();
+    await loginWith(vouchedFor, person());
+    assert.equal((await vouchedFor.user())?.emailVerified, true);
+
+    const someone = person({ email_verified: false });
+    const browser = open();
+    const refused = `${APP}/login?error=email_not_verified`;
+    assert.equal((await loginWith(browser, someone)).href, refused);
+    assert.ok(!browser.cookies.has('unobase_session'));
+    // Each login sends another link, one a minute: the first may be too old.
+    await db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'`;
+    assert.equal((await loginWith(browser, someone)).href, refused);
+    const emails = await emailsTo(someone.email!);
+    assert.deepEqual(emails.map((e) => e.subject), ['Confirm your email address', 'Confirm your email address']);
+    await browser.request('GET', /http\S+verify-email\S+/.exec(emails[1]!.text)![0]);
+    assert.equal((await loginWith(browser, someone)).href, `${APP}/projects`);
+    assert.equal((await browser.user())?.emailVerified, true);
+  });
+});
+
+test('auth.password-login=false: no password anywhere; the providers still work', async () => {
+  await withSettings({ 'auth.password-login': 'false' }, async (open) => {
+    const browser = open();
+    await loginWith(browser, person());
+    for (const path of ['sign-up/email', 'sign-in/email', 'request-password-reset', 'reset-password', 'change-password']) {
+      assert.equal((await browser.post(`/api/auth/${path}`)).status, 404, path);
     }
+    const config = await (await browser.get('/api/auth/config')).json();
+    assert.equal(config.password, false);
   });
 });

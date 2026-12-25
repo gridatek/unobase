@@ -89,6 +89,8 @@ create index "sessions_user_id_idx" on "ub"."sessions" ("user_id");
 
 create index "accounts_user_id_idx" on "ub"."accounts" ("user_id");
 
+create unique index "accounts_provider_id_account_id_uidx" on "ub"."accounts" ("provider_id", "account_id");
+
 create index "verifications_identifier_idx" on "ub"."verifications" ("identifier");
 
 create index "passkeys_user_id_idx" on "ub"."passkeys" ("user_id");

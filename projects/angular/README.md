@@ -9,6 +9,8 @@ An Angular app on Unobase, with **settings and admin pages of its own**, made wi
   [email address, password, devices](../../docs/auth/account.md) and account deletion,
   [two-factor](../../docs/auth/two-factor.md) and [passkeys](../../docs/auth/passwordless.md#passkeys). The login page asks for
   the second step, or takes a passkey.
+- **Its login providers** (`account/providers.ts`, `settings/login-providers.ts`): a button for each one you
+  [turn on](../../docs/auth/social-login.md#providers), and the settings link and unlink them. None is on here.
 - **Its admin pages** at `/admin`, for the `admin` role (`frontend/src/app/admin/`): on this machine, log in as
   `admin@angular.localhost`, password `correct-horse-battery`.
   - **Users:** search, create, ban, make an admin, end a session, set a password, act as them, delete: Better Auth's admin

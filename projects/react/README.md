@@ -7,6 +7,8 @@ Auth works on it. An example project.
 - **Its accounts:** sign up, log in, a forgotten password, a passkey, two-factor, and the settings (name, email, password,
   devices, deleting the account) are Better Auth UI's (`frontend/src/main.tsx`, its plugins; `app.tsx`, its pages at
   `/auth/*` and `/settings/*`).
+- **Its login providers:** Better Auth UI's buttons and linked accounts, for each one you
+  [turn on](../../docs/auth/social-login.md#providers) (`frontend/src/main.tsx`). None is on here.
 - **Its users' admin** at `/admin/users`, Better Auth UI's too: ban, roles, sessions, act as a user. For the `admin` role; on
   this machine, log in as `admin@react.localhost`, password `correct-horse-battery`. The backend has the
   `admin()` feature: the endpoints ([admin.md](../../docs/features/admin.md#the-users)).

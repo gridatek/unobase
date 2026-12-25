@@ -69,17 +69,18 @@ export class Browser {
       errorCallbackURL: '/login',
     });
     if (started.status !== 200) throw new Error(`login: ${started.status} ${await started.text()}`);
-    return this.#throughProvider(provider, user, (await started.json()).url);
+    return this.throughProvider(provider, user, (await started.json()).url);
   }
 
-  /** The same without cookies: the link a mobile app opens. Answers the backend's page it comes back to. */
-  async openLogin(provider: FakeOidcProvider, user: FakeUser, page = '/'): Promise<string> {
-    const started = await this.get(`/api/auth/providers/oidc/login?redirect=${encodeURIComponent(page)}`);
+  /** The same without cookies: the link a mobile app opens, with its `state`. Answers where it comes back. */
+  async openLogin(provider: FakeOidcProvider, user: FakeUser, page = '/', state = 'app-state'): Promise<string> {
+    const started = await this.get(`/api/auth/providers/oidc/login?${new URLSearchParams({ redirect: page, state })}`);
     if (started.status !== 302) throw new Error(`login: ${started.status} ${await started.text()}`);
-    return this.#throughProvider(provider, user, started.headers.get('location')!);
+    return this.throughProvider(provider, user, started.headers.get('location')!);
   }
 
-  async #throughProvider(provider: FakeOidcProvider, user: FakeUser | null, url: string): Promise<string> {
+  /** From the provider's page, whoever sent the browser there, to where the backend sends it back. */
+  async throughProvider(provider: FakeOidcProvider, user: FakeUser | null, url: string): Promise<string> {
     provider.next(user);
     const authorized = await this.request('GET', url);
     const callback = await this.request('GET', authorized.headers.get('location')!);

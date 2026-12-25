@@ -268,6 +268,11 @@ export const SETTINGS: readonly Setting[] = [
   s('auth.providers.apple.team-id', 'string', "Login with Apple: the team's id."),
   s('auth.providers.apple.key-id', 'string', "Login with Apple: the key's id."),
   s('auth.providers.apple.private-key', 'string', "Login with Apple: the key's .p8 file, as PEM: ${…}."),
+  s(
+    'auth.providers.apple.bundle-id',
+    'string',
+    "Login with Apple: the iPhone app's bundle id, for Apple's own dialog in it. Not written: no app.",
+  ),
   s('auth.providers.oidc.issuer', 'string', 'Login with any OpenID Connect provider: its issuer.'),
   s('auth.providers.oidc.client-id', 'string', "OpenID Connect provider: the client's id."),
   s('auth.providers.oidc.client-secret', 'string', "OpenID Connect provider: the client's secret: ${…}."),

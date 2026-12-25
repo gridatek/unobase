@@ -48,6 +48,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 | `password-reset` | the backend, then `/reset-password` | — |
 | `email-login` | `/email-login` | `{{ code }}` including leading zeros |
 | `passkey-added` | `frontend.url` | `{{ passkeyName }}` |
+| `provider-linked` | `frontend.url` | `{{ providerName }}` |
 | `two-factor-enabled` | `frontend.url` | — |
 | `two-factor-disabled` | `frontend.url` | — |
 | `recovery-code-used` | `frontend.url` | `{{ codesLeft }}` |

@@ -6,7 +6,7 @@ import { clientAddress } from './address.ts';
 import { CLIENT_ADDRESS_HEADER } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
 import { checkPlugins } from './plugins.ts';
-import { authRoutes, OPENID_CONFIGURATION } from './routes.ts';
+import { authRoutes, OPENID_CONFIGURATION, withLoginCode } from './routes.ts';
 import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
@@ -186,7 +186,8 @@ function authFeatureRoutes(backend: FeatureContext): void {
     const { url, method, signal } = c.req.raw;
     const body =
       method === 'GET' || method === 'HEAD' ? null : ((await c.req.bytes()) as Uint8Array<ArrayBuffer>);
-    const response = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
+    const answer = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
+    const response = await withLoginCode(answer, auth, config);
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
     // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
     if (LOGIN_SERVER_PAGES.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {

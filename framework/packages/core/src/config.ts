@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -239,6 +240,15 @@ type DbSsl = (typeof DB_SSL)[number];
 const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const;
 type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 
+/** A key that signs as Apple wants (ES256). */
+function isAppleKey(pem: string): boolean {
+  try {
+    return createPrivateKey(pem).asymmetricKeyDetails?.namedCurve === 'prime256v1';
+  } catch {
+    return false;
+  }
+}
+
 /** An http(s) URL without a trailing slash, query or fragment, as in frontend.url. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
 
@@ -428,7 +438,14 @@ export function loadConfig(
     Object.assign(providers, { [id]: { ...client, ...own } });
   }
   const apple = provider('apple', ['clientId', 'teamId', 'keyId', 'privateKey'] as const);
-  if (apple) providers.apple = { ...apple, privateKey: apple.privateKey.replaceAll('\\n', '\n') };
+  if (apple) {
+    const privateKey = apple.privateKey.replaceAll('\\n', '\n');
+    if (privateKey && !isAppleKey(privateKey)) {
+      problems.push("auth.providers.apple.private-key must be the text of the .p8 file from Apple's console");
+    }
+    const bundleId = optional('auth.providers.apple.bundle-id');
+    providers.apple = { ...apple, privateKey, ...(bundleId && { bundleId }) };
+  }
   const oidc = provider('oidc', ['issuer', 'clientId', 'clientSecret'] as const);
   if (oidc) {
     if (oidc.issuer && !APP_URL.test(oidc.issuer)) {

@@ -2,19 +2,18 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
 import type { DriverSql } from '@unobase/core/internal';
-import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
-import type { SocialProviders } from 'better-auth/social-providers';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
-import { appleClientSecret } from './apple.ts';
 import { named, withNames } from './names.ts';
-import { type AuthEvents, authRules, PASSWORD_LOCK, RESET_PASSWORD_SECONDS } from './rules.ts';
+import { OIDC_PROVIDER, socialProviders } from './providers.ts';
+import { type AuthEvents, authRules, PASSWORD_LOCK, PASSWORD_LOGINS, RESET_PASSWORD_SECONDS } from './rules.ts';
+import { unobasePlugin } from './unobase-plugin.ts';
 
-/** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
-const OIDC_PROVIDER = 'oidc';
+/** How long a login at a provider may take, in seconds: as long as its row in `ub.verifications` lasts. */
+const PROVIDER_LOGIN_SECONDS = 10 * 60;
 
 /** How long a login waits for its second step, in seconds (docs/auth/two-factor.md). */
 const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
@@ -64,7 +63,7 @@ export function createBetterAuth(
   const adminPaths = Object.values(adminPlugin.endpoints).map((endpoint) => endpoint.path);
   const instance = betterAuth({
     baseURL: config.backendUrl,
-    disabledPaths: parts.admin ? NOT_SERVED : [...NOT_SERVED, ...adminPaths],
+    disabledPaths: [...NOT_SERVED, ...(parts.admin ? [] : adminPaths), ...(auth.passwordLogin ? [] : PASSWORD_PATHS)],
     secret: auth.secret,
     trustedOrigins: [
       config.appUrl,
@@ -92,6 +91,8 @@ export function createBetterAuth(
           name: auth.cookieName,
           attributes: { httpOnly: true, secure: auth.cookieSecure, sameSite: 'lax', path: '/' },
         },
+        // Better Auth's own: 5 minutes, half of the login's.
+        state: { attributes: { maxAge: PROVIDER_LOGIN_SECONDS } },
       },
     },
     session: {
@@ -107,8 +108,8 @@ export function createBetterAuth(
       ...named('account'),
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
       // the user's own email is verified (docs/auth/social-login.md, "Linking accounts"). The last way to log in can't be
-      // removed. The provider's tokens are encrypted with auth.secret.
-      accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
+      // removed: rules.ts tells which one is. The provider's access and refresh tokens are encrypted with auth.secret.
+      accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: true },
       encryptOAuthTokens: true,
     },
     verification: named('verification'),
@@ -125,7 +126,7 @@ export function createBetterAuth(
         ['password-tries', PASSWORD_LOCK],
       ]),
     },
-    socialProviders: socialProviders(providers),
+    socialProviders: socialProviders(auth),
     emailAndPassword: {
       enabled: auth.passwordLogin,
       minPasswordLength: 8,
@@ -140,6 +141,7 @@ export function createBetterAuth(
     databaseHooks: rules.databaseHooks,
     hooks: rules.hooks,
     plugins: [
+      withNames(unobasePlugin(config)),
       bearer(),
       adminPlugin,
       // The roles as a list (docs/auth/authentication.md, "Roles"), in `/api/auth/get-session` and for each request.
@@ -208,6 +210,7 @@ export function createBetterAuth(
                   clientSecret: providers.oidc.clientSecret,
                   scopes: ['openid', 'email', 'profile'],
                   pkce: true,
+                  requireEmailVerification: auth.requireVerifiedEmail,
                 },
               ],
             }),
@@ -233,6 +236,15 @@ const NOT_SERVED = [
   '/email-otp/request-email-change',
   '/email-otp/change-email',
   '/token',
+];
+
+/** Those of a password, not served with `auth.password-login: false`. */
+const PASSWORD_PATHS = [
+  ...Object.keys(PASSWORD_LOGINS),
+  '/sign-up/email',
+  '/request-password-reset',
+  '/reset-password',
+  '/change-password',
 ];
 
 /** The endpoints limited as login attempts, whatever the email: a password or a code can be guessed there. */
@@ -314,19 +326,6 @@ function loginServerPlugins(config: UnobaseConfig) {
   ];
 }
 
-/** Better Auth's built-in providers, from the settings (the generic OpenID Connect one is a plugin). */
-export function socialProviders({ google, microsoft, tiktok, apple, oidc: _, ...others }: LoginProviders): SocialProviders {
-  return {
-    ...others,
-    ...(google && { google: { ...google, prompt: 'select_account' } }),
-    ...(microsoft && {
-      microsoft: { clientId: microsoft.clientId, clientSecret: microsoft.clientSecret, tenantId: microsoft.tenant },
-    }),
-    ...(tiktok && { tiktok: { clientKey: tiktok.clientId, clientSecret: tiktok.clientSecret } }),
-    ...(apple && { apple: { clientId: apple.clientId, clientSecret: appleClientSecret(apple) } }),
-  };
-}
-
 /**
  * The login server's `http://localhost` redirect URIs: browsers reach apps over plain HTTP only on the developer's
  * machine, so in the local environment only. Dev mode elsewhere (debugging a deployment) doesn't loosen OAuth there.
@@ -334,16 +333,6 @@ export function socialProviders({ google, microsoft, tiktok, apple, oidc: _, ...
 function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): ((url: URL) => boolean) | undefined {
   if (config.environment !== 'local') return undefined;
   return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-}
-
-/** The providers that are on, for the login buttons (`GET /api/auth/config`): id and label. */
-export function providerList(providers: LoginProviders): { id: string; name: string }[] {
-  const names: [string, string][] = oauthProviders().map(([id, { name }]) => [id, name]);
-  // Apple's guidelines want its button with the first ones.
-  names.splice(2, 0, ['apple', 'Apple']);
-  const list = names.filter(([id]) => providers[id as keyof LoginProviders]).map(([id, name]) => ({ id, name }));
-  if (providers.oidc) list.push({ id: OIDC_PROVIDER, name: providers.oidc.name });
-  return list;
 }
 
 export type BetterAuth = ReturnType<typeof createBetterAuth>;

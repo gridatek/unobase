@@ -15,13 +15,14 @@ AS $$
 $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
--- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used', 'account_exists', 'password_changed',
--- 'email_change', 'account_deleted'):
+-- 'provider_linked', 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used', 'account_exists',
+-- 'password_changed', 'email_change', 'account_deleted'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
 -- ub.auth_email(kind text, link text, details jsonb). It returns (subject text, body text, html text); html may be null.
 -- A mistake in it (an error, no body) is a warning in the backend's log, and the default is sent: what the email tells
 -- of is done already.
--- details: the template's other values (code, passkeyName, codesLeft, newEmail); the hook gets the address in "to" too.
+-- details: the template's other values (code, passkeyName, providerName, codesLeft, newEmail); the hook gets the address in
+-- "to" too.
 -- valid_for: how long the link or the code works.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
@@ -119,6 +120,22 @@ AS $$
         format(E'Hello,\n\nA passkey ("%s") was just added to your account: it can now log in without a password.\n\n'
                'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link),
         jsonb_build_object('passkeyName', passkey_name))
+$$;
+
+-- Sent by the backend when a login provider is linked to an account (docs/auth/social-login.md), by a login or from the
+-- settings. link: the frontend (frontend.url), where the ways to log in are listed and removed.
+CREATE OR REPLACE FUNCTION ub.send_provider_linked_email(recipient text, link text, provider_name text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'provider_linked',
+        recipient,
+        link,
+        'A login provider was linked to your account',
+        format(E'Hello,\n\nYour account can now log in with %s.\n\n'
+               'If it wasn''t you, log in, remove it and change your password:\n\n%s', provider_name, link),
+        jsonb_build_object('providerName', provider_name))
 $$;
 
 -- Sent by the backend when the user turns two-factor authentication on (docs/auth/two-factor.md).

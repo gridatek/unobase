@@ -121,7 +121,7 @@ export class AuthService implements Sessions {
 
   /**
    * Token mode's one-time code (docs/auth/social-login.md): for the session a provider login just opened (its token, from
-   * the session cookie), a code valid one minute, exchanged by the client at `POST /api/auth/one-time-token/verify`.
+   * its session cookie), a code valid one minute, exchanged by the client at `POST /api/auth/one-time-token/verify`.
    * Null without a valid session.
    */
   async oneTimeCode(token: string | null): Promise<string | null> {

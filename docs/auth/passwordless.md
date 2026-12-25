@@ -79,6 +79,7 @@ await authClient.passkey.deletePasskey({ id });
 - **User verification required** (Face ID, fingerprint or PIN, not just a touch), so a passkey login is worth two factors: [two-factor](two-factor.md) doesn't ask for a code after it, and the session counts as having passed the second step (`ub.two_factor()`). **Discoverable** passkeys: the device knows which ones it has, nothing to type.
 - **A name:** given when adding it, else the password manager or platform that made it, when it says ("Google Password Manager", "Windows Hello", "1Password"…), else "Passkey".
 - **An email to the user** when a passkey is added (kind `passkey_added` in the hook): an attacker with a session can't add one silently.
+- **Never the last way to log in:** removing it is refused (`400 FAILED_TO_UNLINK_LAST_ACCOUNT`), as for a [login provider](social-login.md#linking-accounts).
 - **Attestation** (which brand of device made the key) is not asked: it makes passkeys from password managers fail.
 
 ### The app's identity

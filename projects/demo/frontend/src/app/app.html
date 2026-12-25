@@ -162,8 +162,8 @@
             <li class="row spread" [attr.data-testid]="'login-method-' + method.providerId">
               <span>{{ methodName(method.providerId) }}</span>
               @if (method.providerId !== 'credential') {
-                <button type="button" [disabled]="loginMethods().length === 1"
-                        [attr.data-testid]="'unlink-' + method.providerId" (click)="unlink(method)">Unlink</button>
+                <!-- The backend refuses the last way to log in. -->
+                <button type="button" [attr.data-testid]="'unlink-' + method.providerId" (click)="unlink(method)">Unlink</button>
               }
             </li>
           }

@@ -294,26 +294,20 @@ paths:
         - { name: provider, in: path, required: true, schema: { type: string } }
         - name: redirect
           in: query
-          description: A path of the app to come back to (default /), with ?login_code=; anything else gives /
+          description: A path of the app to come back to (default /); anything else gives /
           schema: { type: string }
-      responses:
-        '302': { description: To the provider's page }
-        '404': { description: '`not_found`: no such provider, or it is off' }
-
-  /api/auth/providers/finish:
-    get:
-      tags: [auth]
-      x-auth-mode: default
-      operationId: finishProviderLogin
-      summary: After the provider's callback, the session becomes a one-time code
-      security: []
-      parameters:
-        - { name: redirect, in: query, schema: { type: string } }
+        - name: state
+          in: query
+          required: true
+          description: A random value of the app, which checks that it comes back
+          schema: { type: string }
       responses:
         '302':
           description: >-
-            To the app's redirect path with ?login_code= (valid 1 minute, once), exchanged at `POST
-            /api/auth/one-time-token/verify`; or to /login?error=no_session
+            To the provider's page, which comes back to the app's redirect path with ?login_code= (valid 1 minute, once), exchanged
+            at `POST /api/auth/one-time-token/verify`, and ?state=; or to /login?error=
+        '400': { description: '`invalid_input`: no state' }
+        '404': { description: '`not_found`: no such provider, or it is off' }
 
   /api/rpc/{function}:
     post:
