@@ -24,6 +24,9 @@ const twoFactorPending = (path: string) =>
   path === '/api/auth/sign-out' ||
   path === '/api/auth/config' ||
   path === '/api/auth/admin/stop-impersonating' ||
+  // Turning it on needs a confirmed address.
+  path === '/api/auth/send-verification-email' ||
+  path === '/api/auth/verify-email' ||
   path.startsWith('/api/auth/two-factor/');
 
 /** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */

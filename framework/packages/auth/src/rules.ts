@@ -40,6 +40,14 @@ const DEFAULT_PAGES: Record<string, readonly [field: string, page: string]> = {
   '/change-email': ['callbackURL', '/'],
   '/request-password-reset': ['redirectTo', RESET_PAGE],
 };
+/**
+ * What needs a confirmed address: it stays when the owner of the address takes the account back from whoever opened it with
+ * that address, and would keep them out, or the other in.
+ */
+const CONFIRMED_ADDRESS: Record<string, string> = {
+  '/passkey/generate-register-options': 'adding a passkey',
+  '/two-factor/enable': 'turning on two-factor authentication',
+};
 /** What needs the password, or a recent login of a user who has none. */
 const TWO_FACTOR_CHANGES = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
 /** The session passed a second step: a code, or a passkey (docs/auth/two-factor.md). */
@@ -273,12 +281,11 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (TWO_FACTOR_CHANGES.has(ctx.path)) await requireRecentLogin(ctx);
-        if (ctx.path === '/passkey/generate-register-options') {
-          // An account someone else may have opened with this address can't get a passkey that would outlive the owner
-          // taking it back.
+        const confirmedFor = CONFIRMED_ADDRESS[ctx.path];
+        if (confirmedFor) {
           const session = await sessionOf(ctx);
           if (session && !session.user.emailVerified) {
-            throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', 'Confirm your email address before adding a passkey');
+            throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', `Confirm your email address before ${confirmedFor}`);
           }
         }
         const input = ctx.body as Record<string, unknown> | undefined;

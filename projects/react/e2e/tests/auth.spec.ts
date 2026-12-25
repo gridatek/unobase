@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
-import { inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
+import { emailLink, inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
 import { totp } from '../../../demo/e2e/tests/totp';
 import { addNote, button, field, PASSWORD, signIn, signOut, signUp } from './pages';
 
@@ -52,8 +52,7 @@ test('a forgotten password: the link of the email, a new one', async ({ page }) 
 test('the link of the verification email confirms the address', async ({ page }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
-  const { text } = (await inbox(email)).find((e) => e.subject === 'Confirm your email address')!;
-  await page.goto(/https?:\/\/\S+/.exec(text)![0]);
+  await page.goto(await emailLink(email, 'Confirm your email address'));
   await expect(page).toHaveURL('http://localhost:10600/');
   const session = await page.evaluate(async () =>
     (await fetch('/api/auth/get-session')).json(),
@@ -70,7 +69,11 @@ async function enterCode(where: Page | Locator, code: string, done: Locator): Pr
 }
 
 test('two-factor: turned on in the settings, asked at the next login', async ({ page }) => {
+  test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
+  // Turning it on needs a confirmed address.
+  await page.goto(await emailLink(email, 'Confirm your email address'));
+  await expect(page).toHaveURL('http://localhost:10600/');
   await page.goto('/settings/security');
   // Twice on the page: the section's, and in its empty list.
   await button(page, 'Enable two-factor').first().click();

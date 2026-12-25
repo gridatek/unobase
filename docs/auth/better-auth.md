@@ -36,7 +36,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | A password reset by its link | Confirms the address; the other reset links stop working |
 | Login providers | Linked by themselves to an account only when both emails are confirmed ([social-login.md](social-login.md#linking-accounts)) |
 | Two-factor | Asked after an emailed code too; a code works once; the session keeps that it passed it, for [`ub.two_factor()`](two-factor.md#requiring-it) |
-| A passkey | Needs a confirmed address to be added |
+| A passkey, two-factor | Need a confirmed address to be added, or turned on |
 | Deleting an account | Refused whole when a table of yours keeps the user ([account.md](account.md#deleting-the-account)); the files go too |
 
 Not served: the `emailOTP` plugin's codes for anything but logging in, registering a login server's apps (SQL does it: [login-server.md](login-server.md#registering-an-app)), and `/api/auth/token`.

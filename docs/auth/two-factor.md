@@ -37,6 +37,8 @@ await authClient.twoFactor.disable({ password });
 
 **The password** is needed when the account has one. An account without one (email login, passkeys, a provider) needs a login less than a day old instead (`403 SESSION_NOT_FRESH`: log in again).
 
+**A confirmed email address** is needed to turn it on (`403 EMAIL_NOT_VERIFIED`), as for a [passkey](passwordless.md#passkeys): otherwise someone who opened an account with another person's address could lock them out, since a password reset doesn't turn it off.
+
 An email tells the user when it is turned on, and when it is turned off.
 
 ## Logging in with it
@@ -56,9 +58,9 @@ if (data && 'twoFactorRedirect' in data) {
 
 ## Requiring it
 
-`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/api/auth/get-session`, `/api/auth/config`, logging out, and `/api/auth/two-factor/*`. [Realtime](../features/realtime.md) too: the live channels' socket closes with `4403`, and a connection open when the user gets the role closes within 30 seconds.
+`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/api/auth/get-session`, `/api/auth/config`, logging out, confirming the address (`/api/auth/send-verification-email`, `/api/auth/verify-email`) and `/api/auth/two-factor/*`. [Realtime](../features/realtime.md) too: the live channels' socket closes with `4403`, and a connection open when the user gets the role closes within 30 seconds.
 
-- **Without it set up:** they log in, then set it up before anything else; after the first code, the session is allowed everywhere.
+- **Without it set up:** they log in, confirm their address if they haven't, then set it up before anything else; after the first code, the session is allowed everywhere.
 - **With it, after a social login or on a trusted device:** `verifyTotp({ code })` on the session.
 
 **In SQL:** the request knows whether its session passed a second step: **`ub.two_factor()`** is true after a code or a passkey login. It is false in a [job](../features/jobs.md#who-the-job-runs-as), which has no session. A function or a policy can require it, for example only for one action:
@@ -99,8 +101,8 @@ The demo has the second step on its login page and a "Two-factor authentication"
 
 ## Tests
 
-- **Integration** (`framework/packages/auth/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): on and off, with a password or a recent login; a password login and an email login waiting for the code; a code used twice; recovery codes; required roles, on a session that skipped it; `ub.disable_two_factor`; `ub.two_factor()`; many wrong codes at once.
-- **E2E** (`projects/demo/e2e/tests/ui/two-factor.spec.ts`): the demo: turn it on (the test reads the key and computes codes), log out, log in with a code, then a recovery code, turn it off.
+- **Integration** (`framework/packages/auth/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): on and off, with a password or a recent login; an address not confirmed; a password login and an email login waiting for the code; a code used twice; recovery codes; required roles, on a session that skipped it; `ub.disable_two_factor`; `ub.two_factor()`; many wrong codes at once.
+- **E2E** (`projects/demo/e2e/tests/ui/two-factor.spec.ts`): the demo: confirm the address with the email's link, turn it on (the test reads the key and computes codes), log out, log in with a code, then a recovery code, turn it off.
 
 ## Later
 
