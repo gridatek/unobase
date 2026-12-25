@@ -1,6 +1,6 @@
 # Your first table
 
-Each user's own notes: a table, two SQL functions, and a page that knows their types. It goes on from the [quick start](../../README.md#quick-start), in your project's folder, with its database and its backend running.
+Each user's own notes: a table, two SQL functions, and a page that knows their types. It goes on from the [quick start](../../README.md), in your project's folder, with its database and its backend running.
 
 See also: [database-structure.md](../database/database-structure.md) · [backend.md](backend.md) · [client.md](client.md)
 
