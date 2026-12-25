@@ -29,7 +29,7 @@ What Unobase adds is below: the emails, and what your tables decide.
 
 Changing it needs the current one. An email tells the user, and a reset link sent before stops working.
 
-A user without a password (a login provider, a passkey, a code by email) sets one with the "forgot password" link ([authentication.md](authentication.md#email-verification-and-password-reset)).
+A user without a password (a login provider, a passkey, a code by email) sets one with the "forgot password" link ([authentication.md](authentication.md#email-verification-and-password-reset)). If they never confirmed their address, they link their provider again afterwards.
 
 ## The email address
 

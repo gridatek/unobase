@@ -209,6 +209,51 @@ describe('login providers', () => {
     assert.equal(back.searchParams.get('error'), 'account_not_linked');
   });
 
+  /** "Forgot password?", up to the new one, by whoever reads the emails. */
+  async function resetPassword(email: string, newPassword: string): Promise<void> {
+    const browser = newBrowser();
+    assert.equal((await browser.post('/api/auth/request-password-reset', { email })).status, 200);
+    const [sent] = await db.owner<{ text: string }[]>`
+      SELECT payload ->> 'text' AS text FROM ub.jobs
+      WHERE kind = 'send_email' AND payload ->> 'to' = ${email} AND payload ->> 'subject' = 'Reset your password'`;
+    const token = /reset-password\/(\w+)/.exec(sent!.text)![1];
+    assert.equal((await browser.post('/api/auth/reset-password', { token, newPassword })).status, 200);
+  }
+
+  test('a password reset on an address never confirmed: the provider that made the account no longer opens it', async () => {
+    const email = `user-${randomUUID()}@example.com`;
+    // Someone else's account at a provider that doesn't check addresses.
+    const stranger = person({ email, email_verified: false });
+    const theirs = newBrowser();
+    await loginWith(theirs, stranger);
+    const { id } = (await theirs.user())!;
+
+    await resetPassword(email, 'the-owners-password');
+    assert.equal(await theirs.user(), null);
+    const again = newBrowser();
+    const back = await loginWith(again, stranger);
+    assert.equal(await again.user(), null);
+    assert.equal(back.searchParams.get('error'), 'account_not_linked');
+
+    const owner = newBrowser();
+    assert.equal((await owner.post('/api/auth/sign-in/email', { email, password: 'the-owners-password' })).status, 200);
+    const user = (await owner.user())!;
+    assert.deepEqual([user.id, user.emailVerified], [id, true]);
+  });
+
+  test('a password reset on a confirmed address: the provider still works, beside the password', async () => {
+    const someone = person();
+    const browser = newBrowser();
+    await loginWith(browser, someone);
+    const { id } = (await browser.user())!;
+    await resetPassword(someone.email!, 'my-first-password');
+    const again = newBrowser();
+    await loginWith(again, someone);
+    assert.equal((await again.user())?.id, id);
+    const byPassword = await newBrowser().post('/api/auth/sign-in/email', { email: someone.email, password: 'my-first-password' });
+    assert.equal(byPassword.status, 200);
+  });
+
   test('the login is bound to the browser that started it', async () => {
     const browser = newBrowser();
     provider.next(person());

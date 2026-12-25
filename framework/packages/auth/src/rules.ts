@@ -159,18 +159,12 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
 
   /**
    * The link of a verification email is opened, before the address counts as confirmed. After signups with several
-   * passwords ({@link signedUpAgain}), it goes to the page that chooses one, which confirms the address (onPasswordReset);
-   * whatever else the first of them left goes.
+   * passwords ({@link signedUpAgain}), it goes to the page that chooses one, which confirms the address (onPasswordReset).
    */
   const confirmed = async (user: User): Promise<void> => {
     const { internalAdapter } = await context();
     const credential = await internalAdapter.findCredentialAccount(user.id);
     if (!credential || credential.password) return;
-    const ended = await db.asSystem(async (sql) => {
-      await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id} AND provider_id <> 'credential'`;
-      return sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${user.id} RETURNING token`;
-    });
-    for (const session of ended) events.loggedOut(session.token);
     const token = crypto.randomUUID();
     await internalAdapter.createVerificationValue({
       identifier: `reset-password:${token}`,
@@ -219,8 +213,12 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       },
       onPasswordReset: async ({ user }, request) => {
         // The link proved that the user reads the address; a code by phone (the phoneNumber plugin) doesn't.
-        if (request && new URL(request.url).pathname.endsWith('/api/auth/reset-password')) {
-          await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+        if (!user.emailVerified && request && new URL(request.url).pathname.endsWith('/api/auth/reset-password')) {
+          await db.asSystem(async (sql) => {
+            // Whoever linked a login provider before didn't prove it: theirs goes, as Better Auth does for a login by code.
+            await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id} AND provider_id <> 'credential'`;
+            await sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+          });
         }
         await passwordChanged(user.id);
       },

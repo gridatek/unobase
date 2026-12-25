@@ -295,9 +295,12 @@ describe('auth.require-verified-email', () => {
       await db.owner`INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at) VALUES (${user!.id}, 'github', ${email}, now())`;
       const browser = device(strict);
       const link = await lastLink(email, 'Confirm your email address');
-      // Opened by a mail scanner first: it confirms nothing, and the owner's click works.
+      const ways = async () =>
+        (await db.owner`SELECT provider_id FROM ub.accounts WHERE user_id = ${user!.id} ORDER BY 1`).map((way) => way['provider_id']);
+      // Opened by a mail scanner first: it changes nothing, and the owner's click works.
       await open(browser, link);
       assert.equal(await verified(user!.id), false);
+      assert.deepEqual(await ways(), ['credential', 'github']);
       const page = new URL(await open(browser, link));
       assert.equal(page.origin + page.pathname, `${APP}/reset-password`);
       for (const password of [PASSWORD, NEW_PASSWORD]) {
@@ -307,8 +310,7 @@ describe('auth.require-verified-email', () => {
       assert.equal(chosen.error, null);
       assert.equal((await browser.auth.signIn.email({ email, password: MY_PASSWORD })).error, null);
       assert.equal(await verified(user!.id), true);
-      const ways = await db.owner`SELECT provider_id FROM ub.accounts WHERE user_id = ${user!.id}`;
-      assert.deepEqual(ways.map((way) => way['provider_id']), ['credential']);
+      assert.deepEqual(await ways(), ['credential']);
     });
   }
 
