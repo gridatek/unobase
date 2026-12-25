@@ -490,4 +490,19 @@ test('retention: events older than the retention (plus one hour) are deleted', a
     left.map((r) => r.event),
     ['recent'],
   );
+
+  // Also when a backend starts: one that is often restarted never gets to the hour.
+  await database.owner`
+    INSERT INTO ub.events (channel, event, created_at) VALUES ('room:old', 'old', now() - interval '26 hours')`;
+  const restarted = await start({ env: database.env() });
+  try {
+    for (let i = 0; ; i++) {
+      const [row] = await database.owner`SELECT count(*)::int AS n FROM ub.events WHERE channel = 'room:old'`;
+      if (row!.n === 1) break;
+      assert.ok(i < 40, 'the old event is still there');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  } finally {
+    await restarted.close();
+  }
 });

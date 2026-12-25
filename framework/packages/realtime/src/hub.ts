@@ -55,7 +55,7 @@ interface Row {
  *   skipped, even one committed late by a slow transaction;
  * - each subscriber first replays from its own position (resume), with live events buffered meanwhile, then gets
  *   live events after its position: never twice, never out of order;
- * - deletes events older than the retention, every hour.
+ * - deletes events older than the retention, at start and every hour.
  */
 export class RealtimeHub {
   readonly #db: Db;
@@ -70,7 +70,6 @@ export class RealtimeHub {
   #reconnected = false;
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
-  #enabled = false;
 
   constructor(db: Db, options: { retentionHours: number; pollMs?: number }) {
     this.#db = db;
@@ -78,19 +77,8 @@ export class RealtimeHub {
     this.#pollMs = options.pollMs ?? 1000;
   }
 
-  /** False when the database has no `ub.events` table (no realtime migration): `/api/realtime/events` answers 404. */
-  get enabled(): boolean {
-    return this.#enabled;
-  }
-
   /** Starts listening. Events published from now on are delivered. */
   async start(): Promise<void> {
-    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub.events') IS NOT NULL AS ok`;
-    if (!found?.ok) {
-      console.warn('Unobase: realtime is off: no ub.events table (see docs/features/realtime.md)');
-      return;
-    }
-    this.#enabled = true;
     this.#position = { tx: await this.xmin(), id: 0n };
     const listener = await this.#db.sql.listen(
       WAKE_CHANNEL,
@@ -103,7 +91,9 @@ export class RealtimeHub {
     );
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.wake(), this.#pollMs));
-    this.#timers.push(setInterval(() => void this.cleanup().catch(logError), 60 * 60 * 1000));
+    const cleanup = () => void this.cleanup().catch(logError);
+    cleanup();
+    this.#timers.push(setInterval(cleanup, 60 * 60 * 1000));
     for (const timer of this.#timers) {
       timer.unref();
     }

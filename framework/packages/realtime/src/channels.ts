@@ -1,4 +1,4 @@
-import type { AsUserOptions, Db } from '@unobase/core';
+import type { AsUserOptions, Db, Sql, TransactionSql } from '@unobase/core';
 
 /** Same rule as `ub.publish()` (R__…_realtime_publish.sql). */
 const CHANNEL = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$/;
@@ -24,7 +24,8 @@ export function storedChannel(name: string, userId: string): string {
 
 /**
  * Whether the user may subscribe to (or join) a channel (docs/features/realtime.md, "Channels"): `user` always, `user:<id>`
- * never (only through `user`), others when `ub.realtime_authorize(channel)`, run as the user, returns true.
+ * never (only through `user`), others when `ub.realtime_authorize(channel)`, run as the user, returns true. Without that
+ * hook: only `user`. A hook that fails (a function it calls is missing, another signature) throws: a bug, not a refusal.
  */
 export async function mayUse(db: Db, userId: string, name: string, options?: AsUserOptions): Promise<boolean> {
   if (name === 'user') return true;
@@ -37,11 +38,19 @@ export async function mayUse(db: Db, userId: string, name: string, options?: AsU
     );
     return row?.ok === true;
   } catch (e) {
-    // No ub.realtime_authorize (the project's hook, docs/features/realtime.md): only `user` is allowed.
-    const code = (e as { code?: string }).code;
-    if (code === '42883' || code === '3F000') return false;
+    const missing = (e as { code?: string }).code === '42883' && !(await hasHook(db.sql, 'realtime_authorize'));
+    if (missing) return false;
     throw e;
   }
+}
+
+/** Whether the project wrote this hook, whatever its arguments: one written with others must fail, not be skipped. */
+async function hasHook(sql: Sql | TransactionSql, name: string): Promise<boolean> {
+  const [hook] = await sql<{ found: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'ub' AND p.proname = ${name}) AS found`;
+  return hook!.found;
 }
 
 /**
@@ -60,12 +69,7 @@ export async function presenceState(
   return db.asUser(
     userId,
     async (sql) => {
-      // Any function of that name, whatever its arguments: one written with others must fail, not be skipped.
-      const [hook] = await sql<{ found: boolean }[]>`
-        SELECT EXISTS (
-          SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = 'ub' AND p.proname = 'realtime_presence_state') AS found`;
-      if (!hook?.found) return { state };
+      if (!(await hasHook(sql, 'realtime_presence_state'))) return { state };
       const [row] = await sql<{ state: unknown }[]>`
         SELECT ub.realtime_presence_state(${name}, CAST(${JSON.stringify(state)} AS text)::jsonb) AS state`;
       return row?.state === null || row?.state === undefined ? null : { state: row.state };

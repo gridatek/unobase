@@ -28,9 +28,6 @@ export function realtimeRoutes(
 
   app.get('/api/realtime/events', async (c) => {
     const user = requireUser(c);
-    if (!hub.enabled) {
-      throw ApiError.notFound('Realtime is not set up: the database has no ub.events table');
-    }
     // Checked again while the stream is open: a session, not an API key.
     const token = readToken(c, config.auth.cookieName);
     if (!token) throw ApiError.unauthorized();
