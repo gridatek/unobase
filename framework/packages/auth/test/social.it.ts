@@ -1,16 +1,17 @@
 /**
  * Login providers (docs/auth/social-login.md) against a fake OpenID Connect provider (fake-oidc.ts), set up as the generic
- * provider (auth.providers.oidc.*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
+ * provider (auth.providers.oidc.*), then the well-known ones against copies of them (known-providers.ts), on a real
+ * server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { createServer } from 'node:net';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { Browser } from './browser.ts';
 import { FakeOidcProvider, type FakeUser } from './fake-oidc.ts';
+import { chooseUser, dialogToken, freePort, PROVIDER_SETTINGS, startProviders } from './known-providers.ts';
 import { SoftAuthenticator } from './soft-authenticator.ts';
 
 const APP = 'http://localhost:10100';
@@ -20,14 +21,6 @@ let db: Database;
 let provider: FakeOidcProvider;
 let server: RunningServer;
 let base: string;
-
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const { port } = probe.address() as { port: number };
-  await new Promise((resolve) => probe.close(resolve));
-  return port;
-}
 
 /** A backend with the provider on, at its own address: providers send users back to it. */
 async function serve(settings: Record<string, string> = {}): Promise<{ server: RunningServer; base: string }> {
@@ -515,34 +508,107 @@ describe('without cookies (a mobile app)', () => {
     assert.equal(phone.cookies.size, 0);
   });
 
-  test("Apple's own dialog: in the iPhone app, and on the web; not another app's", async (t) => {
-    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const idToken = (aud: string) => {
-      const now = Math.floor(Date.now() / 1000);
-      const claims = { iss: 'https://appleid.apple.com', aud, sub: aud, email: person().email, email_verified: true, iat: now, exp: now + 300 };
-      const input = `${encode({ alg: 'RS256', kid: 'apple' })}.${encode(claims)}`;
-      return { token: `${input}.${sign('sha256', Buffer.from(input), privateKey).toString('base64url')}` };
-    };
-    const { fetch } = globalThis;
-    t.mock.method(globalThis, 'fetch', (input: string | URL | Request, init?: RequestInit) =>
-      String(input).startsWith('https://appleid.apple.com/auth/keys')
-        ? Promise.resolve(Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'apple', alg: 'RS256' }] }))
-        : fetch(input, init));
-    const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-    const apple = {
-      'auth.providers.apple.client-id': 'com.example.web',
-      'auth.providers.apple.bundle-id': 'com.example.app',
-      'auth.providers.apple.team-id': 'TEAM123',
-      'auth.providers.apple.key-id': 'KEY123',
-      'auth.providers.apple.private-key': key,
-    };
-    await withSettings(apple, async (open) => {
-      const login = async (aud: string) =>
-        (await open().post('/api/auth/sign-in/social', { provider: 'apple', idToken: idToken(aud) })).status;
-      assert.deepEqual([await login('com.example.app'), await login('com.example.web')], [200, 200]);
-      assert.equal(await login('com.example.other'), 401);
+});
+
+describe('Google, GitHub, Apple, Microsoft and Facebook', () => {
+  let backend: { server: RunningServer; base: string };
+  let stop: () => Promise<void>;
+  const open = () => new Browser(backend.base, backend.base, APP);
+
+  before(async () => {
+    backend = await serve(PROVIDER_SETTINGS);
+    // On each one's login page: Ada, whom the app doesn't know; Grace, whose address has an account in it; and Alan.
+    const people = (domain: string, alan: object) => [
+      { name: 'Ada Lovelace', email: `ada@${domain}` },
+      { name: 'Grace Hopper', email: `grace@${domain}` },
+      { name: 'Alan Turing', ...alan },
+    ];
+    stop = await startProviders(backend.base, {
+      google: people('google.example', { email: 'alan@google.example', email_verified: false }),
+      github: people('github.example', {}),
+      apple: people('apple.example', { email: 'alan@apple.example', is_private_email: true }),
+      microsoft: people('microsoft.example', { email: 'alan@microsoft.example' }),
+      facebook: people('facebook.example', {}),
     });
+  });
+
+  after(async () => {
+    await stop?.();
+    await backend?.server.close();
+  });
+
+  /** From the app's button to where the browser comes back. */
+  async function through(browser: Browser, id: string, name: string, path = 'sign-in/social'): Promise<URL> {
+    const started = await browser.post(`/api/auth/${path}`, { provider: id, callbackURL: '/projects', errorCallbackURL: '/login' });
+    assert.equal(started.status, 200, await started.clone().text());
+    return chooseUser(browser, (await started.json()).url, name);
+  }
+
+  // Whether the provider says that the address is the user's.
+  for (const [id, vouches] of Object.entries({ google: true, github: true, apple: true, microsoft: false, facebook: false })) {
+    test(`${id}: a new user, ${vouches ? 'confirmed' : 'with an address to confirm'}, who comes back`, async () => {
+      const email = `ada@${id}.example`;
+      const browser = open();
+      assert.equal((await through(browser, id, 'Ada Lovelace')).href, `${APP}/projects`);
+      const user = await browser.user();
+      assert.deepEqual([user?.email, user?.name, user?.emailVerified], [email, 'Ada Lovelace', vouches]);
+      assert.equal((await emailsTo(email)).length, vouches ? 0 : 1);
+
+      // Apple gives the name the first time only.
+      const again = open();
+      await through(again, id, 'Ada Lovelace');
+      assert.deepEqual(await again.user(), user);
+    });
+
+    test(`${id}: the address of an account, ${vouches ? 'linked to it' : 'never linked to it'}`, async () => {
+      const owner = open();
+      await verify((await signup(`grace@${id}.example`, owner)).id);
+      const back = await through(open(), id, 'Grace Hopper');
+      assert.equal(back.searchParams.get('error'), vouches ? null : 'account_not_linked');
+      if (!vouches) {
+        const linked = await through(owner, id, 'Grace Hopper', 'link-social');
+        assert.equal(linked.searchParams.get('error'), 'unable_to_link_account');
+      }
+      assert.deepEqual(await ways(owner), vouches ? ['credential', id].sort() : ['credential']);
+    });
+  }
+
+  test("google: an address it doesn't vouch for is one to confirm", async () => {
+    const browser = open();
+    await through(browser, 'google', 'Alan Turing');
+    assert.equal((await browser.user())?.emailVerified, false);
+  });
+
+  test("github: the address its profile doesn't show", async () => {
+    const browser = open();
+    await through(browser, 'github', 'Alan Turing');
+    const user = await browser.user();
+    assert.match(user!.email, /^alan-turing@users\.noreply\./);
+    assert.equal(user!.emailVerified, true);
+  });
+
+  test('apple: the relay address of a user who hides theirs', async () => {
+    const browser = open();
+    await through(browser, 'apple', 'Alan Turing');
+    assert.match((await browser.user())!.email, /@privaterelay\.appleid\.com$/);
+  });
+
+  test('facebook: no address, no account', async () => {
+    const browser = open();
+    const back = await through(browser, 'facebook', 'Alan Turing');
+    assert.equal(back.href, `${APP}/login?error=email_not_found`);
+    assert.equal(await browser.user(), null);
+  });
+
+  test("Google's and Apple's own dialogs, on a phone: the tokens made for our clients only", async () => {
+    const login = async (id: 'google' | 'apple', clientId: string) => {
+      const idToken = { token: await dialogToken(id, clientId, `ada@${id}.example`) };
+      return (await open().post('/api/auth/sign-in/social', { provider: id, idToken })).status;
+    };
+    // The website's, and the bundle id of the iPhone app.
+    assert.deepEqual([await login('apple', 'com.example.web'), await login('apple', 'com.example.app')], [200, 200]);
+    assert.equal(await login('google', 'google-client'), 200);
+    assert.deepEqual([await login('apple', 'com.example.other'), await login('google', 'google-other')], [401, 401]);
   });
 });
 
