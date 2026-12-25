@@ -91,11 +91,14 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 - **On a phone** ([social-login.md](docs/auth/social-login.md#without-cookies-a-mobile-app)): linking a provider without cookies, and Apple's own dialog in an iPhone app (`auth.providers.apple.bundle-id`).
 - **5 emails of a kind an hour to an address** ([authentication.md](docs/auth/authentication.md#email-verification-and-password-reset)), with `auth.rate-limit.enabled`. There was only the one a minute: anyone could send someone emails all day.
 - **`NoRetry`**, thrown by a job handler when another attempt can't work either ([jobs.md](docs/features/jobs.md#handlers)).
+- **An app's other clients at its login server** ([external-auth.md](docs/auth/external-auth.md#settings)), such as its admin page's: `auth.external.other-client-ids`. A logout cuts their tokens at once too.
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
 ### Changed
 
 - **A SQL function's argument takes the JSON of its type** ([backend.md](docs/get-started/backend.md#arguments-and-results)): an object or a list given for a `text` is a `400`, no longer its JSON as a text. The errors name the argument: `height: invalid input syntax for type integer: "tall"`. Composite types, lists of them, lists of lists and domains over lists work. `null` is `NULL` for every type, and typed so for an argument whose default is `NULL`: run `unobase types`.
+- **In external mode, the tabs of an app share one login** ([external-auth.md](docs/auth/external-auth.md#the-client)): a new tab is logged in, and logging out of one logs out of all.
+- **A login server's tokens hold only what the app asked for** ([login-server.md](docs/auth/login-server.md#the-tokens)): the address with the scope `email`, the name with `profile`. An app in external mode needs `email` in `auth.external.scope`.
 - **A division by zero in your SQL** is a `500`, in the backend's log, no longer the caller's `400`.
 - **A provider login without cookies needs a `state`** ([social-login.md](docs/auth/social-login.md#without-cookies-a-mobile-app)): a random value of the app, which comes back with the code. Without it, someone could log your user in to their own account.
 - **Newer libraries.** The packages ask for at least the versions we test: hono 5, nodemailer 11, better-auth 1.7.32, postgres 4.3, and Nx 24.2 for the plugin. In a Hono backend, `c.req.json()` is `unknown` now: write `c.req.json<{ name: string }>()` ([Hono's guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md)). nodemailer refuses a malformed address it used to repair: check `email.from`.
@@ -162,6 +165,14 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
   - **The page after a login without cookies** logged out a user already in that browser, and put a code for their account in the address.
   - **5 minutes** at the provider were the limit in a browser, not 10.
   - **An OpenID Connect provider that doesn't answer** sent a login without cookies to `undefined`. A wrong Apple key stops the start with the name of its setting.
+- **An app as the login server of others** ([login-server.md](docs/auth/login-server.md)):
+  - **A role that requires two-factor** didn't stop a user without it from logging in to the apps. They come to the login page first, to set it up.
+  - **A tab duplicated, or a page reloaded in a hurry,** logged the user out of the app on all their devices.
+  - **Too many refreshes from one address** (`429`, a small office) logged users out.
+  - **An account deleted, then made again with the same address,** was locked out of the apps it had used (`409 email_taken`). It is a new user there now.
+  - **"Confirm logout"** ended on raw JSON instead of the app.
+  - **With another `auth.secret`,** every app's login failed with an empty `500`. The backend doesn't start, and says why.
+  - **A user deleted in an app's database** still counted as logged in there until the backend restarted.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.
 - **Two-factor couldn't be set up after a provider login** in a browser, nor its second step counted.
 - **Many email logins at once, or many wrong two-factor codes, froze the backend** until a restart: each waited for a database connection another one held.

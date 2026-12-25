@@ -492,8 +492,8 @@ export class UnobaseClient<
 
   /**
    * Called when the session ends without a logout: the backend refused the token (the user logged out on another
-   * device or, in external mode, on the login server: docs/auth/external-auth.md), or the refresh was refused. Show the
-   * login. Returns a remover.
+   * device or, in external mode, on the login server or in another tab: docs/auth/external-auth.md), or the refresh was
+   * refused. Show the login. Returns a remover.
    *
    * Token and external modes; in cookie mode the backend can't tell a stale cookie from no login, so calls just
    * answer as for a visitor.
@@ -1365,8 +1365,8 @@ async function toError(response: Response): Promise<UnobaseError> {
 /** The access token, how to refresh it, and the ID token for the login server's logout. */
 interface TokenSet {
   accessToken: string;
-  refreshToken: string | null;
-  idToken: string | null;
+  refreshToken?: string;
+  idToken?: string;
   /** Milliseconds since the epoch. */
   expiresAt: number;
 }
@@ -1392,14 +1392,16 @@ interface PendingLogin {
 
 const PENDING_KEY = 'unobase.external.login';
 const TOKENS_KEY = 'unobase.external.tokens';
+/** Try a refresh again after this long: the login server can't be reached, or has too many requests from this address. */
+const REFRESH_AGAIN_MS = 10_000;
 /** Refresh this long before the access token expires. */
 const REFRESH_BEFORE_MS = 30_000;
 
 /**
  * External mode's login (docs/auth/external-auth.md): the authorization code flow with PKCE, as a public client, at the
- * backend's login server (Keycloak, any OpenID Connect provider). The tokens are kept for the browser tab
- * (sessionStorage), the access token refreshed before it expires. A page load checks the login server's session with a
- * refresh: logged out of another app, logged out here.
+ * backend's login server (Keycloak, any OpenID Connect provider). The app's tabs share the tokens (localStorage), and
+ * refresh the access token before it expires, one at a time: a login server may take a refresh token only once. A page
+ * load checks the login server's session with a refresh: logged out of another app, logged out here.
  */
 class ExternalSession implements ExternalLogin {
   #tokens: TokenSet | null = null;
@@ -1408,6 +1410,10 @@ class ExternalSession implements ExternalLogin {
   #timer: ReturnType<typeof setTimeout> | null = null;
   readonly #ready: Promise<void>;
   #loginError: { code: string; message: string } | null = null;
+  /** Where the app's tabs share the tokens; null: given as is, or the browser has none. */
+  readonly #storage: Storage | null;
+  /** Another app on the same address, or another client of this one, has its own. */
+  readonly #key: string;
 
   constructor(
     private readonly deps: {
@@ -1418,21 +1424,22 @@ class ExternalSession implements ExternalLogin {
       token: string | null;
       /** The backend's answer about the token: whose it is. */
       session: () => Promise<{ user: User } | null>;
-      /** 'ended': logged out without logout(): the login server's session ended, or the refresh was refused. */
+      /** 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
       changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
     },
   ) {
+    this.#key = [TOKENS_KEY, deps.backendUrl, deps.clientId].filter(Boolean).join(' ');
+    this.#storage = deps.token || typeof location === 'undefined' ? null : storageOrNull('localStorage');
     if (deps.token) {
       // Given as is (a script, a test): no login, no refresh.
-      this.#tokens = {
-        accessToken: deps.token,
-        refreshToken: null,
-        idToken: null,
-        expiresAt: Infinity,
-      };
+      this.#tokens = { accessToken: deps.token, expiresAt: Infinity };
       this.#ready = Promise.resolve();
     } else {
-      this.#ready = this.#start().catch(() => this.#clear());
+      globalThis.addEventListener?.('storage', ({ storageArea, key }) => {
+        // No key: all of it, cleared.
+        if (this.#storage && storageArea === this.#storage && (key === this.#key || key === null)) this.#follow();
+      });
+      this.#ready = this.#start().catch(() => undefined);
     }
   }
 
@@ -1458,7 +1465,7 @@ class ExternalSession implements ExternalLogin {
   }
 
   async login({ redirect }: { redirect?: string } = {}): Promise<never> {
-    const storage = sessionStorageOrNull();
+    const storage = storageOrNull('sessionStorage');
     if (!storage || typeof location === 'undefined') {
       throw new Error('Unobase client: external mode logs in from a browser (or give it an access token: token)');
     }
@@ -1488,7 +1495,7 @@ class ExternalSession implements ExternalLogin {
 
   async logout(): Promise<void> {
     await this.#ready;
-    const idToken = this.#tokens?.idToken ?? null;
+    const idToken = this.#tokens?.idToken;
     this.#clear();
     this.deps.changed('logout');
     if (typeof location === 'undefined') return;
@@ -1503,9 +1510,9 @@ class ExternalSession implements ExternalLogin {
     location.assign(url.toString());
   }
 
-  /** On page load: the end of a login (`?code=…&state=…`), or the tokens kept for this tab, checked. */
+  /** On page load: the end of a login (`?code=…&state=…`), or the tokens the app's tabs share, checked. */
   async #start(): Promise<void> {
-    const storage = sessionStorageOrNull();
+    const storage = storageOrNull('sessionStorage');
     if (!storage || typeof location === 'undefined') return;
     const params = new URLSearchParams(location.search);
     const pending = parse<PendingLogin>(storage.getItem(PENDING_KEY));
@@ -1513,60 +1520,75 @@ class ExternalSession implements ExternalLogin {
       storage.removeItem(PENDING_KEY);
       history.replaceState(null, '', pending.returnTo);
       const code = params.get('code');
-      if (!code) {
-        // Cancelled, or refused (?error=…): the user said no on the consent page, for example.
-        const error = params.get('error');
-        if (error)
-          this.#loginError = {
-            code: error,
-            message: params.get('error_description') ?? error,
-          };
+      if (code) {
+        this.#save(
+          await this.#token(await this.#loginServer(), {
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: pending.redirectUri,
+            code_verifier: pending.verifier,
+          }),
+        );
+        this.deps.changed('login');
         return;
       }
-      const server = await this.#loginServer();
-      await this.#token(server, {
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: pending.redirectUri,
-        code_verifier: pending.verifier,
-      });
-      this.deps.changed('login');
-      return;
+      // Cancelled, or refused (?error=…): the user said no on the consent page, for example.
+      const error = params.get('error');
+      if (error) this.#loginError = { code: error, message: params.get('error_description') ?? error };
     }
-    const saved = parse<TokenSet>(storage.getItem(TOKENS_KEY));
-    if (!saved) return;
-    this.#tokens = saved;
+    this.#tokens = this.#saved();
     await this.#refresh();
     if (this.#tokens) this.deps.changed('login');
   }
 
   /** A new access token with the refresh token; the login server's session ended: logged out. Once at a time. */
   #refresh(): Promise<void> {
-    if (!this.#refreshing) {
-      this.#refreshing = (async () => {
-        const before = this.#tokens;
-        if (!before?.refreshToken) {
-          if (before && before.expiresAt <= Date.now()) this.#loggedOut();
-          return;
-        }
-        try {
-          await this.#token(await this.#loginServer(), {
-            grant_type: 'refresh_token',
-            refresh_token: before.refreshToken,
-          });
-          // A Unobase login server's refresh token outlives its session, and then gives tokens that don't name it.
-          if (sessionId(before) && !sessionId(this.#tokens)) this.#loggedOut();
-          else this.deps.changed('token');
-        } catch (e) {
-          if (e instanceof UnobaseError && e.status >= 400 && e.status < 500) this.#loggedOut();
-          else this.#schedule(10_000); // the login server can't be reached: try again
-        }
-      })().finally(() => (this.#refreshing = null));
-    }
+    const before = this.#tokens;
+    if (!before) return Promise.resolve();
+    // One tab at a time; without locks (an old browser, http://), the tabs count on the login server's tolerance.
+    const locks = this.#storage && globalThis.navigator?.locks;
+    const renew = () => this.#renew(before);
+    this.#refreshing ??= (locks ? locks.request(this.#key, renew) : renew()).finally(() => (this.#refreshing = null));
     return this.#refreshing;
   }
 
-  async #token(server: LoginServer, form: Record<string, string>): Promise<void> {
+  async #renew(before: TokenSet): Promise<void> {
+    // Another tab did it, or logged out, meanwhile.
+    if (this.#storage) this.#follow();
+    if (this.#tokens !== before) return;
+    if (!before.refreshToken) {
+      if (before.expiresAt <= Date.now()) this.#loggedOut();
+      return;
+    }
+    let tokens: TokenSet;
+    try {
+      const form = { grant_type: 'refresh_token', refresh_token: before.refreshToken };
+      tokens = { ...before, ...(await this.#token(await this.#loginServer(), form)) };
+    } catch (e) {
+      const refused = e instanceof UnobaseError && e.status >= 400 && e.status < 500 && e.status !== 429;
+      if (refused) this.#loggedOut();
+      else this.#schedule(REFRESH_AGAIN_MS);
+      return;
+    }
+    // A logout meanwhile stays one.
+    if (this.#tokens !== before) return;
+    // A Unobase login server's refresh token outlives its session, and then gives tokens that don't name it.
+    if (sessionId(before) && !sessionId(tokens)) return this.#loggedOut();
+    this.#save(tokens);
+    this.deps.changed('token');
+  }
+
+  /** The tokens as another tab of the app left them: refreshed, logged in, or logged out. */
+  #follow(): void {
+    const tokens = this.#saved();
+    const before = this.#tokens;
+    if (tokens?.accessToken === before?.accessToken) return;
+    if (!tokens) return this.#loggedOut();
+    this.#use(tokens);
+    this.deps.changed(before && claim(before, 'sub') === claim(tokens, 'sub') ? 'token' : 'login');
+  }
+
+  async #token(server: LoginServer, form: Record<string, string>): Promise<TokenSet> {
     const response = await this.deps.fetch(server.tokenEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -1585,15 +1607,26 @@ class ExternalSession implements ExternalLogin {
       );
     }
     const expiresIn = typeof body['expires_in'] === 'number' ? body['expires_in'] : 300;
-    this.#tokens = {
+    return {
       accessToken: body['access_token'],
-      refreshToken:
-        typeof body['refresh_token'] === 'string' ? body['refresh_token'] : (this.#tokens?.refreshToken ?? null),
-      idToken: typeof body['id_token'] === 'string' ? body['id_token'] : (this.#tokens?.idToken ?? null),
+      ...(typeof body['refresh_token'] === 'string' && { refreshToken: body['refresh_token'] }),
+      ...(typeof body['id_token'] === 'string' && { idToken: body['id_token'] }),
       expiresAt: Date.now() + expiresIn * 1000,
     };
-    sessionStorageOrNull()?.setItem(TOKENS_KEY, JSON.stringify(this.#tokens));
-    this.#schedule(Math.max(this.#tokens.expiresAt - Date.now() - REFRESH_BEFORE_MS, 5_000));
+  }
+
+  #saved(): TokenSet | null {
+    return parse<TokenSet>(this.#storage?.getItem(this.#key) ?? null);
+  }
+
+  #save(tokens: TokenSet): void {
+    this.#use(tokens);
+    this.#storage?.setItem(this.#key, JSON.stringify(tokens));
+  }
+
+  #use(tokens: TokenSet): void {
+    this.#tokens = tokens;
+    this.#schedule(Math.max(tokens.expiresAt - Date.now() - REFRESH_BEFORE_MS, 5_000));
   }
 
   #schedule(delayMs: number): void {
@@ -1625,7 +1658,7 @@ class ExternalSession implements ExternalLogin {
     this.#tokens = null;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
-    sessionStorageOrNull()?.removeItem(TOKENS_KEY);
+    this.#storage?.removeItem(this.#key);
   }
 
   #redirectUri(): string {
@@ -1670,19 +1703,22 @@ function resourceOf(server: LoginServer): { resource?: string } {
   return /^[a-z][a-z0-9+.-]*:/i.test(server.audience) ? { resource: server.audience } : {};
 }
 
-/** The login server's session (`sid`), when the access token is a JWT that names it. */
-function sessionId(tokens: TokenSet | null): unknown {
+/** The login server's session, when the access token is a JWT that names it. */
+const sessionId = (tokens: TokenSet): unknown => claim(tokens, 'sid');
+
+/** What the access token says, when it is a JWT. */
+function claim(tokens: TokenSet, name: 'sid' | 'sub'): unknown {
   try {
-    const payload = tokens?.accessToken.split('.')[1] ?? '';
-    return (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { sid?: unknown }).sid;
+    const payload = tokens.accessToken.split('.')[1] ?? '';
+    return (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>)[name];
   } catch {
     return undefined;
   }
 }
 
-function sessionStorageOrNull(): Storage | null {
+function storageOrNull(kind: 'localStorage' | 'sessionStorage'): Storage | null {
   try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    return globalThis[kind] ?? null;
   } catch {
     return null; // blocked (privacy settings)
   }

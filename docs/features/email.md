@@ -140,7 +140,7 @@ Step by step, with Brevo and Cloudflare DNS: [email-provider.md](../deploy/email
 
 ## How it works
 
-- SQL validates each message and enqueues a `send_email` job in the same transaction. `ub.send_email_to_user` uses `SECURITY DEFINER` to look up the recipient. The job still runs as the caller.
+- SQL validates each message and enqueues a `send_email` job in the same transaction. `ub.send_email_to_user` uses `SECURITY DEFINER` to look up the recipient. To a user whose address is made up (`…placeholder.invalid`: their login gave none), it sends nothing and returns null. The job still runs as the caller.
 - The email worker renders templates for system jobs that carry authentication details. It sends the resulting message over SMTP or writes the text to the local log.
 
 ## Tests

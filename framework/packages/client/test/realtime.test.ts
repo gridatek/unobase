@@ -8,6 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 
 // The compiled package, as apps have it (`build` first).
 import { type ClientOptions, createClient, type WebSocketLike } from '../dist/index.js';
+import { browserStorage, SAVED_TOKENS } from './browser-storage.ts';
 
 const API = 'https://api.example.com';
 const LOGIN = 'https://login.example.com';
@@ -214,9 +215,10 @@ test('joined again (the backend had missed changes): the members anew, and nothi
 /** External mode in a tab already logged in: a login server whose tokens last 5 minutes, and a backend that checks them. */
 async function external() {
   Object.assign(globalThis, { location: { origin: 'https://shop.example.com', search: '' } });
-  sessionStorage.setItem(
-    'unobase.external.tokens',
-    JSON.stringify({ accessToken: 'old', refreshToken: 'refresh', idToken: null, expiresAt: 0 }),
+  browserStorage();
+  localStorage.setItem(
+    SAVED_TOKENS,
+    JSON.stringify({ accessToken: 'old', refreshToken: 'refresh', expiresAt: 0 }),
   );
   const login = { up: true };
   const expiry = new Map<string | null, number>();

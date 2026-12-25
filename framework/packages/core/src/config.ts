@@ -62,6 +62,11 @@ export interface ExternalAuthSettings {
   /** `auth.external.client-id`: the frontend's public client at the login server, given to it by `GET /api/auth/config`. */
   clientId: string;
   /**
+   * `auth.external.other-client-ids`: this app's other clients at the login server (an admin page of its own), whose
+   * logouts the backend hears of too.
+   */
+  otherClientIds: string[];
+  /**
    * `auth.external.roles-claim`: where the token has the user's roles, a dotted path (`realm_access.roles` for Keycloak's
    * realm roles, or `groups`). Empty: the app's own roles, in `ub.users.role`.
    */
@@ -258,6 +263,7 @@ const EXTERNAL_SETTINGS = new Set([
   'auth.external.issuer',
   'auth.external.audience',
   'auth.external.client-id',
+  'auth.external.other-client-ids',
   'auth.external.roles-claim',
   'auth.external.scope',
 ]);
@@ -303,6 +309,11 @@ export function loadConfig(
     return value;
   };
   const optional = (name: string): string => settings[name] || defaults[name] || '';
+  const list = (name: string): string[] =>
+    optional(name)
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item !== '');
   const int = (name: string, fallback?: string): number => {
     const raw = get(name, fallback);
     const value = Number(raw);
@@ -338,10 +349,7 @@ export function loadConfig(
   const flag = (name: string): boolean => (optional(name) === '' ? false : bool(name));
 
   const devMode = bool('UB_DEV_MODE', 'false');
-  const corsOrigins = optional('cors-origins')
-    .split(',')
-    .map((o) => o.trim())
-    .filter((o) => o !== '');
+  const corsOrigins = list('cors-origins');
   for (const origin of corsOrigins) {
     if (!isOrigin(origin)) {
       problems.push(
@@ -371,10 +379,7 @@ export function loadConfig(
     problems.push(`storage.type must be local or s3, got: ${storageType}`);
   }
   const s3 = storageType === 's3';
-  const allowedTypes = optional('storage.allowed-types')
-    .split(',')
-    .map((type) => type.trim().toLowerCase())
-    .filter((type) => type !== '');
+  const allowedTypes = list('storage.allowed-types').map((type) => type.toLowerCase());
   for (const type of allowedTypes) {
     if (!MEDIA_RANGE.test(type)) {
       problems.push(`storage.allowed-types: "${type}" is not a content type (type/subtype or type/*)`);
@@ -485,10 +490,7 @@ export function loadConfig(
   }
 
   let twoFactor: TwoFactor | null = null;
-  const requiredRoles = optional('auth.two-factor.required-roles')
-    .split(',')
-    .map((role) => role.trim())
-    .filter((role) => role !== '');
+  const requiredRoles = list('auth.two-factor.required-roles');
   if (!external && flag('auth.two-factor.enabled')) {
     twoFactor = { issuer: get('auth.two-factor.issuer'), requiredRoles };
   } else if (requiredRoles.length > 0) {
@@ -513,6 +515,7 @@ export function loadConfig(
       issuer,
       audience: get('auth.external.audience'),
       clientId: get('auth.external.client-id'),
+      otherClientIds: list('auth.external.other-client-ids'),
       rolesClaim: optional('auth.external.roles-claim'),
       scope: get('auth.external.scope').trim().split(/\s+/).filter(Boolean).join(' '),
     };

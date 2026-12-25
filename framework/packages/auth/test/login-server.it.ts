@@ -12,6 +12,8 @@ import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
+import { totp } from './totp.ts';
+
 const PASSWORD = 'correct-horse-battery';
 const APP = 'http://localhost:10108';
 const REDIRECT = `${APP}/`;
@@ -43,7 +45,15 @@ before(async () => {
   const port = await freePort();
   base = `http://localhost:${port}`;
   server = await start({
-    env: { ...db.env(), 'backend.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
+    env: {
+      ...db.env(),
+      'backend.port': String(port),
+      'backend.url': base,
+      'auth.login-server': 'true',
+      'auth.two-factor.enabled': 'true',
+      'auth.two-factor.issuer': 'Accounts',
+      'auth.two-factor.required-roles': 'accountant',
+    },
   });
   await db.owner`SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
   // The shop's backend: external mode, its login server the one above.
@@ -54,6 +64,7 @@ before(async () => {
       'auth.external.issuer': `${base}/api/auth`,
       'auth.external.audience': AUDIENCE,
       'auth.external.client-id': CLIENT,
+      'auth.external.other-client-ids': 'shop-admin',
       'auth.external.scope': 'openid email profile offline_access',
     },
   });
@@ -254,15 +265,68 @@ describe('the login server', () => {
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
   });
 
-  test("an app's second client (its admin page): tokens for the same API", async () => {
+  test("an app's second client (its admin page): tokens for the same API, cut at once by a logout too", async () => {
     await db.owner`
-      SELECT ub.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
+      SELECT ub.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE},
+                                     backchannel_logout_uri => ${`http://localhost:${app.port}/api/auth/backchannel-logout`})`;
     const user = await signup();
     const verifier = randomBytes(32).toString('base64url');
     const back = await browse(authorizeUrl(verifier, { client_id: 'shop-admin' }), user.token);
     assert.equal(back.status, 302);
     const tokens = await exchange(back.headers.get('location')!, verifier, 'shop-admin');
     assert.equal(await shopAccepts(tokens.access_token), 200);
+    await frontend('POST', '/api/auth/sign-out', user.token, {});
+    assert.equal(await shopAccepts(tokens.access_token), 401);
+  });
+
+  test('the tokens say what the app asked for: without email and profile, neither the address nor the name', async () => {
+    const user = await signup();
+    const asking = async (scope: string) => {
+      const verifier = randomBytes(32).toString('base64url');
+      const back = await browse(authorizeUrl(verifier, { scope }), user.token);
+      const { access_token } = await exchange(back.headers.get('location')!, verifier);
+      return ['email', 'email_verified', 'name'].filter((claim) => claim in claims(access_token));
+    };
+    assert.deepEqual(await asking('openid'), []);
+    assert.deepEqual(await asking('openid email'), ['email', 'email_verified']);
+    assert.deepEqual(await asking('openid profile'), ['name']);
+  });
+
+  test("a role that requires two-factor: into no app without it; set up on the login page, back to the app", async () => {
+    const user = await signup();
+    await db.owner`UPDATE ub.users SET role = 'accountant', email_verified = true WHERE id = ${user.id}`;
+    const verifier = randomBytes(32).toString('base64url');
+    const toLoginPage = (url: string) => {
+      const page = new URL(url);
+      assert.equal(`${page.origin}${page.pathname}`, `${LOGIN_APP}/login`);
+      return page.search.slice(1);
+    };
+    // Logged in already; and logging in for the app, on another browser.
+    const asked = toLoginPage((await browse(authorizeUrl(verifier), user.token)).headers.get('location')!);
+    const login = await frontend('POST', '/api/auth/sign-in/email', '', { email: user.email, password: PASSWORD, oauth_query: asked });
+    const oauth_query = toLoginPage((await login.json()).url);
+    const session = login.headers.get('set-auth-token')!;
+    assert.equal((await frontend('POST', '/api/auth/oauth2/continue', session, { selected: true, oauth_query })).status, 403);
+
+    const enabled = await frontend('POST', '/api/auth/two-factor/enable', session, { password: PASSWORD });
+    const secret = new URL((await enabled.json()).totpURI).searchParams.get('secret')!;
+    const verified = await frontend('POST', '/api/auth/two-factor/verify-totp', session, { code: totp(secret), oauth_query });
+    const tokens = await exchange((await verified.json()).url, verifier);
+    assert.equal(await shopAccepts(tokens.access_token), 200);
+  });
+
+  test("a refresh sent twice (the page reloaded before its answer): the same answer, and the user's other devices stay", async () => {
+    const user = await signup();
+    const [laptop, phone] = [await loginThroughApp(user.token), await loginThroughApp(user.token)];
+    const refresh = async ({ refresh_token }: Tokens) => {
+      const answer = await token({ grant_type: 'refresh_token', refresh_token, client_id: CLIENT, resource: AUDIENCE });
+      assert.equal(answer.status, 200);
+      return (await answer.json()) as Tokens;
+    };
+    const next = await refresh(laptop);
+    assert.equal((await refresh(laptop)).refresh_token, next.refresh_token);
+    await refresh(next);
+    await refresh(phone);
   });
 
   test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
@@ -529,6 +593,34 @@ describe('the login server', () => {
     assert.equal(refreshed.status, 200);
     assert.equal(typeof claims(tokens.access_token).sid, 'string');
     assert.equal(claims((await refreshed.json()).access_token).sid, undefined);
+  });
+
+  test('logging out without the ID token: asked first, then back to the app', async () => {
+    const user = await signup();
+    const query = new URLSearchParams({ client_id: CLIENT, post_logout_redirect_uri: REDIRECT });
+    const page = await browse(`${base}/api/auth/oauth2/end-session?${query}`, user.token);
+    assert.equal(page.status, 200);
+    const confirmed = await fetch(/action="([^"]*)"/.exec(await page.text())![1]!, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        Cookie: [`unobase_session=${user.token}`, ...page.headers.getSetCookie().map((cookie) => cookie.split(';')[0])].join('; '),
+        Origin: base,
+        Accept: 'text/html',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body: new URLSearchParams({ action: 'confirm' }),
+    });
+    assert.deepEqual([confirmed.status, confirmed.headers.get('location')], [302, REDIRECT]);
+    assert.equal(await (await frontend('GET', '/api/auth/get-session', user.token)).json(), null);
+  });
+
+  test("another auth.secret: the backend doesn't start, its signing key can't be read", async () => {
+    await assert.rejects(
+      start({ env: { ...db.env(), 'auth.login-server': 'true', 'auth.secret': 'another-secret-of-32-characters-or-more' } }),
+      /can't read the login server's signing key.*auth\.secret/,
+    );
   });
 
   test('the apps are the company\'s: a user can neither register one, nor read, change or delete them, nor sign a token', async () => {

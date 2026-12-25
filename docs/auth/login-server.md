@@ -39,14 +39,14 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 
 | Token | |
 |---|---|
-| Access token | A JWT signed RS256, **5 minutes** (less with its API's `access_token_seconds`), made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), `email`, `email_verified`, `name` |
+| Access token | A JWT signed RS256, **5 minutes** (less with its API's `access_token_seconds`), made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), and what the app asked for: `email` and `email_verified` with the scope `email`, `name` with `profile` |
 | ID token | For the app's frontend (logging out with it) |
-| Refresh token | With the `offline_access` scope, stored hashed, for 30 days, renewed at each use. It outlives the login app's session, as Better Auth has it: the tokens it then gives have no `sid`, and the client [logs its user out](#logging-out) |
+| Refresh token | With the `offline_access` scope, stored hashed, for 30 days, renewed at each use. Used again within 30 seconds (a page reloaded before it had the answer), it gets the same answer; later, it counts as stolen, and the user is out of that app on all their devices. It outlives the login app's session, as Better Auth has it: the tokens it then gives have no `sid`, and the client [logs its user out](#logging-out) |
 
-- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub.jwks`, the private key encrypted with `auth.secret`.
+- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub.jwks`, the private key encrypted with `auth.secret`. With another secret, the backend doesn't start: put the old one back, or `DELETE FROM ub.jwks` for a new key: the apps get new tokens by themselves.
 - An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](../get-started/client.md)).
 - **No roles in them:** [each app has its own](#roles).
-- **Two-factor:** the login app's own (a login waits for its second step). With `auth.two-factor.required-roles`, a user with such a role reaches `authorize` only after it.
+- **Two-factor:** the login app's own (a login waits for its second step). With `auth.two-factor.required-roles`, a user with such a role gets into no app before it: they come to [the login page](#the-login-page), which has them set it up. An app they were logged in to when they got the role keeps them.
 
 ## Registering an app
 
@@ -103,11 +103,11 @@ An app registered with `trusted => false` (a partner's site with "Log in with Yo
 
 The user's list of these apps, and taking access back: `authClient.oauth2.getConsents()` and `authClient.oauth2.deleteConsent({ id })`. Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
 
-The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in).
+The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). Its tokens hold nothing it didn't ask for. An app in external mode needs `email`: it refuses a token without an address.
 
 ## Logging out
 
-The app's client opens `/api/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Every app is logged out:
+The app's client opens `/api/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Without a valid ID token of the session, the login app asks the user first. Every app is logged out:
 
 - **An app with a back-channel logout URI: at once.** The login app sends its backend a logout token (a JWT it signs, OpenID Connect Back-Channel Logout) naming the session; the backend refuses that session's tokens from then on, and closes its realtime streams and sockets ([external-auth.md](external-auth.md#logging-out)).
 - **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most, or its API's `access_token_seconds`).
@@ -118,6 +118,7 @@ Limits:
 
 - The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`auth.external.scope`), as recommended.
 - The logout waits for the apps' answers, up to 5 seconds for one that doesn't answer. An app that missed it keeps the user until the token expires.
+- **A stolen refresh token goes on after a logout or a new password**, as Better Auth has it ([limits.md](../contributing/limits.md#an-apps-refresh-token-outlives-the-logout), with what stops it).
 - Sessions ended by SQL (`DELETE FROM ub.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
 
 ## Settings
@@ -161,7 +162,7 @@ auth:
     userinfo: 60
 ```
 
-- **Users who share an address count together**: an office behind one NAT, a school. Every app refreshes its token every few minutes for each user: 100 users with two apps open each are about 40 token requests a minute from that address. Raise the limits for them.
+- **Users who share an address count together**: an office behind one NAT, a school. Every app refreshes its token every few minutes for each user: 100 users with two apps open each are about 40 token requests a minute from that address, and each page load is one more. Raise the limits for them. Over the limit, Unobase's client keeps its user logged in, and tries again.
 - **On or off as written**, whatever `NODE_ENV` (Better Auth's own default would follow it). The local files of `unobase init` and of the examples turn it off: a machine's browsers, and the E2E's, share one address.
 - **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. A request without an address in that header (the backend reached without its proxy) counts as its connection's. Without it behind a proxy, every user has the proxy's address and shares one count. With it but no proxy, a browser could pick any address. The header for some proxies:
 
@@ -189,14 +190,16 @@ On a page an app opened, the app's request is in the address (signed), and the p
 await authClient.oauth2.continue({ selected: true }); // back to the app
 ```
 
+It answers `403 two_factor_required` to a user whose role [requires two-factor](two-factor.md#requiring-it) and who hasn't passed it: show its setup, or ask for the code. `authClient.twoFactor.verifyTotp({ code })` then sends the browser back to the app.
+
 `projects/accounts` (`frontend/src/app/app.ts`) does it, and shows "To continue to shop" (`client_id` in the address).
 
 ## Development and tests
 
 - **Example apps:** `projects/accounts` is a login server, with its login and consent pages and the user's allowed apps. `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts; the shop's makes them an admin there, the helpdesk's an agent. What building them showed: [limits.md](../contributing/limits.md).
-- **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its own roles and not the login app's; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
+- **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its own roles and not the login app's; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh, and one sent twice; the tokens' claims per scope; a role that requires two-factor; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out, with the ID token or after asking; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
 - **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting, the backend's own logins (whatever the email, the right password too) and signups; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names. And the lock after 10 wrong passwords, per email, and the emails an hour.
-- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; the partner's admin giving a user a role there; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
+- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; the shop's tabs sharing one login; the partner's admin giving a user a role there; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
 
 ## Later
 

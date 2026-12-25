@@ -7,16 +7,14 @@
  * Back-channel logout: the login server tells `POST /api/auth/backchannel-logout` when one of its sessions ends. The session
  * (`sid`) is kept in `ub.ended_sessions`, every instance hears of it (NOTIFY), and its tokens are refused at once.
  */
-import { ApiError, type CurrentUser, type Db } from '@unobase/core';
+import { ApiError, type CurrentUser, type Db, type Sql, type TransactionSql } from '@unobase/core';
 import type { ExternalAuthSettings, FoundSession, Sessions } from '@unobase/core/internal';
-import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
+import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
 
 import { rolesIn } from './better-auth.ts';
 
 /** The provider of the users' copies in `ub.accounts`; `accountId` is the token's `sub`. */
 const EXTERNAL_PROVIDER = 'external';
-/** Users whose copy is known to be up to date, per backend instance. */
-const CACHED_USERS = 10_000;
 /** Seconds of clock difference with the login server allowed on `exp`, `nbf` and `iat`. */
 const CLOCK_TOLERANCE = 5;
 /** How long an ended session's tokens stay refused: longer than any access token lives. */
@@ -39,12 +37,15 @@ interface Ended {
   expiresAt: number;
 }
 
-/** What the copy keeps of a user, to see when the token says otherwise. */
-interface Copy {
-  id: string;
+/** What a token says of its user, and their copy keeps. */
+interface Person {
   email: string;
   name: string;
   emailVerified: boolean;
+}
+interface Copy extends Person {
+  id: string;
+  role: string | null;
 }
 
 export class ExternalAuth implements Sessions {
@@ -52,8 +53,6 @@ export class ExternalAuth implements Sessions {
   readonly #settings: ExternalAuthSettings;
   #issuer: string | null = null;
   #keys: ReturnType<typeof createRemoteJWKSet> | null = null;
-  /** `sub` → the user's copy; least recently used first. */
-  readonly #users = new Map<string, Copy>();
   /** Ended sessions: `sid` → when its entry expires (seconds). */
   readonly #endedSids = new Map<string, number>();
   /** Users logged out everywhere: `sub` → tokens issued until then are refused, and when the entry expires. */
@@ -122,8 +121,8 @@ export class ExternalAuth implements Sessions {
   }
 
   /**
-   * `POST /api/auth/backchannel-logout`: the login server's logout token, a JWT it signed for this app (`aud`: the client
-   * id), naming the session that ended (`sid`) or the user (`sub`). Its tokens are refused from now on, by every
+   * `POST /api/auth/backchannel-logout`: the login server's logout token, a JWT it signed for this app (`aud`: one of its
+   * clients), naming the session that ended (`sid`) or the user (`sub`). Its tokens are refused from now on, by every
    * instance. 400 `invalid_request` when the token isn't one.
    */
   async backchannelLogout(token: unknown): Promise<void> {
@@ -134,13 +133,18 @@ export class ExternalAuth implements Sessions {
     try {
       ({ payload } = await jwtVerify(token, this.#keys, {
         issuer: this.#issuer!,
-        audience: this.#settings.clientId,
+        audience: [this.#settings.clientId, ...this.#settings.otherClientIds],
         clockTolerance: CLOCK_TOLERANCE,
         algorithms: ALGORITHMS,
         requiredClaims: ['iat'],
         maxTokenAge: LOGOUT_TOKEN_MAX_AGE,
       }));
-    } catch {
+    } catch (e) {
+      if (e instanceof errors.JWTClaimValidationFailed && e.claim === 'aud') {
+        console.warn(
+          `Unobase: refused the login server's logout of the client ${e.payload.aud}: if it is this app's, add it to auth.external.other-client-ids`,
+        );
+      }
       throw ApiError.badRequest('invalid_request', 'Invalid logout token');
     }
     const events = payload['events'];
@@ -257,88 +261,78 @@ export class ExternalAuth implements Sessions {
     if (email === '') {
       return null; // a user needs an email address: the login server must put it in the token (scope `email`)
     }
-    const copy = await this.#copy({
-      sub: payload.sub!,
+    const person: Person = {
       email,
       name: typeof payload['name'] === 'string' ? payload['name'] : '',
       emailVerified: payload['email_verified'] === true,
-    });
+    };
+    const copy = await this.#copy(payload.sub!, person, payload.iat ?? 0);
     const { rolesClaim } = this.#settings;
     const tokenRoles = rolesClaim ? rolesOf(payload, rolesClaim) : null;
     const user: CurrentUser = {
+      ...person,
       id: copy.id,
-      email,
-      emailVerified: copy.emailVerified,
-      name: copy.name,
       image: null,
-      roles: tokenRoles ?? (await this.#roles(copy.id)),
+      roles: tokenRoles ?? rolesIn(copy.role),
       twoFactor: false,
     };
     return { user, twoFactor: false, twoFactorMissing: false, tokenRoles };
   }
 
-  /** The user's roles in this app, read on each request: a change applies at once. */
-  async #roles(id: string): Promise<string[]> {
-    const [row] = await this.#db.sql<{ role: string | null }[]>`SELECT role FROM ub.users WHERE id = ${id}`;
-    return rolesIn(row?.role);
-  }
-
-  /** The user's copy: from memory when nothing changed, else created or updated in the database. */
-  async #copy(token: { sub: string; email: string; name: string; emailVerified: boolean }): Promise<Copy> {
-    const known = this.#users.get(token.sub);
-    if (
-      known &&
-      known.email === token.email &&
-      known.name === token.name &&
-      known.emailVerified === token.emailVerified
-    ) {
-      this.#users.delete(token.sub);
-      this.#users.set(token.sub, known); // most recently used last
-      return known;
-    }
-    const id = await this.#db.asSystem(async (sql) => {
+  /** The user's copy, with their role in this app: made, or updated, when the token says otherwise. */
+  async #copy(sub: string, person: Person, issuedAt: number): Promise<Copy> {
+    const known = await findCopy(this.#db.sql, sub);
+    if (known && isUpToDate(known, person)) return known;
+    const { email, name, emailVerified } = person;
+    return this.#db.asSystem(async (sql) => {
       // One request at a time per user: the first calls of a user may come together.
-      await sql`SELECT pg_advisory_xact_lock(hashtext(${`${EXTERNAL_PROVIDER}:${token.sub}`}))`;
-      const [row] = await sql<Copy[]>`
-        SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified"
-        FROM ub.accounts a JOIN ub.users u ON u.id = a.user_id
-        WHERE a.provider_id = ${EXTERNAL_PROVIDER} AND a.account_id = ${token.sub}`;
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`${EXTERNAL_PROVIDER}:${sub}`}))`;
+      const copy = await findCopy(sql, sub);
+      if (copy && isUpToDate(copy, person)) return copy;
+      // The login server gave the address to another account since: the copy that has it keeps the rest. Not with a
+      // token from before that copy: the address was still this user's then.
+      await sql`
+        UPDATE ub.users u
+        SET email = u.id || '@external.placeholder.invalid', email_verified = false, updated_at = now()
+        FROM ub.accounts a
+        WHERE u.email = ${email} AND a.user_id = u.id AND a.provider_id = ${EXTERNAL_PROVIDER} AND a.account_id <> ${sub}
+          AND date_trunc('second', u.updated_at) <= to_timestamp(${issuedAt})`;
       try {
-        if (!row) {
-          const [created] = await sql<{ id: string }[]>`
-            INSERT INTO ub.users (email, name, email_verified, role)
-            VALUES (${token.email}, ${token.name}, ${token.emailVerified}, 'user')
-            RETURNING id`;
-          await sql`
-            INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
-            VALUES (${created!.id}, ${EXTERNAL_PROVIDER}, ${token.sub}, now())`;
-          return created!.id;
-        }
-        if (row.email !== token.email || row.name !== token.name || row.emailVerified !== token.emailVerified) {
+        if (copy) {
           await sql`
             UPDATE ub.users
-            SET email = ${token.email}, name = ${token.name}, email_verified = ${token.emailVerified},
-                updated_at = now()
-            WHERE id = ${row.id}`;
+            SET email = ${email}, name = ${name}, email_verified = ${emailVerified}, updated_at = now()
+            WHERE id = ${copy.id}`;
+          return copy;
         }
-        return row.id;
+        const [created] = await sql<Copy[]>`
+          INSERT INTO ub.users (email, name, email_verified, role)
+          VALUES (${email}, ${name}, ${emailVerified}, 'user')
+          RETURNING id, email, name, email_verified AS "emailVerified", role`;
+        await sql`
+          INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
+          VALUES (${created!.id}, ${EXTERNAL_PROVIDER}, ${sub}, now())`;
+        return created!;
       } catch (e) {
         if ((e as { code?: string }).code === '23505') {
-          // The address is another user's here: a login server account changed to it, or a user made before.
           throw new ApiError(409, 'email_taken', 'This email address belongs to another user of this app');
         }
         throw e;
       }
     });
-    const entry: Copy = { id, email: token.email, name: token.name, emailVerified: token.emailVerified };
-    this.#users.delete(token.sub);
-    this.#users.set(token.sub, entry);
-    if (this.#users.size > CACHED_USERS) {
-      this.#users.delete(this.#users.keys().next().value!);
-    }
-    return entry;
   }
 }
+
+async function findCopy(sql: Sql | TransactionSql, sub: string): Promise<Copy | undefined> {
+  const [copy] = await sql<Copy[]>`
+    SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified", u.role
+    FROM ub.accounts a JOIN ub.users u ON u.id = a.user_id
+    WHERE a.provider_id = ${EXTERNAL_PROVIDER} AND a.account_id = ${sub}`;
+  return copy;
+}
+
+const isUpToDate = (copy: Copy, { email, name, emailVerified }: Person): boolean =>
+  copy.email === email && copy.name === name && copy.emailVerified === emailVerified;
 
 /** The roles at a dotted path of the token (`realm_access.roles`): its strings, sorted, without duplicates. */
 function rolesOf(payload: JWTPayload, claim: string): string[] {

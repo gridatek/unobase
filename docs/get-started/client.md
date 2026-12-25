@@ -44,7 +44,7 @@ try {
 |---|---|
 | `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |
 | `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
-| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
+| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, in another tab, or on the login server; a refused refresh). Token and external modes | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?, { method? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
