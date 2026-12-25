@@ -284,9 +284,10 @@ test('when the mail server fails, the job fails and is retried', async () => {
   const end = Date.now() + 10_000;
   for (;;) {
     const [job] = await database.owner`
-      SELECT status, attempts, last_error FROM ub.jobs WHERE payload ->> 'to' = ${to}`;
+      SELECT status, attempts, max_attempts, last_error FROM ub.jobs WHERE payload ->> 'to' = ${to}`;
     if (job && job.attempts >= 1 && job.status === 'pending') {
       assert.match(job.last_error, /ECONNREFUSED/, 'the SMTP error is kept');
+      assert.equal(job.max_attempts, 12, 'over more than 2 hours: 5 attempts are over in 75 seconds');
       break;
     }
     if (Date.now() > end) throw new Error('Timed out waiting for a failed attempt');

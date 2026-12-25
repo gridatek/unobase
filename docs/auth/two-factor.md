@@ -61,7 +61,7 @@ if (data && 'twoFactorRedirect' in data) {
 - **Without it set up:** they log in, then set it up before anything else; after the first code, the session is allowed everywhere.
 - **With it, after a social login or on a trusted device:** `verifyTotp({ code })` on the session.
 
-**In SQL:** the request knows whether its session passed a second step: **`ub.two_factor()`** is true after a code or a passkey login. A function or a policy can require it, for example only for one action:
+**In SQL:** the request knows whether its session passed a second step: **`ub.two_factor()`** is true after a code or a passkey login. It is false in a [job](../features/jobs.md#who-the-job-runs-as), which has no session. A function or a policy can require it, for example only for one action:
 
 ```sql
 IF NOT ub.two_factor() THEN

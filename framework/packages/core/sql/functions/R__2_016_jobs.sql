@@ -9,7 +9,8 @@
 
 -- Enqueues a job, run after the transaction commits (never if it rolls back), as whoever enqueued it: the logged-in
 -- user, an anonymous visitor, or the application account (system). Returns the job's id; with a unique_key, while a job
--- with that key is pending or running, returns that job's id and enqueues nothing.
+-- with that key is pending, returns that job's id and enqueues nothing. One already running may have read its data
+-- before the caller's change: another is enqueued, and starts after it.
 CREATE OR REPLACE FUNCTION ub.enqueue_job(
     kind         text,
     payload      jsonb       DEFAULT '{}',
@@ -22,6 +23,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
+#variable_conflict use_column
 DECLARE
     -- The caller's role, unchanged by SECURITY DEFINER: ub_caller in a request, none for the application account and
     -- migrations.
@@ -50,31 +52,24 @@ BEGIN
         RAISE EXCEPTION 'ub.enqueue_job: unknown role %', caller_role USING ERRCODE = '42501';
     END IF;
 
-    FOR attempt IN 1..3 LOOP
-        INSERT INTO ub.jobs (kind, payload, run_as, user_id, run_at, unique_key, max_attempts)
-        VALUES (enqueue_job.kind, enqueue_job.payload, job_run_as, job_user, coalesce(enqueue_job.run_at, now()),
-                enqueue_job.unique_key, enqueue_job.max_attempts)
-        ON CONFLICT DO NOTHING
-        RETURNING id INTO job_id;
-        IF job_id IS NOT NULL THEN
-            -- Wakes the backends at commit (identical notifications of one transaction are merged).
-            PERFORM pg_notify('unobase_jobs', '');
-            RETURN job_id;
-        END IF;
-        SELECT j.id INTO job_id FROM ub.jobs j
-        WHERE j.unique_key = enqueue_job.unique_key AND j.status IN ('pending', 'running');
-        IF job_id IS NOT NULL THEN
-            RETURN job_id;
-        END IF;
-        -- That job just finished: try again.
-    END LOOP;
-    RAISE EXCEPTION 'ub.enqueue_job: could not enqueue % (unique key %)', kind, unique_key;
+    -- The update changes nothing, but locks the waiting job until the caller's transaction ends: started before, it
+    -- wouldn't see the change it is enqueued for.
+    INSERT INTO ub.jobs (kind, payload, run_as, user_id, run_at, unique_key, max_attempts)
+    VALUES (enqueue_job.kind, enqueue_job.payload, job_run_as, job_user, coalesce(enqueue_job.run_at, now()),
+            enqueue_job.unique_key, enqueue_job.max_attempts)
+    ON CONFLICT (unique_key, status) WHERE status IN ('pending', 'running')
+        DO UPDATE SET unique_key = EXCLUDED.unique_key
+    RETURNING id INTO job_id;
+    -- Wakes the backends at commit (identical notifications of one transaction are merged).
+    PERFORM pg_notify('unobase_jobs', '');
+    RETURN job_id;
 END
 $$;
 
 -- Called by the backends: takes up to how_many due jobs of the kinds this instance can run (its code handlers, plus
 -- any kind with a SQL handler ub.job_<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
--- stopped) are taken again, or failed when no attempt is left. Instances never take the same job (SKIP LOCKED).
+-- stopped) are taken again, or failed when no attempt is left. Instances never take the same job (SKIP LOCKED), and a
+-- job waits while another with its unique key runs.
 CREATE OR REPLACE FUNCTION ub.claim_jobs(kinds text[], how_many integer, lease_seconds integer DEFAULT 300)
 RETURNS SETOF ub.jobs
 LANGUAGE sql
@@ -82,14 +77,16 @@ SET search_path = pg_catalog
 AS $$
     UPDATE ub.jobs
     SET status = 'failed', finished_at = now(), locked_until = NULL,
-        last_error = 'Not finished before its lease ended (its instance stopped, or it ran too long)'
+        last_error = 'Not finished before its lease ended (its instance stopped)'
     WHERE status = 'running' AND locked_until < now() AND attempts >= max_attempts;
 
     UPDATE ub.jobs j
     SET status = 'running', attempts = j.attempts + 1, locked_until = now() + make_interval(secs => lease_seconds)
     FROM (
         SELECT c.id FROM ub.jobs c
-        WHERE ((c.status = 'pending' AND c.run_at <= now()) OR (c.status = 'running' AND c.locked_until < now()))
+        WHERE ((c.status = 'pending' AND c.run_at <= now() AND NOT EXISTS (
+                   SELECT 1 FROM ub.jobs r WHERE r.unique_key = c.unique_key AND r.status = 'running'))
+               OR (c.status = 'running' AND c.locked_until < now()))
           AND (c.kind = ANY (kinds) OR to_regprocedure('ub.job_' || c.kind || '(jsonb)') IS NOT NULL)
         ORDER BY c.run_at, c.id
         LIMIT how_many
@@ -97,6 +94,30 @@ AS $$
     ) due
     WHERE j.id = due.id
     RETURNING j.*;
+$$;
+
+-- Called by the backends while they run jobs: extends the lease of these attempts.
+CREATE OR REPLACE FUNCTION ub.extend_jobs(job_ids bigint[], job_attempts integer[], lease_seconds integer)
+RETURNS void
+LANGUAGE sql
+SET search_path = pg_catalog
+AS $$
+    UPDATE ub.jobs j SET locked_until = now() + make_interval(secs => lease_seconds)
+    FROM unnest(job_ids, job_attempts) AS mine (id, attempt)
+    WHERE j.id = mine.id AND j.attempts = mine.attempt AND j.status = 'running'
+$$;
+
+-- Called by the backends every minute, for their log: the kinds of the jobs due for a minute that this instance can't
+-- run (no code handler, no SQL handler).
+CREATE OR REPLACE FUNCTION ub.unhandled_kinds(kinds text[])
+RETURNS SETOF text
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog
+AS $$
+    SELECT DISTINCT kind FROM ub.jobs
+    WHERE status = 'pending' AND run_at < now() - interval '1 minute' AND NOT kind = ANY (kinds)
+      AND to_regprocedure('ub.job_' || kind || '(jsonb)') IS NULL
 $$;
 
 -- Called by the backends: the attempt succeeded. False if the job isn't this attempt's anymore (its lease ended and
@@ -115,21 +136,34 @@ AS $$
 $$;
 
 -- Called by the backends: the attempt failed. Retried after 5 s, 10 s, 20 s... (at most 1 hour), or failed for good
--- after max_attempts. Returns the new status (pending or failed), or null if the job isn't this attempt's anymore.
+-- after max_attempts, or when a newer job with its unique key waits: that one runs instead. Returns the new status
+-- (pending or failed), or null if the job isn't this attempt's anymore.
 CREATE OR REPLACE FUNCTION ub.fail_job(job_id bigint, attempt integer, error text)
 RETURNS text
-LANGUAGE sql
+LANGUAGE plpgsql
 SET search_path = pg_catalog
 AS $$
-    UPDATE ub.jobs
-    SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
-        run_at = CASE WHEN attempts >= max_attempts THEN run_at
-                      ELSE now() + make_interval(secs => least(5 * power(2, attempts - 1), 3600)) END,
-        finished_at = CASE WHEN attempts >= max_attempts THEN now() END,
-        locked_until = NULL,
-        last_error = left(coalesce(error, 'Unknown error'), 2000)
-    WHERE id = job_id AND attempts = attempt AND status = 'running'
-    RETURNING status
+DECLARE
+    message    text := left(coalesce(error, 'Unknown error'), 2000);
+    new_status text;
+BEGIN
+    BEGIN
+        UPDATE ub.jobs
+        SET status = 'pending', locked_until = NULL, last_error = message,
+            run_at = now() + make_interval(secs => least(5 * power(2, attempts - 1), 3600))
+        WHERE id = job_id AND attempts = attempt AND status = 'running' AND attempts < max_attempts
+        RETURNING status INTO new_status;
+    EXCEPTION WHEN unique_violation THEN
+        NULL; -- a newer job waits
+    END;
+    IF new_status IS NULL THEN
+        UPDATE ub.jobs
+        SET status = 'failed', locked_until = NULL, last_error = message, finished_at = now()
+        WHERE id = job_id AND attempts = attempt AND status = 'running'
+        RETURNING status INTO new_status;
+    END IF;
+    RETURN new_status;
+END
 $$;
 
 -- Called by the backends every hour: deletes done and failed jobs finished more than retention_days ago.

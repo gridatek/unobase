@@ -40,7 +40,7 @@ export interface JobWorkerOptions {
   pollMs?: number;
   /** How often to create the jobs of due schedules. Default 5 seconds. */
   scheduleMs?: number;
-  /** How long a running job belongs to this instance. Default 300 seconds. */
+  /** How long a running job belongs to this instance, extended while it runs. Default 300 seconds. */
   leaseSeconds?: number;
   /** How long `stop()` waits for running jobs. Default 10 seconds. */
   stopTimeoutMs?: number;
@@ -49,7 +49,8 @@ export interface JobWorkerOptions {
 interface JobRow {
   id: number;
   kind: string;
-  payload: unknown;
+  /** Its JSON, as PostgreSQL has it: JavaScript rounds big numbers. */
+  payload: string;
   run_as: 'user' | 'anonymous' | 'system';
   user_id: string | null;
   attempts: number;
@@ -66,7 +67,9 @@ class LeaseLost extends Error {}
  * - woken by `ub.enqueue_job()` at commit (LISTEN), and checks every second for later and retried jobs;
  * - runs a job with its code handler, or else its SQL handler `ub.job_<kind>(jsonb)` (the project's), as the job's identity;
  *   a SQL handler's changes are kept in one transaction with marking the job done;
- * - creates the jobs of due schedules every 5 seconds, and deletes old finished jobs every hour.
+ * - extends the lease of the jobs it runs, so only those of an instance that stopped are taken again;
+ * - creates the jobs of due schedules every 5 seconds, deletes old finished jobs at start and every hour, and says in the
+ *   log which kinds wait without a handler.
  */
 export class JobWorker {
   readonly #db: Db;
@@ -77,13 +80,14 @@ export class JobWorker {
   readonly #leaseSeconds: number;
   readonly #stopTimeoutMs: number;
   readonly #handlers = new Map<string, JobHandler>();
-  readonly #running = new Set<Promise<void>>();
+  readonly #running = new Map<Promise<void>, Job>();
+  readonly #unhandled = new Set<string>();
   #filling: Promise<void> | undefined;
   #fillAgain = false;
   #started = false;
   #stopped = false;
-  #enabled = false;
   #timers: NodeJS.Timeout[] = [];
+  #leases: NodeJS.Timeout | undefined;
   #unlisten: (() => Promise<void>) | undefined;
 
   constructor(db: Db, options: JobWorkerOptions) {
@@ -111,12 +115,6 @@ export class JobWorker {
 
   async start(): Promise<void> {
     this.#started = true;
-    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub.jobs') IS NOT NULL AS ok`;
-    if (!found?.ok) {
-      console.warn('Unobase: jobs are off: no ub.jobs table (see docs/features/jobs.md)');
-      return;
-    }
-    this.#enabled = true;
     if (this.#concurrency === 0) {
       console.log('Unobase: jobs: this instance runs none (jobs.concurrency=0)');
       return;
@@ -130,10 +128,15 @@ export class JobWorker {
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.wake(), this.#pollMs));
     this.#timers.push(setInterval(() => void this.enqueueDue().catch(logError), this.#scheduleMs));
-    this.#timers.push(setInterval(() => void this.cleanup().catch(logError), 60 * 60 * 1000));
-    for (const timer of this.#timers) {
+    const cleanup = () => void this.cleanup().catch(logError);
+    cleanup();
+    this.#timers.push(setInterval(cleanup, 60 * 60 * 1000));
+    this.#timers.push(setInterval(() => void this.warnUnhandled().catch(logError), 60 * 1000));
+    this.#leases = setInterval(() => void this.#extendLeases().catch(logError), (this.#leaseSeconds * 1000) / 3);
+    for (const timer of [...this.#timers, this.#leases]) {
       timer.unref();
     }
+    await this.warnUnhandled().catch(logError);
     await this.enqueueDue().catch(logError);
     this.wake();
   }
@@ -151,16 +154,17 @@ export class JobWorker {
     if (this.#running.size > 0) {
       let timeout: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.allSettled([...this.#running]),
+        Promise.allSettled([...this.#running.keys()]),
         new Promise((resolve) => (timeout = setTimeout(resolve, this.#stopTimeoutMs))),
       ]);
       clearTimeout(timeout);
     }
+    clearInterval(this.#leases);
   }
 
   /** Looks for due jobs now, filling the free slots. */
   wake(): void {
-    if (!this.#enabled || this.#stopped || this.#concurrency === 0) {
+    if (this.#stopped) {
       return;
     }
     if (this.#filling) {
@@ -192,6 +196,29 @@ export class JobWorker {
     return row!.n;
   }
 
+  /** Says in the log, once per kind, which jobs wait for a handler this instance doesn't have (a typo in the kind?). */
+  async warnUnhandled(): Promise<void> {
+    const kinds = [...this.#handlers.keys(), ...this.#unhandled];
+    const rows = await this.#db.asSystem(
+      (sql) => sql<{ kind: string }[]>`SELECT kind FROM ub.unhandled_kinds(${kinds}::text[]) AS kind`,
+    );
+    for (const { kind } of rows) {
+      this.#unhandled.add(kind);
+      console.warn(`Unobase: jobs of kind ${kind} wait: this instance has no handler for them (docs/features/jobs.md)`);
+    }
+  }
+
+  /** The jobs running here stay this instance's, however long they take. */
+  async #extendLeases(): Promise<void> {
+    const jobs = [...this.#running.values()];
+    if (jobs.length === 0) return;
+    const ids = jobs.map((job) => job.id);
+    const attempts = jobs.map((job) => job.attempt);
+    await this.#db.asSystem(
+      (sql) => sql`SELECT ub.extend_jobs(${ids}::bigint[], ${attempts}::integer[], ${this.#leaseSeconds})`,
+    );
+  }
+
   async #fill(): Promise<void> {
     while (!this.#stopped) {
       const free = this.#concurrency - this.#running.size;
@@ -203,14 +230,16 @@ export class JobWorker {
         (sql) =>
           sql<
             JobRow[]
-          >`SELECT * FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
+          >`SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts
+             FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
       );
       for (const row of rows) {
-        const run: Promise<void> = this.#run(row).finally(() => {
+        const job = this.#job(row);
+        const run: Promise<void> = this.#run(job, row.payload).finally(() => {
           this.#running.delete(run);
           this.wake();
         });
-        this.#running.add(run);
+        this.#running.set(run, job);
       }
       if (rows.length < free) {
         return;
@@ -218,9 +247,8 @@ export class JobWorker {
     }
   }
 
-  async #run(row: JobRow): Promise<void> {
-    const job = this.#job(row);
-    const handler = this.#handlers.get(row.kind);
+  async #run(job: Job, payload: string): Promise<void> {
+    const handler = this.#handlers.get(job.kind);
     try {
       if (handler) {
         await handler(job);
@@ -231,7 +259,7 @@ export class JobWorker {
           throw new LeaseLost();
         }
       } else {
-        await this.#runSql(job);
+        await this.#runSql(job, payload);
       }
     } catch (e) {
       if (e instanceof LeaseLost) {
@@ -247,7 +275,12 @@ export class JobWorker {
           logError(error);
           return [];
         });
-      const next = failed?.s === 'failed' ? 'no attempt left' : 'will retry';
+      const next =
+        failed?.s !== 'failed'
+          ? 'will retry'
+          : job.attempt < job.maxAttempts
+            ? 'a newer job with its unique key runs instead'
+            : 'no attempt left';
       console.warn(
         `Unobase: job ${job.kind} #${job.id} failed (attempt ${job.attempt} of ${job.maxAttempts}, ${next}): ${message}`,
       );
@@ -255,11 +288,11 @@ export class JobWorker {
   }
 
   /** A SQL handler: its changes and marking the job done, in one transaction as the job's identity. */
-  async #runSql(job: Job): Promise<void> {
+  async #runSql(job: Job, payload: string): Promise<void> {
     await job.db(async (sql) => {
       // The kind matches KIND (checked by the table): a safe identifier.
-      // The payload as is: postgres.js serializes jsonb parameters itself.
-      await sql.unsafe(`SELECT ub.job_${job.kind}($1::jsonb)`, [job.payload as never]);
+      // The payload's text through a text parameter: postgres.js would serialize a jsonb one once more.
+      await sql.unsafe(`SELECT ub.job_${job.kind}($1::text::jsonb)`, [payload]);
       await sql`RESET ROLE`;
       const [done] = await sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`;
       if (!done?.ok) {
@@ -273,7 +306,7 @@ export class JobWorker {
     return {
       id: row.id,
       kind: row.kind,
-      payload: row.payload,
+      payload: JSON.parse(row.payload),
       runAs: row.run_as,
       userId: row.user_id,
       attempt: row.attempts,

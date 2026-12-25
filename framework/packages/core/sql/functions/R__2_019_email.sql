@@ -19,8 +19,9 @@ BEGIN
     IF body IS NULL THEN
         RAISE EXCEPTION 'An email needs a text body (html is optional)' USING ERRCODE = '22023';
     END IF;
+    -- 12 attempts, over about 2 hours and a half: a mail server can be away longer than the default's 75 seconds.
     RETURN ub.enqueue_job('send_email', jsonb_strip_nulls(jsonb_build_object(
-        'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth)));
+        'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth)), max_attempts => 12);
 END
 $$;
 

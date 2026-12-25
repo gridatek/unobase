@@ -13,6 +13,8 @@ COMMENT ON TABLE ub.presence IS 'Who is in each live channel (WebSocket). See do
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';
 COMMENT ON COLUMN ub.jobs.locked_until
-    IS 'While running: the lease. After it, another instance takes the job again.';
+    IS 'While running: the lease, extended by its instance. After it, another instance takes the job again.';
+COMMENT ON COLUMN ub.jobs.unique_key
+    IS 'At most one pending job and one running per key: the pending one starts after the running one.';
 
 COMMENT ON TABLE ub.schedules IS 'Recurring jobs, declared with ub.schedule_job(). See docs/features/jobs.md.';

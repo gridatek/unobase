@@ -20,7 +20,7 @@ CREATE INDEX jobs_due_idx ON ub.jobs (run_at, id) WHERE status = 'pending';
 CREATE INDEX jobs_lease_idx ON ub.jobs (locked_until) WHERE status = 'running';
 CREATE INDEX jobs_finished_idx ON ub.jobs (finished_at) WHERE status IN ('done', 'failed');
 CREATE INDEX jobs_user_id_idx ON ub.jobs (user_id);
-CREATE UNIQUE INDEX jobs_unique_key_idx ON ub.jobs (unique_key) WHERE status IN ('pending', 'running');
+CREATE UNIQUE INDEX jobs_unique_key_idx ON ub.jobs (unique_key, status) WHERE status IN ('pending', 'running');
 
 CREATE TABLE ub.schedules (
     name        text        PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]{0,62}$'),
