@@ -51,7 +51,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. One that fails (a typo in a function's name) is an error, `internal_error`, in the backend's log: not a refusal. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -73,7 +73,7 @@ PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('
 - `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `ub.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
 - **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
-- **Retention:** events are kept `realtime.retention-hours` (24 in the files `unobase init` writes), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
+- **Retention:** events are kept `realtime.retention-hours` (24 in the files `unobase init` writes), then deleted by the backends (at start and every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
 - **Another database:** positions count one database's transactions. A client whose position is ahead of the database receives `resync` too: the database was moved to another server by a dump, or restored to an earlier moment. Known limit: a page that comes back only once the new database has counted past its position gets the events after it, without `resync`.
 - **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream, and finds closed connections.
 
@@ -156,13 +156,14 @@ server → client
 - **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4403` the user's role [requires two-factor](../auth/two-factor.md#requiring-it) and the session hasn't passed it, `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401` and `4403`.
 - **Checks every 30 seconds:** the session is still valid (otherwise `4401`, or `4403` without the second step its role requires), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
 - **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.
+- **A slow database:** with 30 messages of a connection waiting, the backend stops reading it until they are handled: the rest waits at the client.
 
 ### Presence
 
 Who is in a channel right now ("online", "viewing this document"), with a small state each (a name, a color, a cursor).
 
 - **Members are connections that tracked:** `track` (in a joined channel) adds the connection, or replaces its state; `untrack`, `leave` and closing remove it. The key of a member is its connection id (`ready.connection`): a user with two tabs is two members, grouped by `user` if needed.
-- **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state.
+- **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state. `joined` may come again, with the members at that moment: the backend had lost its connection to PostgreSQL, and missed changes.
 - **State:** any JSON of at most 4 KB, like a broadcast payload. Tracking counts in the rate limit.
 - **Checked state:** the state is what the page sends, unless the project writes `ub.realtime_presence_state(channel, state)`. Run as the user at each `track`, it returns the state to store and announce, so it can replace what the page says with checked facts (`ub.has_role('agent')`, a name read from a table); `null` refuses it (`presence_forbidden`, the member's state before stays). A hook that fails, such as one calling a function that doesn't exist or written with other arguments, refuses it too (`internal_error`, and the backend logs why): the page's state is never taken as sent while the hook exists. Its result is at most 4 KB too. Without it, nothing tells a member's state from what any page could send: only its `user` is checked.
 
@@ -236,7 +237,6 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realt
 - **Angular dev server:** `/api` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /api/realtime/events` is in the fixed spec (`text/event-stream`, and its error answers), and `GET /api/realtime/socket` (the upgrade). [The messages](#messages) are JSON Schemas there.
 - **Live channels:** the `ws` library, on the same HTTP server as the app. Pass the server to `unobase.start(server)` on Hono or Express. Fastify and NestJS supply it automatically.
-- **A database without the realtime migration:** the backend logs a warning at startup and answers `404` on `/api/realtime/events`.
 
 ## Limits
 
@@ -250,5 +250,5 @@ The code is in `framework/packages/realtime/src/`: `hub.ts`, `routes.ts` and `po
 |---|---|---|
 | **SQL** | `realtime-sql.it.ts` | |
 | **Events** | `realtime.it.ts`: delivery, channels, resume on another instance, resync, a client that stops reading, order with a slow transaction, rollback, logout, retention | `api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `client/realtime.spec.ts` (one stream, reconnect and replay, errors, logout) |
-| **Live channels and presence** | `live.it.ts`: broadcast, relay between instances, authorization, errors, login by token and by cookie, logout, rate limit; members, their changes on both instances, ghosts removed | `client/live.spec.ts` (broadcast, refused channels, presence, reconnect, logout) |
+| **Live channels and presence** | `live.it.ts`: broadcast, relay between instances, authorization, errors, login by token and by cookie, logout, rate limit; members, their changes on both instances, ghosts removed, members sent again after a lost connection | `client/live.spec.ts` (broadcast, refused channels, presence, reconnect, logout) |
 | **In the demo** | | `ui/demo.spec.ts`: the project list updates live, two users in the lobby |

@@ -189,6 +189,28 @@ test('a handler that throws: its error is logged, the other handlers get the eve
   }
 });
 
+test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
+  const { realtime } = connect({ auth: 'token', token: 'token' });
+  const room = realtime.channel('room:lobby');
+  let joined = 0;
+  room.onJoined(() => joined++);
+  room.track({ name: 'Ada' });
+  await settle();
+  const [socket] = Socket.all;
+  const ada = { key: '1', user: 'ada', state: { name: 'Ada' } };
+  socket!.say({ type: 'presence', channel: 'room:lobby', joins: [ada, { key: '2', user: 'bob', state: {} }], leaves: [] });
+  await settle();
+  assert.equal(room.presence.length, 2);
+  const changes: unknown[] = [];
+  room.onPresence((members, change) => changes.push([members, change.leaves]));
+  socket!.say({ type: 'joined', channel: 'room:lobby', presence: [ada] });
+  await settle();
+  assert.deepEqual(room.presence, [ada]);
+  assert.equal(changes.length, 1);
+  assert.equal(joined, 1);
+  assert.deepEqual(socket!.received.map((message) => message.type), ['auth', 'join', 'track']);
+});
+
 /** External mode in a tab already logged in: a login server whose tokens last 5 minutes, and a backend that checks them. */
 async function external() {
   Object.assign(globalThis, { location: { origin: 'https://shop.example.com', search: '' } });

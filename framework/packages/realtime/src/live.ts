@@ -31,6 +31,8 @@ const CLOSE_ERROR = 1011;
 
 const MAX_MESSAGE_BYTES = 16 * 1024;
 const MAX_MESSAGES_PER_SECOND = 30;
+/** With this many messages waiting for the database, a connection isn't read further: the rest waits at the client. */
+const MAX_WAITING = 30;
 /** A connection with this much unsent data is too slow: closed (it reconnects). */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
@@ -81,6 +83,7 @@ class Connection {
   windowCount = 0;
   /** Messages are handled one after the other, in order (some wait for the database). */
   queue: Promise<void> = Promise.resolve();
+  waiting = 0;
   readonly ws: WebSocket;
 
   constructor(ws: WebSocket) {
@@ -158,7 +161,12 @@ export class LiveHub {
   }
 
   async start(): Promise<void> {
-    const listener = await this.#db.sql.listen(LIVE_CHANNEL, (payload) => this.#relayed(payload));
+    const listener = await this.#db.sql.listen(
+      LIVE_CHANNEL,
+      (payload) => this.#relayed(payload),
+      // Also called after the dedicated connection reconnects: the other instances' changes were missed meanwhile.
+      () => void this.#sendMembers(),
+    );
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
     this.#timers.push(setInterval(() => void this.#checkAll(), this.#checkMs));
@@ -195,11 +203,15 @@ export class LiveHub {
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       connection.lastSeen = Date.now();
+      if (++connection.waiting >= MAX_WAITING) ws.pause();
       connection.queue = connection.queue
         .then(() => this.#handle(connection, isBinary ? null : data.toString()))
         .catch((e: unknown) => {
           console.error('Unobase: realtime socket:', e);
           connection.send({ type: 'error', code: 'internal_error', message: 'Unexpected error' });
+        })
+        .finally(() => {
+          if (--connection.waiting < MAX_WAITING) ws.resume();
         });
     });
 
@@ -338,7 +350,7 @@ export class LiveHub {
           set.add(connection);
         }
         // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
-        reply({ type: 'joined', channel: name, presence: await this.#members(stored) });
+        reply({ type: 'joined', channel: name, presence: (await this.#members([stored])).get(stored) ?? [] });
         return;
       }
       case 'leave': {
@@ -433,13 +445,33 @@ export class LiveHub {
     }
   }
 
-  /** The members of a channel, on every instance. */
-  async #members(stored: string): Promise<Member[]> {
-    const rows = await this.#db.sql<Member[]>`
-      SELECT connection_id::text AS key, user_id::text AS user, state FROM ub.presence
-      WHERE channel = ${stored} AND seen_at > now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
+  /** The members of channels, on every instance. */
+  async #members(channels: string[]): Promise<Map<string, Member[]>> {
+    const rows = await this.#db.sql<(Member & { channel: string })[]>`
+      SELECT channel, connection_id::text AS key, user_id::text AS user, state FROM ub.presence
+      WHERE channel = ANY(${channels}) AND seen_at > now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
       ORDER BY seen_at`;
-    return rows.map((r) => ({ key: r.key, user: r.user, state: r.state }));
+    const members = new Map<string, Member[]>();
+    for (const { channel, ...member } of rows) {
+      if (!members.has(channel)) members.set(channel, []);
+      members.get(channel)!.push(member);
+    }
+    return members;
+  }
+
+  /** Sends every connection of this instance `joined` again, with the members its channels have now. */
+  async #sendMembers(): Promise<void> {
+    try {
+      const members = await this.#members([...this.#byChannel.keys()]);
+      for (const [stored, connections] of this.#byChannel) {
+        for (const connection of connections) {
+          const channel = connection.channels.get(stored);
+          connection.send({ type: 'joined', channel, presence: members.get(stored) ?? [] });
+        }
+      }
+    } catch (e) {
+      console.error('Unobase: realtime presence:', e);
+    }
   }
 
   /** To every connection of this instance in the channel (the one that tracked included), then to the others. */

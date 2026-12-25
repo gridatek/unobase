@@ -33,7 +33,7 @@ test('a database restored while the backend runs: the streams ahead of it start 
   // The few queries of the hub: the snapshot's xmin, and the events after a position.
   const db = {
     sql: Object.assign(
-      async ([text]: TemplateStringsArray) => [text!.includes('to_regclass') ? { ok: true } : { xmin: String(xmin) }],
+      async () => [{ xmin: String(xmin) }],
       {
         listen: async (_channel: string, _notified: () => void, listening: () => void) => {
           reconnected = listening;

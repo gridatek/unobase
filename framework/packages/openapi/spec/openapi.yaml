@@ -501,11 +501,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-        '404':
-          description: '`not_found`: realtime is not set up (the database has no realtime schema)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
   /api/realtime/socket:
     get:
       tags: [realtime]

@@ -1036,11 +1036,13 @@ export class LiveChannel {
 
   /** @internal */
   setJoined(presence: PresenceMember[] = []): void {
+    const again = this.joined;
     this.joined = true;
     const leaves = this.presence.map(({ key, user }) => ({ key, user }));
     this.members.clear();
     for (const member of presence) this.members.set(member.key, member);
     this.emitPresence({ joins: presence, leaves });
+    if (again) return; // still joined: the backend had missed changes, and sends the members anew
     if (this.tracked !== undefined)
       this.socket.send({
         type: 'track',

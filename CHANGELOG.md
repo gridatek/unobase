@@ -83,6 +83,11 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **A role that requires two-factor** ([two-factor.md](docs/auth/two-factor.md#requiring-it)) didn't stop a session without its second step from using the live channels: the socket closes with `4403` now. Once the code is given, the client opens its connections again.
 - **A page that stopped reading its events** (a phone asleep, a stopped tab) was never disconnected, and the backend kept all it missed in memory. It is, after 1000 events, and gets the rest when it comes back.
 - **After the database was moved to another server, or restored to an earlier moment,** open pages received no more events, without knowing. They get `resync` now ([realtime.md](docs/features/realtime.md#delivery)).
+- **Realtime in the backend:**
+  - **Members who had left** could still show as present after the backend lost its connection to PostgreSQL for a moment. It sends the members again when it is back.
+  - **A mistake in your `ub.realtime_authorize`** (a typo in a function's name) looked like a refusal, with nothing in the log. It is an error now.
+  - **A backend restarted more than once an hour** never deleted the old events. It does so when it starts too.
+  - **Many messages sent at once on a socket** while the database was slow all went into the backend's memory. They wait at the client now.
 - **Realtime in the browser:**
   - **After a sleep or a change of network,** a page could wait for events forever. Its client connects again after a minute without anything from the backend, and gets what it missed.
   - **An error in one of your handlers** was hidden, and made the client connect again while the other handlers missed the event. It is in the console now, and changes nothing else.

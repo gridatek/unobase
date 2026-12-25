@@ -205,6 +205,33 @@ test('joining runs ub.realtime_authorize; refused channels are errors, the socke
   assert.deepEqual(await a.next(), { type: 'left', channel: `project:${project.id}` });
 });
 
+test("ub.realtime_authorize fails: an error, not a refusal; without it, a refusal", async () => {
+  const alice = await signup();
+  const [{ def }] = await database.owner`SELECT pg_get_functiondef('ub.realtime_authorize(text)'::regprocedure) AS def`;
+  const join = async () => {
+    const a = await connect(alice);
+    a.send({ type: 'join', channel: 'room:lobby' });
+    const events = await fetch(`http://localhost:${server.port}/api/realtime/events?channels=room:lobby`, {
+      headers: { Authorization: `Bearer ${alice.token}` },
+    });
+    return [(await a.next()).code, events.status, ((await events.json()) as { error: string }).error];
+  };
+  try {
+    // A function it calls doesn't exist (a typo): 42883, like a missing hook.
+    await database.owner.begin(async (sql) => {
+      await sql.unsafe('SET LOCAL check_function_bodies = off');
+      await sql.unsafe(`CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean
+        LANGUAGE sql STABLE AS $$ SELECT ub.has_rolle('agent') $$`);
+    });
+    assert.deepEqual(await join(), ['internal_error', 500, 'internal_error']);
+    await database.owner`ALTER FUNCTION ub.realtime_authorize(text) RENAME TO realtime_authorize_away`;
+    assert.deepEqual(await join(), ['channel_forbidden', 403, 'channel_forbidden']);
+    await database.owner`ALTER FUNCTION ub.realtime_authorize_away(text) RENAME TO realtime_authorize`;
+  } finally {
+    await database.owner.unsafe(def as string);
+  }
+});
+
 test('errors: not joined, invalid messages, names and payloads; the socket stays open', async () => {
   const alice = await signup();
   const a = await connect(alice);
@@ -343,6 +370,35 @@ test('presence: track is announced to everyone in the channel (the tracker inclu
 
   const rows = await database.owner`SELECT count(*)::int AS n FROM ub.presence WHERE channel = ${channel}`;
   assert.equal(rows[0]!.n, 0);
+});
+
+test("presence: changes missed while the backend's LISTEN was away: the members again when it is back", async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const bob = await signup();
+  const a = await connect(alice, [channel]);
+  const b = await connect(bob, [channel], other);
+  a.send({ type: 'track', channel, state: { name: 'Alice' } });
+  await a.next();
+  await b.next();
+  b.send({ type: 'track', channel });
+  await a.next();
+
+  // Bob left on the other instance, and the notification found nobody listening.
+  await database.owner`DELETE FROM ub.presence WHERE connection_id = ${b.key}`;
+  const lost = await database.owner`
+    SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE datname = current_database() AND query ILIKE 'listen %'`;
+  assert.ok(lost.length > 0);
+  assert.deepEqual(await a.next(), {
+    type: 'joined',
+    channel,
+    presence: [{ key: a.key, user: alice.id, state: { name: 'Alice' } }],
+  });
+  // It listens again.
+  b.send({ type: 'broadcast', channel, event: 'hello' });
+  assert.equal((await a.next()).event, 'hello');
 });
 
 test('presence: errors (not joined, too large); leaving the channel removes the member', async () => {
