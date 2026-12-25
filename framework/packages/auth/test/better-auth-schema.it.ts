@@ -18,7 +18,6 @@ import { loadConfig } from '../../core/src/config.ts';
 let db: Database;
 const NO_EVENTS = {
   loggedOut: () => {},
-  userDelete: async () => async () => {},
   consentWithdrawn: async () => {},
 };
 

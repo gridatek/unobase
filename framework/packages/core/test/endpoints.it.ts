@@ -880,8 +880,10 @@ describe('storage (local disk)', () => {
     assert.equal((await anon.get('/api/storage/public/not-a-uuid')).status, 404);
 
     assert.equal((await alice.api.delete(`/api/storage/files/${stored.id}`)).status, 204);
-    assert.ok(!existsSync(join(storageDir, 'public', stored.id)));
     assert.equal((await anon.get(`/api/storage/public/${stored.id}`)).status, 404);
+    // Its content just after (storage/test/storage.it.ts).
+    for (let i = 0; i < 200 && existsSync(join(storageDir, 'public', stored.id)); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(!existsSync(join(storageDir, 'public', stored.id)));
 
     const bad = file('x');
     bad.append('public', 'yes');

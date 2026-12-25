@@ -1,6 +1,7 @@
 import { mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import type { ReadableStream as NodeStream } from 'node:stream/web';
 
 import { AwsClient } from 'aws4fetch';
 
@@ -13,7 +14,7 @@ import type { UnobaseConfig } from '@unobase/core';
 export interface FileStore {
   /** A short description for the startup log. */
   readonly description: string;
-  put(key: string, content: Uint8Array, contentType: string): Promise<void>;
+  put(key: string, content: Blob | Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<ReadableStream<Uint8Array>>;
   delete(key: string): Promise<void>;
 }
@@ -38,9 +39,12 @@ export class LocalFileStore implements FileStore {
     this.description = `local disk (${this.#root})`;
   }
 
-  async put(key: string, content: Uint8Array): Promise<void> {
+  async put(key: string, content: Blob | Uint8Array): Promise<void> {
     await mkdir(this.#root, { recursive: true });
-    await writeFile(join(this.#root, checkKey(key)), content);
+    await writeFile(
+      join(this.#root, checkKey(key)),
+      content instanceof Blob ? Readable.fromWeb(content.stream() as NodeStream) : content,
+    );
   }
 
   async get(key: string): Promise<ReadableStream<Uint8Array>> {
@@ -94,12 +98,13 @@ export class S3FileStore implements FileStore {
     this.description = `s3 (bucket '${bucket}' at ${config.endpoint || 'AWS'})`;
   }
 
-  async put(key: string, content: Uint8Array, contentType: string): Promise<void> {
+  async put(key: string, content: Blob | Uint8Array, contentType: string): Promise<void> {
     await this.#ensureBucket();
+    const size = content instanceof Blob ? content.size : content.byteLength;
     const response = await this.#client.fetch(this.#url(key), {
       method: 'PUT',
-      body: content,
-      headers: { 'Content-Type': contentType, 'Content-Length': String(content.byteLength) },
+      body: content as Blob,
+      headers: { 'Content-Type': contentType, 'Content-Length': String(size) },
     });
     await expectOk(response, `PUT ${key}`);
   }
@@ -111,7 +116,7 @@ export class S3FileStore implements FileStore {
   }
 
   async delete(key: string): Promise<void> {
-    const response = await this.#client.fetch(this.#url(key), { method: 'DELETE' });
+    const response = await this.#client.fetch(this.#url(key), { method: 'DELETE', signal: AbortSignal.timeout(30_000) });
     if (response.status !== 404) {
       await expectOk(response, `DELETE ${key}`);
     }

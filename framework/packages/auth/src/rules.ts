@@ -46,11 +46,9 @@ const SECOND_STEPS = new Set([
   '/passkey/verify-authentication',
 ]);
 
-/** What the rest of the backend does when a session ends or a user is deleted. */
+/** What the rest of the backend does when a session ends. */
 export interface AuthEvents {
   loggedOut(token: string): void;
-  /** Before the user is deleted; what it answers runs after. */
-  userDelete(userId: string): Promise<() => Promise<void>>;
   /** The login server: the user takes back what they allowed an app. */
   consentWithdrawn(userId: string, clientId: string): Promise<void>;
 }
@@ -187,8 +185,6 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'The account cannot be deleted: some of its data must be kept');
     }
   };
-  /** What to do once a user is deleted, between Better Auth's two calls. */
-  const deleting = new Map<string, () => Promise<void>>();
 
   /** A new password, whoever set it: a reset link asked before (by someone else, maybe) no longer works, a lock ends. */
   const passwordChanged = async (userId: string): Promise<void> => {
@@ -241,13 +237,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         create: { before: async (user) => withRoles(user) },
         // By the user or by an admin.
         delete: {
-          before: async (user) => {
-            await checkDeletable(user.id);
-            deleting.set(user.id, await events.userDelete(user.id));
-          },
+          before: async (user) => checkDeletable(user.id),
           after: async (user) => {
-            await deleting.get(user.id)?.();
-            deleting.delete(user.id);
             await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
           },
         },

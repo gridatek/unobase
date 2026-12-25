@@ -59,9 +59,13 @@ test('binary content round-trips byte for byte', async () => {
   const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
   const key = randomUUID();
   const content = new Uint8Array(256 * 1024).map((_, i) => (i * 31) % 256);
-  await s3.put(key, content, 'application/octet-stream');
-  const back = new Uint8Array(await new Response(await s3.get(key)).arrayBuffer());
-  assert.deepEqual(back, content);
+  // As bytes, then as an upload's file.
+  for (const body of [content, new File([content], 'a.bin')]) {
+    await s3.put(key, body, 'application/octet-stream');
+    const back = new Uint8Array(await new Response(await s3.get(key)).arrayBuffer());
+    assert.deepEqual(back, content);
+    await s3.delete(key);
+  }
 });
 
 test('without createBucket, a missing bucket is an error', async () => {
