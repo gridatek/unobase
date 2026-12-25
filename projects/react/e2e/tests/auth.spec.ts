@@ -52,12 +52,13 @@ test('a forgotten password: the link of the email, a new one', async ({ page }) 
   await chooseNewPassword(page, email);
 });
 
-test("a reset link to the backend's default page, /reset-password", async ({ page }) => {
+test("a reset link to the backend's default page, /reset-password", async ({ page, request }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
   await signOut(page);
   // Better Auth UI's form names its own page; a link asked without one goes there (docs/auth/authentication.md).
-  const asked = await page.request.post('/api/auth/request-password-reset', { data: { email } });
+  // Not with the page's cookies: Better Auth refuses those without an `Origin`, which only a browser sends.
+  const asked = await request.post('/api/auth/request-password-reset', { data: { email } });
   expect(asked.status()).toBe(200);
   await page.goto(await emailLink(email, 'Reset your password', 2));
   await chooseNewPassword(page, email);
