@@ -96,7 +96,6 @@ export interface Feature {
 class SessionEvents {
   readonly #logout = new Set<(sessionKey: string) => void>();
   readonly #ended = new Set<() => void>();
-  readonly #userDelete = new Set<(userId: string) => Promise<() => Promise<void>>>();
 
   /** Calls `listener` with the session key of every logout. */
   onLogout(listener: (sessionKey: string) => void): void {
@@ -114,21 +113,6 @@ class SessionEvents {
 
   ended(): void {
     for (const listener of this.#ended) listener();
-  }
-
-  /**
-   * Calls `listener` when a user is about to be deleted, for what a feature keeps outside the database (their files).
-   * What it answers runs once the user is deleted.
-   */
-  onUserDelete(listener: (userId: string) => Promise<() => Promise<void>>): void {
-    this.#userDelete.add(listener);
-  }
-
-  async userDelete(userId: string): Promise<() => Promise<void>> {
-    const after = await Promise.all([...this.#userDelete].map((listener) => listener(userId)));
-    return async () => {
-      for (const work of after) await work();
-    };
   }
 }
 

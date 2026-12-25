@@ -120,6 +120,48 @@ export class RequestReader {
     for (const [name, value] of form) fields[name] = value;
     return fields;
   }
+
+  /**
+   * A multipart form with files, else an empty one. Straight from the request, which can't be read again: from
+   * {@link bytes}, the files would be in memory twice. Past `maxBytes`: a {@link BodyTooLargeError}.
+   */
+  async formData(maxBytes: number): Promise<FormData> {
+    const type = this.header('Content-Type') ?? '';
+    if (!this.raw.body || !type.startsWith('multipart/form-data')) return new FormData();
+    await this.#announces(maxBytes);
+    const body = limited(this.raw.body, maxBytes);
+    try {
+      return await new Response(body.stream, { headers: { 'Content-Type': type } }).formData();
+    } catch {
+      throw body.tooLarge() ?? ApiError.badRequest('invalid_body', 'The form was not received whole');
+    }
+  }
+}
+
+/** The same bytes, broken off past `maxBytes`: `tooLarge()` is then the error. */
+function limited(stream: ReadableStream<Uint8Array>, maxBytes: number) {
+  const reader = stream.getReader();
+  let size = 0;
+  let error: BodyTooLargeError | null = null;
+  return {
+    tooLarge: () => error,
+    stream: new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        size += value.byteLength;
+        if (size > maxBytes) {
+          void drop(reader);
+          throw (error = new BodyTooLargeError(maxBytes));
+        }
+        controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    }),
+  };
 }
 
 async function readBody(stream: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<Uint8Array> {

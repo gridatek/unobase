@@ -35,7 +35,7 @@ test('one migration per area, in the order their tables reference each other', (
         'ub.oauth_client_assertions',
       ],
       'V3__create_external_auth.sql': ['ub.ended_sessions'],
-      'V4__create_storage.sql': ['ub.files'],
+      'V4__create_storage.sql': ['ub.files', 'ub.deleted_files'],
       'V5__create_realtime.sql': ['ub.events', 'ub.presence'],
       'V6__create_jobs.sql': ['ub.jobs', 'ub.schedules'],
     },

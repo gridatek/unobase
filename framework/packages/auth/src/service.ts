@@ -25,7 +25,6 @@ export class AuthService implements Sessions {
   /** The roles that require two-factor (docs/auth/two-factor.md). */
   readonly #twoFactorRoles: readonly string[];
   readonly #logoutListeners: ((key: string) => void)[] = [];
-  #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
   constructor(db: Db, config: UnobaseConfig, parts: BetterAuthParts) {
     this.#db = db;
@@ -37,7 +36,6 @@ export class AuthService implements Sessions {
       loggedOut: (token: string) => {
         for (const listener of this.#logoutListeners) listener(sessionKey(token));
       },
-      userDelete: (userId: string) => this.#userDelete(userId),
       consentWithdrawn: (userId: string, clientId: string) => this.#consentWithdrawn(userId, clientId),
     };
     this.#auth = createBetterAuth(this.#driver, config, db, events, parts);
@@ -61,11 +59,6 @@ export class AuthService implements Sessions {
   /** Called with the key ({@link sessionKey}) of each session that ends: its realtime connections close. */
   onLogout(listener: (key: string) => void): void {
     this.#logoutListeners.push(listener);
-  }
-
-  /** What to do when a user is deleted, outside the database ({@link SessionEvents.userDelete}). */
-  onUserDelete(work: (userId: string) => Promise<() => Promise<void>>): void {
-    this.#userDelete = work;
   }
 
   /**

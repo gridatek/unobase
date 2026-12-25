@@ -186,6 +186,18 @@ test('a password set by an admin: an email to the user, and the reset links aske
   assert.equal(await code(device().auth.resetPassword({ token, newPassword: PASSWORD })), 'INVALID_TOKEN');
 });
 
+/** Waits until a file's content is removed: just after its row. */
+async function contentGone(path: string): Promise<void> {
+  const end = Date.now() + 5000;
+  for (;;) {
+    const content = await server.storage.get(path).catch(() => null);
+    if (!content) return;
+    await content.cancel();
+    if (Date.now() > end) throw new Error(`The content of ${path} is still in the storage`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 test('removing a user: refused while the project keeps rows of theirs; then their files go too, and an email', async () => {
   const { id, email, browser } = await newUser();
   const form = new FormData();
@@ -205,7 +217,7 @@ test('removing a user: refused while the project keeps rows of theirs; then thei
   await db.owner`DROP TABLE public.kept`;
   assert.equal(await code(admin.auth.admin.removeUser({ userId: id })), null);
   assert.equal(await rpc(browser), 401);
-  assert.equal(await server.storage.get(file!.path).catch(() => null), null);
+  await contentGone(file!.path);
   assert.equal((await subjects(email)).at(-1), 'Your account was deleted');
   assert.equal(await code(admin.auth.admin.removeUser({ userId: adminId })), 'YOU_CANNOT_REMOVE_YOURSELF');
 });

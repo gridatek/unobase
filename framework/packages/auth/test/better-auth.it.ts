@@ -310,12 +310,24 @@ describe('the account', () => {
     assert.ok(await server.storage.get(file!.path));
 
     assert.equal((await browser.auth.deleteUser({ password: PASSWORD })).error, null);
-    assert.equal(await server.storage.get(file!.path).catch(() => null), null, 'their files go too');
+    await contentGone(file!.path);
     assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 401);
     assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${id}`).length, 0);
     assert.equal((await subjects(email)).at(-1), 'Your account was deleted');
   });
 });
+
+/** Waits until a file's content is removed: just after its row. */
+async function contentGone(path: string): Promise<void> {
+  const end = Date.now() + 5000;
+  for (;;) {
+    const content = await server.storage.get(path).catch(() => null);
+    if (!content) return;
+    await content.cancel();
+    if (Date.now() > end) throw new Error(`The content of ${path} is still in the storage`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
 
 describe('two-factor', () => {
   async function withTwoFactor() {

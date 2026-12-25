@@ -24,6 +24,7 @@ Switching between them changes only configuration, not code.
 ```text
 upload:            frontend  →  backend (login, limits)  →  private or public store
 private download:  frontend  →  backend (is it mine?)    →  private store
+delete:            frontend  →  backend (is it mine?)    →  its row, then its content
 public file:       browser   →  public bucket / CDN                (no backend)
 ```
 
@@ -37,7 +38,16 @@ public file:       browser   →  public bucket / CDN                (no backend
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
 | `GET /api/storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
 
-Another user's file answers `404`, so its existence is not revealed.
+Another user's file answers `404`, so its existence is not revealed. A user's files and their list are never kept by a shared cache (`Cache-Control: private`).
+
+### Deleting
+
+Delete the row, and the content follows: with the endpoint, with the user's account, or in your SQL (`DELETE FROM ub.files`, `DELETE FROM ub.users`).
+
+- **At once for everyone who asks the backend:** without its row, a file is `404`.
+- **The content goes just after the transaction:** the database notes its path in `ub.deleted_files`, and a running backend removes it from the storage.
+- **If the storage fails,** the backend says so in its log and tries again every minute. A backend that starts removes what is left.
+- **A file your tables still use** isn't deleted: `400 invalid_input` with the name of the constraint, unless yours says `ON DELETE SET NULL` or `CASCADE`.
 
 ## Example: a profile picture
 
@@ -83,7 +93,7 @@ Step by step on Cloudflare R2, both buckets and the key: [storage-r2.md](../depl
 
 - **Read-only for everyone:** the policy allows reading files, not listing or writing them. Writes still go through the backend.
 - **When served by the backend** (`/api/storage/public/<path>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
-- **A deleted file** disappears from the bucket at once; a CDN or a browser may keep a cached copy for a while.
+- **A deleted file** disappears from the bucket [just after](#deleting); a CDN or a browser may keep a cached copy for a while.
 
 ## Limits
 
@@ -97,6 +107,7 @@ Set per deployment:
 - The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
 - The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.
 - A wrong value stops the backend at startup, with the reason.
+- **Memory:** while it is received, an upload takes about 3 times its size in the backend's memory: 30 MB for a file of 10 MB, 3 GB for one of 1 GB. Set the largest size to what your server can hold, a few uploads at once.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
 > **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase-local.yaml` to use it: its address, keys and buckets are written there already (`unobase init` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
@@ -110,11 +121,22 @@ File records live in `ub.files`. Like the auth tables, it comes with the framewo
 | `id` | File identifier |
 | `owner_id` | → `ub.users.id` |
 | `name` | Original file name |
-| `path` | Where the file is stored: its key in the bucket, or its file name in the folder. Today its id. A public file's URL is `<storageUrl>/<path>` |
+| `path` | Where the file is stored: its key in the bucket, or its file name in the folder, unique. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `size` | Size in bytes |
 | `content_type` | e.g. `image/png` |
 | `public` | In the public store: anyone can read it (default `false`) |
 | `created_at` | Upload date |
+
+`ub.deleted_files` has the paths whose content is still to be [removed](#deleting) (`path`, `public`, `remove_at`): empty most of the time. To see what the storage refuses to remove:
+
+```sql
+SELECT path, public, remove_at FROM ub.deleted_files ORDER BY remove_at;
+```
+
+## Tests
+
+- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails; the limit; caches), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
+- **E2E (CI):** the demo's profile picture, on local disk and on S3.
 
 ## Later
 

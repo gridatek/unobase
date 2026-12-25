@@ -14,7 +14,7 @@ export { openCors } from './cors.ts';
 export { createDb, createDriverPool, type DriverSql, TYPE_OPTIONS } from './db.ts';
 export { ApiError, errorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { FRAMEWORK_PATHS } from './public-routes.ts';
-export { bodyLimit } from './http/body-limit.ts';
+export { BodyTooLargeError } from './http/context.ts';
 export { Context, RequestReader } from './http/context.ts';
 export { deleteSessionCookie } from './http/cookie.ts';
 export { sendResponse, toRequest } from './http/node.ts';

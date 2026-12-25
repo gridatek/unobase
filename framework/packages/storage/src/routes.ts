@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type Db } from '@unobase/core';
-import { bodyLimit, requireUser, type Router } from '@unobase/core/internal';
+import { BodyTooLargeError, requireUser, type Router } from '@unobase/core/internal';
 
+import type { DeletedFiles } from './deleted-files.ts';
 import type { FileStore } from './store.ts';
 
 /** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
@@ -41,7 +42,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
  * - `POST /api/storage/files` (multipart, field `file`, optional field `public=true`): upload
  * - `GET /api/storage/files`: list my files
  * - `GET /api/storage/files/:id`: download one of my files
- * - `DELETE /api/storage/files/:id`: delete one of my files
+ * - `DELETE /api/storage/files/:id`: delete one of my files (its content: {@link DeletedFiles})
  * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
  *
  * Another user's file answers 404, so its existence is not revealed.
@@ -50,14 +51,15 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   const maxBytes = limits.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${limits.maxFileSizeMb} MB)`);
-  // The whole request: the file plus the multipart framing and the other fields.
-  const limit = bodyLimit(maxBytes + 1024 * 1024, tooLarge);
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
-  app.post('/api/storage/files', limit, async (c) => {
+  app.post('/api/storage/files', async (c) => {
     const owner = requireUser(c).id;
-    const body = await c.req.parseBody();
-    const file = body['file'];
+    // The whole request: the file plus the multipart framing and the other fields.
+    const form = await c.req.formData(maxBytes + 1024 * 1024).catch((e: unknown) => {
+      throw e instanceof BodyTooLargeError ? tooLarge() : e;
+    });
+    const file = form.get('file');
     if (!(file instanceof File)) {
       throw ApiError.badRequest('missing_file', 'A file is required (multipart field "file")');
     }
@@ -69,13 +71,13 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     }
     const contentType = file.type || 'application/octet-stream';
     checkType(contentType, limits.allowedTypes);
-    const isPublic = publicField(body['public']);
+    const isPublic = publicField(form.get('public'));
     const target = isPublic ? publicStore : store;
     const id = randomUUID();
     const name = file.name.trim() === '' ? id : file.name;
 
-    await target.put(id, new Uint8Array(await file.arrayBuffer()), contentType);
     try {
+      await target.put(id, file, contentType);
       const [row] = await db.sql.unsafe<FileRow[]>(
         `INSERT INTO ub.files (id, owner_id, name, path, size, content_type, public)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -84,7 +86,9 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
       );
       return c.json(view(row!), 201);
     } catch (e) {
-      await target.delete(id);
+      await target.delete(id).catch((left: unknown) => {
+        console.error(`Unobase: the content of an upload that failed is still in the storage (${id}):`, left);
+      });
       throw e;
     }
   });
@@ -95,7 +99,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
       `SELECT ${COLUMNS} FROM ub.files WHERE owner_id = $1 ORDER BY ub.files.created_at DESC`,
       [owner],
     );
-    return c.json(rows.map(view));
+    return c.json(rows.map(view), 200, PRIVATE_HEADERS);
   });
 
   app.get('/api/storage/files/:id', async (c) => {
@@ -106,6 +110,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
         'Content-Type': mediaType(row.content_type),
         'Content-Length': row.size,
         'Content-Disposition': contentDisposition(row.name),
+        ...PRIVATE_HEADERS,
       },
     });
   });
@@ -128,10 +133,12 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   app.delete('/api/storage/files/:id', async (c) => {
     const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
     await db.sql`DELETE FROM ub.files WHERE id = ${row.id}`;
-    await storeOf(row).delete(row.path);
     return c.body(null, 204);
   });
 }
+
+/** Headers of what only its user may read: never kept by a shared cache, and apart by session. */
+const PRIVATE_HEADERS = { 'Cache-Control': 'private', Vary: 'Cookie, Authorization' } as const;
 
 /**
  * Headers of a public file served by the backend: cached by browsers and CDNs for a day (a file never changes; a
@@ -146,7 +153,7 @@ const PUBLIC_HEADERS = {
 
 /** The multipart field `public`: absent (private), `true` or `false`. */
 function publicField(value: unknown): boolean {
-  if (value === undefined || value === 'false') return false;
+  if (value === null || value === 'false') return false;
   if (value === 'true') return true;
   throw ApiError.badRequest('invalid_input', 'The field "public" must be true or false');
 }

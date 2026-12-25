@@ -73,7 +73,6 @@ export function auth(options: AuthOptions = {}): Feature {
       if (service) backend.authEndpoints = () => service.describeEndpoints();
       backend.external = external;
       service?.onLogout((key) => sessionEvents.logout(key));
-      service?.onUserDelete((userId) => sessionEvents.userDelete(userId));
       // A session of the login server ended (back-channel logout, on any instance): its connections close now.
       external?.onSessionsEnded(() => sessionEvents.ended());
     },

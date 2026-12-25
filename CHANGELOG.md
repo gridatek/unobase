@@ -92,6 +92,12 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
   - **After a sleep or a change of network,** a page could wait for events forever. Its client connects again after a minute without anything from the backend, and gets what it missed.
   - **An error in one of your handlers** was hidden, and made the client connect again while the other handlers missed the event. It is in the console now, and changes nothing else.
   - **In [external mode](docs/auth/external-auth.md#realtime-with-short-tokens),** live channels could stop for good after a sleep, and events after the login server was away. Both open again with the next token.
+- **Files** ([storage.md](docs/features/storage.md#deleting)):
+  - **A file deleted while the storage failed** was gone from the user's list, but its content stayed for good, a public one still readable. It is removed as soon as the storage is back.
+  - **The files of a user deleted in SQL** stayed in the storage. Their contents go now, as for a row of `ub.files` deleted in SQL.
+  - **An upload took 6 to 7 times its size in memory,** 3 times now.
+  - **Each public file served by the backend** made PostgreSQL read the whole table of the files.
+  - **A user's files** didn't tell a shared cache in front of the backend not to keep them.
 - **With a mail provider's login in `unobase.yaml`,** every `unobase` command stopped on the developer's machine, asking for its variables: `unobase init` now writes `username:` and `password:` empty in `unobase-local.yaml`. In a project you have already, add them under `email.smtp`.
 - **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.

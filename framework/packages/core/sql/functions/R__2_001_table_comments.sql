@@ -3,6 +3,10 @@
 
 COMMENT ON COLUMN ub.files.public IS 'In the public store: anyone can read it, without logging in.';
 
+COMMENT ON TABLE ub.deleted_files
+    IS 'Files whose content the backend has yet to remove from the storage. See docs/features/storage.md.';
+COMMENT ON COLUMN ub.deleted_files.remove_at IS 'Not before: a minute later each time the storage fails.';
+
 COMMENT ON TABLE ub.events
     IS 'Realtime events, delivered over SSE (GET /api/realtime/events). See docs/features/realtime.md.';
 COMMENT ON COLUMN ub.events.tx
