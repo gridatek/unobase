@@ -288,7 +288,7 @@ export class UnobaseClient<
             token: options.token ?? null,
             session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),
             changed: (change) => {
-              if (change === 'token') this.realtime.tokenChanged();
+              if (change === 'token') this.realtime.tokenChanged(this.token!);
               else this.realtime.sessionChanged(change === 'login');
               if (change === 'ended') this.#ended();
             },
@@ -304,7 +304,7 @@ export class UnobaseClient<
           if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
           return new WebSocketImpl(url);
         },
-        token: () => (this.#external ? this.#external.token : this.mode === 'token' ? this.sessionToken : null),
+        token: () => this.bearer(),
       },
     );
   }
@@ -504,13 +504,7 @@ export class UnobaseClient<
   }
 
   #ended(): void {
-    for (const handler of [...this.#loggedOutHandlers]) {
-      try {
-        handler();
-      } catch (e) {
-        console.error('Unobase client: an onLoggedOut handler failed', e);
-      }
-    }
+    callHandlers(this.#loggedOutHandlers);
   }
 
   /** The token to send: token mode's session token, or external mode's access token (refreshed when near expiry). */
@@ -543,6 +537,22 @@ export class UnobaseClient<
     if (!response.ok) throw await toError(response);
     return response;
   }
+}
+
+/** Calls the app's handlers, each on its own: one that throws stops neither the others nor the client. */
+function callHandlers<A extends unknown[]>(handlers: Iterable<(...args: A) => void>, ...args: A): void {
+  for (const handler of [...handlers]) {
+    try {
+      handler(...args);
+    } catch (e) {
+      console.error('Unobase client: a handler failed', e);
+    }
+  }
+}
+
+/** The handlers registered for an event, or for all (`'*'`). */
+function handlersOf<H>(entries: Iterable<{ event: string; handler: H }>, event: string): H[] {
+  return [...entries].filter((entry) => entry.event === '*' || entry.event === event).map((entry) => entry.handler);
 }
 
 export class StorageApi {
@@ -622,6 +632,8 @@ export class RealtimeApi {
   private retryMs = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectQueued = false;
+  /** Stopped by a 401: a new token may open it again. */
+  private refused = false;
 
   private readonly socket: LiveSocket;
 
@@ -629,9 +641,7 @@ export class RealtimeApi {
     private readonly transport: StreamTransport,
     socketTransport: SocketTransport,
   ) {
-    this.socket = new LiveSocket(socketTransport, (error) => {
-      for (const handler of [...this.errorHandlers]) handler(error);
-    });
+    this.socket = new LiveSocket(socketTransport, (error) => callHandlers(this.errorHandlers, error));
   }
 
   /**
@@ -712,10 +722,11 @@ export class RealtimeApi {
 
   /**
    * Called by the client when external mode's access token was refreshed: the socket gets it. The stream reconnects
-   * with it when the backend closes it, at the old token's expiry.
+   * with it when the backend closes it, at the old token's expiry. What was refused with the old one opens again.
    */
-  tokenChanged(): void {
-    this.socket.tokenChanged();
+  tokenChanged(token: string): void {
+    if (this.refused) this.queueReconnect();
+    this.socket.tokenChanged(token);
   }
 
   /** Called by the client after the session's second step (two-factor): opens what the backend refused until then. */
@@ -756,22 +767,31 @@ export class RealtimeApi {
   private async connect(): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
+    this.refused = false;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const alive = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => abort.abort(), SILENCE_MS);
+    };
     const headers: Record<string, string> = { Accept: 'text/event-stream' };
     if (this.lastEventId) headers['Last-Event-ID'] = this.lastEventId;
     const path = `/api/realtime/events?channels=${encodeURIComponent(this.channels.join(','))}`;
     try {
+      alive();
       const response = await this.transport.open(path, headers, abort.signal);
-      await this.read(response, abort.signal);
-      if (abort.signal.aborted) return;
-      this.retry(abort); // the backend ended the stream (deploy, logout elsewhere…): reconnect and resume
+      await this.read(response, abort.signal, alive);
+      this.retry(abort); // the stream ended (deploy, logout elsewhere…), or went silent: reconnect and resume
     } catch (e) {
-      if (abort.signal.aborted) return;
+      if (this.abort !== abort) return;
       if (e instanceof UnobaseError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
-        if (this.abort === abort) this.abort = null;
-        for (const handler of [...this.errorHandlers]) handler(e);
+        this.abort = null;
+        this.refused = e.status === 401;
+        callHandlers(this.errorHandlers, e);
         return;
       }
       this.retry(abort); // network error or 5xx
+    } finally {
+      clearTimeout(silence);
     }
   }
 
@@ -785,7 +805,8 @@ export class RealtimeApi {
     }, delay);
   }
 
-  private async read(response: Response, signal: AbortSignal): Promise<void> {
+  /** Reads the stream until its end; `alive` is called each time something arrives. */
+  private async read(response: Response, signal: AbortSignal, alive: () => void): Promise<void> {
     if (!response.body) return;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -794,6 +815,7 @@ export class RealtimeApi {
     for (;;) {
       const { done, value } = await reader.read();
       if (done || signal.aborted) return;
+      alive();
       buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
       let end: number;
       while ((end = buffer.indexOf('\n\n')) >= 0) {
@@ -820,14 +842,12 @@ export class RealtimeApi {
     if (id !== undefined) this.lastEventId = id;
     if (event === 'ready') {
       this.retryMs = 1000;
-      for (const handler of [...this.readyHandlers]) handler();
+      callHandlers(this.readyHandlers);
     } else if (event === 'resync') {
-      for (const handler of [...this.resyncHandlers]) handler();
+      callHandlers(this.resyncHandlers);
     } else if (event === 'event' && data.length > 0) {
       const message = JSON.parse(data.join('\n')) as RealtimeEvent;
-      for (const entry of [...(this.handlers.get(message.channel) ?? [])]) {
-        if (entry.event === '*' || entry.event === message.event) entry.handler(message);
-      }
+      callHandlers(handlersOf(this.handlers.get(message.channel) ?? [], message.event), message);
     }
   }
 }
@@ -879,9 +899,12 @@ interface SocketTransport {
   /** `ws(s)://…/api/realtime/socket`. */
   socketUrl(): string;
   createSocket(url: string): WebSocketLike;
-  /** The token to send in an `auth` message (token mode), or null (cookie mode: the cookie logs in). */
-  token(): string | null;
+  /** The token to send in an `auth` message, or null (cookie mode: the cookie logs in). */
+  token(): Promise<string | null>;
 }
+
+/** The backend sends something on a stream every 25 seconds: this long without anything, the connection is dead. */
+const SILENCE_MS = 60_000;
 
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
@@ -986,8 +1009,7 @@ export class LiveChannel {
   }
 
   private emitPresence(change: PresenceChange): void {
-    const members = this.presence;
-    for (const handler of [...this.presenceHandlers]) handler(members, change);
+    callHandlers(this.presenceHandlers, this.presence, change);
   }
 
   /** @internal */
@@ -1009,9 +1031,7 @@ export class LiveChannel {
 
   /** @internal */
   receive(message: LiveMessage): void {
-    for (const entry of [...this.handlers]) {
-      if (entry.event === '*' || entry.event === message.event) entry.handler(message);
-    }
+    callHandlers(handlersOf(this.handlers, message.event), message);
   }
 
   /** @internal */
@@ -1027,7 +1047,7 @@ export class LiveChannel {
         channel: this.name,
         state: this.tracked,
       });
-    for (const handler of [...this.joinedHandlers]) handler();
+    callHandlers(this.joinedHandlers);
   }
 
   /** @internal */
@@ -1036,7 +1056,7 @@ export class LiveChannel {
       this.reset();
       this.refused = true;
     }
-    for (const handler of [...this.errorHandlers]) handler(error);
+    callHandlers(this.errorHandlers, error);
   }
 }
 
@@ -1101,9 +1121,9 @@ class LiveSocket {
   }
 
   /** The same user's new access token (external mode): the socket stays open, with its channels. */
-  tokenChanged(): void {
-    const token = this.transport.token();
-    if (token && this.ws && this.ready) this.ws.send(JSON.stringify({ type: 'auth', token }));
+  tokenChanged(token: string): void {
+    if (this.refused) this.reopen();
+    else this.send({ type: 'auth', token });
   }
 
   reopen(): void {
@@ -1120,10 +1140,10 @@ class LiveSocket {
     if (this.refused) return;
     const ws = this.transport.createSocket(this.transport.socketUrl());
     this.ws = ws;
-    ws.onopen = () => {
-      const token = this.transport.token();
-      if (token) ws.send(JSON.stringify({ type: 'auth', token }));
+    ws.onopen = async () => {
       this.startPings(ws);
+      const token = await this.transport.token();
+      if (token && this.ws === ws) ws.send(JSON.stringify({ type: 'auth', token }));
     };
     ws.onmessage = (event) => {
       if (this.ws !== ws) return;

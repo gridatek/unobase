@@ -91,6 +91,7 @@ In both:
 
 - **Events (SSE):** the stream is checked every 30 seconds and closes once its token has expired; the client reopens it with its new token and resumes from `Last-Event-ID`, so nothing is lost.
 - **Live channels (WebSocket):** the client sends `{"type": "auth", "token": "…"}` again with each new token; the backend answers `{"type": "authenticated"}` and the socket keeps its channels and presence. A token of another user closes it with `4401`. Without a new token, the check after expiry closes it with `4401`.
+- **The login server away when a token expires:** both stop (`client.realtime.onError`, `unauthorized`), and open again by themselves with the next token.
 
 ## Logging out
 
