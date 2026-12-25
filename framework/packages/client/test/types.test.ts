@@ -17,7 +17,8 @@ function errors(code: string): string[] {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.esnext.temporal.d.ts'],
+    // As a new Vite project's tsconfig: the client brings Temporal's types.
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
     types: [],
   };
   const host = ts.createCompilerHost(options);

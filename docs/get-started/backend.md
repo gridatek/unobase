@@ -33,10 +33,13 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
    await unobase.start();
-   const server = serve({ fetch: app.fetch, port: unobase.config.port });
+   const { port } = unobase.config;
+   serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
    ```
 
-3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `UB_DEV_MODE=true node --watch src/main.ts`. It listens on `backend.port`.
+3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `node --env-file=backend/.env --watch backend/src/main.ts`, with `UB_DEV_MODE=true` in `backend/.env`, a file of this machine (keep it out of Git). `UB_DEV_MODE=true node …` does the same, but not in PowerShell nor cmd.
+
+The nearest `package.json` needs `"type": "module"` (`npm pkg set type=module`): `npm init -y` writes `commonjs`, and Node then refuses `import`.
 
 ### Its settings: `config.yaml`
 
@@ -49,9 +52,39 @@ backend:
 
 `npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
-- **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
+- **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `mountUnobase` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
+
+### Its types, checked
+
+Node runs TypeScript without checking it. Your editor does, and `tsc`:
+
+```bash
+npm install -D typescript @types/node
+```
+
+```jsonc
+// backend/tsconfig.json
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    // Only what Node runs as it is.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    // Better Auth's types name packages you may not have.
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
+```
+
+```bash
+npx tsc -p backend/tsconfig.json
+```
 
 ## Endpoints
 

@@ -451,6 +451,9 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
     '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
     '// do. Columns without NOT NULL are typed `| null`.',
     '',
+    // Temporal's types, whatever the app's tsconfig has.
+    '/// <reference lib="esnext.temporal" />',
+    '',
   ];
   if (clientTypes.length > 0) {
     out.push(`import type { ${imports.join(', ')} } from '@unobase/client';`, '');

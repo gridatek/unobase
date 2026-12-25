@@ -96,6 +96,10 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 ### Changed
 
+- **The quick start works as written,** on Windows too, up to a page that shows `Hello Ada` ([README](README.md#quick-start)), and goes on with [your first table](docs/get-started/first-table.md). CI types both, word for word, with the packages as npm gets them.
+- **Temporal's types come with the client and the generated types:** `"esnext.temporal"` in the `lib` of your `tsconfig.json` is no longer needed.
+- **`unobase new migration`** writes how to make a table of users' rows, as a comment.
+- **`unobase compose exec postgres psql`** opens your database, without its name nor its account.
 - **The `unobase` command says what to do when something is wrong** ([cli.md](docs/get-started/cli.md#running-a-project)): Docker isn't running, a port is in use, no database answers, the database has another password, a migration was edited after it ran. `up` ends with where each service is, `migrate` names the database, and `unobase --version` is new. The messages link to the documentation's pages.
 - **`unobase db-reset` deletes the uploaded files too** (`storage.type: local`, in the Unobase folder's `data/`), as their rows are gone.
 - **A SQL function's argument takes the JSON of its type** ([backend.md](docs/get-started/backend.md#arguments-and-results)): an object or a list given for a `text` is a `400`, no longer its JSON as a text. The errors name the argument: `height: invalid input syntax for type integer: "tall"`. Composite types, lists of them, lists of lists and domains over lists work. `null` is `NULL` for every type, and typed so for an argument whose default is `NULL`: run `unobase types`.
@@ -122,6 +126,8 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
   - **A `.gitignore` already there** was replaced.
   - **A `package.json` written by Windows PowerShell,** or an `nx.json` with comments, stopped it with a stack trace.
 - **`unobase types --out a.ts --out b.ts`** wrote only the second file.
+- **`unobase up` in a new project** asked "Are your locations set up correctly?" and printed all of Flyway's settings: it says that there is no SQL yet.
+- **The backend's log:** without its database, how to start it, not `AggregateError`; `realtime()` without the HTTP server, what to write; without `email()`, that the accounts' emails wait.
 - **An interrupted download of Flyway** stayed on the disk (up to 900 MB), and a failed one didn't say why.
 - **SQL functions** at `/api/rpc`:
   - **A result with a column named `r`** gave that column instead of the rows.

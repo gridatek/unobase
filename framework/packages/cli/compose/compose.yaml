@@ -46,6 +46,9 @@ services:
       POSTGRES_DB: ${UB_DB_NAME}
       POSTGRES_USER: ${UB_DB_MIGRATION_USER}
       POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD}
+      # So that `unobase compose exec postgres psql` opens this database.
+      PGUSER: ${UB_DB_MIGRATION_USER}
+      PGDATABASE: ${UB_DB_NAME}
     ports:
       - "${UB_DB_PORT}:5432"
     volumes:

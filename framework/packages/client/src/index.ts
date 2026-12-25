@@ -1,3 +1,4 @@
+/// <reference lib="esnext.temporal" preserve="true" />
 /**
  * Unobase TypeScript client: talks to a Unobase backend over HTTP (/api/rpc, /api/storage, /api/realtime, the project's own endpoints). Accounts and
  * logins are Better Auth's own client's, on the same session ({@link UnobaseClient.authOptions}).

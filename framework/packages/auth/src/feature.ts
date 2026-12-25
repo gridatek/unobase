@@ -125,13 +125,18 @@ export function auth(options: AuthOptions = {}): Feature {
 
     routes: authFeatureRoutes,
 
-    async start({ auth, external, config, log }) {
+    async start({ auth, external, config, features, log }) {
       // External mode (docs/auth/external-auth.md): no start without the login server's keys.
       if (external) {
         await external.start();
         log(`auth = external, issuer ${external.issuer}`);
       }
       await auth?.checkTables();
+      if (auth && !features.has('email')) {
+        log(
+          `no email() feature: the accounts' emails (a forgotten password, a confirmed address) wait until a backend has it (${DOCS}/features/email.md)`,
+        );
+      }
       // The login server (docs/auth/login-server.md): its signing key before the first token.
       if (auth && config.auth.loginServer) {
         await auth.startLoginServer();

@@ -189,7 +189,7 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
       done.push('services');
       return ['migrate-framework', 'migrate', 'postgres'];
     },
-    compose: (_project, ...args) => void done.push(`compose ${args.join(' ')}`),
+    service: (_project, name) => void done.push(`service ${name}`),
     install: async () => {
       done.push('install');
       return '/cache/flyway';
@@ -216,7 +216,7 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
 test('migrate.runner: docker, the migrate services; download, no Docker (nor its list of services): Flyway installed if needed, then the same two runs', async () => {
   const docker = migrating('docker');
   await docker.run();
-  assert.deepEqual(docker.done, ['services', 'compose run --rm --no-deps migrate-framework', 'compose run --rm --no-deps migrate']);
+  assert.deepEqual(docker.done, ['services', 'service migrate-framework', 'service migrate']);
   const download = migrating('download');
   await download.run();
   assert.deepEqual(download.done, [

@@ -255,6 +255,8 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   SELECT ub.revoke_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
   ```
 
+  On your machine: `npx unobase compose exec postgres psql`, in the Unobase folder ([your first admin](../get-started/first-table.md#in-the-database)).
+
 - **A function for one role** starts with `ub.require_role`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
 
   ```sql

@@ -70,7 +70,20 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
       return {
         folder: 'migrations',
         fileName: `V${nextVersion(existing)}__${id}.sql`,
-        content: '',
+        content: `-- Runs once, then never changes: a change is a new migration. A table of each user's rows, with the policy that keeps them
+-- theirs (${DOCS}/get-started/first-table.md):
+--
+-- CREATE TABLE public.notes (
+--     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+--     owner_id   uuid NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
+--     text       text NOT NULL
+-- );
+-- ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;
+-- CREATE POLICY own_notes ON public.notes
+--     USING (owner_id = ub.user_id())
+--     WITH CHECK (owner_id = ub.user_id());
+
+`,
       };
     case 'function':
       return {

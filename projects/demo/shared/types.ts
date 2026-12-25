@@ -7,6 +7,8 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
+/// <reference lib="esnext.temporal" />
+
 export interface ProfileTypeRow {
   user_id: string | null;
   /** The profile picture: a public file. Null: none. */

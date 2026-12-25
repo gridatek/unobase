@@ -7,6 +7,8 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
+/// <reference lib="esnext.temporal" />
+
 /** An order, with its product. */
 export interface OrderLineTypeRow {
   id: string;

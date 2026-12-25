@@ -23,7 +23,7 @@ Write SQL functions, get a typed API, and add authentication, storage, realtime 
 
 ## Quick start
 
-You need **Node 26** or later and **Docker**.
+You need **Node 26** or later and **Docker**. The ports are a first project's: yours are in `unobase/unobase-local.yaml`.
 
 **1. Your project's Unobase folder**, in your repository:
 
@@ -38,10 +38,11 @@ npx unobase up            # PostgreSQL, storage and Mailpit in Docker, then the 
 **2. A SQL function:**
 
 ```bash
-npx unobase new function hello      # db/functions/…_hello.sql, in unobase/
+npx unobase new function hello      # makes the file: write this in it
 ```
 
 ```sql
+-- unobase/db/functions/R__2_010_hello.sql
 CREATE OR REPLACE FUNCTION fn.hello(name text)
 RETURNS text
 LANGUAGE sql
@@ -60,7 +61,8 @@ npx unobase migrate
 **3. Your backend**, next to `unobase/`, with the features you need:
 
 ```bash
-cd ..                     # back in your repository: the backend is next to unobase/
+cd ..                     # back in your repository
+npm pkg set type=module   # the code uses import
 npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono @hono/node-server
 ```
 
@@ -79,38 +81,82 @@ app.notFound(unobaseNotFoundHandler());
 app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
 await unobase.start();
-const server = serve({ fetch: app.fetch, port: unobase.config.port });
+const { port } = unobase.config;
+serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+```
+
+Dev mode, for your machine only, and what stays out of Git:
+
+```ini
+# backend/.env
+UB_DEV_MODE=true
+```
+
+```ini
+# .gitignore
+node_modules/
+backend/.env
+backend/config.yaml
+frontend/public/config.json
 ```
 
 ```bash
 cd unobase
 npx unobase backend-config      # writes backend/config.yaml: the settings the backend reads
 cd ..
-UB_DEV_MODE=true node --watch backend/src/main.ts    # Node runs TypeScript as it is
+node --env-file=backend/.env --watch backend/src/main.ts    # in its own terminal; Node runs TypeScript as it is
 ```
 
-The backend never reads `unobase.yaml`: run `npx unobase backend-config` again after changing it (`--env <name>` for a deployment).
+The backend never reads `unobase.yaml`: after changing it, run `npx unobase backend-config` again and restart the backend (`--env <name>` for a deployment).
 
-**4. Your frontend** calls it with the client. Before starting it, write its `config.json` (the backend's address) from `unobase.yaml`: uncomment `config-dir: ../frontend/public` under `frontend:` in `unobase/unobase.yaml`, then:
+**4. Your frontend**, here with Vite; with Angular or anything else, only [the dev server](docs/get-started/client.md#the-dev-server-its-port-and-its-proxy) differs:
 
 ```bash
-cd unobase
-npx unobase frontend-config     # frontend/public/config.json: backendUrl from backend.url in unobase-local.yaml
-cd ..
+npm create vite@latest frontend -- --template vanilla-ts --no-interactive
+cd frontend
+npm install @unobase/client better-auth
 ```
 
-`backend.url` is the frontend's own address at first: its dev server forwards `/api` to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again. Then `npm install @unobase/client better-auth`:
+```ts
+// frontend/vite.config.ts
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    port: 10100, // frontend.url, in unobase/unobase-local.yaml
+    proxy: { '/api': { target: 'http://localhost:10101', ws: true } }, // backend.port
+  },
+});
+```
+
+In `unobase/unobase.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
+
+```bash
+cd ../unobase
+npx unobase frontend-config     # writes frontend/public/config.json
+cd ../frontend
+```
 
 ```ts
+// frontend/src/main.ts
 import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 
 const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
 const client = createClient({ backendUrl, storageUrl });
 const authClient = createAuthClient(client.authOptions); // accounts and logins: Better Auth's own client
-await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Me' });
-const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
+
+const me = { email: 'me@example.com', password: 'a-long-password' };
+const { error } = await authClient.signIn.email(me);
+if (error) await authClient.signUp.email({ ...me, name: 'Me' }); // the first time
+document.body.append(await client.rpc('hello', { name: 'Ada' }));
 ```
+
+```bash
+npm run dev
+```
+
+Open **http://localhost:10100**: `Hello Ada`. Next, [your first table](docs/get-started/first-table.md): each user's own notes, with their types in your editor.
 
 The [backend guide](docs/get-started/backend.md) has the same in Express, Fastify and NestJS, and every feature: storage, realtime, jobs, email, OpenAPI, admin.
 
@@ -136,6 +182,7 @@ Your backend is a Node app and your database is PostgreSQL, so they run wherever
 
 ## Documentation
 
+- [Your first table](docs/get-started/first-table.md): after the quick start
 - [CLI](docs/get-started/cli.md): `init`, `up`, `migrate`, new SQL files, `types`, Nx and Turborepo
 - [Your backend](docs/get-started/backend.md): the packages in Hono, Express, Fastify or NestJS
 - [Configuration](docs/get-started/configuration.md): `unobase.yaml`, environments, secrets, ports

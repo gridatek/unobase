@@ -2,8 +2,8 @@
  * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services, the migrations, and the
  * TypeScript types of its API.
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { spawnSync, type StdioOptions } from 'node:child_process';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,12 +58,15 @@ export function composeCommand(
   };
 }
 
+/** What a command shows: all it says, or its errors only. */
+const shown = (quiet: boolean): StdioOptions => ['inherit', quiet ? 'ignore' : 'inherit', 'inherit'];
+
 /** Runs Docker Compose on the project's services, showing its output: its exit code. */
-function runCompose(project: Project, args: string[]): number {
+function runCompose(project: Project, args: string[], quiet = false): number {
   const command = composeCommand(project, frameworkSql());
   const result = spawnSync('docker', [...command.args, ...args], {
     cwd: command.cwd,
-    stdio: 'inherit',
+    stdio: shown(quiet),
     env: { ...process.env, ...command.env },
   });
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
@@ -76,8 +79,6 @@ function runCompose(project: Project, args: string[]): number {
 const compose = (project: Project, ...args: string[]) => {
   const status = runCompose(project, args);
   if (status === 0) return;
-  // The migrate step, in its container.
-  if (args[0] === 'run') throw new CliError(`flyway migrate failed (exit code ${status})`);
   const command = args.find((arg, i) => !arg.startsWith('-') && args[i - 1] !== '--profile');
   throw new CliError(
     `docker compose ${command} failed (exit code ${status}): Docker says why above; a service's log: unobase compose logs <service>`,
@@ -131,14 +132,14 @@ const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
 export interface MigrateSteps {
   /** The project's services: Docker Compose lists them, so only when it runs the migrations. */
   services: (project: Project) => string[];
-  /** A Docker Compose command on the project's services. */
-  compose: (project: Project, ...args: string[]) => void;
+  /** One Flyway run in its service of compose.yaml. */
+  service: (project: Project, name: string, quiet: boolean) => void;
   /** Flyway's command line, downloaded if it isn't there yet (flyway.ts): its executable. */
   install: () => Promise<string>;
   /** One Flyway run: `flyway migrate` with these settings (environment variables). */
-  flyway: (executable: string, settings: Record<string, string>, cwd: string) => void;
+  flyway: (executable: string, settings: Record<string, string>, cwd: string, quiet: boolean) => void;
   /** One Flyway run in its image (`docker run`), the framework's SQL and the project's db/ mounted. */
-  image: (settings: Record<string, string>, mounts: { framework: string; db: string }) => void;
+  image: (settings: Record<string, string>, mounts: { framework: string; db: string }, quiet: boolean) => void;
   frameworkSql: () => string;
   /**
    * In the migrated database, `schema.name`: the functions no SQL file creates anymore, and those visitors can still call
@@ -155,7 +156,7 @@ export interface MigrateSteps {
 
 const STEPS: MigrateSteps = {
   services: (project) => services(project),
-  compose: (project, ...args) => compose(project, ...args),
+  service: runService,
   install: () =>
     installFlyway({
       log: (line) => console.error(line),
@@ -197,17 +198,23 @@ export async function migrate(
   const executable = runner === 'download' ? await steps.install() : '';
   // Flyway hides the address.
   steps.log(`Migrating ${environment}: ${settings['db.name']} at ${settings['db.host']}:${settings['db.port']}`);
+  // The project's run, the second, still makes its history table; but Flyway would take an empty db/ for a mistake, and
+  // show all its settings.
+  const empty = !existsSync(project.db) || !readdirSync(project.db, { recursive: true }).some((file) => String(file).endsWith('.sql'));
+  const quiet = (run: number) => run === 1 && empty;
   try {
     if (runner === 'download') {
-      for (const run of flywayRuns(project, steps.frameworkSql(), environment)) steps.flyway(executable, run, project.dir);
+      const runs = flywayRuns(project, steps.frameworkSql(), environment);
+      runs.forEach((run, i) => steps.flyway(executable, run, project.dir, quiet(i)));
     } else if (environment === 'local') {
       const all = steps.services(project);
-      for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+      MIGRATE_STEPS.forEach((name, i) => all.includes(name) && steps.service(project, name, quiet(i)));
     } else {
       // The folders as the container sees them, mounted read-only.
       const mounts = { framework: steps.frameworkSql(), db: project.db };
-      for (const run of flywayRuns(project, '/framework', environment, '/db')) steps.image(run, mounts);
+      flywayRuns(project, '/framework', environment, '/db').forEach((run, i) => steps.image(run, mounts, quiet(i)));
     }
+    if (empty) steps.log(`No SQL in ${inFolder(project, 'db')} yet: unobase new migration <name>, unobase new function <name>`);
   } catch (e) {
     const why = await steps.blocked(settings, project, environment);
     throw why ? new CliError(why) : e;
@@ -472,13 +479,19 @@ export function imageArgs(
   ];
 }
 
+/** One Flyway run of migrate.runner: docker in the local environment: its service of compose.yaml. */
+function runService(project: Project, name: string, quiet: boolean): void {
+  const status = runCompose(project, ['run', '--rm', '--no-deps', name], quiet);
+  if (status !== 0) throw new CliError(`flyway migrate failed (exit code ${status})`);
+}
+
 /**
  * One Flyway run of migrate.runner: docker outside the local environment, in its image: the settings passed by name
  * (`-e NAME`, their values from this process: no password on the command line), none of this shell's FLYWAY_*.
  */
-function runImage(settings: Record<string, string>, mounts: { framework: string; db: string }): void {
+function runImage(settings: Record<string, string>, mounts: { framework: string; db: string }, quiet: boolean): void {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
-  const result = spawnSync('docker', imageArgs(settings, mounts), { stdio: 'inherit', env: { ...env, ...settings } });
+  const result = spawnSync('docker', imageArgs(settings, mounts), { stdio: shown(quiet), env: { ...env, ...settings } });
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
     throw new CliError('docker is not installed, or not on the PATH (migrate.runner: docker)');
   }
@@ -490,7 +503,7 @@ function runImage(settings: Record<string, string>, mounts: { framework: string;
  * One Flyway run of migrate.runner: download, `flyway migrate` with only these settings: none of this shell's FLYWAY_*
  * variables (one run's history table would leak into the other).
  */
-function runFlyway(executable: string, settings: Record<string, string>, cwd: string): void {
+function runFlyway(executable: string, settings: Record<string, string>, cwd: string, quiet: boolean): void {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
   // On Windows the command is flyway.cmd, a batch file: run by cmd.exe, its path quoted (spaces in the user's folder),
   // the line as written (/s keeps the inner quotes); the arguments are fixed.
@@ -498,7 +511,7 @@ function runFlyway(executable: string, settings: Record<string, string>, cwd: st
   const result = spawnSync(
     windows ? (process.env['ComSpec'] ?? 'cmd.exe') : executable,
     windows ? ['/d', '/s', '/c', `""${executable}" migrate"`] : ['migrate'],
-    { cwd, stdio: 'inherit', env: { ...env, ...settings }, windowsVerbatimArguments: windows },
+    { cwd, stdio: shown(quiet), env: { ...env, ...settings }, windowsVerbatimArguments: windows },
   );
   if (result.error) throw new CliError(`flyway: ${result.error.message}`);
   if (result.status !== 0) throw new CliError(`flyway migrate failed (exit code ${result.status ?? result.signal})`);

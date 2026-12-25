@@ -100,6 +100,24 @@ describe('up, migrate and db-reset', () => {
     assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
   });
 
+  test("a new project, without SQL yet: up says so in a line, not Flyway's warnings; psql is there to try some", () => {
+    const market = project('new', MARKET);
+    const output = succeeds(market, ['up']);
+    assert.doesNotMatch(output, /No migrations found|locations set up correctly|Relevant configuration/i);
+    assert.match(output, /^No SQL in unobase\/db yet: unobase new migration <name>/m);
+    // The history is there for the backend, which reads it.
+    const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-Atc'];
+    assert.equal(succeeds(market, [...psql, 'SELECT count(*) FROM public.flyway_schema_history']).trim(), '0');
+    // No account nor database to type: its own.
+    const id = MARKET.replaceAll('-', '_');
+    assert.equal(succeeds(market, [...psql, 'SELECT current_user, current_database()']).trim(), `${id}_owner|${id}`);
+    migration(market, 'V1__broken.sql', 'CREATE TABLE;');
+    assert.match(refusal(market, ['migrate']), /flyway migrate failed/);
+    migration(market, 'V1__broken.sql', 'CREATE TABLE public.fixed ();');
+    assert.match(succeeds(market, ['migrate']), /Migrating schema "public" to version "1 - broken"/);
+    succeeds(market, ['db-reset']);
+  });
+
   test('up on ports in use: which, by whom and where to change them; nothing started', async () => {
     const market = project('market', MARKET);
     const [own, taken] = [block(market), block(shop)];
