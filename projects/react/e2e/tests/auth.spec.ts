@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
-import { emailLink, inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
+import { emailLink, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
 import { totp } from '../../../demo/e2e/tests/totp';
 import { addNote, button, field, PASSWORD, signIn, signOut, signUp } from './pages';
 
@@ -31,6 +31,16 @@ test('a wrong password', async ({ page }) => {
   await expect(page.getByText('Invalid email or password')).toBeVisible();
 });
 
+/** On the page of a reset link: a new password, which logs in. */
+async function chooseNewPassword(page: Page, email: string): Promise<void> {
+  await expect(page).toHaveURL(/\/auth\/reset-password\?token=/);
+  await field(page, 'Password').fill(NEW_PASSWORD);
+  await button(page, 'Reset Password').click();
+  await expect(page).toHaveURL(/\/auth\/sign-in/);
+  await signIn(page, email, NEW_PASSWORD);
+  await expect(page.getByTestId('current-user')).toHaveText(email);
+}
+
 test('a forgotten password: the link of the email, a new one', async ({ page }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
@@ -38,15 +48,19 @@ test('a forgotten password: the link of the email, a new one', async ({ page }) 
   await page.goto('/auth/forgot-password');
   await field(page, 'Email').fill(email);
   await button(page, 'Send reset link').click();
-  await expect.poll(async () => (await inbox(email)).map((e) => e.subject)).toContain('Reset your password');
-  const { text } = (await inbox(email)).find((e) => e.subject === 'Reset your password')!;
-  await page.goto(/https?:\/\/\S+/.exec(text)![0]);
-  await expect(page).toHaveURL(/\/auth\/reset-password\?token=/);
-  await field(page, 'Password').fill(NEW_PASSWORD);
-  await button(page, 'Reset Password').click();
-  await expect(page).toHaveURL(/\/auth\/sign-in/);
-  await signIn(page, email, NEW_PASSWORD);
-  await expect(page.getByTestId('current-user')).toHaveText(email);
+  await page.goto(await emailLink(email, 'Reset your password', 2));
+  await chooseNewPassword(page, email);
+});
+
+test("a reset link to the backend's default page, /reset-password", async ({ page }) => {
+  test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
+  const email = await signUp(page);
+  await signOut(page);
+  // Better Auth UI's form names its own page; a link asked without one goes there (docs/auth/authentication.md).
+  const asked = await page.request.post('/api/auth/request-password-reset', { data: { email } });
+  expect(asked.status()).toBe(200);
+  await page.goto(await emailLink(email, 'Reset your password', 2));
+  await chooseNewPassword(page, email);
 });
 
 test('the link of the verification email confirms the address', async ({ page }) => {
