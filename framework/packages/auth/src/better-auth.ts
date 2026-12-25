@@ -25,6 +25,12 @@ const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
 const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
 /**
+ * How long a refresh token used again gets the same answer: the page was reloaded, or lost the network, before it had the
+ * first. Later, it is a stolen one for Better Auth, which ends the app's refresh tokens on all the user's devices.
+ */
+const REFRESH_AGAIN_SECONDS = 30;
+
+/**
  * The browser's address, as the backend found it (`backend.client-address-header`, else the connection's), on each
  * request handed to Better Auth, its limits counted per its value. Set by the backend only: the browser's own is replaced.
  */
@@ -267,6 +273,11 @@ const SIGNUP_PATHS = [
 /** The roles in Better Auth's field: names separated by commas. */
 export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
 
+/** A role of the user requires two-factor, and the session hasn't passed it (docs/auth/two-factor.md, "Requiring it"). */
+export const twoFactorMissing = (user: object, session: object, requiredRoles: readonly string[]): boolean =>
+  (session as { twoFactor?: boolean | null }).twoFactor !== true &&
+  rolesIn((user as { role?: string | null }).role).some((role) => requiredRoles.includes(role));
+
 /** Banned, and until later than now (docs/features/admin.md, "The users"). */
 export function isBanned(user: object): boolean {
   const { banned, banExpires } = user as { banned?: boolean | null; banExpires?: Date | null };
@@ -292,6 +303,7 @@ function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
  */
 function loginServerPlugins(config: UnobaseConfig) {
   const insecureRedirectUri = localRedirectUris(config);
+  const requiredRoles = config.auth.twoFactor?.requiredRoles ?? [];
   return [
     withNames(jwt({
       disableSettingJwtHeader: true,
@@ -301,8 +313,17 @@ function loginServerPlugins(config: UnobaseConfig) {
       loginPage: `${config.appUrl}/login`,
       // Only for apps registered as not trusted (skipConsent false), once per user.
       consentPage: `${config.appUrl}/consent`,
+      // Into no app without the second step the user's role requires: the login page, where they set it up.
+      ...(requiredRoles.length > 0 && {
+        postLogin: {
+          page: `${config.appUrl}/login`,
+          shouldRedirect: ({ user, session }) => twoFactorMissing(user, session, requiredRoles),
+          consentReferenceId: () => undefined,
+        },
+      }),
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
+      refreshTokenReuseInterval: REFRESH_AGAIN_SECONDS,
       // A minute per address each (auth.rate-limit.*): every user behind one office address counts together.
       rateLimit: {
         authorize: { window: 60, max: config.auth.rateLimit.authorize },
@@ -315,12 +336,15 @@ function loginServerPlugins(config: UnobaseConfig) {
       clientPrivileges: () => false,
       resourcePrivileges: () => false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
-      // What an app's backend needs (docs/auth/external-auth.md): the address and the name. Its roles are the app's own.
-      customAccessTokenClaims: ({ user }) => {
+      // What an app's backend needs (docs/auth/external-auth.md), as far as the app asked for it. Its roles are its own.
+      customAccessTokenClaims: ({ user, scopes }) => {
         if (!user) return {};
         // An app's refresh token outlives the sessions a ban ends.
         if (isBanned(user)) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
-        return { email: user.email, email_verified: user.emailVerified, name: user.name };
+        return {
+          ...(scopes.includes('email') && { email: user.email, email_verified: user.emailVerified }),
+          ...(scopes.includes('profile') && { name: user.name }),
+        };
       },
     })),
   ];

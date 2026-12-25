@@ -5,7 +5,7 @@ import { createDriverPool, type DescribedEndpoints, type DriverSql, type FoundSe
 import type { AuthContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
-import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn } from './better-auth.ts';
+import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn, twoFactorMissing } from './better-auth.ts';
 import { describeEndpoints } from './endpoints.ts';
 import { checkTables } from './plugins.ts';
 
@@ -99,8 +99,6 @@ export class AuthService implements Sessions {
     };
     // A ban ends the sessions, not the API keys.
     if (isBanned(user)) return null;
-    const roles = rolesIn(user.role);
-    const twoFactor = session.twoFactor === true;
     return {
       user: {
         id: user.id,
@@ -108,11 +106,11 @@ export class AuthService implements Sessions {
         emailVerified: user.emailVerified,
         name: user.name,
         image: user.image ?? null,
-        roles,
+        roles: rolesIn(user.role),
         twoFactor: user.twoFactorEnabled === true,
       },
-      twoFactor,
-      twoFactorMissing: !twoFactor && roles.some((role) => this.#twoFactorRoles.includes(role)),
+      twoFactor: session.twoFactor === true,
+      twoFactorMissing: twoFactorMissing(user, session, this.#twoFactorRoles),
       tokenRoles: null,
       // Better Auth sets its cookie again when it extends the session. No headers at all for a plugin's user.
       renewed: ((found.headers as Headers | undefined)?.getSetCookie().length ?? 0) > 0,
@@ -142,12 +140,16 @@ export class AuthService implements Sessions {
   /**
    * The login server (docs/auth/login-server.md), at startup: its signing key, made now if there is none. Better Auth would
    * make it at the first token, once per request racing for it: tokens signed with keys the apps haven't fetched yet.
-   * Under a lock, so that instances starting together make one.
+   * Under a lock, so that instances starting together make one. Read too: with another `auth.secret`, no app could log in.
    */
   async startLoginServer(): Promise<void> {
     await this.#db.asSystem(async (sql) => {
       await sql`SELECT pg_advisory_xact_lock(hashtext('ub.jwks'))`;
-      await this.#auth.api.getJwks();
+      await this.#auth.api.signJWT({ body: { payload: {} } }).catch((e: unknown) => {
+        throw new Error(
+          `Unobase: can't read the login server's signing key: auth.secret isn't the one it was made with. Put that one back, or delete the key (DELETE FROM ub.jwks) for a new one: ${(e as Error).message}`,
+        );
+      });
     });
   }
 
@@ -159,9 +161,10 @@ export class AuthService implements Sessions {
    */
   async #consentWithdrawn(userId: string, clientId: string): Promise<void> {
     const [client] = await this.#db.asSystem(async (sql) => {
+      // Nor the last answer again (REFRESH_AGAIN_SECONDS).
       await sql`
-        UPDATE ub.oauth_refresh_tokens SET revoked = now()
-        WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
+        UPDATE ub.oauth_refresh_tokens SET revoked = coalesce(revoked, now()), rotation_replay_response = NULL
+        WHERE user_id = ${userId} AND client_id = ${clientId}`;
       return sql<{ uri: string | null }[]>`
         SELECT backchannel_logout_uri AS uri FROM ub.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
     });

@@ -562,6 +562,7 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
     'auth.external.issuer': 'https://login.example.com/realms/company',
     'auth.external.audience': 'shop-api',
     'auth.external.client-id': 'shop',
+    'auth.external.other-client-ids': 'shop-admin, shop-kiosk',
     'auth.external.roles-claim': 'realm_access.roles',
     'auth.external.scope': 'openid email profile',
     'auth.passkeys.enabled': 'true',
@@ -572,6 +573,7 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
     issuer: 'https://login.example.com/realms/company',
     audience: 'shop-api',
     clientId: 'shop',
+    otherClientIds: ['shop-admin', 'shop-kiosk'],
     rolesClaim: 'realm_access.roles',
     scope: 'openid email profile',
   });

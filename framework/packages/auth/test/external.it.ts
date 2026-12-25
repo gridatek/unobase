@@ -25,6 +25,7 @@ function externalEnv(): Record<string, string> {
     'auth.external.issuer': provider.issuer,
     'auth.external.audience': AUDIENCE,
     'auth.external.client-id': 'demo-web',
+    'auth.external.other-client-ids': 'demo-admin',
     'auth.external.roles-claim': 'realm_access.roles',
     'auth.external.scope': 'openid email profile',
   };
@@ -145,13 +146,41 @@ describe('tokens', () => {
     assert.equal((await call('/api/rpc/list_my_projects', { token: late, body: {} })).status, 200);
   });
 
-  test("an address already another user's here: 409 email_taken", async () => {
+  test('an address the login server gave to another account: a user of its own here, not the one who had it', async () => {
     const first = person();
-    assert.equal((await userOf(provider.accessToken(first))).email, first['email']);
+    const { id } = await userOf(provider.accessToken(first));
     const second = person({ email: first['email'] });
-    const answer = await call('/api/rpc/list_my_projects', { token: provider.accessToken(second), body: {} });
-    assert.equal(answer.status, 409);
-    assert.equal((await answer.json()).error, 'email_taken');
+    const user = await userOf(provider.accessToken(second));
+    assert.equal(user.email, first['email']);
+    assert.notEqual(user.id, id);
+    // The one who had it keeps what is theirs, without an address until they come back.
+    const copy = async () =>
+      ({ ...(await db.owner`SELECT email, email_verified AS "emailVerified" FROM ub.users WHERE id = ${id}`)[0] });
+    assert.deepEqual(await copy(), { email: `${id}@external.placeholder.invalid`, emailVerified: false });
+    const [sent] = await db.owner`SELECT ub.send_email_to_user(${id}, 'Hello', 'Hello') AS job`;
+    assert.equal(sent!['job'], null);
+    // Their token from before the change doesn't take it again.
+    const before = provider.accessToken({ ...first, iat: Math.floor(Date.now() / 1000) - 60 });
+    const answer = await call('/api/rpc/list_my_projects', { token: before, body: {} });
+    assert.deepEqual([answer.status, (await answer.json()).error], [409, 'email_taken']);
+    assert.equal((await userOf(provider.accessToken({ ...first, email: `new-${first['email']}` }))).id, id);
+    assert.deepEqual(await copy(), { email: `new-${first['email']}`, emailVerified: true });
+  });
+
+  test("an address of a user who isn't the login server's: 409 email_taken", async () => {
+    const claims = person();
+    await db.owner`INSERT INTO ub.users (email, name, email_verified) VALUES (${claims['email'] as string}, '', true)`;
+    const answer = await call('/api/rpc/list_my_projects', { token: provider.accessToken(claims), body: {} });
+    assert.deepEqual([answer.status, (await answer.json()).error], [409, 'email_taken']);
+  });
+
+  test('a user deleted here who comes back: a new one, at once', async () => {
+    const token = provider.accessToken(person());
+    const { id } = await userOf(token);
+    await db.owner`DELETE FROM ub.users WHERE id = ${id}`;
+    const again = await userOf(token);
+    assert.notEqual(again.id, id);
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${again.id}`).length, 1);
   });
 
   test('no token: anonymous, as in default mode', async () => {
@@ -160,6 +189,23 @@ describe('tokens', () => {
     // Without @public in its comment, a function needs a login.
     assert.equal((await call('/api/rpc/list_my_projects', { body: {} })).status, 401);
   });
+});
+
+test("back-channel logout: the logouts of this app's clients, not another app's", async () => {
+  const claims = person();
+  const token = provider.accessToken(claims);
+  const accepted = async () => (await call('/api/rpc/list_my_projects', { token, body: {} })).status;
+  const logout = async (aud: string) =>
+    (
+      await fetch(`http://localhost:${server.port}/api/auth/backchannel-logout`, {
+        method: 'POST',
+        body: new URLSearchParams({
+          logout_token: provider.accessToken({ sub: claims['sub'], aud, events: { 'http://schemas.openid.net/event/backchannel-logout': {} } }),
+        }),
+      })
+    ).status;
+  assert.deepEqual([await logout('another-app'), await accepted()], [400, 200]);
+  assert.deepEqual([await logout('demo-admin'), await accepted()], [200, 401]);
 });
 
 describe('roles from the token', () => {

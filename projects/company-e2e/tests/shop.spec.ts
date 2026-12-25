@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { ACCOUNTS, ADMIN, shopInbox, shopLogin, uniqueEmail } from './apps';
+import { ACCOUNTS, ADMIN, SHOP, shopInbox, shopLogin, uniqueEmail } from './apps';
 
 test('a new user signs up on the login server for the shop, orders, and gets the email', async ({ page }) => {
   const email = uniqueEmail();
@@ -17,6 +17,22 @@ test('a new user signs up on the login server for the shop, orders, and gets the
   // Logged in on the login server too: its own page shows the account.
   await page.goto(ACCOUNTS);
   await expect(page.getByTestId('current-user')).toContainText(email);
+});
+
+test('the tabs of the shop share one login: a new one is logged in, out of one is out of all', async ({ context }) => {
+  const email = uniqueEmail();
+  const first = await context.newPage();
+  await shopLogin(first, email, true);
+  const second = await context.newPage();
+  await second.goto(SHOP);
+  await expect(second.getByTestId('current-user')).toContainText(email);
+  // Both refreshed the login with their page.
+  await first.reload();
+  await expect(first.getByTestId('current-user')).toContainText(email);
+
+  await second.getByTestId('logout').click();
+  await expect(second.getByTestId('login')).toBeVisible();
+  await expect(first.getByTestId('error')).toHaveText('You were logged out.');
 });
 
 test("the shop's admin adds a product with a picture, read straight from the storage", async ({ page }) => {

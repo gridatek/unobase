@@ -54,6 +54,10 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No such user: %', user_id USING ERRCODE = '22023';
     END IF;
+    -- Made up: this user has no address of their own.
+    IF address LIKE '%.placeholder.invalid' THEN
+        RETURN NULL;
+    END IF;
     RETURN ub.send_email(address, subject, body, html);
 END
 $$;

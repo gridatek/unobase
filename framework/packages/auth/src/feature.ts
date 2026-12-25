@@ -24,6 +24,8 @@ const twoFactorPending = (path: string) =>
   path === '/api/auth/sign-out' ||
   path === '/api/auth/config' ||
   path === '/api/auth/admin/stop-impersonating' ||
+  // An app's login goes to the login page (better-auth.ts).
+  path === '/api/auth/oauth2/authorize' ||
   // Turning it on needs a confirmed address.
   path === '/api/auth/send-verification-email' ||
   path === '/api/auth/verify-email' ||
@@ -39,7 +41,11 @@ const LOGIN_SERVER_CORS = [
 ];
 
 /** The login server's pages the browser visits: their answer `{ redirect, url }` becomes the redirect itself. */
-const LOGIN_SERVER_PAGES = new Set(['/api/auth/oauth2/authorize', '/api/auth/oauth2/end-session']);
+const LOGIN_SERVER_PAGES = new Set([
+  '/api/auth/oauth2/authorize',
+  '/api/auth/oauth2/end-session',
+  '/api/auth/oauth2/end-session/confirm',
+]);
 
 /** External mode (docs/auth/external-auth.md): where the login server says a session ended (back-channel logout). */
 const BACKCHANNEL_LOGOUT = '/api/auth/backchannel-logout';

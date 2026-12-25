@@ -54,9 +54,10 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 | `account_id` of `ub.accounts` | `sub`: how the user is found again |
 
 - **Made when the user first calls the app**, and updated when the token's email, name or verification differ from the copy.
-- **No database query per request** for a known user: each backend instance keeps the last 10,000 users it saw in memory, with their email and name. The database is read or written only for a new user or a change.
+- **One small query per request** reads the copy, with the user's role here. It is written only for a new user or a change.
 - **A token without `email`** is refused (401): a user needs an address. Keycloak puts it in with the `email` scope (the client asks for it).
-- **An address that is already another user's here** (the login server moved it to another account): `409 email_taken`.
+- **An address the login server gave to another account** (the first one was deleted, or changed its address): the new account is a new user here, with nothing of the first one's. The first one keeps their rows, with a made-up address that receives nothing (`…@external.placeholder.invalid`) until they come back with another.
+- **An address of a user who isn't the login server's** (made by your SQL, or in default mode): `409 email_taken`.
 - **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the login server's id, `ub.accounts.account_id`.
 - **Never deleted automatically**: a user disabled at the login server can't get tokens anymore, and their rows keep their history.
 
@@ -95,11 +96,11 @@ In both:
 
 ## Logging out
 
-`client.external.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
+`client.external.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. The app's other tabs are logged out at once. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
 
 **Back-channel logout: at once.** When the login server knows the app's `/api/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
-- The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`auth.external.client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
+- The backend checks it: signed by the login server (its keys), issuer, audience one of the app's clients (`auth.external.client-id`, `auth.external.other-client-ids`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
 - It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token: refused, or answered with a token that no longer has a `sid` (a [Unobase login server](login-server.md#logging-out)), it calls `client.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/api/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
@@ -113,8 +114,9 @@ In both:
 | `auth.external.issuer` | `https://login.company.com/realms/company` | In external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
 | `auth.external.audience` | `shop-api` | In external mode: tokens made for another app are refused |
 | `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/api/auth/config`) | In external mode |
+| `auth.external.other-client-ids` | `[shop-admin]` | No: the app's other clients at the login server, such as its admin page's. Their users' [back-channel logout](#logging-out) comes to this backend too |
 | `auth.external.roles-claim` | `realm_access.roles` | No: not written, the app's own roles, in `ub.users.role` |
-| `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | In external mode: given to the frontend by `/api/auth/config`; must include `openid`. Keycloak: `openid email profile` |
+| `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | In external mode: given to the frontend by `/api/auth/config`; must include `openid`, and `email` for the address the copy needs. Keycloak: `openid email profile` |
 
 - The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `auth.mode: external` are an error too.
 - `auth.secret` isn't needed. Default mode's settings (`auth.passkeys.enabled`, `auth.providers.oidc.*`, …) are ignored, with a warning in the log.
@@ -133,7 +135,8 @@ await client.external.logout();        // logs out of the login server: every ap
 
 - The login request asks for `auth.external.scope` and, when `auth.external.audience` is an absolute URI, sends it as `resource` (RFC 8707): a Unobase login server makes the access token for that API. A plain name such as Keycloak's `demo-api` isn't sent (Keycloak refuses it as a resource).
 - On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
-- The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
+- **The app's tabs share one login** (the tokens are in `localStorage`): a new tab is logged in, and logging out of one logs out of all. The others call `client.onLoggedOut`.
+- The access token is refreshed 30 seconds before it expires, by one tab for all. A page load checks the login server's session with a refresh. A login server that can't be reached, or has too many requests (`429`), logs nobody out: the client tries again.
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
 - Calls, storage and `client.realtime` don't change. Better Auth's client has nothing to do here: `client.external` replaces it (it is `null` in the other modes).
 

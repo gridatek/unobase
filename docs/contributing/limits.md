@@ -66,7 +66,7 @@ Logging out on accounts, or a new password, ends the sessions there, not the ref
 
 - **An app with Unobase's client:** nothing to do. The new token no longer names a session (`sid`), and the client logs its user out ([login-server.md](../auth/login-server.md#logging-out)).
 - **An app without it** (another company's, a mobile app) must do the same, or its user stays logged in. So does whoever copied a refresh token: a logout doesn't stop them.
-- **What does stop the token:** banning the user, taking the app's access back on the account page, `ub.disable_client`.
+- **What does stop the token:** banning the user, taking the app's access back on the account page (apps of other companies), `ub.disable_client`. For one user whose device was stolen, in SQL, after they changed their password: `DELETE FROM ub.oauth_refresh_tokens WHERE user_id = '…'`.
 
 ### No page for every app's roles at once
 

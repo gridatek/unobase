@@ -234,6 +234,11 @@ export const SETTINGS: readonly Setting[] = [
   s('auth.external.audience', 'string', 'The tokens must be made for this API.', EXTERNAL_MODE),
   s('auth.external.client-id', 'string', "The frontend's public client at the login server.", EXTERNAL_MODE),
   s(
+    'auth.external.other-client-ids',
+    'list',
+    "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
+  ),
+  s(
     'auth.external.roles-claim',
     'string',
     "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",

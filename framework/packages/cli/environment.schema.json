@@ -270,6 +270,11 @@
               "description": "The frontend's public client at the login server. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
             },
+            "other-client-ids": {
+              "description": "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
+              "type": "array",
+              "items": { "type": "string" }
+            },
             "roles-claim": {
               "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",
               "type": ["string", "number", "boolean"]
