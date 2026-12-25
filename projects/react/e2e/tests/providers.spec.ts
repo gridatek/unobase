@@ -6,16 +6,15 @@ import { button, signUp } from './pages';
  * Better Auth UI's buttons for the login providers that are on (docs/auth/social-login.md): no real one here, the browser is
  * told that two are.
  */
-test.beforeEach(({ page }) =>
-  page.route('**/api/auth/config', async (route) => {
-    const config = await (await route.fetch()).json();
-    const providers = [
-      { id: 'github', name: 'GitHub' },
-      { id: 'oidc', name: 'Company account' },
-    ];
-    await route.fulfill({ json: { ...config, providers } });
-  }),
-);
+test.beforeEach(async ({ page, request }) => {
+  // Read once, before the page: a test may end while the page asks again, and reading it then would fail.
+  const config = await (await request.get('/api/auth/config')).json();
+  const providers = [
+    { id: 'github', name: 'GitHub' },
+    { id: 'oidc', name: 'Company account' },
+  ];
+  await page.route('**/api/auth/config', (route) => route.fulfill({ json: { ...config, providers } }));
+});
 
 test('a button per provider, and its errors in words', async ({ page }) => {
   await page.goto('/auth/sign-in');
