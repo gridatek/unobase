@@ -62,7 +62,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 2. Run `npx unobase backend-config` in that folder after editing YAML or HTML. Use `--env production` for a production deployment. The CLI embeds the HTML in `config.yaml`, so the worker needs only that file.
 3. Restart the email workers with the generated configuration. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
-A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
+A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
 
 ## Sending from SQL
 
@@ -83,7 +83,7 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 | `html` | Optional: the HTML version, shown by clients that can |
 
 - Both return the job's id and refuse invalid input (`22023`): an address that isn't one, a subject with a line break, no body, an unknown user.
-- **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error.
+- **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error. An authentication email whose link or code has ended meanwhile (15 minutes for a login code) isn't sent: `Not sent: its link or code no longer works`.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
 - For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code.
 - **From code:** the backend's code sends the same way, by calling `ub.send_email` in its own transaction (``sql`SELECT ub.send_email(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
@@ -145,5 +145,5 @@ Step by step, with Brevo and Cloudflare DNS: [email-provider.md](../deploy/email
 ## Tests
 
 - **Unit:** the settings, the payload and a mail server that doesn't answer (`email.test.ts`, `config.test.ts`).
-- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for the authentication emails, a working verification link, SQL hook precedence, text and HTML from the sender, nothing sent on rollback, `ub.send_email_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
+- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for the authentication emails, a working verification link, SQL hook precedence, its variables and its mistakes, an email whose link has ended, text and HTML from the sender, nothing sent on rollback, `ub.send_email_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
 - **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (localhost:10106, none)` line.

@@ -28,8 +28,11 @@ export interface Job {
   db<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
 }
 
-/** Runs one job. Throw to fail the attempt (it is retried). */
+/** Runs one job. Throw to fail the attempt (it is retried, unless it is {@link NoRetry}). */
 export type JobHandler = (job: Job) => Promise<void> | void;
+
+/** Thrown by a handler when another attempt can't work either: the job fails at once, with this message. */
+export class NoRetry extends Error {}
 
 export interface JobWorkerOptions {
   /** `jobs.concurrency`: jobs run at the same time. 0: none, and no schedules. */
@@ -269,8 +272,11 @@ export class JobWorker {
         return;
       }
       const message = errorText(e);
+      const retry = !(e instanceof NoRetry);
       const [failed] = await this.#db
-        .asSystem((sql) => sql<{ s: string | null }[]>`SELECT ub.fail_job(${job.id}, ${job.attempt}, ${message}) AS s`)
+        .asSystem(
+          (sql) => sql<{ s: string | null }[]>`SELECT ub.fail_job(${job.id}, ${job.attempt}, ${message}, ${retry}) AS s`,
+        )
         .catch((error: unknown) => {
           logError(error);
           return [];
@@ -278,9 +284,11 @@ export class JobWorker {
       const next =
         failed?.s !== 'failed'
           ? 'will retry'
-          : job.attempt < job.maxAttempts
-            ? 'a newer job with its unique key runs instead'
-            : 'no attempt left';
+          : !retry
+            ? 'not retried'
+            : job.attempt < job.maxAttempts
+              ? 'a newer job with its unique key runs instead'
+              : 'no attempt left';
       console.warn(
         `Unobase: job ${job.kind} #${job.id} failed (attempt ${job.attempt} of ${job.maxAttempts}, ${next}): ${message}`,
       );

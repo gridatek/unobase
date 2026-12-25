@@ -1,6 +1,6 @@
 /**
  * What Unobase adds to Better Auth (docs/auth/better-auth.md, "What Unobase adds"), as Better Auth's own options and hooks: its
- * endpoints stay as they are, for its own clients. The emails are sent from SQL, at most one a minute; links go back to
+ * endpoints stay as they are, for its own clients. The emails are sent from SQL, a few at most; links go back to
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
 import type { Db, UnobaseConfig } from '@unobase/core';
@@ -12,8 +12,9 @@ import { deleteSessionCookie } from 'better-auth/cookies';
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
 const VERIFY_EMAIL_SECONDS = 24 * 60 * 60;
 export const RESET_PASSWORD_SECONDS = 60 * 60;
-/** At most one email of each kind per address in this time: no flooding someone's inbox. */
+/** At most one email of each kind per address in this time, and so many an hour: no flooding someone's inbox. */
 const EMAIL_INTERVAL_SECONDS = 60;
+const EMAILS_AN_HOUR = 5;
 /** An accepted authenticator code is refused again for this long: it covers the clock drift allowed. */
 const USED_CODE_SECONDS = 120;
 /** So many wrong passwords in a row lock an account's logins by password this long (seconds): as its second step. */
@@ -29,13 +30,15 @@ const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 
 /** The fields of a request that hold a page to go to afterwards. */
 const PAGE_FIELDS = ['callbackURL', 'redirectTo', 'errorCallbackURL', 'newUserCallbackURL'];
+/** The frontend's page that asks for a new password, with `?token=`. */
+const RESET_PAGE = '/reset-password';
 /** The page when the request names none. */
 const DEFAULT_PAGES: Record<string, readonly [field: string, page: string]> = {
   '/sign-up/email': ['callbackURL', '/'],
   '/sign-in/social': ['callbackURL', '/'],
   '/send-verification-email': ['callbackURL', '/'],
   '/change-email': ['callbackURL', '/'],
-  '/request-password-reset': ['redirectTo', '/reset-password'],
+  '/request-password-reset': ['redirectTo', RESET_PAGE],
 };
 /** What needs the password, or a recent login of a user who has none. */
 const TWO_FACTOR_CHANGES = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
@@ -76,22 +79,28 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
   /** A path is a page of the frontend, not of the backend that serves these endpoints. */
   const page = (value: string) => (/^\/(?![/\\])/.test(value) ? app + value : value);
 
-  /** Whether to send this now: true once in a minute per key, on every instance. */
-  const onceAMinute = (key: string): Promise<boolean> => claim(`sent:${key}`, EMAIL_INTERVAL_SECONDS);
+  /** Whether to send this email now, and counts it, per kind and address. The count an hour is one of the rate limits. */
+  const maySend = (key: string): Promise<boolean> =>
+    claim(`sent:${key}`, EMAIL_INTERVAL_SECONDS, config.auth.rateLimit.enabled ? EMAILS_AN_HOUR : Infinity);
 
-  /** True for the first to ask, until `seconds` passed. */
-  const claim = (identifier: string, seconds: number): Promise<boolean> =>
+  /** True for the first to ask, until `seconds` passed; at most `hourly` times in an hour. On every instance. */
+  const claim = (identifier: string, seconds: number, hourly = Infinity): Promise<boolean> =>
     db.asSystem(async (sql) => {
       // One request at a time per key: two at once can't both pass the check below.
       await sql`SELECT pg_advisory_xact_lock(hashtext(${identifier}))`;
-      const [recent] = await sql`
-        SELECT 1 FROM ub.verifications
-        WHERE identifier = ${identifier} AND created_at > now() - make_interval(secs => ${seconds})`;
-      if (recent) return false;
+      const [last] = await sql<{ count: number; recent: boolean; sameHour: boolean }[]>`
+        SELECT CAST(value AS integer) AS count, created_at > now() - make_interval(secs => ${seconds}) AS recent,
+               expires_at > now() AS "sameHour"
+        FROM ub.verifications WHERE identifier = ${identifier}`;
+      if (last?.recent || (last?.sameHour && last.count >= hourly)) return false;
+      if (last?.sameHour) {
+        await sql`UPDATE ub.verifications SET value = ${last.count + 1}, created_at = now() WHERE identifier = ${identifier}`;
+        return true;
+      }
       await sql`DELETE FROM ub.verifications WHERE identifier = ${identifier}`;
       await sql`
         INSERT INTO ub.verifications (identifier, value, expires_at)
-        VALUES (${identifier}, '', now() + make_interval(secs => ${seconds}))`;
+        VALUES (${identifier}, '1', now() + interval '1 hour')`;
       return true;
     });
 
@@ -114,55 +123,61 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
   const forgetPasswordTries = (account: string) => db.sql`DELETE FROM ub.rate_limits WHERE key = ${passwordTries(account)}`;
 
   const sendVerification = async (user: User, url: string): Promise<void> => {
-    if (await onceAMinute(`verification:${user.email}`)) {
+    if (await maySend(`verification:${user.email}`)) {
       await db.sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${url})`;
     }
   };
 
   /**
    * Signed up again with an address in use (auth.require-verified-email: the page's answer doesn't tell). A confirmed
-   * account's owner is told by email. One never confirmed was made by them, or by someone else: this signup's link gives
-   * the account its password ({@link confirmed}), so whoever came first can't log in with theirs.
+   * account's owner is told by email. One never confirmed was made by them or by someone else, as this signup may be:
+   * neither password is known to be the owner's, so none is kept, and the link lets them choose ({@link confirmed}).
    */
   const signedUpAgain = async (user: User, request: Request | undefined): Promise<void> => {
     if (user.emailVerified) {
-      if (await onceAMinute(`account-exists:${user.email}`)) {
+      if (await maySend(`account-exists:${user.email}`)) {
         await db.sql`SELECT ub.send_account_exists_email(${user.email}, ${`${app}/login`})`;
       }
       return;
     }
     const body = (await request?.json().catch(() => null)) as { password?: unknown; callbackURL?: unknown } | null;
     if (typeof body?.password !== 'string') return;
-    const { secret, baseURL, password } = await context();
-    // `jti`: each link its own, even two of the same second.
-    const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, {
-      userId: user.id,
-      jti: crypto.randomUUID(),
-    });
-    await db.sql`
-      INSERT INTO ub.verifications (identifier, value, expires_at)
-      VALUES (${`signup-password:${hashToken(token)}`}, ${await password.hash(body.password)},
-              now() + make_interval(secs => ${VERIFY_EMAIL_SECONDS}))`;
+    const { secret, baseURL, password, internalAdapter } = await context();
+    const hash = (await internalAdapter.findCredentialAccount(user.id))?.password;
+    if (!hash || !(await password.verify({ hash, password: body.password }))) {
+      await db.asSystem(async (sql) => {
+        await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id} AND provider_id = 'credential'`;
+        await sql`
+          INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
+          VALUES (${user.id}, 'credential', ${user.id}, now())`;
+      });
+    }
+    const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, { userId: user.id });
     const back = page(typeof body.callbackURL === 'string' ? body.callbackURL : '/');
     await sendVerification(user, `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(back)}`);
   };
 
-  /** The link of a verification email is opened, before the address counts as confirmed. */
-  const confirmed = async (user: User, request: Request | undefined): Promise<void> => {
-    const token = request && new URL(request.url).searchParams.get('token');
-    if (!token) return;
+  /**
+   * The link of a verification email is opened, before the address counts as confirmed. After signups with several
+   * passwords ({@link signedUpAgain}), it goes to the page that chooses one, which confirms the address (onPasswordReset);
+   * whatever else the first of them left goes.
+   */
+  const confirmed = async (user: User): Promise<void> => {
+    const { internalAdapter } = await context();
+    const credential = await internalAdapter.findCredentialAccount(user.id);
+    if (!credential || credential.password) return;
     const ended = await db.asSystem(async (sql) => {
-      const [signup] = await sql<{ password: string }[]>`
-        DELETE FROM ub.verifications WHERE identifier = ${`signup-password:${hashToken(token)}`} RETURNING value AS password`;
-      if (!signup) return [];
-      const sessions = await sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${user.id} RETURNING token`;
-      await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id}`;
-      await sql`
-        INSERT INTO ub.accounts (user_id, provider_id, account_id, password, updated_at)
-        VALUES (${user.id}, 'credential', ${user.id}, ${signup.password}, now())`;
-      return sessions;
+      await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id} AND provider_id <> 'credential'`;
+      return sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${user.id} RETURNING token`;
     });
     for (const session of ended) events.loggedOut(session.token);
+    const token = crypto.randomUUID();
+    await internalAdapter.createVerificationValue({
+      identifier: `reset-password:${token}`,
+      value: user.id,
+      expiresAt: new Date(Date.now() + RESET_PASSWORD_SECONDS * 1000),
+    });
+    throw new APIError('FOUND', undefined, { location: `${page(RESET_PAGE)}?token=${token}` });
   };
 
   /**
@@ -198,7 +213,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
   return {
     emailAndPassword: {
       sendResetPassword: async ({ user, url }) => {
-        if (await onceAMinute(`reset:${user.email}`)) {
+        if (await maySend(`reset:${user.email}`)) {
           await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url})`;
         }
       },
@@ -224,7 +239,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         updateEmailWithoutVerification: true,
         // From a confirmed address, that one allows it first; then the new one confirms it (sendVerificationEmail).
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
-          if (await onceAMinute(`change-email:${user.email}`)) {
+          // Counted per new address: one with a typo doesn't hold back the right one.
+          if (await maySend(`change-email:${user.email}:${newEmail}`)) {
             await db.sql`SELECT ub.send_email_change_email(${user.email}, ${url}, ${newEmail})`;
           }
         },
@@ -285,7 +301,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
             throw refused('BAD_REQUEST', 'OTP_TYPE_NOT_SUPPORTED', 'Codes by email are for logging in');
           }
           // A new code replaces the previous one: none is made that isn't sent.
-          if (!(await onceAMinute(`email-login:${input['email'].toLowerCase()}`))) return ctx.json({ success: true });
+          if (!(await maySend(`email-login:${input['email'].toLowerCase()}`))) return ctx.json({ success: true });
         }
         const [field, given] = DEFAULT_PAGES[ctx.path] ?? [];
         const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
@@ -324,7 +340,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         if (ctx.path === '/change-password' && user) await passwordChanged(user.id);
         if (ctx.path === '/admin/set-user-password') await passwordChanged((ctx.body as { userId: string }).userId);
         if (ctx.path === '/sign-in/email-otp') {
-          // The code is used up: another may be asked at once.
+          // The code is used up, by who reads the address: another may be asked at once, and the count starts again.
           const { email } = ctx.body as { email: string };
           await db.sql`DELETE FROM ub.verifications WHERE identifier = ${`sent:email-login:${email.toLowerCase()}`}`;
         }

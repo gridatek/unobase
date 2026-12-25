@@ -77,3 +77,9 @@ Each app gives its own roles, as with Better Auth ([login-server.md](../auth/log
 10 wrong passwords in a row lock an account's login by password for 15 minutes ([authentication.md](../auth/authentication.md#endpoints-and-sessions)): who knows its email can do it on purpose, again and again.
 
 - **Instead:** the other ways to log in aren't locked (a code by email, a passkey, a login provider), and a reset link ends the lock.
+
+### Anyone can use up someone's emails for an hour
+
+5 emails of a kind an hour go to an address ([authentication.md](../auth/authentication.md#email-verification-and-password-reset)): who asks for 5 login codes with someone's address keeps them from asking for another until the hour ends. Without that limit, their inbox would fill up instead.
+
+- **Instead:** the last code sent works for its 15 minutes, each kind has its own count (a reset link still leaves), and the other ways to log in need no email.

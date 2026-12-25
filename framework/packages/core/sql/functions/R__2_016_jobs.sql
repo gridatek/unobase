@@ -136,9 +136,9 @@ AS $$
 $$;
 
 -- Called by the backends: the attempt failed. Retried after 5 s, 10 s, 20 s... (at most 1 hour), or failed for good
--- after max_attempts, or when a newer job with its unique key waits: that one runs instead. Returns the new status
--- (pending or failed), or null if the job isn't this attempt's anymore.
-CREATE OR REPLACE FUNCTION ub.fail_job(job_id bigint, attempt integer, error text)
+-- after max_attempts, without retry, or when a newer job with its unique key waits: that one runs instead. Returns the
+-- new status (pending or failed), or null if the job isn't this attempt's anymore.
+CREATE OR REPLACE FUNCTION ub.fail_job(job_id bigint, attempt integer, error text, retry boolean DEFAULT true)
 RETURNS text
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -151,7 +151,7 @@ BEGIN
         UPDATE ub.jobs
         SET status = 'pending', locked_until = NULL, last_error = message,
             run_at = now() + make_interval(secs => least(5 * power(2, attempts - 1), 3600))
-        WHERE id = job_id AND attempts = attempt AND status = 'running' AND attempts < max_attempts
+        WHERE id = job_id AND attempts = attempt AND status = 'running' AND attempts < max_attempts AND retry
         RETURNING status INTO new_status;
     EXCEPTION WHEN unique_violation THEN
         NULL; -- a newer job waits

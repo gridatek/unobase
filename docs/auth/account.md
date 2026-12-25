@@ -36,7 +36,7 @@ A user without a password (a login provider, a passkey, a code by email) sets on
 - **From a confirmed address, both agree:** a link goes to the **old** address, which allows the change; opening it sends a link to the **new** one, which changes it. Someone with an open session can't take the account away by themselves.
 - **From an address never confirmed** (a typo at signup, a login provider that [gave none](social-login.md#no-email-address)): changed at once, and the new one gets a link to confirm it.
 
-The links last 24 hours, and at most one of each leaves a minute. The answer is the same when the new address already has an account.
+The links last 24 hours, and at most one of each leaves a minute, counted per new address: a typo can be corrected at once. The answer is the same when the new address already has an account.
 
 ## Deleting the account
 

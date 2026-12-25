@@ -2,8 +2,10 @@
 -- transaction as the change (nothing is sent if it rolls back), sent by the backend over SMTP, and retried if the
 -- mail server fails. The backend's own code sends the same way (the verification and password reset emails).
 
--- Shared validation for complete messages and auth emails with optional worker template data.
-CREATE OR REPLACE FUNCTION ub.enqueue_email(recipient text, subject text, body text, html text, auth jsonb)
+-- Shared validation for complete messages and auth emails with optional worker template data. valid_for: how long the
+-- email's link or code works; the worker doesn't send it later.
+CREATE OR REPLACE FUNCTION ub.enqueue_email(
+    recipient text, subject text, body text, html text, auth jsonb DEFAULT NULL, valid_for interval DEFAULT NULL)
 RETURNS bigint
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -21,7 +23,8 @@ BEGIN
     END IF;
     -- 12 attempts, over about 2 hours and a half: a mail server can be away longer than the default's 75 seconds.
     RETURN ub.enqueue_job('send_email', jsonb_strip_nulls(jsonb_build_object(
-        'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth)), max_attempts => 12);
+        'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth,
+        'validUntil', now() + valid_for)), max_attempts => 12);
 END
 $$;
 
@@ -30,7 +33,7 @@ CREATE OR REPLACE FUNCTION ub.send_email(recipient text, subject text, body text
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub.enqueue_email(recipient, subject, body, html, NULL)
+    SELECT ub.enqueue_email(recipient, subject, body, html)
 $$;
 
 COMMENT ON FUNCTION ub.send_email(text, text, text, text) IS

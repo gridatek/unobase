@@ -187,9 +187,9 @@ describe('emails', () => {
     assert.deepEqual(await emailsTo(madeUp), []);
   });
 
-  test("the project's texts: ub.auth_email(kind, link, code) answers for the kinds it wants", async () => {
+  test("the project's texts: ub.auth_email(kind, link, details) answers for the kinds it wants", async () => {
     await db.owner.unsafe(`
-      CREATE FUNCTION ub.auth_email(kind text, link text, code text)
+      CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb)
       RETURNS TABLE (subject text, body text, html text)
       LANGUAGE sql
       AS $$
@@ -206,8 +206,28 @@ describe('emails', () => {
       await device().auth.requestPasswordReset({ email });
       assert.equal((await subjects(email)).at(-1), 'Reset your password');
     } finally {
-      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
     }
+  });
+
+  test('a mistake in ub.auth_email: the default text is sent, the log says so, and what was done is answered as done', async (t) => {
+    const { id, email, browser } = await newUser();
+    await db.owner.unsafe(`
+      CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb)
+      RETURNS TABLE (subject text, body text, html text)
+      LANGUAGE sql
+      AS $$ SELECT 'No body', NULL, NULL $$`);
+    const log = t.mock.method(console, 'log', () => {});
+    try {
+      assert.equal((await browser.auth.changePassword({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD })).error, null);
+      assert.equal((await browser.auth.deleteUser({ password: NEW_PASSWORD })).error, null);
+    } finally {
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
+    }
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${id}`).length, 0);
+    assert.deepEqual((await subjects(email)).slice(-2), ['Your password was changed', 'Your account was deleted']);
+    const said = log.mock.calls.map((call) => String((call.arguments[0] as { message?: string } | undefined)?.message));
+    assert.ok(said.some((line) => /ub\.auth_email.*password_changed.*An email needs a text body/.test(line)), said.join('\n'));
   });
 
   test('ub.email_verified() in SQL, for policies and functions', async () => {
@@ -246,15 +266,61 @@ describe('auth.require-verified-email', () => {
     assert.equal((await subjects(email)).at(-1), 'You already have an account');
   });
 
-  test('never confirmed: the link of the second signup gives the account its password', async () => {
+  const MY_PASSWORD = 'my-own-horse-battery';
+  const signUp = (email: string, password: string) => device(strict).auth.signUp.email({ email, password, name: '' });
+
+  for (const [when, signUps] of Object.entries({
+    'someone, then the owner within the minute: one link': async (email: string) => {
+      await signUp(email, PASSWORD);
+      await signUp(email, NEW_PASSWORD);
+    },
+    'the owner, then someone: the last link is theirs': async (email: string) => {
+      await signUp(email, NEW_PASSWORD);
+      await aMinuteLater();
+      await signUp(email, PASSWORD);
+    },
+    'then another link, which anyone can ask for': async (email: string) => {
+      await signUp(email, PASSWORD);
+      await aMinuteLater();
+      await signUp(email, NEW_PASSWORD);
+      await aMinuteLater();
+      await device(strict).auth.sendVerificationEmail({ email });
+    },
+  })) {
+    test(`signed up twice before it is confirmed (${when}): neither password is kept, the link's page chooses one`, async () => {
+      const email = uniqueEmail();
+      await signUps(email);
+      const [user] = await db.owner<{ id: string }[]>`SELECT id FROM ub.users WHERE email = ${email}`;
+      // A login provider's, linked by whoever came first.
+      await db.owner`INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at) VALUES (${user!.id}, 'github', ${email}, now())`;
+      const browser = device(strict);
+      const link = await lastLink(email, 'Confirm your email address');
+      // Opened by a mail scanner first: it confirms nothing, and the owner's click works.
+      await open(browser, link);
+      assert.equal(await verified(user!.id), false);
+      const page = new URL(await open(browser, link));
+      assert.equal(page.origin + page.pathname, `${APP}/reset-password`);
+      for (const password of [PASSWORD, NEW_PASSWORD]) {
+        assert.equal((await browser.auth.signIn.email({ email, password })).error?.status, 401);
+      }
+      const chosen = await browser.auth.resetPassword({ token: page.searchParams.get('token')!, newPassword: MY_PASSWORD });
+      assert.equal(chosen.error, null);
+      assert.equal((await browser.auth.signIn.email({ email, password: MY_PASSWORD })).error, null);
+      assert.equal(await verified(user!.id), true);
+      const ways = await db.owner`SELECT provider_id FROM ub.accounts WHERE user_id = ${user!.id}`;
+      assert.deepEqual(ways.map((way) => way['provider_id']), ['credential']);
+    });
+  }
+
+  test('signed up twice with the same password: the same person, whose link confirms the address', async () => {
     const email = uniqueEmail();
-    await device(strict).auth.signUp.email({ email, password: PASSWORD, name: 'Eve' });
+    await signUp(email, PASSWORD);
     await aMinuteLater();
-    await device(strict).auth.signUp.email({ email, password: NEW_PASSWORD, name: 'Ada' });
+    await signUp(email, PASSWORD);
+    assert.equal((await subjects(email)).length, 2);
     const browser = device(strict);
     assert.equal(await open(browser, await lastLink(email, 'Confirm your email address')), `${APP}/`);
-    assert.equal((await browser.auth.signIn.email({ email, password: PASSWORD })).error?.status, 401);
-    assert.equal((await browser.auth.signIn.email({ email, password: NEW_PASSWORD })).error, null);
+    assert.equal((await browser.auth.signIn.email({ email, password: PASSWORD })).error, null);
   });
 });
 
@@ -280,7 +346,22 @@ describe('the account', () => {
     assert.deepEqual(await emailsTo(newEmail), []);
     assert.equal(await open(browser, await lastLink(email, 'Change your email address')), `${APP}/settings`);
     assert.equal((await browser.auth.getSession()).data?.user.email, email);
+    assert.match((await emailsTo(newEmail))[0]!.text, /If you didn't ask for it, you can ignore this email\.$/);
     assert.equal(await open(browser, await lastLink(newEmail, 'Confirm your email address')), `${APP}/settings`);
+    assert.equal((await browser.auth.getSession()).data?.user.email, newEmail);
+  });
+
+  test('a new address with a typo, corrected at once: an email for each address, one a minute', async () => {
+    const { id, email, browser } = await newUser();
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
+    const [typo, newEmail] = [uniqueEmail(), uniqueEmail()];
+    for (const address of [typo, newEmail, newEmail]) {
+      assert.equal((await browser.auth.changeEmail({ newEmail: address })).error, null);
+    }
+    const asked = (await emailsTo(email)).filter(({ subject }) => subject === 'Change your email address');
+    assert.deepEqual(asked.map(({ text }) => /account to (\S+),/.exec(text)![1]), [typo, newEmail]);
+    await open(browser, linkIn(asked[1]!.text));
+    await open(browser, await lastLink(newEmail, 'Confirm your email address'));
     assert.equal((await browser.auth.getSession()).data?.user.email, newEmail);
   });
 

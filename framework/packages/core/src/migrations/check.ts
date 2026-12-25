@@ -295,7 +295,7 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
 
 /** The project's hooks, in ub, with the arguments the framework calls each with (docs/database/migrations.md, "The framework's SQL"). */
 const HOOK_ARGUMENTS: Readonly<Record<string, string>> = {
-  auth_email: 'kind text, link text, code text',
+  auth_email: 'kind text, link text, details jsonb',
   realtime_authorize: 'channel text',
   realtime_presence_state: 'channel text, state jsonb',
 };

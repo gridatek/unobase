@@ -137,6 +137,14 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.templates.two-factor-disabled.text': '{{ link }}',
       'email.templates.recovery-code-used.subject': 'Recovery',
       'email.templates.recovery-code-used.text': '{{ codesLeft }} left',
+      'email.templates.account-exists.subject': 'Exists',
+      'email.templates.account-exists.text': '{{ link }}',
+      'email.templates.password-changed.subject': 'Changed',
+      'email.templates.password-changed.text': '{{ link }}',
+      'email.templates.email-change.subject': 'New address',
+      'email.templates.email-change.text': '{{ to }} to {{ newEmail }}',
+      'email.templates.account-deleted.subject': 'Deleted',
+      'email.templates.account-deleted.text': '{{ link }}',
     },
     features: [auth(), jobs(), email()],
   });
@@ -158,9 +166,13 @@ test('auth templates render in the worker, including SQL-only notifications and 
     await sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
+    await sql`SELECT ub.send_account_exists_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+    await sql`SELECT ub.send_account_deleted_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_email(${user.email}, 'Export', 'Ready')`;
   });
-  const messages = await inbox(user.email, 8);
+  const messages = await inbox(user.email, 12);
   assert.deepEqual(Object.fromEntries(messages.map((m) => [m.Subject, m.Text.trim()])), {
     Welcome: user.email,
     Reset: link,
@@ -169,6 +181,10 @@ test('auth templates render in the worker, including SQL-only notifications and 
     Enabled: link,
     Disabled: link,
     Recovery: '0 left',
+    Exists: link,
+    Changed: link,
+    'New address': `${user.email} to ada@new.example`,
+    Deleted: link,
     Export: 'Ready',
   });
   const html = messages.find((m) => m.Subject === 'Welcome')!.HTML.trim();
@@ -177,15 +193,103 @@ test('auth templates render in the worker, including SQL-only notifications and 
   assert.equal(new URL(match[1]!.replaceAll('&amp;', '&')).searchParams.get('callbackURL'), 'http://localhost:10100/');
 
   await database.owner`
-    CREATE FUNCTION ub.auth_email(kind text, link text, code text) RETURNS TABLE(subject text, body text, html text)
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT 'SQL verification', link, NULL::text WHERE kind = 'verification' $$`;
-  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)'));
+  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)'));
   const other = address();
   await db.asSystem(async (sql) => {
     await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link})`;
     await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link})`;
   });
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
+});
+
+const queued = async (to: string) =>
+  (await database.owner`SELECT id, payload FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`) as unknown as {
+    id: string;
+    payload: { subject: string; text: string; validUntil?: string };
+  }[];
+
+test("ub.auth_email gets what the templates do: the address, the code, the passkey's name, the codes left, the new address", async (t) => {
+  await database.owner`
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
+    LANGUAGE sql AS $$ SELECT kind, CAST(details AS text), NULL::text $$`;
+  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)'));
+  const to = address();
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234')`;
+    await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
+    await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
+    await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example')`;
+    await sql`SELECT ub.send_account_deleted_email(${to}, 'https://example.com')`;
+  });
+  assert.deepEqual(Object.fromEntries((await queued(to)).map(({ payload }) => [payload.subject, JSON.parse(payload.text)])), {
+    email_login: { to, code: '001234' },
+    passkey_added: { to, passkeyName: 'My phone' },
+    recovery_code_used: { to, codesLeft: 3 },
+    email_change: { to, newEmail: 'ada@new.example' },
+    account_deleted: { to },
+  });
+});
+
+test("a mistake in ub.auth_email doesn't stop the email: the default text is sent", async () => {
+  for (const [mistake, body] of Object.entries({
+    'no body': "BEGIN RETURN QUERY SELECT 'Hello', NULL::text, NULL::text; END",
+    'a subject on two lines': "BEGIN RETURN QUERY SELECT E'Hello\nBcc: other@example.com', 'Text', NULL::text; END",
+    'an error': "BEGIN RAISE EXCEPTION 'no such translation'; END",
+  })) {
+    await database.owner.unsafe(`
+      CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
+      LANGUAGE plpgsql AS $$ ${body} $$`);
+    const to = address();
+    try {
+      await db.asSystem((sql) => sql`SELECT ub.send_password_changed_email(${to}, 'https://example.com')`);
+    } finally {
+      await database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
+    }
+    assert.deepEqual((await queued(to)).map(({ payload }) => payload.subject), ['Your password was changed'], mistake);
+  }
+});
+
+test("an email whose link or code no longer works isn't sent, nor tried again", async () => {
+  const user = { id: randomUUID(), email: address() };
+  const link = 'https://example.com';
+  const send = () =>
+    db.asSystem(async (sql) => {
+      await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
+      await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+      await sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${link})`;
+      await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+      await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
+    });
+  await send();
+  const minutes = ({ payload: { validUntil } }: { payload: { validUntil?: string } }) =>
+    validUntil && Math.round((Date.parse(validUntil) - Date.now()) / 60_000);
+  assert.deepEqual((await queued(user.email)).map(minutes), [15, 60, 24 * 60, 24 * 60, undefined]);
+
+  // Queued two days ago, by a backend whose mail server or worker was away.
+  await database.owner`
+    UPDATE ub.jobs SET payload = payload || jsonb_build_object('validUntil', now() - interval '1 second')
+    WHERE payload ->> 'to' = ${user.email} AND payload ? 'validUntil'`;
+  // The project's words end as the default's do.
+  await database.owner`
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
+    LANGUAGE sql AS $$ SELECT 'My words', 'Text', NULL::text $$`;
+  try {
+    await send();
+  } finally {
+    await database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
+  }
+  assert.deepEqual((await queued(user.email)).slice(5).map(minutes), [15, 60, 24 * 60, 24 * 60, undefined]);
+
+  await startWorker();
+  const received = await inbox(user.email, 6);
+  assert.deepEqual(received.map((mail) => mail.Subject).sort(), [...Array(5).fill('My words'), 'Your password was changed']);
+  for (const { id } of (await queued(user.email)).slice(0, 4)) {
+    assert.equal(await failure(id), 'Not sent: its link or code no longer works');
+    const [job] = await database.owner`SELECT status, attempts FROM ub.jobs WHERE id = ${id}`;
+    assert.deepEqual({ ...job }, { status: 'failed', attempts: 1 });
+  }
 });
 
 test('nothing is sent when the transaction rolls back', async () => {

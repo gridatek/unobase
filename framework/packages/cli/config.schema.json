@@ -179,7 +179,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Limits per address on logins, signups and the login server, and the lock after 10 wrong passwords. false: on this machine and in tests only. Required when auth.mode is default.",
+              "description": "Limits per address on logins, signups and the login server, the lock after 10 wrong passwords, and 5 emails of a kind an hour. false: on this machine and in tests only. Required when auth.mode is default.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "login": {
@@ -1495,7 +1495,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Limits per address on logins, signups and the login server, and the lock after 10 wrong passwords. false: on this machine and in tests only. Required when auth.mode is default.",
+                      "description": "Limits per address on logins, signups and the login server, the lock after 10 wrong passwords, and 5 emails of a kind an hour. false: on this machine and in tests only. Required when auth.mode is default.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -2862,7 +2862,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Limits per address on logins, signups and the login server, and the lock after 10 wrong passwords. false: on this machine and in tests only. Required when auth.mode is default.",
+                    "description": "Limits per address on logins, signups and the login server, the lock after 10 wrong passwords, and 5 emails of a kind an hour. false: on this machine and in tests only. Required when auth.mode is default.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },

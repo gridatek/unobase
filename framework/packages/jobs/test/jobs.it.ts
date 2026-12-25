@@ -13,7 +13,7 @@ import { type Database, start, startDatabase } from '@unobase/testing';
 import { createUnobase } from '@unobase/core';
 import { type Db, dbFor } from '../../core/src/db.ts';
 import { jobs, type JobsOptions } from '../src/feature.ts';
-import { type Job, JobWorker, type JobWorkerOptions } from '../src/worker.ts';
+import { type Job, JobWorker, type JobWorkerOptions, NoRetry } from '../src/worker.ts';
 
 let database: Database;
 let db: Db;
@@ -155,6 +155,19 @@ test('a failed attempt is retried, with its error kept', async () => {
   await waitFor('the retry', async () => (await job(id)).status === 'done');
   assert.equal(calls, 2);
   assert.equal((await job(id)).attempts, 2);
+});
+
+test('NoRetry: failed at once, with its error, whatever attempts are left', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const w = worker().handle('hopeless', () => {
+    throw new NoRetry('no such customer');
+  });
+  await w.start();
+  const id = await enqueue('hopeless');
+  await waitFor('the failure', async () => (await job(id)).status === 'failed');
+  assert.deepEqual({ ...(await job(id)) }, { status: 'failed', attempts: 1, last_error: 'no such customer' });
+  await waitFor('the log', async () => warn.mock.calls.length > 0);
+  assert.equal(warn.mock.calls[0]!.arguments[0], `Unobase: job hopeless #${id} failed (attempt 1 of 5, not retried): no such customer`);
 });
 
 test("a failed job's error is never empty, whatever its handler throws", async () => {
