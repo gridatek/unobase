@@ -85,7 +85,7 @@ await authClient.signOut();
 - It answers `{ data, error }` instead of throwing: `error.code`, `error.message`.
 - **A plugin per way to log in** that your backend has on: `emailOTPClient` and `passkeyClient` ([passwordless.md](../auth/passwordless.md)), `twoFactorClient` ([two-factor.md](../auth/two-factor.md)), `oauthProviderClient` ([login-server.md](../auth/login-server.md#the-login-page)), and [your backend's own](../auth/plugins.md).
 - **The user's roles** are in `session.user.roles`; Better Auth doesn't know their type: `session.user as User`, with `User` from `@unobase/client`.
-- **The pages ready made:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) for React, on this client (`projects/react`). Its pages are at `/auth/*`, `/settings/*`, `/organization/*` and `/admin/*` of your frontend, the backend's endpoints at `/api/auth/*`: both fit on one address.
+- **The pages ready made:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) for React, on this client (`projects/react`). Its pages are at `/auth/*`, `/settings/*`, `/organization/*` and `/admin/*` of your frontend (send `/reset-password`, the backend's [default page](../auth/authentication.md#email-verification-and-password-reset) for a new password, to `/auth/reset-password`), the backend's endpoints at `/api/auth/*`: both fit on one address.
 - Without cookies (token mode), a login that takes two calls needs a client that keeps cookies between them: two-factor and passkeys work in cookie mode.
 
 ## Runtime configuration (`config.json`)
