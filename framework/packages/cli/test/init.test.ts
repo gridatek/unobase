@@ -216,6 +216,52 @@ test("without package.json: the folder's name; a name that can't be one is refus
   }
 });
 
+test('the new project folder itself, still empty: refused, it would take the folder above as the project', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'unobase-new-'));
+  try {
+    const app = made(join(parent, 'my-app'));
+    assert.throws(() => init(app, FREE), (e: Error) => e instanceof CliError && e.message.includes(parent) && /mkdir unobase/.test(e.message));
+    assert.deepEqual(readdirSync(app), []);
+    assert.equal(init(made(join(app, 'unobase')), FREE).project.name, 'my-app');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("a .gitignore already there keeps its lines; a package.json with a byte order mark is read, a broken one named", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-files-'));
+  try {
+    const folder = made(join(dir, 'shop', 'unobase'));
+    writeFileSync(join(folder, '.gitignore'), 'notes.txt');
+    writeFileSync(join(dir, 'shop', 'package.json'), '{ "name": "books", }');
+    const main = join(import.meta.dirname, '../src/main.ts');
+    const run = () => spawnSync(process.execPath, [main, 'init'], { cwd: folder, encoding: 'utf8' });
+    const broken = run();
+    assert.equal(broken.status, 1);
+    assert.ok(broken.stderr.startsWith(`unobase: ${join(dir, 'shop', 'package.json')} isn't valid JSON: `), broken.stderr);
+    assert.deepEqual(readdirSync(folder), ['.gitignore']);
+
+    writeFileSync(join(dir, 'shop', 'package.json'), '\ufeff{ "name": "books" }');
+    // Nx reads one with comments.
+    writeFileSync(join(dir, 'shop', 'nx.json'), '{\n  // our plugins\n  "plugins": []\n}');
+    const created = run();
+    assert.equal(created.status, 0, created.stderr);
+    assert.match(created.stdout, /^Created .* for books /);
+    assert.match(created.stdout, /add @unobase\/nx/);
+    assert.match(readFileSync(join(folder, '.gitignore'), 'utf8'), /^notes\.txt\n#.*\ndata\/\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('its version; its messages link to the documentation, a file the builder has not', () => {
+  const run = (arg: string) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/main.ts'), arg], { encoding: 'utf8' }).stdout;
+  const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string };
+  assert.equal(run('--version').trim(), version);
+  assert.match(run('help'), /https:\/\/github\.com\/gridatek\/unobase\/blob\/main\/docs\/get-started\/backend\.md/);
+  assert.doesNotMatch(run('help'), /(?<!main\/)docs\//);
+});
+
 test('in a monorepo (Nx, workspaces): each project its own block, not another unobase/ folder ports', () => {
   const workspace = mkdtempSync(join(tmpdir(), 'unobase-monorepo-'));
   try {
@@ -248,6 +294,7 @@ test('init makes no folder: it writes in the one it runs in, empty, any name; th
     // A repository without Nx or workspaces, @unobase/cli installed at its root: its projects' ports are skipped, and
     // the editor's schemas come from its node_modules, however deep the folder.
     mkdirSync(join(repo, 'node_modules', '@unobase', 'cli'), { recursive: true });
+    mkdirSync(join(repo, '.git'));
     const sql = init(made(join(repo, 'apps', 'shop', 'sql')), FREE);
     assert.deepEqual([sql.unobase, sql.project.name], [join(repo, 'apps', 'shop', 'sql'), 'shop']);
     assert.equal(findProject(join(repo, 'apps', 'shop', 'sql')).configFile, join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
@@ -286,6 +333,7 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
     const main = join(import.meta.dirname, '../src/main.ts');
     const run = (cwd: string, ...args: string[]) =>
       spawnSync(process.execPath, [main, 'init', ...args], { cwd, encoding: 'utf8' });
+    mkdirSync(join(dir, '.git'));
     const created = run(made(join(dir, 'apps', 'shop', 'database')));
     assert.equal(created.status, 0, created.stderr);
     assert.match(

@@ -12,6 +12,7 @@ import {
   CONFIG_FILE,
   CONFIG_FILES,
   ConfigError,
+  DOCS,
   environmentFile,
   environmentPlace,
   environmentSettings,
@@ -34,7 +35,7 @@ function configFile(unobase: string): string {
     throw new CliError(`${unobase} has both ${found.join(' and ')}: keep one, the project's settings.`);
   }
   if (found.length === 0) {
-    throw new CliError(`${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/get-started/configuration.md).`);
+    throw new CliError(`${join(unobase, CONFIG_FILE)} is missing: the project's settings (${DOCS}/get-started/configuration.md).`);
   }
   return join(unobase, found[0]!);
 }
@@ -174,7 +175,7 @@ export function addEnvironment(unobase: string, name: string): string {
     const schema = text.match(/^# yaml-language-server: \$schema=(.*)config\.schema\.json$/m);
     const lines = [
       ...(schema ? [`# yaml-language-server: $schema=${schema[1]}environment.schema.json`] : []),
-      `# The ${name} environment (docs/get-started/configuration.md): what differs from unobase.yaml's settings there.`,
+      `# The ${name} environment (${DOCS}/get-started/configuration.md): what differs from unobase.yaml's settings there.`,
       `# Its seeds: db/seeds/${name}/.`,
     ];
     writeFileSync(own, lines.join('\n') + '\n', { flag: 'wx' });

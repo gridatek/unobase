@@ -109,7 +109,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 - The database is migrated by the `migrate` step (see [migrations.md](../database/migrations.md)) and **reused across runs** — no reset by default.
 - **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `unobase/db/` folder, then the app: the same Flyway image and settings as Compose.
 - **The openapi package's integration tests also need a browser and the network:** `docs.it.ts` opens Swagger UI (`/api/docs`) in Chromium, which loads its files from jsDelivr. Install it once with `npx playwright install chromium`; CI's backend job does.
-- **Reset is optional**, if the developer wants a clean database: `unobase db-reset` (deletes the Docker volumes), then `unobase up`.
+- **Reset is optional**, if the developer wants a clean database: `unobase db-reset` (deletes the Docker volumes and the uploaded files), then `unobase up`.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.
 - Tests never assume global state: ❌ "there are exactly 3 projects" — ✅ "*my* user has the 3 projects *I* created".
 - Because each user only sees their own rows (RLS), a test logged in as its own fresh user is naturally isolated — tests can also run **in parallel**.

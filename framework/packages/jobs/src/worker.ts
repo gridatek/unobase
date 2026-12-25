@@ -1,4 +1,5 @@
 import type { Db, TransactionSql } from '@unobase/core';
+import { DOCS } from '@unobase/core/internal';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 const JOBS_CHANNEL = 'unobase_jobs';
@@ -207,7 +208,7 @@ export class JobWorker {
     );
     for (const { kind } of rows) {
       this.#unhandled.add(kind);
-      console.warn(`Unobase: jobs of kind ${kind} wait: this instance has no handler for them (docs/features/jobs.md)`);
+      console.warn(`Unobase: jobs of kind ${kind} wait: this instance has no handler for them (${DOCS}/features/jobs.md)`);
     }
   }
 

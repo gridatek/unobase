@@ -89,7 +89,7 @@ async function call(name: string, args: object = {}, server = dev): Promise<unkn
 }
 
 const line = (name: string, what: string) =>
-  `Unobase: fn.${name} doesn't answer what its types say: ${what}. Fix the function, or its hints (docs/database/openapi.md)`;
+  `Unobase: fn.${name} doesn't answer what its types say: ${what}. Fix the function, or its hints (https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md)`;
 
 test("a field promised @not-null that is null, a value that isn't its @schema: said, and answered all the same", async () => {
   const [, ticket] = (await call('tickets', { subject: null, tags: [] })) as object[];

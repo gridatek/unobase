@@ -11,8 +11,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
+import { DOCS } from '@unobase/core/settings';
+
 import { CONFIG_FILES } from './config.ts';
 import { flywayArchive } from './flyway.ts';
+import { readPackage } from './package-manager.ts';
 import { CliError, unobaseFolder, workspaceRoot } from './project.ts';
 import {
   checkBlock,
@@ -24,7 +27,7 @@ import {
   type PortsInUse,
   repositoryPorts,
 } from './ports.ts';
-import { DOCS, type Layout, type NewProject, port } from './template.ts';
+import { type Layout, type NewProject, port } from './template.ts';
 
 export type { Layout, NewProject } from './template.ts';
 
@@ -60,11 +63,8 @@ export interface InitResult {
 /** The name of the project in `dir`: its package.json's, without a scope, else the folder's; made a valid name. */
 function defaultName(dir: string): string {
   let name = basename(dir);
-  const pkg = join(dir, 'package.json');
-  if (existsSync(pkg)) {
-    const declared = (JSON.parse(readFileSync(pkg, 'utf8')) as { name?: string }).name;
-    if (declared) name = declared.replace(/^@[^/]+\//, '');
-  }
+  const declared = readPackage(dir)?.name;
+  if (declared) name = declared.replace(/^@[^/]+\//, '');
   return name
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
@@ -82,10 +82,14 @@ function cliInstalled(dir: string): string | null {
   }
 }
 
-/**
- * `unobase init` in `cwd`, the Unobase folder, made by the builder: empty (but for hidden files). Its parent is the
- * project folder, which has one Unobase folder.
- */
+/** Whether `dir` is a project's folder, or in one: a package.json or a repository, at or above it. */
+function inProject(dir: string): boolean {
+  for (let current = dir; ; current = dirname(current)) {
+    if (existsSync(join(current, 'package.json')) || existsSync(join(current, '.git'))) return true;
+    if (dirname(current) === current) return false;
+  }
+}
+
 /** Whether Flyway publishes its command line for this system (flyway.ts' archives): not for Linux on arm64. */
 function flywayDownloads(system: { platform: string; arch: string }): boolean {
   try {
@@ -96,6 +100,10 @@ function flywayDownloads(system: { platform: string; arch: string }): boolean {
   }
 }
 
+/**
+ * `unobase init` in `cwd`, the Unobase folder, made by the builder: empty (but for hidden files). Its parent is the
+ * project folder, which has one Unobase folder.
+ */
 export function init(cwd: string, options: InitOptions = {}): InitResult {
   const unobase = resolve(cwd);
   const dir = dirname(unobase);
@@ -130,6 +138,13 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
         '(mkdir unobase, then cd unobase) and run it there.',
     );
   }
+  // A new project's folder, still empty: the folder above would be the project, with all that is in it.
+  if (name !== 'unobase' && !inProject(dir)) {
+    throw new CliError(
+      `${dir} would be the project: it has no package.json, and is in no Git repository. If ${name} is the project, make ` +
+        `its Unobase folder (mkdir unobase, then cd unobase) and run it there; if ${basename(dir)} is, run npm init in it first.`,
+    );
+  }
   const projectName = options.name ?? defaultName(dir);
 
   // In the Unobase repository (projects/<name>): its ports after the other projects'. In a monorepo (Nx, Turborepo,
@@ -158,7 +173,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
   const files: Record<string, string> = {
     ...configFiles(project, schemas, flywayDownloads(options.system ?? process)),
     // What the commands write on this machine: the uploaded files, the types' config.yaml.
-    '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
+    '.gitignore': gitignore(join(unobase, '.gitignore')),
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',
     'db/seeds/shared/.gitkeep': '',
@@ -170,6 +185,13 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
     writeFileSync(join(unobase, path), content);
   }
   return { unobase, project };
+}
+
+/** The folder's .gitignore, with data/: the lines it has already stay. */
+function gitignore(file: string): string {
+  const lines = existsSync(file) ? readFileSync(file, 'utf8').trimEnd() : '';
+  if (/^\/?data\/?$/m.test(lines)) return `${lines}\n`;
+  return `${lines && `${lines}\n`}# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n`;
 }
 
 /**

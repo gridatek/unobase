@@ -452,8 +452,8 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
-        'auth.password-login false needs another way to log in: a login provider (docs/auth/social-login.md) or ' +
-          'auth.email-login.enabled (docs/auth/passwordless.md)',
+        'auth.password-login false needs another way to log in: a login provider (https://github.com/gridatek/unobase/blob/main/docs/auth/social-login.md) or ' +
+          'auth.email-login.enabled (https://github.com/gridatek/unobase/blob/main/docs/auth/passwordless.md)',
   );
   for (const key of ['not a key', pem('rsa')]) {
     assert.throws(
@@ -581,7 +581,7 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   assert.equal(config.auth.emailLogin, false);
   assert.equal(config.auth.passkeys, null);
   assert.deepEqual(config.warnings, [
-    'external mode (docs/auth/external-auth.md) ignores auth.email-login.enabled, auth.passkeys.enabled',
+    'external mode (https://github.com/gridatek/unobase/blob/main/docs/auth/external-auth.md) ignores auth.email-login.enabled, auth.passkeys.enabled',
   ]);
 
   assert.throws(

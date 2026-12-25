@@ -269,7 +269,7 @@ describe('how long a function may run', () => {
       });
       assert.ok(performance.now() - began < 5000);
       assert.deepEqual(lines, [
-        'Unobase: fn.slow took more than 1 second (backend.function-timeout-seconds): make it faster, or a background job (docs/features/jobs.md)',
+        'Unobase: fn.slow took more than 1 second (backend.function-timeout-seconds): make it faster, or a background job (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)',
       ]);
       assert.equal(await visits(), 0);
       // The connection's next call has the whole time again, as the others of the backend.

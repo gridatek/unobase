@@ -468,12 +468,12 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       CREATE FUNCTION public.not_meant() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
       COMMENT ON FUNCTION public.not_meant() IS 'Not @public.'`);
     try {
-      const hook = (from: string, name: string) => `${from}.${name}: the framework calls this hook only in ub: create it as ub.${name} (docs/database/database-structure.md#the-rule)`;
+      const hook = (from: string, name: string) => `${from}.${name}: the framework calls this hook only in ub: create it as ub.${name} (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#the-rule)`;
       assert.deepEqual(await uncalledFunctions(db.app), [
         hook('fn', 'auth_email'),
         hook('lost', 'job_report'),
         hook('lost', 'realtime_presence_state'),
-        'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
+        'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.meant_for_all (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#the-rule)',
       ]);
     } finally {
       await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text, jsonb), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
@@ -489,7 +489,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       ALTER FUNCTION ub.realtime_authorize(text) RENAME TO authorize_kept;
       CREATE FUNCTION ub.realtime_authorize(channel text, user_id uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$`);
     try {
-      const hook = (written: string, right: string) => `${written}: the framework calls this hook with other arguments: create it as ${right} (docs/database/database-structure.md#the-rule)`;
+      const hook = (written: string, right: string) => `${written}: the framework calls this hook with other arguments: create it as ${right} (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#the-rule)`;
       assert.deepEqual(await uncalledFunctions(db.app), [
         hook('ub.auth_email(text, text)', 'ub.auth_email(kind text, link text, details jsonb)'),
         hook('ub.job_export(json)', 'ub.job_export(payload jsonb)'),

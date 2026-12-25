@@ -82,12 +82,7 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
 
 test("migrate: UB_ENV's database and seeds, from the files; the project's own environment needs its seeds folder", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-flyway-'));
-  const before = process.env['UB_ENV'];
-  // The environment, from UB_ENV (as the backend).
-  const runs = (env: string, settings: Record<string, string> = {}) => {
-    process.env['UB_ENV'] = env;
-    return flywayRuns(project(settings), '/fw');
-  };
+  const runs = (env: string, settings: Record<string, string> = {}) => flywayRuns(project(settings), '/fw', env);
   const project = (env: Record<string, string>): Project => ({
     dir,
     unobase: join(dir, 'unobase'),
@@ -126,14 +121,11 @@ test("migrate: UB_ENV's database and seeds, from the files; the project's own en
     assert.throws(() => runs('local', { 'db.migration-user': '' }), /db\.migration-user is empty/);
   } finally {
     delete process.env['SHOP_OWNER_PASSWORD'];
-    if (before === undefined) delete process.env['UB_ENV'];
-    else process.env['UB_ENV'] = before;
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("migrate: another environment needs only the database's secrets, not the app's (the migrate job has no others)", () => {
-  const before = process.env['UB_ENV'];
   const project = (password: string | undefined): Project => {
     if (password === undefined) delete process.env['SHOP_OWNER_PASSWORD'];
     else process.env['SHOP_OWNER_PASSWORD'] = password;
@@ -149,15 +141,12 @@ test("migrate: another environment needs only the database's secrets, not the ap
       },
     };
   };
-  process.env['UB_ENV'] = 'production';
   try {
-    const [framework] = flywayRuns(project('prod-secret'), '/fw');
+    const [framework] = flywayRuns(project('prod-secret'), '/fw', 'production');
     assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
-    assert.throws(() => flywayRuns(project(undefined), '/fw'), /db\.migration-password: \$\{SHOP_OWNER_PASSWORD\} is not set/);
+    assert.throws(() => flywayRuns(project(undefined), '/fw', 'production'), /db\.migration-password: \$\{SHOP_OWNER_PASSWORD\} is not set/);
   } finally {
     delete process.env['SHOP_OWNER_PASSWORD'];
-    if (before === undefined) delete process.env['UB_ENV'];
-    else process.env['UB_ENV'] = before;
   }
 });
 
@@ -215,6 +204,10 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
       if (orphans.length > 0) done.push(`orphans ${environment} ${settings['db.host']}:${settings['db.port']}/${settings['db.name']}`);
       return { withoutFile: orphans, uncalled, stillPublic };
     },
+    // On a real database: commands.it.ts.
+    ready: async () => {},
+    blocked: async () => null,
+    log: () => {},
     warn: (line) => void done.push(`warn ${line}`),
   };
   return { done, project, run: () => migrate(project, steps) };
@@ -520,8 +513,8 @@ types:
   assert.ok(Object.keys(fromSettings.env).every((name) => !name.includes('.')), 'no setting as a variable');
   assert.ok(!fromSettings.args.includes('--check'));
   // The flags win, from the same folder; --check.
-  const fromFlags = typesCommand(project, { out: 'types.ts', spec: 'openapi.yaml', check: true });
-  assert.deepEqual(outs(fromFlags), [join(unobase, 'types.ts')]);
+  const fromFlags = typesCommand(project, { out: ['types.ts', '../shared/types.ts'], spec: 'openapi.yaml', check: true });
+  assert.deepEqual(outs(fromFlags), [join(unobase, 'types.ts'), join(tmpdir(), 'shop', 'shared', 'types.ts')]);
   assert.equal(flag(fromFlags, '--spec'), join(unobase, 'openapi.yaml'));
   assert.ok(fromFlags.args.includes('--check'));
   // One file: a monorepo's, shared by its frontend and backend.
@@ -579,7 +572,7 @@ test('migrate, then a warning for each function no SQL file creates anymore (its
   for (const runner of ['download', 'docker']) {
     const m = migrating(runner, {}, ['ub.job_old', 'fn.hello'], ['public.auth_email: not called']);
     await m.run();
-    const drop = 'drop it in a migration (docs/database/database-structure.md#removing-a-function)';
+    const drop = 'drop it in a migration (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#removing-a-function)';
     assert.deepEqual(m.done.slice(-4), [
       'orphans local localhost:10302/shop',
       `warn ub.job_old: no SQL file creates this function anymore, still in the database: ${drop}`,
@@ -595,6 +588,6 @@ test('migrate, then a warning for each function visitors can still call, though 
   assert.equal(
     m.done.at(-1),
     'warn fn.list_products: visitors can still call it: no SQL file says @public anymore, but its comment in the database does: ' +
-      'write the comment again without it (docs/get-started/backend.md#who-may-call-public)',
+      'write the comment again without it (https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#who-may-call-public)',
   );
 });

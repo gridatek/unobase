@@ -1,4 +1,5 @@
 import type { Db } from '@unobase/core';
+import { DOCS } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
 import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 
@@ -56,7 +57,7 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
     sayOnce(
       `${name} ${error.schemaPath} ${what}`,
       `fn.${name} doesn't answer what its types say: ${pathOf(error).join('.') || 'the result'} ${what}. ` +
-        'Fix the function, or its hints (docs/database/openapi.md)',
+        `Fix the function, or its hints (${DOCS}/database/openapi.md)`,
     );
   };
 }

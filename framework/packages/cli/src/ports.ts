@@ -27,18 +27,20 @@ export type PortsInUse = (ports: number[]) => number[];
 
 /**
  * The ports of this list something listens on, on this machine: each is tried, in a short Node process (so the CLI
- * stays synchronous). Docker's published ports count, running or not yet stopped.
+ * stays synchronous), on every address, then on this machine's own: Windows lets both be taken. Docker's published
+ * ports count, running or not yet stopped.
  */
 export const portsInUse: PortsInUse = (ports) => {
   const script = `
     import { createServer } from 'node:net';
     const busy = [];
+    const taken = (port, address) => new Promise((done) => {
+      const server = createServer();
+      server.once('error', (e) => done(e.code !== 'EADDRNOTAVAIL'));
+      server.listen(port, address, () => server.close(() => done(false)));
+    });
     for (const port of process.argv.slice(1).map(Number)) {
-      await new Promise((done) => {
-        const server = createServer();
-        server.once('error', () => { busy.push(port); done(); });
-        server.listen(port, () => server.close(done));
-      });
+      if (await taken(port) || await taken(port, '127.0.0.1') || await taken(port, '::1')) busy.push(port);
     }
     console.log(JSON.stringify(busy));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, ...ports.map(String)], {

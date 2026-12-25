@@ -42,14 +42,16 @@ test("the first free block: none of its ports another project's, none in use", (
   checkBlock(10900, taken, FREE);
 });
 
-test('ports in use: a port something listens on is found', async () => {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, done));
-  const busy = (server.address() as { port: number }).port;
-  try {
-    assert.deepEqual(portsInUse([busy]), [busy]);
-  } finally {
-    server.close();
+test('ports in use: a port something listens on is found, on every address or only on this machine\'s', async () => {
+  for (const address of [undefined, '127.0.0.1']) {
+    const server = createServer();
+    await new Promise<void>((done) => server.listen(0, address, done));
+    const busy = (server.address() as { port: number }).port;
+    try {
+      assert.deepEqual(portsInUse([busy]), [busy], address);
+    } finally {
+      server.close();
+    }
   }
 });
 

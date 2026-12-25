@@ -64,6 +64,9 @@ export function unobaseFolder(dir: string): string | null {
 /** A path in the project's Unobase folder, as messages show it: `unobase/unobase.yaml`, `database/db/seeds`… */
 export const inFolder = (project: Project, ...path: string[]) => [basename(project.unobase), ...path].join('/');
 
+/** The file with this machine's settings, as messages show it: unobase-local.yaml, else unobase.yaml. */
+export const localFile = (project: Project) => inFolder(project, project.config.sources['local'] ?? project.config.file);
+
 /**
  * The folder the command is for: the one it runs in when it has the unobase.yaml (Nx, an npm script, typed in a
  * subfolder of it). Else the one it was typed in: npx in npm workspaces runs it in the package's folder, above that
@@ -119,7 +122,7 @@ export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): 
 }
 
 /** Whether two paths are the same folder: its device and inode, whatever the letters' case or the links. */
-function sameFolder(a: string, b: string): boolean {
+export function sameFolder(a: string, b: string): boolean {
   const [x, y] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })];
   return x.dev === y.dev && x.ino === y.ino;
 }

@@ -86,7 +86,7 @@ function read(value: unknown, shape: ValueShape | undefined): unknown {
 function needTemporal(): void {
   if (typeof Temporal === 'undefined') {
     throw new Error(
-      "Unobase client: this browser has no Temporal, which the client reads dates as: load a polyfill first, e.g. import 'temporal-polyfill/global' at the top of main.ts (docs/get-started/client.md)",
+      "Unobase client: this browser has no Temporal, which the client reads dates as: load a polyfill first, e.g. import 'temporal-polyfill/global' at the top of main.ts (https://github.com/gridatek/unobase/blob/main/docs/get-started/client.md)",
     );
   }
 }
