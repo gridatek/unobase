@@ -19,7 +19,7 @@ await authClient.revokeOtherSessions();
 await authClient.deleteUser({ password });
 ```
 
-[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) has these pages ready made for React: `projects/react` uses them.
+[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) has these pages ready made for React: `projects/react` uses them. For Angular, `projects/angular` has a settings page to copy (`frontend/src/app/settings/`).
 
 In [external mode](external-auth.md), the login server has the accounts: these answer 404.
 

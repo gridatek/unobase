@@ -1,6 +1,7 @@
+import { passkeyClient } from '@better-auth/passkey/client';
 import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
-import { adminClient } from 'better-auth/client/plugins';
+import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 
 import { type AngularFunctions, values } from '../types';
 
@@ -11,7 +12,10 @@ const { backendUrl } = await loadConfig();
 export const unobase = createClient<AngularFunctions>({ backendUrl, values });
 
 /** Accounts and logins: Better Auth's own client, on the same session. */
-export const authClient = createAuthClient({ ...unobase.authOptions, plugins: [adminClient()] });
+export const authClient = createAuthClient({
+  ...unobase.authOptions,
+  plugins: [adminClient(), twoFactorClient(), passkeyClient()],
+});
 
 /** Better Auth's client answers `{ data, error }`: its error's text, or empty. */
 export function refusal({ error }: { error: { message?: string; statusText: string } | null }): string {

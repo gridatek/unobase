@@ -28,6 +28,7 @@ const PAGES = {
   links: [
     { url: '/', label: 'Notes' },
     { url: '/files', label: 'Files' },
+    { url: '/settings', label: 'Settings' },
   ],
 };
 const ADMIN = {

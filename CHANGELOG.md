@@ -71,7 +71,7 @@ Unobase has no page of its own any more: an admin is part of your app, in your f
 
 ### Added
 
-- **An Angular example, `projects/angular`,** with admin pages of its own to copy: users, jobs, emails and files, on [the admin's endpoints](docs/features/admin.md#the-admin-api) and made with [semantic components](https://www.semantic-components.com).
+- **An Angular example, `projects/angular`,** with pages of its own to copy: the login with two-factor and passkeys, the settings of the account, and the admin's users, jobs, emails and files, on [the admin's endpoints](docs/features/admin.md#the-admin-api) and made with [semantic components](https://www.semantic-components.com).
 - **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
 - **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client. An [API key](docs/auth/plugins.md#api-keys) of its plugin is its user in your SQL functions and routes too.
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.

@@ -19,6 +19,8 @@ auth:
   cookie-secure: false                      # plain HTTP here
   rate-limit:
     enabled: false                          # this machine's browsers share one address
+  passkeys:
+    rp-id: localhost
 email:
   # Mailpit; a real SMTP server when its variables are set
   from: ${ANGULAR_EMAIL_FROM:Angular <no-reply@angular.localhost>}

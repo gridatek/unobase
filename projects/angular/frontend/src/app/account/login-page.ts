@@ -58,6 +58,7 @@ import { Session } from '../session';
           <app-password-field [field]="login.password" autocomplete="current-password" />
           <app-problem [text]="problem()" />
           <button scButton type="submit" [disabled]="login().submitting()">Log in</button>
+          <button scButton type="button" variant="outline" (click)="withPasskey()">Log in with a passkey</button>
           <a scLink class="self-center text-sm" routerLink="/forgot-password">Forgot password?</a>
         </div>
       </form>
@@ -82,8 +83,24 @@ export class LoginPage {
   );
 
   private async send(): Promise<void> {
-    this.problem.set(refusal(await authClient.signIn.email(this.model())));
+    const answer = await authClient.signIn.email(this.model());
+    this.problem.set(refusal(answer));
     if (this.problem()) return;
+    // The account asks for a second step: no session yet.
+    if (answer.data && 'twoFactorRedirect' in answer.data) {
+      await this.router.navigate(['/two-factor'], { queryParamsHandling: 'preserve' });
+    } else {
+      await this.enter();
+    }
+  }
+
+  /** The device asks which one, then for a fingerprint, a face or its PIN: worth two steps. */
+  protected async withPasskey(): Promise<void> {
+    this.problem.set(refusal(await authClient.signIn.passkey()));
+    if (!this.problem()) await this.enter();
+  }
+
+  private async enter(): Promise<void> {
     await this.session.load();
     await this.router.navigateByUrl(this.returnTo() ?? '/');
   }

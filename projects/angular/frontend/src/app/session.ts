@@ -8,6 +8,8 @@ import { authClient } from './clients';
 export class Session {
   private readonly current = signal<(typeof authClient.$Infer)['Session'] | null>(null);
   readonly user = computed(() => this.current()?.user ?? null);
+  /** Which of the user's sessions is this device's. */
+  readonly token = computed(() => this.current()?.session.token);
   /** To show the pages only: the backend checks each call. */
   readonly isAdmin = computed(() => (this.user()?.role ?? '').split(',').includes('admin'));
   /** An admin acts as this user (docs/features/admin.md). */

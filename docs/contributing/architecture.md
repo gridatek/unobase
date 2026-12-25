@@ -126,7 +126,7 @@ unobase/                           (Nx workspace)
     │                               (a company's apps: one login server, its apps, an app of another company)
     ├── company-e2e/                (their E2E tests)
     ├── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
-    └── angular/                    (an Angular app with admin pages of its own, made with semantic components)
+    └── angular/                    (an Angular app with settings and admin pages of its own, made with semantic components)
 ```
 
 - **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).
