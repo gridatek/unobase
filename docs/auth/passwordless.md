@@ -99,7 +99,7 @@ A passkey's challenge is kept in a cookie between the two calls: use [cookie mod
 
 ## The demo
 
-"Email me a code" on its login page, the code form, and the `/email-login` page for the link; "Log in with a passkey" next to the providers, and a passkeys list in "Ways to log in" (add, rename, remove).
+"Email me a code" on its login page, the code form, and the `/email-login` page for the link; "Log in with a passkey" next to the providers, and a passkeys list in "Ways to log in" (add, rename, remove). `projects/angular` has passkeys on its login and settings pages, to copy.
 
 ## Tests
 

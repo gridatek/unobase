@@ -1,0 +1,32 @@
+import { Component, input } from '@angular/core';
+
+import { DeleteAccount } from './delete-account';
+import { EmailAddress } from './email-address';
+import { Passkeys } from './passkeys';
+import { Password } from './password';
+import { Profile } from './profile';
+import { Sessions } from './sessions';
+import { TwoFactor } from './two-factor';
+
+/** The user's own account (docs/auth/account.md), with Better Auth's client. */
+@Component({
+  selector: 'app-settings-page',
+  imports: [DeleteAccount, EmailAddress, Passkeys, Password, Profile, Sessions, TwoFactor],
+  template: `
+    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+    <div class="flex w-full max-w-2xl flex-col gap-6">
+      <app-profile />
+      <app-email-address [linkRefused]="!!error()" />
+      <app-password />
+      <app-two-factor />
+      <app-passkeys />
+      <app-sessions />
+      <app-delete-account />
+    </div>
+  `,
+  host: { class: 'contents' },
+})
+export default class SettingsPage {
+  /** From the address: the link of an email that was wrong or too old. */
+  readonly error = input<string>();
+}

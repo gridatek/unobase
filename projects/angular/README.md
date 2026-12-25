@@ -1,10 +1,14 @@
 # angular
 
-An Angular app on Unobase, with **admin pages of its own**, made with
+An Angular app on Unobase, with **settings and admin pages of its own**, made with
 [semantic components](https://www.semantic-components.com). An example project: copy what you need into your app.
 
 - **Its accounts** (`frontend/src/app/account/`): sign up, log in, a forgotten password, with
   [Better Auth's own client](../../docs/get-started/client.md#logging-in-better-auths-client).
+- **Its settings page** at `/settings` (`frontend/src/app/settings/`): the user's name,
+  [email address, password, devices](../../docs/auth/account.md) and account deletion,
+  [two-factor](../../docs/auth/two-factor.md) and [passkeys](../../docs/auth/passwordless.md#passkeys). The login page asks for
+  the second step, or takes a passkey.
 - **Its admin pages** at `/admin`, for the `admin` role (`frontend/src/app/admin/`): on this machine, log in as
   `admin@angular.localhost`, password `correct-horse-battery`.
   - **Users:** search, create, ban, make an admin, end a session, set a password, act as them, delete: Better Auth's admin
@@ -15,8 +19,6 @@ An Angular app on Unobase, with **admin pages of its own**, made with
   [storage](../../docs/features/storage.md).
 - **A nightly job** deletes the accounts never confirmed after 30 days (`unobase/db/functions/R__2_020_unconfirmed_accounts.sql`).
 - **One address:** the frontend's dev server forwards `/api` to the backend (`frontend/proxy.conf.json`).
-
-Not in it: two-factor, passkeys and a settings page (`projects/react` has them).
 
 ## Run it
 
