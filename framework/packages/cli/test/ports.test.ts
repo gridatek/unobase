@@ -18,8 +18,8 @@ import {
 } from '../src/ports.ts';
 
 const FREE: PortsInUse = () => [];
-/** 10200-10208 busy, as if another project ran there. */
-const BUSY_10200: PortsInUse = (ports) => ports.filter((p) => p >= 10200 && p <= 10208);
+/** 10200-10207 busy, as if another project ran there. */
+const BUSY_10200: PortsInUse = (ports) => ports.filter((p) => p >= 10200 && p <= 10207);
 
 test('a block: a multiple of 100, from 10100 to 65400', () => {
   assert.equal(parseBlock('10700'), 10700);
@@ -65,10 +65,9 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
       'services.mailpit-smtp': '10306',
       'email.smtp.port': '587',
       'services.keycloak': '10307',
-      'admin-backend.port': '10308',
       'db.name': 'shop',
     }).sort(),
-    [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308],
+    [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307],
   );
 });
 
@@ -103,9 +102,8 @@ test('init: every port written in local, from the first free block, or --base-po
         local['services.mailpit'],
         local['services.mailpit-smtp'],
         local['services.keycloak'],
-        local['admin-backend.port'],
       ],
-      ['10104', '10105', '10106', '10107', '10108'],
+      ['10104', '10105', '10106', '10107'],
     );
     project('two', { inUse: BUSY_10200 });
     assert.equal(port('two'), '10301', '10200 in use');

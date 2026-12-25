@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# angular on this machine (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
+# free ones, change any (two projects never share one).
+
+frontend:
+  url: http://localhost:10700        # your frontend
+backend:
+  url: http://localhost:10700    # the same: the frontend forwards /api
+  port: 10701
+db:
+  host: localhost
+  port: 10702
+  app-password: angular_app_local
+  migration-password: angular_owner_local
+  ssl: disable
+auth:
+  secret: angular_local_auth_secret_not_for_production
+  cookie-secure: false                      # plain HTTP here
+  rate-limit:
+    enabled: false                          # this machine's browsers share one address
+email:
+  # Mailpit; a real SMTP server when its variables are set
+  from: ${ANGULAR_EMAIL_FROM:Angular <no-reply@angular.localhost>}
+  smtp:
+    host: ${ANGULAR_SMTP_HOST:localhost}
+    port: ${ANGULAR_SMTP_PORT:10706}
+    username: ${ANGULAR_SMTP_USERNAME:}
+    password: ${ANGULAR_SMTP_PASSWORD:}
+    security: ${ANGULAR_SMTP_SECURITY:none}
+storage:
+  s3:                                       # with type: s3, here: RustFS
+    endpoint: http://localhost:10703
+    region: us-east-1
+    bucket: angular
+    public-bucket: angular-public
+    access-key: angular_s3_local
+    secret-key: angular_s3_local_secret
+    path-style: true
+    create-bucket: true
+services:                                   # this machine's other services
+  s3-console: 10704
+  mailpit: 10705                      # its page, the emails
+  mailpit-smtp: 10706                 # its SMTP server, email.smtp.port here
+  keycloak: 10707

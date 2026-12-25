@@ -34,19 +34,6 @@ SELECT ub.register_client(
     access_token_seconds => 60
 );
 
--- The partner's admin page, apart from its backend (projects/partner/admin-backend, 10508; docs/features/admin.md): a
--- client of its own (its admin-frontend.auth-client-id), back to /admin/. Its tokens are for the partner's API. Not
--- trusted either: consent is per client, so a user is asked once for this client, apart from the partner's (allowing or
--- taking back one leaves the other as it is).
-SELECT ub.register_client(
-    'partner-admin',
-    'Partner Rewards admin',
-    ARRAY['http://localhost:10508/admin/'],
-    ARRAY['http://localhost:10508/admin/'],
-    'http://localhost:10501',
-    trusted => false
-);
-
 -- The partner's admin, for the E2E tests: made one by the partner's own seed, which knows this id. Log in as
 -- partner.admin@accounts.localhost with the company admin's password, correct-horse-battery.
 WITH made AS (

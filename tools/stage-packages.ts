@@ -1,9 +1,9 @@
 /**
  * Builds every npm package of Unobase, released together with one version, into dist-packages/, ready for `npm publish`
  * (docs/get-started/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the features, the framework
- * adapters), the admin (@unobase/admin-backend), @unobase/cli and the Nx plugin (@unobase/nx). The backend's source package.json files point at the
+ * adapters), @unobase/cli and the Nx plugin (@unobase/nx). The backend's source package.json files point at the
  * TypeScript, which Node runs in this repository but not from node_modules: those packages get the compiled JavaScript,
- * and core the framework's SQL, openapi the framework's spec, admin the admin frontend's build. The client's
+ * and core the framework's SQL, openapi the framework's spec. The client's
  * package.json is the published one already.
  *
  *   node tools/stage-packages.ts          # dist-packages/<package>
@@ -38,16 +38,14 @@ const PACKAGES = [
   'express',
   'fastify',
   'nestjs',
-  'admin-backend',
   'cli',
   'nx',
 ] as const;
 
 type Name = (typeof PACKAGES)[number];
 
-/** A package's folder: framework/packages/<name>, or framework/apps/<name> for the framework's app. */
-const relativeDir = (name: Name) =>
-  name === 'admin-backend' ? `framework/apps/${name}` : `framework/packages/${name}`;
+/** A package's folder. */
+const relativeDir = (name: Name) => `framework/packages/${name}`;
 const dirOf = (name: Name) => join(ROOT, relativeDir(name));
 
 /** What each package has besides its compiled JavaScript: [from the repository, to the package]. */
@@ -62,13 +60,10 @@ const EXTRAS: Partial<Record<Name, [string, string][]>> = {
   openapi: [[join(dirOf('openapi'), 'spec'), 'spec']],
   // The init generator's options (nx add @unobase/nx runs it); generators.json is written by stage(), pointing at dist/.
   nx: [[join(dirOf('nx'), 'generators'), 'generators']],
-  // The admin frontend's build (nx build admin-frontend, below), which the admin feature serves at /admin/.
-  admin: [[join(ROOT, 'framework', 'packages', 'admin', 'app'), 'app']],
 };
 
 const KEYWORDS: Partial<Record<Name, string[]>> = {
   cli: ['cli', 'migrations'],
-  'admin-backend': ['admin'],
   nx: ['nx', 'nx-plugin'],
 };
 
@@ -117,20 +112,10 @@ function build(name: Name): void {
   if (result.status !== 0) throw new Error(`The build of ${relativeDir(name)} failed`);
 }
 
-/** The admin frontend, into framework/packages/admin/app: Nx and Angular, through a shell (npx.cmd on Windows). */
-function buildAdminFrontend(): void {
-  const result = spawnSync('npx nx build admin-frontend --output-style=static', {
-    cwd: ROOT,
-    stdio: 'inherit',
-    shell: true,
-  });
-  if (result.status !== 0) throw new Error('The build of framework/apps/admin-frontend failed');
-}
-
 /**
  * The released dependencies: the other @unobase packages, from this version on (`^`). They are upgraded together
  * (docs/get-started/backend.md, "Upgrading"). The libraries a package uses are peer dependencies: their versions are
- * the builder's (same page, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
+ * the builder's (same page, "Versions"). The CLI, a command, has its own: the ones tested here (the root's).
  */
 function dependencies(deps: Record<string, string> = {}): Record<string, string> {
   return Object.fromEntries(
@@ -182,16 +167,14 @@ function stage(name: Name): string {
   const manifest =
     name === 'cli'
       ? { ...rest, bin: { unobase: './dist/main.js' } }
-      : name === 'admin-backend'
-        ? { ...rest, bin: { 'unobase-admin-backend': './dist/main.js' } }
-        : {
-            ...rest,
-            exports: {
-              './package.json': './package.json',
-              '.': { types: './dist/index.d.ts', default: './dist/index.js' },
-              ...Object.fromEntries(entries.map(([path, source]) => [path, built(source)])),
-            },
-          };
+      : {
+          ...rest,
+          exports: {
+            './package.json': './package.json',
+            '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+            ...Object.fromEntries(entries.map(([path, source]) => [path, built(source)])),
+          },
+        };
   // The Nx plugin's generators, from their source (./src/generators/init.ts) to what is built (./dist/generators/init.js).
   const generators = name === 'nx' ? ['generators.json'] : [];
   if (name === 'nx') {
@@ -221,7 +204,6 @@ function stage(name: Name): string {
 }
 
 rmSync(OUT, { recursive: true, force: true });
-buildAdminFrontend();
 const staged: string[] = [];
 for (const name of PACKAGES) {
   build(name);

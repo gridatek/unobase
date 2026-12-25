@@ -10,6 +10,8 @@ trusted. Each user allows it first, on the consent page there, and can take that
 - **Its SQL**: each user's wishlist, their own only (`unobase/db/migrations`, `unobase/db/functions`).
 - **Its page** (`frontend/`): log in (the consent page the first time), the wishlist, and the user's roles here, whatever
   they are in the company's own apps.
+- **Its admin routes** (`/api/admin`, docs/features/admin.md): its own admin, `partner.admin@accounts.localhost` on this
+  machine, gives its users their roles here. No page for it: the tests call them.
 - **No back-channel logout**: another company's app may not offer one. Logged out on the login server, or its access
   taken back, the partner keeps its access token until it expires: 1 minute, registered so on accounts
   (`access_token_seconds`, docs/auth/login-server.md).

@@ -1,6 +1,6 @@
 # @unobase/admin
 
-The admin of a project: the admin frontend at `/admin/` (its build is in this package) and its API at `/api/admin/`, for a logged-in user with the `admin` role; in dev mode on the developer's machine (the `local` environment, from this machine, not through a proxy), without logging in. With the auth feature; `admin({ page: false })` for the API only. Or run it apart from your backend: `npx unobase admin`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+The admin API of a project, at `/api/admin/`: its users and their roles, jobs, emails, schedules and files, for a logged-in user with the `admin` role. With the auth feature, Better Auth's admin endpoints too (`/api/auth/admin/*`). Routes only: the pages are your app's, as in the [Angular example](https://github.com/gridatek/unobase/tree/main/projects/angular). A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { serve } from '@hono/node-server';

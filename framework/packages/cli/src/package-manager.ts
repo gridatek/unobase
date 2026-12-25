@@ -64,11 +64,11 @@ function declaredIn(dir: string): PackageManager | null {
   return null;
 }
 
-type CommandName = 'install' | 'frozen' | 'execute' | 'execute-local' | 'run' | 'add';
+type CommandName = 'install' | 'frozen' | 'execute-local' | 'run' | 'add';
 
 /**
- * A command line for this package manager: `install` is `pnpm install`, `execute-local` (a project's bin) `pnpm exec`,
- * `execute` (a package from npm) `pnpm dlx`. Yarn is Yarn 2 and later; Bun's are `bun install`, `bun x`.
+ * A command line for this package manager: `install` is `pnpm install`, `execute-local` (a project's bin) `pnpm exec`.
+ * Yarn is Yarn 2 and later; Bun's are `bun install`, `bun x`.
  */
 export function command(pm: PackageManager, name: CommandName, args: string[] = []): string {
   const resolved = resolveCommand(pm.name === 'yarn' ? 'yarn@berry' : pm.name, name, args);

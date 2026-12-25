@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../../dist/out-tsc/angular-frontend",
+    "types": []
+  },
+  "include": ["src/**/*.ts"],
+  "references": [{ "path": "../../../framework/packages/client/tsconfig.lib.json" }]
+}

@@ -17,15 +17,14 @@ Unobase is the PostgreSQL-first backend framework for Node.js. PostgreSQL functi
 
 ## What the framework provides
 
-Three kinds of things, with different owners:
+Two kinds of things, with different owners:
 
 | Kind | What | Who changes it |
 |---|---|---|
 | **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-with-an-adapter-per-framework)), the framework's SQL, the `unobase` CLI and its Nx plugin (`@unobase/nx`) | We do, through new versions |
-| **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](../features/admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
 | **The builder's code** | Their backend and frontend, in their stack (the backend on the libraries, [backend.md](../get-started/backend.md#your-backend)), and the project's `unobase/` (`unobase.yaml`, `db/`), which `unobase init` starts once | The builder: we never update it |
 
-The framework generates no backend and no frontend: the builder's stack is theirs ([cli.md](../get-started/cli.md#starting-a-project)).
+The framework generates no backend and no frontend, and has no page of its own: the builder's stack is theirs ([cli.md](../get-started/cli.md#starting-a-project)).
 
 ## The backend: split into packages, with an adapter per framework
 
@@ -43,10 +42,10 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/api/openapi.json`, `/api/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
-| `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](../features/admin.md)) | |
+| `@unobase/admin` | The admin API ([admin.md](../features/admin.md)) | |
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
-- **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
+- **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`.
 - **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createUnobase({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.storage`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `FeatureContext` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some features still has all of it: unused tables cost nothing.
@@ -111,7 +110,7 @@ unobase/                           (Nx workspace)
 ├── nx.json
 ├── package.json
 ├── framework/                      ← the framework itself
-│   ├── packages/                   (the libraries, each an npm package: we update them through new versions)
+│   └── packages/                   (the libraries, each an npm package: we update them through new versions)
 │   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, createUnobase() with the features, see backend.md)
 │   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
 │   │   │                           (the backend's features: @unobase/auth, … — see above)
@@ -121,15 +120,13 @@ unobase/                           (Nx workspace)
 │   │   ├── cli/                    (the unobase command: @unobase/cli — see cli.md)
 │   │   ├── nx/                     (the Nx plugin: @unobase/nx — see cli.md)
 │   │   └── testing/                (the tests' helpers: @unobase/testing, never published)
-│   └── apps/                       (the working apps the framework provides, optional for each project)
-│       ├── admin-frontend/         (the admin page — see admin.md)
-│       └── admin-backend/          (its own backend: the admin feature on a project's database, in Hono)
 └── projects/                       ← projects built with the framework
     ├── demo/                       (the example of every feature — see below)
     ├── accounts/ shop/ helpdesk/ partner/
     │                               (a company's apps: one login server, its apps, an app of another company)
     ├── company-e2e/                (their E2E tests)
-    └── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
+    ├── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
+    └── angular/                    (an Angular app with admin pages of its own, made with semantic components)
 ```
 
 - **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).
@@ -153,9 +150,9 @@ Only `backend` is code: `unobase/db/`, the schema rules, passing the user to Pos
 - It gets **no shortcuts or special access**: it uses the framework the same way an outside project would.
 - It also uses the framework's admin, like every project.
 
-### Admin: working apps, one admin per project
+### Admin: routes, one admin per project
 
-There is **no central admin** for all projects. The admin is made of **working apps** the framework provides (`admin-frontend`, `admin-backend`): a project may run them, on its own database, and gets **its own admin**, managing only that project. They are not generated into the project. See [admin.md](../features/admin.md).
+There is **no central admin** for all projects, and no page in the framework. The admin feature gives a project's backend the routes; the pages are the project's own, managing only that project. See [admin.md](../features/admin.md).
 
 ## Project structure
 

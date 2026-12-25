@@ -176,10 +176,10 @@ export class HomePage {
       link: { label: 'Configure environments', href: docs('get-started/configuration'), fragment: 'environments' },
     },
     {
-      title: 'Admin dashboard',
-      text: 'Find a user, grant a role or check a delivery error. Retry a failed job or email directly from the dashboard.',
+      title: 'Admin routes',
+      text: 'Find a user, grant a role, check a delivery error or retry a failed job, from admin pages of your own. An Angular example to copy.',
       icon: 'dashboard',
-      link: { label: 'Set up the admin app', href: docs('features/admin'), fragment: 'running-it' },
+      link: { label: 'Build your admin pages', href: docs('features/admin'), fragment: 'the-pages' },
     },
   ];
 

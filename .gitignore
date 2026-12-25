@@ -1,8 +1,6 @@
 # Compiled output
 dist
 dist-packages
-# The admin frontend's build, served by the admin feature (nx build admin-frontend; in the published package)
-framework/packages/admin/app
 *.tsbuildinfo
 tmp
 out-tsc
@@ -52,9 +50,8 @@ Thumbs.db
 # Screenshots pasted into the working folder (e.g. for Claude Code)
 /img.png
 
-# Written by unobase backend-config (nx serve writes it first); --admin, the admin backend's
+# Written by unobase backend-config (nx serve writes it first)
 projects/*/backend/config.yaml
-projects/*/admin-backend/config.yaml
 
 # The example projects' config.json: written by unobase frontend-config (nx serve and nx build run it first)
 projects/*/frontend/public/config.json

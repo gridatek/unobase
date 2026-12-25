@@ -1,0 +1,54 @@
+{
+  "name": "angular-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/angular/backend/src",
+  "tags": ["project:angular", "type:backend"],
+  "implicitDependencies": [
+    "core",
+    "auth",
+    "rpc",
+    "storage",
+    "jobs",
+    "email",
+    "openapi",
+    "admin",
+    "hono",
+    "angular-unobase"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/angular/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["angular-unobase:backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/angular/backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["angular-unobase:up", "angular-unobase:backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/angular/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

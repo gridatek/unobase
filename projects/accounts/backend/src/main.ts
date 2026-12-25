@@ -1,6 +1,6 @@
 /**
  * The accounts backend: Hono, with the Unobase features it uses, plus the project's own routes
- * (docs/get-started/backend.md). Features: auth, rpc, storage, realtime, jobs, email, openapi. Each is an npm package, @unobase/<feature>: add or remove one
+ * (docs/get-started/backend.md). Features: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<feature>: add or remove one
  * here and in package.json. Run: npx nx dev accounts-backend (unobase up, then this backend in dev mode)
  */
 import { createServer } from 'node:http';
@@ -15,6 +15,7 @@ import { realtime } from '@unobase/realtime';
 import { jobs } from '@unobase/jobs';
 import { email } from '@unobase/email';
 import { openapi } from '@unobase/openapi';
+import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const app = new Hono();
@@ -26,7 +27,7 @@ const unobase = await mountUnobase(app, {
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
-  features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi()],
+  features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 
 // Errors and unknown paths of the project's routes as the framework's JSON.

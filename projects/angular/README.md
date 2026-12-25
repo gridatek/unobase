@@ -1,0 +1,36 @@
+# angular
+
+An Angular app on Unobase, with **admin pages of its own**, made with
+[semantic components](https://www.semantic-components.com). An example project: copy what you need into your app.
+
+- **Its accounts** (`frontend/src/app/account/`): sign up, log in, a forgotten password, with
+  [Better Auth's own client](../../docs/get-started/client.md#logging-in-better-auths-client).
+- **Its admin pages** at `/admin`, for the `admin` role (`frontend/src/app/admin/`): on this machine, log in as
+  `admin@angular.localhost`, password `correct-horse-battery`.
+  - **Users:** search, create, ban, make an admin, end a session, set a password, act as them, delete: Better Auth's admin
+    endpoints.
+  - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)).
+  - The backend has the `admin()` feature: the endpoints. It checks each call; the frontend only hides the pages from the others, who never load them.
+- **Each user's notes and files:** SQL functions and a table's policies (`unobase/db`), and the
+  [storage](../../docs/features/storage.md).
+- **A nightly job** deletes the accounts never confirmed after 30 days (`unobase/db/functions/R__2_020_unconfirmed_accounts.sql`).
+- **One address:** the frontend's dev server forwards `/api` to the backend (`frontend/proxy.conf.json`).
+
+Not in it: two-factor, passkeys and a settings page (`projects/react` has them).
+
+## Run it
+
+```bash
+npx nx dev angular-backend     # the services in Docker, the migrations, then the backend
+npx nx serve angular-frontend  # the frontend, in another terminal
+```
+
+- The page: http://localhost:10700
+- API: http://localhost:10701, its documentation at http://localhost:10700/api/docs
+- The emails (Mailpit): http://localhost:10705
+
+Its browser tests, with both running:
+
+```bash
+E2E_MAILPIT_URL=http://localhost:10705 npx nx run angular-e2e:e2e
+```

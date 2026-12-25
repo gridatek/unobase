@@ -7,9 +7,6 @@
       "path": "./framework/packages/client"
     },
     {
-      "path": "./framework/apps/admin-frontend"
-    },
-    {
       "path": "./projects/demo/frontend"
     },
     {

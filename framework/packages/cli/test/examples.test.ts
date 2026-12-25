@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
 
 import { environmentSettings, placeholders, type ProjectFile, readProjectFile } from '@unobase/core/settings';
 
 const PROJECTS = resolve(import.meta.dirname, '../../../../projects');
 
 /** The example projects, and their variables' prefix. */
-const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react'].map((name) => ({
+const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react', 'angular'].map((name) => ({
   name,
   prefix: name.toUpperCase(),
   file: readProjectFile(resolve(PROJECTS, name, 'unobase', 'unobase.yaml')),
@@ -78,34 +77,6 @@ test("the examples' email, deployed: a real SMTP server, every value from its va
   }
 });
 
-const ADMIN_FRONTEND = resolve(import.meta.dirname, '../../../apps/admin-frontend');
-const ADMIN_BACKEND = resolve(import.meta.dirname, '../../../apps/admin-backend');
-
-/** The admin page's dev server forwards to this address (proxy.conf.mjs), run as `nx serve admin-frontend -c <c>`. */
-async function proxyTarget(configuration: string | undefined): Promise<string> {
-  if (configuration === undefined) delete process.env['NX_TASK_TARGET_CONFIGURATION'];
-  else process.env['NX_TASK_TARGET_CONFIGURATION'] = configuration;
-  const url = `${pathToFileURL(join(ADMIN_FRONTEND, 'proxy.conf.mjs')).href}?${configuration}`;
-  const proxy = (await import(url)).default as Record<string, { target: string }>;
-  return proxy['/api']!.target;
-}
-
-test("the admin page's dev server: nx serve admin-frontend -c <example>, at that project's admin (no variable)", async () => {
-  const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
-  const page = json(join(ADMIN_FRONTEND, 'project.json')).targets.serve.configurations;
-  const backend = json(join(ADMIN_BACKEND, 'project.json')).targets.serve.configurations;
-  for (const { name, file } of EXAMPLES) {
-    // The page and the admin backend it starts (the same configuration), in the project's Unobase folder.
-    assert.ok(page[name], `admin-frontend:serve:${name}`);
-    assert.equal(backend[name]?.cwd, `projects/${name}/unobase`, `admin-backend:serve:${name}`);
-    const admin = environmentSettings(file, 'local', {})['admin-backend.url'];
-    assert.equal(await proxyTarget(name), admin, name);
-  }
-  // By default, and with Angular's own configurations: the demo's.
-  assert.equal(await proxyTarget(undefined), 'http://localhost:10108');
-  assert.equal(await proxyTarget('development'), 'http://localhost:10108');
-});
-
 test("the examples' local CORS: their frontend allowed by itself (frontend.url), no cors-origins written", () => {
   for (const { name } of EXAMPLES) {
     for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
@@ -116,7 +87,7 @@ test("the examples' local CORS: their frontend allowed by itself (frontend.url),
 });
 
 test("the examples with accounts of their own: no limits per address on this machine, on elsewhere", () => {
-  for (const name of ['accounts', 'demo', 'react']) {
+  for (const name of ['accounts', 'demo', 'react', 'angular']) {
     const local = readFileSync(join(PROJECTS, name, 'unobase', 'unobase-local.yaml'), 'utf8');
     assert.match(local, /^  rate-limit:[^\n]*\n    enabled: false\b/m, name);
     assert.match(readFileSync(join(PROJECTS, name, 'unobase', 'unobase.yaml'), 'utf8'), /^  rate-limit:[^\n]*\n    enabled: true\n    login: \d+[^\n]*\n    signup: \d+[^\n]*\n    authorize: \d+[^\n]*\n    token: \d+[^\n]*\n    userinfo: \d+/m, name);

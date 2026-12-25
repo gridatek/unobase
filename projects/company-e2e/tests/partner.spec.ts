@@ -1,6 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
-import { ACCOUNTS, ADMIN, PARTNER, partnerLogin, shopLogin, uniqueEmail } from './apps';
+import { ACCOUNTS, ADMIN, PARTNER, PARTNER_ADMIN_USER, partnerLogin, shopLogin, uniqueEmail } from './apps';
+
+/** The partner's admin routes (docs/features/admin.md), called with the token of the user logged in on its page. */
+async function adminRoutes(page: Page) {
+  const { backendUrl } = (await (await page.request.get(`${PARTNER}/config.json`)).json()) as { backendUrl: string };
+  const sent = page.waitForRequest(
+    async (request) => request.url().startsWith(`${backendUrl}/api/`) && 'authorization' in (await request.allHeaders()),
+  );
+  await page.reload();
+  const headers = { Authorization: (await (await sent).allHeaders())['authorization']! };
+  return {
+    get: (path: string) => page.request.get(`${backendUrl}/api/admin/${path}`, { headers }),
+    post: (path: string, data: unknown) => page.request.post(`${backendUrl}/api/admin/${path}`, { headers, data }),
+  };
+}
 
 test("an app of another company asks first: refused, allowed, then remembered; it gets the address, and gives its own role", async ({
   page,
@@ -31,14 +45,27 @@ test("the company's admin, an admin in the shop, isn't one at the partner: each 
 }) => {
   await shopLogin(page, ADMIN);
   await expect(page.getByTestId('admin')).toBeVisible();
-  // The admin may have allowed the partner in an earlier run: the consent page only if not.
-  await page.goto(PARTNER);
-  await page.getByTestId('login').click();
-  const consent = page.getByTestId('consent');
-  await expect(consent.or(page.getByTestId('current-user'))).toBeVisible();
-  if (await consent.isVisible()) await page.getByTestId('consent-allow').click();
-  await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
+  await partnerLogin(page, ADMIN, { allow: 'if-asked' });
   await expect(page.getByTestId('roles')).toHaveText('user');
+  expect((await (await adminRoutes(page)).get('overview')).status()).toBe(403);
+});
+
+test("the partner's admin gives a user a role: theirs at the partner at once, without logging in again", async ({
+  browser,
+}) => {
+  const email = uniqueEmail();
+  const user = await (await browser.newContext()).newPage();
+  await partnerLogin(user, email, { signup: true, allow: true });
+  await expect(user.getByTestId('roles')).toHaveText('user');
+
+  const page = await (await browser.newContext()).newPage();
+  await partnerLogin(page, PARTNER_ADMIN_USER, { allow: 'if-asked' });
+  const admin = await adminRoutes(page);
+  const [found] = (await (await admin.get(`users?search=${encodeURIComponent(email)}`)).json()) as { id: string }[];
+  expect((await admin.post(`users/${found!.id}/roles`, { role: 'moderator', granted: true })).status()).toBe(204);
+
+  await user.reload();
+  await expect(user.getByTestId('roles')).toHaveText('moderator, user');
 });
 
 test("taking access back on the login server: only the other companies' apps are listed, and the partner asks again", async ({

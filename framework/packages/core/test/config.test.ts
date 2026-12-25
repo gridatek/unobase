@@ -84,7 +84,7 @@ test('dev mode outside the local environment (debugging): allowed, with a warnin
   assert.equal(
     devModeWarning(staging),
     'dev mode is on in staging: error details and the API docs are public. Turn it off when you are done ' +
-      '(UB_DEV_MODE=false). The admin still needs a login here.',
+      '(UB_DEV_MODE=false).',
   );
   assert.equal(devModeWarning(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' })), null, 'local');
   assert.equal(devModeWarning(loadConfig({ ...REQUIRED, UB_ENV: 'staging' })), null, 'off');
@@ -726,32 +726,6 @@ test('frontend.url on another origin than backend.url may call the API (CORS): n
   );
   // The same origin (the platform routes the API paths to the backend): nothing to allow.
   assert.deepEqual(loadConfig(REQUIRED).cors.origins, []);
-});
-
-test('admin-frontend: the admin page on its own origin may call the API (CORS); its own client at the login server', () => {
-  const config = loadConfig({
-    ...REQUIRED,
-    'cors-origins': 'https://shop.example.com',
-    'admin-frontend.url': 'https://admin-page.example.com/admin/',
-    'admin-frontend.auth-client-id': 'shop-admin',
-  });
-  assert.deepEqual(config.cors.origins, ['https://shop.example.com', 'https://admin-page.example.com']);
-  assert.deepEqual(config.adminFrontend, { url: 'https://admin-page.example.com/admin/', authClientId: 'shop-admin' });
-  // Not set: the page at its backend, the backend's client.
-  const plain = loadConfig(REQUIRED);
-  assert.deepEqual(plain.cors.origins, []);
-  assert.deepEqual(plain.adminFrontend, { url: '', authClientId: '' });
-  // On the backend's own origin: nothing to allow.
-  const same = loadConfig({ ...REQUIRED, 'admin-frontend.url': `${REQUIRED['backend.url']}/admin/` });
-  assert.deepEqual(same.cors.origins, []);
-  assert.throws(
-    () => loadConfig({ ...REQUIRED, 'admin-frontend.url': 'admin.example.com' }),
-    (e: unknown) =>
-      e instanceof ConfigError &&
-      e.problems.includes(
-        'admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: admin.example.com',
-      ),
-  );
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {

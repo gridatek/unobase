@@ -1,12 +1,10 @@
 /**
- * The admin API (docs/features/admin.md): a user with the admin role; in dev mode, this machine without logging in. Needs Docker.
+ * The admin API (docs/features/admin.md): for a logged-in user with the admin role, in dev mode too. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { networkInterfaces } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -14,26 +12,26 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 import { parse } from 'yaml';
 
-import { isLoopback } from '../../admin/src/routes.ts';
+import { FakeOidcProvider } from '../../auth/test/fake-oidc.ts';
 
 let db: Database;
-let dev: RunningServer;
-let prod: RunningServer;
+let server: RunningServer;
+/** The token of a user with the admin role. */
+let admin: string;
 
 before(async () => {
   db = await startDatabase();
-  // No job worker: the jobs stay as the tests leave them.
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'jobs.concurrency': '0' } });
-  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', 'jobs.concurrency': '0' } });
+  // No job worker: the jobs stay as the tests leave them. Dev mode opens nothing here.
+  server = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'jobs.concurrency': '0' } });
+  const { id, token } = await signup();
+  await db.owner`SELECT ub.grant_role(${id}::uuid, 'admin')`;
+  admin = token;
 });
 
 after(async () => {
-  await dev?.close();
-  await prod?.close();
+  await server?.close();
   await db?.stop();
 });
-
-const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
 
 /**
  * The framework's spec (framework/packages/openapi/spec/openapi.yaml): every admin API answer in these tests is checked
@@ -69,18 +67,17 @@ async function followsSpec(method: string, path: string, response: Response): Pr
   assert.ok(check(await response.clone().json()), `${where}: ${ajv.errorsText(check.errors, { dataVar: 'body' })}`);
 }
 
-/** fetch, its admin API answers checked against the spec. */
-async function checkedFetch(target: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(target, init);
-  await followsSpec(init.method ?? 'GET', new URL(target).pathname, response);
-  return response;
-}
-
-async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  return checkedFetch(url(dev, path), {
+/** A call by the holder of this token (null: not logged in), its admin API answers checked against the spec. */
+async function call(path: string, init: RequestInit = {}, token: string | null = admin, at = server): Promise<Response> {
+  const response = await fetch(`http://localhost:${at.port}${path}`, {
     ...init,
-    headers: init.body ? { 'Content-Type': 'application/json' } : {},
+    headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
+  await followsSpec(init.method ?? 'GET', path.split('?')[0]!, response);
+  return response;
 }
 
 async function json<T = any>(path: string): Promise<T> {
@@ -89,96 +86,28 @@ async function json<T = any>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function signup(): Promise<{ id: string; email: string }> {
+async function signup(): Promise<{ id: string; email: string; token: string }> {
   const email = `admin-${randomUUID()}@example.com`;
-  const response = await call('/api/auth/sign-up/email', {
-    method: 'POST',
-    body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
-  });
+  const body = JSON.stringify({ email, password: 'correct-horse-battery', name: '' });
+  const response = await call('/api/auth/sign-up/email', { method: 'POST', body }, null);
   assert.equal(response.status, 200);
-  const body = (await response.json()) as { user: { id: string } };
-  return { id: body.user.id, email };
+  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
+  return { id: user.id, email, token };
 }
 
-test('outside dev mode: a logged-in user with the admin role; in dev mode, this machine without logging in', async () => {
-  const paths = [
-    '/api/admin/overview',
-    '/api/admin/users',
-    '/api/admin/jobs',
-    '/api/admin/schedules',
-    '/api/admin/files',
-  ];
-  // A user of the project, logged in on the backend outside dev mode.
-  const email = `staff-${randomUUID()}@example.com`;
-  const signedUp = await checkedFetch(url(prod, '/api/auth/sign-up/email'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
-  });
-  assert.equal(signedUp.status, 200);
-  const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
-  const as = (path: string) => checkedFetch(url(prod, path), { headers: { Authorization: `Bearer ${token}` } });
-
+test('for a logged-in user with the admin role: in dev mode, from this machine, too', async () => {
+  const { id, token } = await signup();
+  const paths = ['overview', 'users', 'jobs', 'schedules', 'files'].map((name) => `/api/admin/${name}`);
   for (const path of paths) {
-    assert.equal((await checkedFetch(url(prod, path))).status, 401, `${path}, not logged in`);
-    assert.equal((await as(path)).status, 403, `${path}, without the admin role`);
-    assert.equal((await call(path)).status, 200, `${path}, dev mode from this machine`);
+    assert.equal((await call(path, {}, null)).status, 401, `${path}, not logged in`);
+    assert.equal((await call(path, {}, token)).status, 403, `${path}, without the admin role`);
   }
-  await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'admin')`;
-  for (const path of paths) assert.equal((await as(path)).status, 200, `${path}, with the admin role`);
+  await db.owner`SELECT ub.grant_role(${id}::uuid, 'admin')`;
+  for (const path of paths) assert.equal((await call(path, {}, token)).status, 200, `${path}, with the admin role`);
 });
 
-test('dev mode, through a proxy on this machine: a login, as from anywhere else', async () => {
-  // The proxy (Caddy, nginx) reaches the backend from this machine; the browser is wherever the header says.
-  for (const headers of [
-    { 'X-Forwarded-For': '203.0.113.9' },
-    { Forwarded: 'for=203.0.113.9' },
-    { 'X-Real-IP': '203.0.113.9' },
-  ] as Record<string, string>[]) {
-    const response = await checkedFetch(url(dev, '/api/admin/overview'), { headers });
-    assert.equal(response.status, 401, JSON.stringify(headers));
-  }
-});
-
-test('dev mode, without logging in: from this machine by its loopback addresses, not by its network address', async (t) => {
-  const path = '/api/admin/schedules';
-  for (const host of ['127.0.0.1', '[::1]']) {
-    assert.equal((await checkedFetch(`http://${host}:${dev.port}${path}`)).status, 200, host);
-  }
-  // As another machine's request: the backend sees a network address.
-  const network = Object.values(networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
-    .find((address) => address.family === 'IPv4' && !address.internal);
-  if (!network) {
-    // Offline. Not in CI: the check must not disappear there.
-    assert.ok(!process.env.CI, 'no network address in CI');
-    t.skip('this machine has no network address');
-    return;
-  }
-  assert.equal((await checkedFetch(`http://${network.address}:${dev.port}${path}`)).status, 401);
-});
-
-test('dev mode outside the local environment (debugging in production): a login, from this machine too', async () => {
-  // An environment of the project's own has its seeds folder.
-  const folder = db.copyDb();
-  mkdirSync(join(folder, 'seeds', 'qa-eu'));
-  for (const environment of ['staging', 'production', 'qa-eu']) {
-    const server = await start({
-      env: { ...db.env(), UB_DEV_MODE: 'true', UB_ENV: environment, 'db.location': folder, 'jobs.concurrency': '0' },
-    });
-    try {
-      assert.equal((await checkedFetch(url(server, '/api/admin/schedules'))).status, 401, environment);
-    } finally {
-      await server.close();
-    }
-  }
-});
-
-test('from this machine only', () => {
-  for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.1.1']) assert.ok(isLoopback(address), address);
-  for (const address of [undefined, '', '10.0.0.2', '192.168.1.4', '::ffff:10.0.0.2', 'fe80::1']) {
-    assert.ok(!isLoopback(address), String(address));
-  }
+test('routes only: no page at /admin', async () => {
+  for (const path of ['/admin', '/admin/', '/admin/users']) assert.equal((await call(path)).status, 404, path);
 });
 
 test('overview: the counts and the versions', async () => {
@@ -237,26 +166,31 @@ test("users: one of external mode has roles here too, or null when the login ser
   const [found] = await json(path);
   assert.deepEqual([found.external, found.roles], [true, ['user']]);
 
-  const issuer = createServer((_, response) => response.end(JSON.stringify({ issuer: 'here', jwks_uri: 'here/keys' })));
-  await new Promise<void>((done) => issuer.listen(0, done));
-  const external = await start({
-    env: {
-      ...db.env(),
-      UB_DEV_MODE: 'true',
-      'jobs.concurrency': '0',
-      'auth.mode': 'external',
-      'auth.external.issuer': `http://localhost:${(issuer.address() as { port: number }).port}`,
-      'auth.external.audience': 'api',
-      'auth.external.client-id': 'web',
-      'auth.external.scope': 'openid',
-      'auth.external.roles-claim': 'groups',
-    },
-  }).finally(() => issuer.close());
+  const provider = new FakeOidcProvider();
+  await provider.start();
   try {
-    const [inTokens] = (await (await checkedFetch(url(external, path))).json()) as { roles: unknown }[];
-    assert.equal(inTokens!.roles, null);
+    const external = await start({
+      env: {
+        ...db.env(),
+        'jobs.concurrency': '0',
+        'auth.mode': 'external',
+        'auth.external.issuer': provider.issuer,
+        'auth.external.audience': 'api',
+        'auth.external.client-id': 'web',
+        'auth.external.scope': 'openid',
+        'auth.external.roles-claim': 'groups',
+      },
+    });
+    try {
+      const sub = randomUUID();
+      const claims = { sub, aud: 'api', email: `${sub}@example.com`, email_verified: true, groups: ['admin'] };
+      const [inTokens] = (await (await call(path, {}, provider.accessToken(claims), external)).json()) as { roles: unknown }[];
+      assert.equal(inTokens!.roles, null);
+    } finally {
+      await external.close();
+    }
   } finally {
-    await external.close();
+    await provider.stop();
   }
 });
 

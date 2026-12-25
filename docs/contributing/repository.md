@@ -22,9 +22,6 @@ framework/
   │   ├── cli/                   The unobase command (@unobase/cli): start, run and grow a project's unobase/ folder
   │   ├── nx/                    The Nx plugin (@unobase/nx)
   │   └── testing/               The framework's test helpers (@unobase/testing, never published)
-  └── apps/                      The working apps the framework provides, optional for each project
-      ├── admin-frontend/        The admin app (docs/features/admin.md)
-      └── admin-backend/         Its own backend: the admin feature on a project's database (Hono)
 projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
   ├── unobase/                    Unobase configuration and SQL in one Nx project:
   │   ├── db/                    the project's SQL: migrations (with their policies), functions, seeds
@@ -41,6 +38,7 @@ projects/helpdesk/               Another app logging in on accounts: tickets, li
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
 projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged
+projects/angular/                An Angular app with admin pages of its own, made with semantic components
 website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 
@@ -51,8 +49,9 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **TypeScript:** builds and typechecks every project, its tests too.
 - **Backend:** every project's unit tests, and integration tests (the migration checksums, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
-- **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given on an app's admin page, back-channel logout.
+- **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout.
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
+- **Angular:** `projects/angular`, the same way: its accounts, notes, files and admin pages.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
 - **Standalone project:** the npm packages as published, from a local registry: a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 

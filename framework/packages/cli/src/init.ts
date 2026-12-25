@@ -157,7 +157,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas, flywayDownloads(options.system ?? process)),
-    // What the commands write on this machine: the uploaded files, the admin's and types' config.yaml.
+    // What the commands write on this machine: the uploaded files, the types' config.yaml.
     '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',
@@ -272,9 +272,6 @@ frontend:
 backend:
   url: http://localhost:${port(p, 0)}    # the same: the frontend forwards /api
   port: ${port(p, 1)}
-admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
-  url: http://localhost:${port(p, 8)}
-  port: ${port(p, 8)}
 db:
   host: localhost
   port: ${port(p, 2)}

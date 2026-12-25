@@ -149,45 +149,10 @@ export const SETTINGS: readonly Setting[] = [
     "How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it.",
     { values: ['docker', 'download'] },
   ),
-  // The admin page (docs/features/admin.md): served at /admin/ by the backend with the admin feature, or hosted on its own.
-  s(
-    'admin-frontend.url',
-    'string',
-    "The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin.",
-  ),
-  s(
-    'admin-frontend.config-dir',
-    'string',
-    "Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own.",
-  ),
-  s(
-    'admin-frontend.auth-client-id',
-    'string',
-    "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
-  ),
-  // The admin apart from the backend: the framework's (unobase admin) or a backend of the builder's. Unset: the admin
-  // is in the backend (its admin feature), or nowhere.
-  s(
-    'admin-backend.url',
-    'string',
-    'The admin\'s URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/.',
-    { required: written('admin-backend.port') },
-  ),
-  s('admin-backend.port', 'integer', 'The port the admin backend listens on (admin-backend.url is its public address).', {
-    required: written('admin-backend.url'),
-    ...PORT,
-  }),
-  s(
-    'admin-backend.config-dir',
-    'string',
-    "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. " +
-      'Unset: data/admin (unobase admin).',
-  ),
   s(
     'cors-origins',
     'list',
-    'Other frontends on another origin allowed to call the API with the session cookie. ' +
-      'frontend.url and admin-frontend.url are allowed already.',
+    'Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already.',
   ),
 
   s('db.host', 'string', "The database server's host.", ALWAYS),

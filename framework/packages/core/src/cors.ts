@@ -2,8 +2,8 @@ import { errorBody } from './errors.ts';
 import type { Handler } from './http/router.ts';
 
 /**
- * Cross-origin requests from the allowed origins (config.cors.origins: `cors-origins`', and `frontend.url`'s and
- * `admin-frontend.url`'s when they differ from `backend.url`'s; docs/deploy/README.md), with these rules:
+ * Cross-origin requests from the allowed origins (config.cors.origins: `cors-origins`', and `frontend.url`'s when it
+ * differs from `backend.url`'s; docs/deploy/README.md), with these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;
  * - a preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered here, before the login check: 204 with the

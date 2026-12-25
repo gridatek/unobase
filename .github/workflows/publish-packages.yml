@@ -1,7 +1,7 @@
 name: Publish the packages
 
 # Publishes every package of Unobase to npm, released together with one version (docs/get-started/cli.md, "Publishing"): the
-# client, the backend (@unobase/core, the features, the adapters), the admin (@unobase/admin-backend) and the CLI.
+# client, the backend (@unobase/core, the features, the adapters), the CLI and the Nx plugin.
 # Trigger: push a tag v<version> matching that version (every package.json has it: tools/stage-packages.ts checks):
 #   git tag v0.3.0 && git push origin v0.3.0
 # Or by hand (Actions > Publish the packages > Run workflow), on main's versions: a version already on npm is skipped,
@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 40
     env:
       # In order: each package after the ones it depends on (exactly this version of them).
-      PACKAGES: client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx
+      PACKAGES: client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs cli nx
     steps:
       - uses: actions/checkout@v7
 
@@ -83,7 +83,7 @@ jobs:
           echo "Publishing ${version}, npm tag ${tag}"
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx-plugin --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs cli nx-plugin --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -113,11 +113,8 @@ jobs:
             if (client.mode !== 'token' || client.backendUrl !== 'http://localhost:1' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
             console.log('import ok');
           "
-          # The admin frontend's build, in @unobase/admin.
-          test -f node_modules/@unobase/admin/app/index.html
           # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/database/migrations.md).
           test -f node_modules/@unobase/core/sql/migrations/V6__create_jobs.sql
-          test -f node_modules/@unobase/admin-backend/dist/main.js
           # The Nx plugin: its inferred projects, and nx add's init generator, compiled.
           node --input-type=module -e "const m = await import('@unobase/nx'); if (!Array.isArray(m.createNodes)) process.exit(1)"
           test -f node_modules/@unobase/nx/dist/generators/init.js

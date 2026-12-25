@@ -17,7 +17,7 @@ Both build an app on PostgreSQL, with users, files, realtime and functions alrea
 | **Code besides SQL** | Edge Functions (Deno) | Your backend (Node): any npm package, a debugger, long-running work |
 | **To run it yourself** | About ten services; 4 GB of memory at least, 8 GB recommended | Your backend and a PostgreSQL |
 | **Price** | Free plan; Pro from $25 a month | Free: you pay your server and your database |
-| **Dashboard** | Studio: tables, SQL editor, logs, policies | A small [admin app](../features/admin.md): users and roles, jobs, emails, files |
+| **Dashboard** | Studio: tables, SQL editor, logs, policies | [Routes](../features/admin.md) for admin pages of your own: users and roles, jobs, emails, files. An Angular example to copy |
 | **Clients** | JavaScript, Flutter, Swift, Kotlin, Python… | TypeScript; any other language over HTTP |
 
 ## How users' rows are protected

@@ -82,7 +82,7 @@ SELECT ub.disable_client('shop');      -- no more logins; its refresh tokens sto
 SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
 ```
 
-- Or on the app's own [admin page](../features/admin.md). It applies at once ([authentication.md](authentication.md#roles)).
+- Or with the app's [admin routes](../features/admin.md#the-admin-api). It applies at once ([authentication.md](authentication.md#roles)).
 - The user must have logged in to the app once: that makes their copy. A new one has the role `user`.
 
 ## Apps of other companies: the consent page

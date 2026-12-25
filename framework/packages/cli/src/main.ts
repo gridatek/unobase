@@ -8,14 +8,14 @@ import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
 import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
-import { adminConfig, backendConfig } from './backend-config.ts';
+import { backendConfig } from './backend-config.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
-import { admin, composeAny, dbReset, down, configReport, migrate, types, up } from './tasks.ts';
+import { composeAny, dbReset, down, configReport, migrate, types, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -30,22 +30,18 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   migrate               Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file),
                         at UB_ENV's database (default local), with Flyway as migrate.runner says: download (its
                         command line, downloaded once for this machine) or docker (its image: Linux on arm64)
-  admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
-                        backend and the admin frontend, at the local admin-backend.url (/admin/)
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,
                         views, enums, SQL functions and endpoints (unobase.yaml's types, or --out <file.ts>
                         --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
-  backend-config [--env <name>] [--admin]
+  backend-config [--env <name>]
                         Write the backend's config.yaml (its settings, \${…} as written) in the environment's
-                        backend.config-dir (default local); --admin: the admin backend's, at admin-backend.url, in
-                        admin-backend.config-dir (else data/admin)
-  frontend-config [--env <name>] [--admin]
+                        backend.config-dir (default local)
+  frontend-config [--env <name>]
                         Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
-                        frontend.config-dir (default local); --admin: the admin page's, hosted on its own, in
-                        admin-frontend.config-dir
+                        frontend.config-dir (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
@@ -98,7 +94,6 @@ async function main(argv: string[]): Promise<number> {
       name: { type: 'string' },
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
-      admin: { type: 'boolean', default: false },
       spec: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
@@ -135,17 +130,15 @@ async function main(argv: string[]): Promise<number> {
       types(project(), values);
       return 0;
     case 'backend-config': {
-      const file = values.admin ? adminConfig(project(), values.env) : backendConfig(project(), values.env);
+      const file = backendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }
     case 'frontend-config': {
-      const file = frontendConfig(project(), values.env, process.env, values.admin);
+      const file = frontendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }
-    case 'admin':
-      return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {
       // init <folder>: init makes no folder, it fills the one it runs in.
       if (rest.length > 0 && !(rest.length === 1 && rest[0] === '.')) {

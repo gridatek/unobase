@@ -8,9 +8,6 @@ frontend:
 backend:
   url: http://localhost:10301 # the backend: the frontend calls it directly (no proxy)
   port: 10301
-admin-backend: # unobase admin: the admin apart from the backend (deployed, it is in the backend)
-  url: http://localhost:10308
-  port: 10308
 db:
   host: localhost
   port: 10302

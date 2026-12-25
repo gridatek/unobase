@@ -9,15 +9,15 @@ const get = (...paths: string[]) => paths.map((path) => ({ method: 'GET', path }
 const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], sent = path) =>
   isPublicRoute({ method: 'GET', path, sent }, publicRoutes, () => [...get(...publicRoutes), ...others]);
 
-test("the framework's paths are under /api, but the admin page; the rest is the project's, under /api too", () => {
+test("the framework's paths are under /api; the rest is the project's, under /api too", () => {
   for (const path of [
     ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/a/b', '/api/storage/files', '/api/realtime/events'],
-    ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs', '/admin', '/admin/users'],
+    ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs'],
   ]) {
     assert.throws(() => checkPublicRoutes([path]), { problems: [`publicRoutes: "${path}" is a path of the framework`] }, path);
   }
   checkPublicRoutes(['/api', '/api/orders', '/api/authors', '/api/storage-boxes', '/api/rpc/hello']);
-  checkPublicRoutes(['/auth/sign-in', '/rpc', '/storage/files', '/realtime', '/docs', '/openapi.json', '/health']);
+  checkPublicRoutes(['/auth/sign-in', '/rpc', '/storage/files', '/realtime', '/docs', '/openapi.json', '/health', '/admin']);
 });
 
 test('a listed route is open, as it is written; :name stands for one part', () => {

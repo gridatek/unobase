@@ -29,12 +29,9 @@ services:                             # this machine's other services: local onl
   mailpit: 10105                      # its page, the emails
   mailpit-smtp: 10106                 # its SMTP server: Docker maps it, whatever email.smtp.port says
   keycloak: 10107                     # unobase compose --profile keycloak
-admin-backend:                        # unobase admin: the admin apart from the backend
-  url: http://localhost:10108
-  port: 10108
 ```
 
-**`unobase init` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the repository where `@unobase/cli` is installed: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10708).
+**`unobase init` chooses them, once:** eight ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the repository where `@unobase/cli` is installed: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10107, the next project 10200-10207. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10707).
 
 - **No clashes:** in this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
@@ -169,7 +166,6 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 | Where | How it gets the settings |
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
-| `unobase admin`, `unobase backend-config --admin` | They write the admin backend its own `config.yaml`: the project's settings at `admin-backend`'s address, in `admin-backend.config-dir`, else `data/admin/` |
 | Docker Compose (the services) | The command gives it the local values as variables |
 | A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
@@ -202,13 +198,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
-| `admin-frontend.url` |  | The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin. |
-| `admin-frontend.config-dir` |  | Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own. |
-| `admin-frontend.auth-client-id` |  | External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId. |
-| `admin-backend.url` | When admin-backend.port is written | The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. |
-| `admin-backend.port` | When admin-backend.url is written | The port the admin backend listens on (admin-backend.url is its public address). From 0 to 65535. |
-| `admin-backend.config-dir` |  | Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin). |
-| `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url and admin-frontend.url are allowed already. A list. |
+| `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already. A list. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
 | `db.name` | Yes | The database. |
@@ -356,7 +346,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 | How it runs | Dev mode | Environment |
 |---|---|---|
-| `nx run demo-backend:serve`, `nx dev demo-backend`, `unobase admin` | on (`UB_DEV_MODE=true`: the targets, the CLI) | `local` |
+| `nx run demo-backend:serve`, `nx dev demo-backend` | on (`UB_DEV_MODE=true`: the targets) | `local` |
 | CI and E2E (`tools/start-backend.sh`) | off (unset) | `local` |
 | Staging server | off | `staging` |
 | Production server | off | `production` |
@@ -368,10 +358,9 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
 | API documentation (`/api/openapi.json`, `/api/docs`) | Served ([openapi.md](../database/openapi.md)) | 404 |
-| Admin API (`/api/admin/...`, for the admin frontend) | Without a login from this machine, in the `local` environment only, never through a proxy; elsewhere, a user with the `admin` role ([admin.md](../features/admin.md)) | A user with the `admin` role |
 | The login server's `http://localhost` redirect URIs | In the `local` environment, dev mode or not | The same |
 
-Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. **Debugging a deployment:** `UB_DEV_MODE=true` works in any environment, for the error details and the API docs; the backend then warns at startup that they are public, and its shortcuts for the developer's machine (the admin without a login, the `http://localhost` redirects) stay off. Turn it off when you are done. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
+Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. **Debugging a deployment:** `UB_DEV_MODE=true` works in any environment, for the error details and the API docs; the backend then warns at startup that they are public, and its shortcuts for the developer's machine (the login server's `http://localhost` redirects) stay off. Turn it off when you are done. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
 **Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step (none in production), and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
 

@@ -151,8 +151,7 @@ jobs:
           npx unobase up
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
-          # The admin page too, which the backend serves at /admin/ (docs/features/admin.md).
-          npx nx run-many -t build -p demo-frontend,admin-frontend
+          npx nx build demo-frontend
           # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
           # Keycloak as the login provider ("Continue with Keycloak").
           node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend.url=$E2E_BACKEND_URL \
@@ -161,7 +160,7 @@ jobs:
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
           tools/start-backend.sh projects/demo
-          (BACKEND_URL=$E2E_BACKEND_URL STORAGE_URL=$E2E_STORAGE_URL PROXY_URL=http://localhost:10101 PROXY_ADMIN=true \
+          (BACKEND_URL=$E2E_BACKEND_URL STORAGE_URL=$E2E_STORAGE_URL PROXY_URL=http://localhost:10101 \
             nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10100/ && break; sleep 1; done
           # The frontend serves the deployment's config.json.
@@ -352,21 +351,15 @@ jobs:
           # The partner, an app of another company (not trusted on accounts).
           curl -fsS http://localhost:10501/api/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/api/auth","clientId":"partner","audience":"http://localhost:10501"'
 
-      - name: Build and serve the four frontends, each calling its backend; the partner's admin, apart from its backend
+      - name: Build and serve the four frontends, each calling its backend
         run: |
-          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend,admin-frontend
+          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
           for p in accounts:2 shop:3 helpdesk:4 partner:5; do
             name=${p%%:*}; n=${p##*:}
             (BACKEND_URL=http://localhost:10${n}01 \
               nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
           done
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
-          # The partner's admin backend (docs/features/admin.md, option 3), not in dev mode: its page logs in at accounts. After
-          # admin-frontend's build, which it serves at /admin/.
-          (cd projects/partner/unobase && npx unobase backend-config --admin)
-          (cd projects/partner/admin-backend && nohup node src/main.ts > "$RUNNER_TEMP/partner-admin-backend.log" 2>&1 &)
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:10508/api/health && break; sleep 1; done
-          curl -fsS http://localhost:10508/admin/ | grep -q '<app-root'
         env:
           NX_DAEMON: 'false'
 
@@ -403,10 +396,23 @@ jobs:
         if: always()
         run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
-  e2e-react:
-    name: E2E (React, Better Auth UI's own pages on Unobase's endpoints)
+  # An app in each framework: its accounts, its pages and its admin.
+  e2e-apps:
+    name: E2E (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: React, Better Auth UI's own pages on Unobase's endpoints
+            project: react
+            ports: 106
+            built: dist/projects/react/frontend
+          - name: Angular, its own admin pages on semantic components
+            project: angular
+            ports: 107
+            built: dist/projects/angular/frontend/browser
     steps:
       - uses: actions/checkout@v7
 
@@ -426,46 +432,46 @@ jobs:
 
       - name: Start its services, its backend, then its built frontend, which forwards /api to it
         run: |
-          (cd projects/react/unobase && npx unobase up)
-          UB_DEV_MODE=true tools/start-backend.sh projects/react
-          npx nx run react-frontend:build
-          (PROXY_URL=http://localhost:10601 \
-            nohup node tools/serve-frontend.ts dist/projects/react/frontend 10600 > "$RUNNER_TEMP/react-frontend.log" 2>&1 &)
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10600/ && break; sleep 1; done
+          (cd projects/${{ matrix.project }}/unobase && npx unobase up)
+          UB_DEV_MODE=true tools/start-backend.sh projects/${{ matrix.project }}
+          npx nx run ${{ matrix.project }}-frontend:build
+          (PROXY_URL=http://localhost:${{ matrix.ports }}01 \
+            nohup node tools/serve-frontend.ts ${{ matrix.built }} ${{ matrix.ports }}00 > "$RUNNER_TEMP/${{ matrix.project }}-frontend.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:${{ matrix.ports }}00/ && break; sleep 1; done
         env:
           NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the database's tables, types and functions
-        run: cd projects/react/unobase && npx unobase types --check
+        run: cd projects/${{ matrix.project }}/unobase && npx unobase types --check
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Sign up, log in, usernames, a forgotten password, two-factor, the settings, organizations, the users' admin
-        run: npx nx run react-e2e:e2e
+      - name: Its browser tests
+        run: npx nx run ${{ matrix.project }}-e2e:e2e
         env:
           CI: 'true'
           NX_DAEMON: 'false'
-          E2E_MAILPIT_URL: http://localhost:10605
+          E2E_MAILPIT_URL: http://localhost:${{ matrix.ports }}05
 
       - name: Show the logs
         if: failure()
         run: |
-          cat "$RUNNER_TEMP"/react-*.log
-          cd projects/react/unobase && npx unobase compose logs --no-color
+          cat "$RUNNER_TEMP"/${{ matrix.project }}-*.log
+          cd projects/${{ matrix.project }}/unobase && npx unobase compose logs --no-color
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-react
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Stop the services
         if: always()
-        run: cd projects/react/unobase && npx unobase db-reset
+        run: cd projects/${{ matrix.project }}/unobase && npx unobase db-reset
 
   new-project:
     name: A new project from unobase init, with a builder's backend
@@ -624,7 +630,7 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./unobase.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx; do
+          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs cli nx; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done
@@ -712,24 +718,11 @@ jobs:
           (cd unobase && npx unobase types --out ../types.ts --name AppFunctions)
           grep -q '  hello: { args' types.ts
 
-      # The admin from the packages (docs/features/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
-      - name: The admin (npx unobase admin)
-        working-directory: ${{ runner.temp }}/my-app
-        run: |
-          set -euo pipefail
-          (cd unobase && npx unobase admin > ../admin.log 2>&1 &)
-          for i in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:10108/api/health && break; sleep 2; done
-          curl -fsS http://localhost:10108/admin/ | grep -q '<app-root'
-          curl -fsS http://localhost:10108/admin/config.json | jq -e '.backendUrl == ""'
-          curl -fsS -o /dev/null -w '%{redirect_url}' http://localhost:10108/ | grep -q '/admin/$'
-          # Dev mode, from this machine: no login; the user signed up above.
-          curl -fsS http://localhost:10108/api/admin/overview | jq -e '.users.total >= 1'
-
       - name: Show the logs
         if: failure()
         working-directory: ${{ runner.temp }}/my-app
         run: |
-          cat "$RUNNER_TEMP"/*-backend.log admin.log || true
+          cat "$RUNNER_TEMP"/*-backend.log || true
           (cd unobase && npx unobase compose logs --no-color)
 
       - name: Stop it

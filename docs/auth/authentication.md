@@ -248,7 +248,7 @@ $$;
 
 App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.users.role`, Better Auth's own field (`admin,user`). A new user has one, `user`, Better Auth's default. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
 
-- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, on the [admin page](../features/admin.md#the-users) or with Better Auth's `authClient.admin.setRole`. Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
+- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, with Better Auth's `authClient.admin.setRole` ([admin.md](../features/admin.md#the-users)). Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
 
   ```sql
   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
