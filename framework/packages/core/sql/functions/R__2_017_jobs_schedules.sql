@@ -45,7 +45,7 @@ $$;
 
 -- The first time after `after` (excluded) matching a cron expression, in UTC: minute hour day-of-month month
 -- day-of-week (0 or 7 = Sunday), or @hourly, @daily, @weekly, @monthly, @yearly. As in cron, when both day fields
--- are restricted, a day matching either matches.
+-- are restricted (neither starts with *), a day matching either matches; otherwise a day must match both.
 CREATE OR REPLACE FUNCTION ub.next_run(cron text, after timestamptz)
 RETURNS timestamptz
 LANGUAGE plpgsql
@@ -59,9 +59,9 @@ DECLARE
     doms     integer[];
     months   integer[];
     dows     integer[];
-    dom_any  boolean;
-    dow_any  boolean;
-    day_ok   boolean;
+    either   boolean;
+    dom_ok   boolean;
+    dow_ok   boolean;
     t        timestamp;
     give_up  timestamp;
 BEGIN
@@ -85,8 +85,7 @@ BEGIN
     doms := ub.cron_values(f[3], 1, 31);
     months := ub.cron_values(f[4], 1, 12);
     dows := ARRAY(SELECT DISTINCT CASE WHEN d = 7 THEN 0 ELSE d END FROM unnest(ub.cron_values(f[5], 0, 7)) d);
-    dom_any := f[3] LIKE '*%';
-    dow_any := f[5] LIKE '*%';
+    either := NOT (f[3] LIKE '*%' OR f[5] LIKE '*%');
 
     t := date_trunc('minute', after AT TIME ZONE 'UTC') + interval '1 minute';
     give_up := t + interval '5 years';
@@ -95,13 +94,9 @@ BEGIN
             t := date_trunc('month', t) + interval '1 month';
             CONTINUE;
         END IF;
-        day_ok := CASE
-            WHEN dom_any AND dow_any THEN true
-            WHEN dom_any THEN CAST(extract(dow FROM t) AS integer) = ANY (dows)
-            WHEN dow_any THEN CAST(extract(day FROM t) AS integer) = ANY (doms)
-            ELSE CAST(extract(day FROM t) AS integer) = ANY (doms) OR CAST(extract(dow FROM t) AS integer) = ANY (dows)
-        END;
-        IF NOT day_ok THEN
+        dom_ok := CAST(extract(day FROM t) AS integer) = ANY (doms);
+        dow_ok := CAST(extract(dow FROM t) AS integer) = ANY (dows);
+        IF NOT (dom_ok AND dow_ok OR either AND (dom_ok OR dow_ok)) THEN
             t := date_trunc('day', t) + interval '1 day';
             CONTINUE;
         END IF;
@@ -154,7 +149,7 @@ $$;
 
 -- Called by the backends every few seconds: one job per due schedule (run as system), then its next run time.
 -- Instances never create the same run twice (SKIP LOCKED); while the previous run is pending or running, the next is
--- skipped (its unique key). Returns how many jobs were created.
+-- skipped. Returns how many jobs were created.
 CREATE OR REPLACE FUNCTION ub.enqueue_due_jobs()
 RETURNS integer
 LANGUAGE plpgsql
@@ -169,7 +164,8 @@ BEGIN
         SELECT * FROM ub.schedules WHERE next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED
     LOOP
         INSERT INTO ub.jobs (kind, payload, run_as, unique_key)
-        VALUES (due.kind, due.payload, 'system', 'schedule:' || due.name)
+        SELECT due.kind, due.payload, 'system', 'schedule:' || due.name
+        WHERE NOT EXISTS (SELECT 1 FROM ub.jobs WHERE unique_key = 'schedule:' || due.name AND status = 'running')
         ON CONFLICT DO NOTHING;
         GET DIAGNOSTICS n = ROW_COUNT;
         created := created + n;

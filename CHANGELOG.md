@@ -88,6 +88,14 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
   - **A mistake in your `ub.realtime_authorize`** (a typo in a function's name) looked like a refusal, with nothing in the log. It is an error now.
   - **A backend restarted more than once an hour** never deleted the old events. It does so when it starts too.
   - **Many messages sent at once on a socket** while the database was slow all went into the backend's memory. They wait at the client now.
+- **Jobs** ([jobs.md](docs/features/jobs.md)):
+  - **A schedule with `*/2` as its day** (`0 3 */2 * *`) ran every day.
+  - **A job in code longer than 5 minutes** was started again while it ran, then marked failed. It runs once now, however long it takes.
+  - **`unique_key` could lose the last change:** one made while the job ran enqueued nothing. Another job is enqueued now, and runs after the first ([one job per key](docs/features/jobs.md#one-job-per-key)).
+  - **A SQL handler got big numbers rounded** in its payload.
+  - **A kind without a handler** (a typo) waited with nothing in the log. The backend says it after a minute.
+  - **A backend restarted more than once an hour** never deleted the old jobs. It does so when it starts too.
+- **Emails were given up after 75 seconds** without the mail server. They are tried 12 times now, over about 2 hours and a half, and a server that doesn't answer no longer holds the other jobs for minutes.
 - **Realtime in the browser:**
   - **After a sleep or a change of network,** a page could wait for events forever. Its client connects again after a minute without anything from the backend, and gets what it missed.
   - **An error in one of your handlers** was hidden, and made the client connect again while the other handlers missed the event. It is in the console now, and changes nothing else.

@@ -24,14 +24,22 @@ PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
 | `kind` | Which handler runs it: lowercase letters, digits and `_`, starting with a letter (`^[a-z][a-z0-9_]{0,62}$`) |
 | `payload` | JSON, at most 64 KB. Keep it small: ids, not copies of rows |
 | `run_at` | Not before this time. Default: now |
-| `unique_key` | While a job with this key is pending or running, enqueuing it again does nothing and returns the existing job's id |
-| `max_attempts` | Default 5, from 1 to 100 |
+| `unique_key` | One job waits per key: enqueuing it again does nothing and returns the waiting job's id ([more](#one-job-per-key)) |
+| `max_attempts` | Default 5 (tried for about 75 seconds), from 1 to 100 |
 
 `ub.enqueue_job` returns the job's id. Requests can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
 
+### One job per key
+
+With a `unique_key`, a report changed ten times is rebuilt once, and always with the last change:
+
+- **While a job with the key waits,** no other is enqueued. The waiting one can't start before your transaction ends, so it sees your change. Another transaction that enqueues the same key waits for yours too: keep them short.
+- **While one runs,** another is enqueued: the running one may have read its data before your change. It starts when the first is finished, never beside it.
+- **If the running one fails** and another waits, it isn't retried: the newer one runs instead.
+
 ## Who the job runs as
 
-The job **runs as whoever enqueued it**, so row-level security applies as it did in the request:
+The job **runs as whoever enqueued it**, so row-level security applies to the same user:
 
 | Enqueued by | Runs as |
 |---|---|
@@ -40,6 +48,8 @@ The job **runs as whoever enqueued it**, so row-level security applies as it did
 | The application account or a migration (outside a request): schedules, backend code | The application's own account, without a user ("system") |
 
 A request can never create a system job. If the user is deleted, their pending jobs go with them.
+
+**Only the user is kept, not their session:** in a job, [`ub.two_factor()`](../auth/two-factor.md#requiring-it) is false, and in external mode the token's roles aren't there ([external-auth.md](../auth/external-auth.md)). Check them in the function that enqueues the job.
 
 ## Handlers
 
@@ -81,17 +91,18 @@ features: [
 
 - A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
 
-- `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
+- `job`: `id`, `kind`, `payload` (parsed JSON: a number past 2^53 is rounded, so send it as text; a SQL handler gets it exact), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
 - `backend`, the handler's second argument: what the features made (`backend.storage`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
 - Throw to fail the attempt.
+- A handler can take as long as it needs, but one that never ends keeps its place until the backend restarts: give your calls a limit (`fetch(url, { signal: AbortSignal.timeout(30_000) })`).
 
 ## Retries and failures
 
 - A failed attempt is retried after **5 s, 10 s, 20 s, 40 s…** (doubling, at most 1 hour), until `max_attempts`. Then the job is `failed` and kept, with its last error, for inspection.
-- **Lease:** a running job belongs to its instance for 5 minutes. If the instance crashes, or a job takes longer, another instance takes it again (counting an attempt).
-- A job no instance can handle (no code handler, no SQL function) **waits**: during a rolling deploy, the new instances take the new kinds.
+- **Lease:** a running job belongs to its instance, which says so again while it runs. If the instance crashes, another takes the job again after 5 minutes at most (counting an attempt).
+- A job no instance can handle (no code handler, no SQL function) **waits**: during a rolling deploy, the new instances take the new kinds. After a minute, an instance without a handler says it in its log, once per kind: `Unobase: jobs of kind send_welcom wait: this instance has no handler for them`.
 
 Look at the queue (as the owner or application account):
 
@@ -111,7 +122,7 @@ SELECT ub.schedule_job('report_refresh', '*/15 * * * *', 'rebuild_report', '{"al
 SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove the schedule
 ```
 
-- **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs.
+- **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs; when one starts with `*` (`*/2` too), a day must match both.
 - Each run is one job, run as system, on whichever instance takes it. Instances never create the same run twice.
 - **No overlap:** while the previous run is still pending or running, the next is skipped.
 - **No catch-up:** after a downtime, a missed schedule runs once, then follows its cron again.
@@ -127,9 +138,9 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 ## How it works
 
 - **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V6__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
-- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.cleanup_jobs`), called by `framework/packages/jobs/src/worker.ts`.
+- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.extend_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.unhandled_kinds`, `ub.cleanup_jobs`), called by `framework/packages/jobs/src/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
-- **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
+- **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules. Old finished jobs are deleted when an instance starts, then every hour.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 
 ## Kinds reserved by the framework
@@ -146,5 +157,5 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/jobs/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
+- **Integration (real PostgreSQL):** `framework/packages/jobs/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, jobs longer than the lease, concurrency, two instances on one queue, stopping, cleanup).
 - **E2E:** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.

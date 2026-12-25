@@ -130,18 +130,54 @@ test("creating a demo project enqueues its three jobs, as the project's owner", 
   );
 });
 
-test('a unique key enqueues once while the job is pending or running, then again', async () => {
-  const enqueue = () =>
-    db.asSystem(
-      async (sql) =>
-        (await sql<{ id: string }[]>`SELECT ub.enqueue_job('report', unique_key => 'report:1') AS id`)[0]!.id,
-    );
-  const first = await enqueue();
-  assert.equal(await enqueue(), first);
+const enqueueReport = () =>
+  db.asSystem(
+    async (sql) =>
+      (await sql<{ id: string }[]>`SELECT ub.enqueue_job('report', unique_key => 'report:1') AS id`)[0]!.id,
+  );
+
+test('a unique key: one job waits, and one more while it runs, which starts after it', async () => {
+  const first = await enqueueReport();
+  assert.equal(await enqueueReport(), first, 'pending: the same job');
   await claim(['report']);
-  assert.equal(await enqueue(), first, 'running: still the same job');
+  // The running job may have read its data before this change: another one is needed.
+  const second = await enqueueReport();
+  assert.notEqual(second, first, 'running: a new job');
+  assert.equal(await enqueueReport(), second, 'and only one');
+  assert.deepEqual(await claim(['report']), [], 'never two at once: the older could finish last');
   await db.asSystem((sql) => sql`SELECT ub.finish_job(${first}, 1)`);
-  assert.notEqual(await enqueue(), first, 'done: a new job');
+  assert.deepEqual(
+    (await claim(['report'])).map((j) => j.id),
+    [second],
+  );
+});
+
+test('a unique key: a waiting job does not start before the change it is enqueued for is committed', async () => {
+  const id = await enqueueReport();
+  await db.asSystem(async (sql) => {
+    assert.equal((await sql<{ id: string }[]>`SELECT ub.enqueue_job('report', unique_key => 'report:1') AS id`)[0]!.id, id);
+    assert.deepEqual(await claim(['report']), [], 'it would not see the change');
+  });
+  assert.equal((await claim(['report'])).length, 1);
+});
+
+test('a unique key: a failed attempt is not retried when a newer job waits, which runs instead', async () => {
+  const first = await enqueueReport();
+  await claim(['report']);
+  const second = await enqueueReport();
+  const [failed] = await db.asSystem((sql) => sql<{ s: string }[]>`SELECT ub.fail_job(${first}, 1, 'boom') AS s`);
+  assert.equal(failed!.s, 'failed');
+  assert.deepEqual(
+    (await jobs()).map((j) => [j.id, j.status, j.last_error]),
+    [
+      [first, 'failed', 'boom'],
+      [second, 'pending', null],
+    ],
+  );
+  assert.deepEqual(
+    (await claim(['report'])).map((j) => j.id),
+    [second],
+  );
 });
 
 test('enqueue refuses invalid kinds, payloads and max_attempts', async () => {
@@ -259,6 +295,32 @@ test('a job whose lease ended is taken again, or failed when no attempt is left'
   );
 });
 
+test('the lease of running jobs is extended, not that of another attempt', async () => {
+  await enqueueAs(null, 'long');
+  await enqueueAs(null, 'long');
+  const [mine, retaken] = await claim(['long'], 2, 1);
+  await db.asSystem((sql) => sql`SELECT ub.extend_jobs(${[mine!.id, retaken!.id]}::bigint[], ${[1, 2]}::integer[], 300)`);
+  await database.owner`SELECT pg_sleep(1.1)`;
+  assert.deepEqual(
+    (await claim(['long'])).map((j) => [j.id, j.attempts]),
+    [[retaken!.id, 2]],
+  );
+});
+
+test('the kinds nobody runs here: due for a minute, without a handler', async () => {
+  await db.asSystem(async (sql) => {
+    for (const kind of ['typo', 'typo', 'mine', 'summarize_project']) {
+      await sql`SELECT ub.enqueue_job(${kind}, run_at => now() - interval '2 minutes')`;
+    }
+    await sql`SELECT ub.enqueue_job('just_now')`;
+  });
+  const kinds = await db.asSystem((sql) => sql<{ kind: string }[]>`SELECT kind FROM ub.unhandled_kinds(${['mine']}) AS kind`);
+  assert.deepEqual(
+    kinds.map((k) => k.kind),
+    ['typo'],
+  );
+});
+
 test('cron: the next run time, in UTC', async () => {
   const from = '2026-12-05T10:17:30Z'; // a Saturday
   assert.equal(await nextRun('* * * * *', from), '2026-12-05T10:18:00.000Z');
@@ -269,6 +331,11 @@ test('cron: the next run time, in UTC', async () => {
   assert.equal(await nextRun('0 0 1 * *', from), '2027-01-01T00:00:00.000Z');
   assert.equal(await nextRun('0 0 29 2 *', from), '2028-02-29T00:00:00.000Z');
   assert.equal(await nextRun('0 12 15 * 1', from), '2026-12-07T12:00:00.000Z', 'day 15 or a Monday');
+  // A step of * is kept, and isn't a restricted day: both days must match, as in cron.
+  assert.equal(await nextRun('0 3 */2 * *', from), '2026-12-07T03:00:00.000Z', 'odd days');
+  assert.equal(await nextRun('0 3 * * */3', from), '2026-12-06T03:00:00.000Z', 'Sunday, Wednesday, Saturday');
+  assert.equal(await nextRun('0 3 * * */3', '2026-12-06T10:00:00Z'), '2026-12-09T03:00:00.000Z');
+  assert.equal(await nextRun('0 3 */10 * 1', from), '2026-12-21T03:00:00.000Z', 'day 1, 11, 21 or 31, and a Monday');
   assert.equal(await nextRun('5,10 8-18/5 * * *', from), '2026-12-05T13:05:00.000Z');
   assert.equal(await nextRun('@hourly', from), '2026-12-05T11:00:00.000Z');
   assert.equal(await nextRun('@weekly', from), '2026-12-06T00:00:00.000Z');
@@ -299,7 +366,10 @@ test('schedules: one job per due run, as system, no overlap, then the next run t
   assert.ok(schedule!.next_run_at.epochMilliseconds > Date.now());
   assert.ok(schedule!.last_run_at);
 
-  // Due again while the previous run is still pending: skipped.
+  // Due again while the previous run is still pending, then running: skipped.
+  await database.owner`UPDATE ub.schedules SET next_run_at = now() - interval '1 second'`;
+  assert.equal(await enqueueDue(), 0);
+  assert.equal((await claim(['tick'])).length, 1);
   await database.owner`UPDATE ub.schedules SET next_run_at = now() - interval '1 second'`;
   assert.equal(await enqueueDue(), 0);
   assert.equal((await jobs()).length, 1);

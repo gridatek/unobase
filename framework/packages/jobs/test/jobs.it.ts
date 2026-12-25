@@ -202,6 +202,29 @@ test("a failed SQL handler's changes are rolled back", async () => {
   assert.equal(row!.name, 'Unchanged');
 });
 
+test("a SQL handler gets the payload as it was enqueued: JavaScript would round its big numbers", async () => {
+  await database.owner`
+    CREATE FUNCTION ub.job_test_payload(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION '%', payload; END $$`;
+  await worker().start();
+  const [row] = await database.owner<{ id: string }[]>`
+    SELECT ub.enqueue_job('test_payload', '{"id": 9007199254740993, "amount": 12345678901234567.80}') AS id`;
+  await waitFor('the handler', async () => (await job(row!.id)).last_error !== null);
+  assert.equal((await job(row!.id)).last_error, '{"id": 9007199254740993, "amount": 12345678901234567.80}');
+});
+
+test('a job longer than its lease runs once: the lease is extended while it runs', async () => {
+  let runs = 0;
+  const w = worker({ leaseSeconds: 1 }).handle('long', async () => {
+    runs++;
+    await new Promise((r) => setTimeout(r, 2500));
+  });
+  await w.start();
+  const id = await enqueue('long');
+  await waitFor('the job', async () => ['done', 'failed'].includes((await job(id)).status));
+  assert.deepEqual([runs, await job(id)], [1, { status: 'done', attempts: 1, last_error: null }]);
+});
+
 test('no more jobs at once than the concurrency', async () => {
   let running = 0;
   let most = 0;
@@ -233,6 +256,18 @@ test('a kind no instance can run waits, and an instance that can runs it', async
     .start();
   await waitFor('the other instance', async () => (await job(id)).status === 'done');
   assert.ok(ran);
+});
+
+test('a kind without a handler is said in the log, once: a typo would wait without a word', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => undefined);
+  await database.owner`SELECT ub.enqueue_job('send_welcom', run_at => now() - interval '2 minutes') FROM generate_series(1, 2)`;
+  const w = worker();
+  await w.start();
+  await w.warnUnhandled();
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments[0]),
+    ['Unobase: jobs of kind send_welcom wait: this instance has no handler for them (docs/features/jobs.md)'],
+  );
 });
 
 test('two instances on one queue run each job once', async () => {
@@ -289,6 +324,25 @@ test('stop waits for running jobs, and takes no new ones', async () => {
   const later = await enqueue('slow');
   await new Promise((r) => setTimeout(r, 300));
   assert.equal((await job(later)).status, 'pending');
+});
+
+test('a job stop() does not wait for any longer is taken by another instance when its lease ends', async () => {
+  const w = worker({ leaseSeconds: 1, stopTimeoutMs: 50 }).handle('endless', () => new Promise(() => undefined));
+  await w.start();
+  const id = await enqueue('endless');
+  await waitFor('the job to start', async () => (await job(id)).status === 'running');
+  await w.stop();
+
+  await worker().handle('endless', () => undefined).start();
+  await waitFor('the other instance', async () => (await job(id)).status === 'done');
+  assert.equal((await job(id)).attempts, 2);
+});
+
+test('old finished jobs are deleted when an instance starts, not only an hour later', async () => {
+  const old = await enqueue('old');
+  await database.owner`UPDATE ub.jobs SET status = 'done', finished_at = now() - interval '8 days' WHERE id = ${old}`;
+  await worker().start();
+  await waitFor('the cleanup', async () => (await job(old)) === undefined);
 });
 
 test('jobs.concurrency=0: this instance runs nothing', async () => {

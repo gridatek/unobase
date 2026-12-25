@@ -24,6 +24,10 @@ export interface Mailer {
   send(message: EmailMessage): Promise<void>;
 }
 
+/** How long to wait for the server to answer a new connection, then between its answers: a job waiting keeps its place. */
+const CONNECTION_TIMEOUT_MS = 20_000;
+const SILENCE_TIMEOUT_MS = 60_000;
+
 export function createMailer(email: UnobaseConfig['email'], log: (line: string) => void = console.log): Mailer {
   const { smtp, from } = email;
   if (!smtp.host) {
@@ -41,6 +45,8 @@ export function createMailer(email: UnobaseConfig['email'], log: (line: string) 
     requireTLS: smtp.security === 'starttls',
     ignoreTLS: smtp.security === 'none',
     auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
+    connectionTimeout: CONNECTION_TIMEOUT_MS,
+    socketTimeout: SILENCE_TIMEOUT_MS,
   });
   return {
     description: `smtp (${smtp.host}:${smtp.port}, ${smtp.security})`,

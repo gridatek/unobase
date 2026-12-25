@@ -60,7 +60,7 @@ email:
    ```
 
 2. Sign up with an address of yours, or ask for a password reset: the email arrives within seconds. In your mail client, **show the original**: `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`.
-3. Emails that couldn't be sent are kept as failed jobs, with the server's answer ([email.md](../features/email.md#how-it-works): 5 attempts over about a minute):
+3. Emails that couldn't be sent are kept as failed jobs, with the server's answer ([email.md](../features/email.md#sending-from-sql): 12 attempts over about 2 hours and a half):
 
    ```sql
    SELECT created_at, attempts, last_error
