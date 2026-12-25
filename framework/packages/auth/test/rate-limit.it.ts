@@ -12,7 +12,7 @@ import { after, before, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { codeFor, emailsTo } from './device.ts';
+import { aMinuteLater, codeFor, emailsTo } from './device.ts';
 
 let db: Database;
 let direct: RunningServer;
@@ -272,12 +272,52 @@ test('the right password of an address not confirmed yet is no wrong password', 
   }
 });
 
-test('auth.rate-limit.enabled false: no lock either', async () => {
+// The emails anyone can ask for (docs/auth/authentication.md, "Email verification and password reset"), counted per address they go to.
+
+const sentTo = async (email: string, subject: string) => (await emailsTo(db, email)).filter((sent) => sent.subject === subject).length;
+const askReset = async (email: string, server = proxied) => {
+  assert.equal((await post(server, '/api/auth/request-password-reset', { email }, elsewhere())).status, 200);
+  await aMinuteLater(db);
+};
+
+test('5 emails of a kind an hour to an address, from any browser: then the same answer, and no email', async () => {
+  const email = await signUp();
+  for (let i = 0; i < 7; i++) await askReset(email);
+  assert.equal(await sentTo(email, 'Reset your password'), 5);
+  // Another kind, another address: their own count.
+  const code = () => post(proxied, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }, elsewhere());
+  assert.equal((await code()).status, 200);
+  assert.equal(await sentTo(email, 'Your login code'), 1);
+  const other = await signUp();
+  await askReset(other);
+  assert.equal(await sentTo(other, 'Reset your password'), 1);
+
+  await db.owner`UPDATE ub.verifications SET expires_at = expires_at - interval '1 hour' WHERE identifier LIKE 'sent:%'`;
+  await askReset(email);
+  assert.equal(await sentTo(email, 'Reset your password'), 6);
+});
+
+test('login codes: the 5th works after more are asked for, and logging in starts the count again', async () => {
+  const email = await signUp();
+  const ask = async () => {
+    assert.equal((await post(proxied, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }, elsewhere())).status, 200);
+    await aMinuteLater(db);
+  };
+  for (let i = 0; i < 7; i++) await ask();
+  assert.equal(await sentTo(email, 'Your login code'), 5);
+  assert.equal((await post(proxied, '/api/auth/sign-in/email-otp', { email, otp: await codeFor(db, email) }, elsewhere())).status, 200);
+  await ask();
+  assert.equal(await sentTo(email, 'Your login code'), 6);
+});
+
+test('auth.rate-limit.enabled false: no lock, and no limit an hour on emails', async () => {
   const unlimited = await loginServer({ 'auth.rate-limit.enabled': 'false' });
   try {
     const email = await signUp(unlimited);
     await wrongPasswords(12, email, unlimited);
     assert.equal(await logInStatus(email, PASSWORD, unlimited), 200);
+    for (let i = 0; i < 7; i++) await askReset(email, unlimited);
+    assert.equal(await sentTo(email, 'Reset your password'), 7);
   } finally {
     await unlimited.close();
   }

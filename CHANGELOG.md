@@ -56,6 +56,10 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 **A login server no longer gives roles in its apps:** each app gives its own, in its own `ub.users.role` ([login-server.md](docs/auth/login-server.md#roles)). The third argument of `ub.grant_role` and `ub.revoke_role` and `app` in `ub.register_client` are gone, and so are the roles in its tokens: remove `auth.external.roles-claim` from the apps that log in there, then give the roles in each app. With another login server (Keycloak), `roles-claim` works as before.
 
+### Breaking: the email hook's third argument
+
+`ub.auth_email(kind text, link text, details jsonb)` ([authentication.md](docs/auth/authentication.md#email-texts)): the third argument was the login code, it is now everything the templates have. Write `details ->> 'code'` instead of `code`. `unobase migrate` warns about the old form.
+
 ### Added
 
 - **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), on the admin page and with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
@@ -66,6 +70,8 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **10 wrong passwords in a row lock the account's login by password for 15 minutes**, from any address, with the `username` and `phoneNumber` plugins too ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)): `429 ACCOUNT_TEMPORARILY_LOCKED`. The limits per address let an attacker with many addresses try without end.
 - **A function that doesn't keep its types is said in dev mode** ([openapi.md](docs/database/openapi.md#hints)): the backend's log names the function and the field, when a `@not-null` one is null or a `jsonb` isn't its `@schema`.
 - **The API's documentation** (`/api/docs`, in dev mode) shows only the endpoints of the features your backend has, and all of Better Auth's, your plugins' included ([openapi.md](docs/database/openapi.md#served-in-dev-mode-only)).
+- **5 emails of a kind an hour to an address** ([authentication.md](docs/auth/authentication.md#email-verification-and-password-reset)), with `auth.rate-limit.enabled`. There was only the one a minute: anyone could send someone emails all day.
+- **`NoRetry`**, thrown by a job handler when another attempt can't work either ([jobs.md](docs/features/jobs.md#handlers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
 ### Changed
@@ -96,6 +102,13 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
   - **A kind without a handler** (a typo) waited with nothing in the log. The backend says it after a minute.
   - **A backend restarted more than once an hour** never deleted the old jobs. It does so when it starts too.
 - **Emails were given up after 75 seconds** without the mail server. They are tried 12 times now, over about 2 hours and a half, and a server that doesn't answer no longer holds the other jobs for minutes.
+- **Emails of the accounts:**
+  - **With `auth.require-verified-email`, someone who signed up with your address before you** could get your account their own password, when you opened the link. After signups with different passwords, the link now lets you choose one.
+  - **A template of `email-change` with `{{ newEmail }}`** was never sent.
+  - **A mistake in your `ub.auth_email`** made a password change or an account deletion answer `500`, though it was done, and other emails never left. The default text is sent now, with a warning in the log.
+  - **A typo in a new address** couldn't be corrected for a minute: the answer said yes, and no email left.
+  - **After the mail server was away,** login codes and links that had ended were still sent.
+  - **The email to a new address** spoke of an account just created.
 - **Realtime in the browser:**
   - **After a sleep or a change of network,** a page could wait for events forever. Its client connects again after a minute without anything from the backend, and gets what it missed.
   - **An error in one of your handlers** was hidden, and made the client connect again while the other handlers missed the event. It is in the console now, and changes nothing else.

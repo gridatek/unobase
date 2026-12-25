@@ -18,12 +18,15 @@ $$;
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used', 'account_exists', 'password_changed',
 -- 'email_change', 'account_deleted'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
--- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null). It returns
--- (subject text, body text, html text); html may be null. details: the template's other values.
+-- ub.auth_email(kind text, link text, details jsonb). It returns (subject text, body text, html text); html may be null.
+-- A mistake in it (an error, no body) is a warning in the backend's log, and the default is sent: what the email tells
+-- of is done already.
+-- details: the template's other values (code, passkeyName, codesLeft, newEmail); the hook gets the address in "to" too.
+-- valid_for: how long the link or the code works.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
-    kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL,
-    details jsonb DEFAULT '{}')
+    kind text, recipient text, link text, subject text, body text, details jsonb DEFAULT '{}',
+    valid_for interval DEFAULT NULL)
 RETURNS bigint
 LANGUAGE plpgsql
 AS $$
@@ -35,20 +38,25 @@ BEGIN
     IF recipient LIKE '%.placeholder.invalid' THEN
         RETURN NULL;
     END IF;
-    IF to_regprocedure('ub.auth_email(text,text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
-            INTO custom_subject, custom_body, custom_html USING kind, link, code;
-    END IF;
-    IF custom_subject IS NOT NULL THEN
-        RETURN ub.send_email(recipient, custom_subject, custom_body, custom_html);
+    IF to_regprocedure('ub.auth_email(text,text,jsonb)') IS NOT NULL THEN
+        BEGIN
+            EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
+                INTO custom_subject, custom_body, custom_html
+                USING kind, link, details || jsonb_build_object('to', recipient);
+            IF custom_subject IS NOT NULL THEN
+                RETURN ub.enqueue_email(recipient, custom_subject, custom_body, custom_html, valid_for => valid_for);
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            RAISE WARNING 'ub.auth_email failed for %, so the default text is sent: %', kind, SQLERRM;
+        END;
     END IF;
     RETURN ub.enqueue_email(recipient, subject, body, NULL,
-        jsonb_build_object('kind', kind, 'link', link, 'code', code) || details);
+        jsonb_build_object('kind', kind, 'link', link) || details, valid_for);
 END
 $$;
 
 -- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
--- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours.
+-- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours. The text fits a new address too.
 CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -59,7 +67,8 @@ AS $$
         link,
         'Confirm your email address',
         format(E'Hello,\n\nPlease confirm your email address by opening this link:\n\n%s\n\n'
-               'The link is valid for 24 hours. If you didn''t create an account, you can ignore this email.', link))
+               'The link is valid for 24 hours. If you didn''t ask for it, you can ignore this email.', link),
+        valid_for => '24 hours')
 $$;
 
 -- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
@@ -75,7 +84,8 @@ AS $$
         'Reset your password',
         format(E'Hello,\n\nTo choose a new password, open this link:\n\n%s\n\n'
                'The link is valid for 1 hour. If you didn''t ask for it, you can ignore this email: your password '
-               'stays the same.', link))
+               'stays the same.', link),
+        valid_for => '1 hour')
 $$;
 
 -- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
@@ -92,7 +102,7 @@ AS $$
         format(E'Hello,\n\nYour login code is %s\n\nOr open this link to log in:\n\n%s\n\n'
                'The code and the link are valid for 15 minutes, once. If you didn''t ask for them, you can ignore '
                'this email.', code, link),
-        code)
+        jsonb_build_object('code', code), '15 minutes')
 $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
@@ -108,7 +118,7 @@ AS $$
         'A passkey was added to your account',
         format(E'Hello,\n\nA passkey ("%s") was just added to your account: it can now log in without a password.\n\n'
                'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link),
-        NULL, jsonb_build_object('passkeyName', passkey_name))
+        jsonb_build_object('passkeyName', passkey_name))
 $$;
 
 -- Sent by the backend when the user turns two-factor authentication on (docs/auth/two-factor.md).
@@ -153,7 +163,7 @@ AS $$
         format(E'Hello,\n\nA recovery code was just used for your account. You have %s left; you can make new ones in '
                'your account''s settings.\n\nIf it wasn''t you, log in and change your password:\n\n%s',
                codes_left, link),
-        NULL, jsonb_build_object('codesLeft', codes_left))
+        jsonb_build_object('codesLeft', codes_left))
 $$;
 
 -- Sent instead of the verification email when someone signs up with the address of an account, and the backend requires
@@ -201,7 +211,7 @@ AS $$
         format(E'Hello,\n\nTo change the email address of your account to %s, open this link:\n\n%s\n\nThen confirm the new '
                'address with the email we send there. The link is valid for 24 hours. If you didn''t ask for it, change '
                'your password: someone is logged in to your account.', new_email, link),
-        NULL, jsonb_build_object('newEmail', new_email))
+        jsonb_build_object('newEmail', new_email), '24 hours')
 $$;
 
 -- Sent once the user deleted their account (docs/auth/account.md), or an admin did (docs/features/admin.md).

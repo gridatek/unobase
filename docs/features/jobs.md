@@ -95,7 +95,7 @@ features: [
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
 - `backend`, the handler's second argument: what the features made (`backend.storage`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
-- Throw to fail the attempt.
+- Throw to fail the attempt (it is retried). When another one can't work either, throw `NoRetry`, from `@unobase/jobs`: `throw new NoRetry('no such customer')`. The job is `failed` at once.
 - A handler can take as long as it needs, but one that never ends keeps its place until the backend restarts: give your calls a limit (`fetch(url, { signal: AbortSignal.timeout(30_000) })`).
 
 ## Retries and failures
@@ -157,5 +157,5 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/jobs/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, jobs longer than the lease, concurrency, two instances on one queue, stopping, cleanup).
+- **Integration (real PostgreSQL):** `framework/packages/jobs/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, `NoRetry`, waiting kinds, jobs longer than the lease, concurrency, two instances on one queue, stopping, cleanup).
 - **E2E:** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.

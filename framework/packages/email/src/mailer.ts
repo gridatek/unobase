@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 
 import type { UnobaseConfig } from '@unobase/core';
 import type { EmailTemplates } from '@unobase/core/internal';
-import type { JobHandler } from '@unobase/jobs';
+import { type JobHandler, NoRetry } from '@unobase/jobs';
 
 import { renderAuthEmail } from './templates.ts';
 
@@ -62,12 +62,15 @@ export function createMailer(email: UnobaseConfig['email'], log: (line: string) 
   };
 }
 
-/** The `send_email` job handler: reads the payload `ub.send_email()` wrote, and sends it. */
+/** The `send_email` job handler: reads the payload `ub.send_email()` wrote, and sends it, unless its link or code is over. */
 export function sendEmailHandler(mailer: Mailer, templates?: EmailTemplates): JobHandler {
   return async (job) => {
     const message = emailMessage(job.payload);
+    const { auth, validUntil } = job.payload as { auth?: unknown; validUntil?: string };
+    if (validUntil && Date.parse(validUntil) < Date.now()) {
+      throw new NoRetry('Not sent: its link or code no longer works');
+    }
     if (templates && job.runAs === 'system') {
-      const { auth } = job.payload as { auth?: unknown };
       await mailer.send(renderAuthEmail(message, auth, templates));
     } else {
       await mailer.send(message);

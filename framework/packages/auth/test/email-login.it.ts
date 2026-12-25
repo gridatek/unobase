@@ -47,16 +47,18 @@ test("the email's link opens the frontend's page with the code, in the project's
   assert.deepEqual(Object.fromEntries(link.searchParams), { email, code: await codeFor(db, email) });
 
   await db.owner.unsafe(`
-    CREATE FUNCTION ub.auth_email(kind text, link text, code text)
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb)
     RETURNS TABLE (subject text, body text, html text)
     LANGUAGE sql
-    AS $$ SELECT 'Demo code ' || code, 'Type ' || code, NULL WHERE kind = 'email_login' $$`);
+    AS $$ SELECT 'Demo code ' || (details ->> 'code'), 'For ' || (details ->> 'to'), NULL WHERE kind = 'email_login' $$`);
   try {
     const other = uniqueEmail();
     await ask(device(), other);
-    assert.match((await emailsTo(db, other))[0]!.subject, /^Demo code \d{6}$/);
+    const [sent] = await emailsTo(db, other);
+    assert.match(sent!.subject, /^Demo code \d{6}$/);
+    assert.equal(sent!.text, `For ${other}`);
   } finally {
-    await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
+    await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
   }
 });
 

@@ -34,7 +34,7 @@ One email, with a **6-digit code** and a **link** to your frontend's `/email-log
 |---|---|
 | Lifetime | 15 minutes, single use; a new email replaces the previous code |
 | Attempts | 5 wrong codes and the code is dead (`TOO_MANY_ATTEMPTS`): 6 digits can't be guessed in 5 tries |
-| Emails | At most one a minute per address: within the minute, the same answer and no email |
+| Emails | At most one a minute per address, and 5 an hour (with `auth.rate-limit.enabled`) until a login: past that, the same answer and no email |
 | Unknown email | `auth.email-login.signup: true`: the code creates the account, confirmed, without a password; `false`: no email is sent, the same answer |
 | An unconfirmed account | Logging in by code to an account that never confirmed its address **removes its password, its linked providers and its sessions**, then confirms it: whoever set them didn't prove they read the email (someone may have signed up with another person's address). Better Auth's own protection |
 | Storage | `ub.verifications`, the code hashed |
@@ -45,7 +45,7 @@ The plugin's codes are for logging in only: a password is reset and an address c
 
 ### The email
 
-Use the [`email-login` template](../features/email.md#authentication-email-templates) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login` and can take the code as its third argument.
+Use the [`email-login` template](../features/email.md#authentication-email-templates) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login`, and the code in its third argument: `details ->> 'code'`.
 
 ### Settings
 

@@ -459,7 +459,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     await db.owner.unsafe(`
       CREATE SCHEMA lost;
       CREATE FUNCTION lost.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
-      CREATE FUNCTION fn.auth_email(kind text, link text, code text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
+      CREATE FUNCTION fn.auth_email(kind text, link text, details jsonb) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
       CREATE FUNCTION lost.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
       CREATE FUNCTION fn.job_search(filter jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT filter $$;
       CREATE FUNCTION lost.job_title(id int) RETURNS text LANGUAGE sql AS $$ SELECT 'a helper' $$;
@@ -476,7 +476,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
       ]);
     } finally {
-      await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
+      await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text, jsonb), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
     }
   });
 
@@ -491,7 +491,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     try {
       const hook = (written: string, right: string) => `${written}: the framework calls this hook with other arguments: create it as ${right} (docs/database/database-structure.md#the-rule)`;
       assert.deepEqual(await uncalledFunctions(db.app), [
-        hook('ub.auth_email(text, text)', 'ub.auth_email(kind text, link text, code text)'),
+        hook('ub.auth_email(text, text)', 'ub.auth_email(kind text, link text, details jsonb)'),
         hook('ub.job_export(json)', 'ub.job_export(payload jsonb)'),
         hook('ub.job_report()', 'ub.job_report(payload jsonb)'),
         hook('ub.realtime_authorize(text, uuid)', 'ub.realtime_authorize(channel text)'),
@@ -499,7 +499,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       ]);
       // The right one beside them: the framework calls it, whatever other functions have its name.
       await db.owner.unsafe(`
-        CREATE FUNCTION ub.auth_email(kind text, link text, code text) RETURNS TABLE (subject text, body text, html text) LANGUAGE sql AS $$ SELECT kind, link, code WHERE false $$;
+        CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE (subject text, body text, html text) LANGUAGE sql AS $$ SELECT kind, link, link WHERE false $$;
         CREATE FUNCTION ub.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
         CREATE FUNCTION ub.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
         CREATE FUNCTION ub.job_export(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
@@ -507,7 +507,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       assert.deepEqual(await uncalledFunctions(db.app), []);
     } finally {
       await db.owner.unsafe(`
-        DROP FUNCTION IF EXISTS ub.auth_email(text, text), ub.auth_email(text, text, text), ub.realtime_presence_state(text, json), ub.realtime_presence_state(text, jsonb),
+        DROP FUNCTION IF EXISTS ub.auth_email(text, text), ub.auth_email(text, text, jsonb), ub.realtime_presence_state(text, json), ub.realtime_presence_state(text, jsonb),
           ub.job_report(), ub.job_report(jsonb), ub.job_export(json), ub.job_export(jsonb), ub.realtime_authorize(text, uuid);
         DO $$ BEGIN IF to_regprocedure('ub.authorize_kept(text)') IS NOT NULL THEN ALTER FUNCTION ub.authorize_kept(text) RENAME TO realtime_authorize; END IF; END $$`);
     }

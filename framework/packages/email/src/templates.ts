@@ -13,12 +13,12 @@ function escapeHtml(value: string): string {
 
 /** SQL hook results and ub.send_email's emails have no template data. Never interpolate the queued default or a substitution twice. */
 export function renderAuthEmail(message: EmailMessage, auth: unknown, templates: EmailTemplates): EmailMessage {
-  const { kind, link, code, passkeyName, codesLeft } = (auth ?? {}) as Record<string, unknown>;
+  const { kind, link, ...others } = (auth ?? {}) as Record<string, unknown>;
   if (typeof kind !== 'string' || typeof link !== 'string') return message;
   const name = kind.replaceAll('_', '-');
   if (!Object.hasOwn(templates, name)) return message;
   const template = templates[name as keyof EmailTemplates]!;
-  const values: Record<string, unknown> = { to: message.to, link, code, passkeyName, codesLeft };
+  const values: Record<string, unknown> = { ...others, to: message.to, link };
   const render = (source: string, html: boolean) =>
     source.replace(EMAIL_PLACEHOLDER, (_, key: string) => {
       const value = values[key];

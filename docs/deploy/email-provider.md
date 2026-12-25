@@ -77,7 +77,7 @@ email:
 | Timeouts, `ECONNREFUSED` | The port is blocked, or the wrong one | 587 with `starttls`, or 465 with `tls`; never 25 |
 | The provider refuses the sender | The domain isn't verified, or `email.from` is on another domain | Verify the domain; send from it |
 | Emails arrive in spam | SPF, DKIM or DMARC fails (show the original) | Fix the record that fails; a single SPF record |
-| Emails stop arriving in the day | The free tier's daily limit | A paid plan, or a provider with a higher limit |
+| Emails stop arriving in the day | The free tier's daily limit | A paid plan, or a provider with a higher limit. If robots used it up: a [captcha](../auth/plugins.md#what-changes-in-your-app) |
 | The log at startup says `email = log (no email.smtp.host)` | `email.smtp.host` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `email` block |
 
 ## What Unobase doesn't do
