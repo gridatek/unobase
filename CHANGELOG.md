@@ -13,7 +13,8 @@ Your routes are your framework's: you no longer describe them a second time in a
 - **Delete `openapi.yaml`,** the `defaults: { 'openapi.file': … }` of `mountUnobase` (the option `defaults` is gone: `settings` stays), and `endpoints` and `spec` under `types` in `unobase.yaml`. Until then, the backend and the commands stop and name them. `ajv-formats` can be uninstalled.
 - **Check what your routes receive:** the file did it, nothing does now. With zod, a JSON schema in Fastify, a `ValidationPipe` in NestJS ([backend.md](docs/get-started/backend.md#custom-endpoints)).
 - **`createClient<Database>()`** has one type. For a route of yours, give the call its answer's: `client.get<ProjectStats>('/api/project-stats')` ([client.md](docs/get-started/client.md#your-own-routes)).
-- **A function moved to code** keeps its types while the SQL function is in the database. After that, call it with `client.post<…>('/api/rpc/<name>', …)`.
+- **`/api/rpc` is only for the SQL functions:** a route of yours at `/api/rpc/<name>` no longer takes the place of the function, it stops the backend at startup. Give it an address of its own and call it with `client.post<…>('/api/projects', …)`: the guide [Rewrite a SQL function in Node](docs/get-started/sql-to-node.md) shows it in Hono, Express, Fastify and NestJS.
+- **A route on another address the framework answers** (`/api/health`) stops the startup too: it never ran.
 - **The size of a body** sent to your routes is limited by your framework only: `x-max-body-size-kb` and `backend.max-body-size-kb` no longer count there. Hono has no limit unless you add its `bodyLimit`.
 
 ### The types: written by Supabase's generator
@@ -82,20 +83,14 @@ Your routes are your framework's: you no longer describe them a second time in a
 - **A transaction inside another is part of it:** services that call each other are kept or undone together. `unobase.db.asSystem` inside one is now an error: run it before or after. Both could block the backend for good once every connection waited.
 - **Express: `express.json()` before `mountUnobase` stops the startup,** with the line to move. Functions lost their arguments, silently.
 
-**Moving a SQL function to code** ([guide](docs/get-started/sql-to-node.md)):
-
-- One method of a function can move alone: the others stay SQL's.
-- A route in an `express.Router` replaces its function, and `publicRoutes` knows its paths. The SQL function still answered.
-- The guide has Express, Fastify and NestJS examples.
-
 **Fixed:**
 
 - Hono: a route that makes its own `Response` keeps the CORS headers, and your own `cors()` no longer doubles them. `mountUnobase` takes a `Hono<Env>`. A body that isn't JSON is a 400, not a 500. `basicAuth` makes the browser ask for the password.
-- Express: realtime's events arrive with `compression()`. A missing file's answer no longer has its path on the server.
+- Express: `publicRoutes` knows the paths of an `express.Router`. Realtime's events arrive with `compression()`. A missing file's answer no longer has its path on the server.
 - NestJS: your own filter for every error gets Unobase's with their status (401, 409…), not as a 500.
 - Fastify: errors go to the app's logger.
 - An error with a 5xx status, a 503 for example, keeps it.
-- Said instead of silent: `unobase.start()` forgotten, and a route on an address the framework answers itself (`/api/health`).
+- Said instead of silent: `unobase.start()` forgotten.
 - Odd requests of scanners (`TRACE`, a wrong `Host`) get a 4xx and no longer fill the log as bugs.
 
 ### Deploying: the guides work word for word, and mistakes are said

@@ -73,11 +73,11 @@ Only `backend` holds database credentials.
 
 **The backend is mandatory; SQL is a starting point.** Business logic starts as PostgreSQL functions mainly **for cost**: the backend stays a thin, generic layer, so a project without users yet costs little more than its PostgreSQL database plus the smallest backend instance (a small Node server, [backend.md](../get-started/backend.md)). It is also fast to write: one function is an endpoint, typed, for logged-in users only unless it says otherwise. But it's a choice for the start, not a lock-in: when the project grows, and can afford it, the logic can move to code. A project may move logic to TypeScript in its backend **one piece at a time**, and in the long run use less and less from the database beyond storing data.
 
-The rule: **any piece of SQL logic can move to backend code without the frontend noticing.**
+The rule: **any piece of SQL logic can be rewritten in the backend's code, one at a time, next to the others.**
 
-| Piece | In SQL | Moved to code |
+| Piece | In SQL | In code |
 |---|---|---|
-| An endpoint | `fn.<name>()` at `/api/rpc/<name>` | A route in the backend on the same `/api/rpc/<name>` path (see below), or a custom endpoint |
+| An endpoint | `fn.<name>()` at `/api/rpc/<name>` | A route of the backend, at an address of its own (see below) |
 | A background job | `ub.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
 | A realtime event | `ub.publish()` in a function or trigger | The backend calls `ub.publish()` itself, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
 | A job | `ub.enqueue_job()` in a function or trigger | The backend calls `ub.enqueue_job()` in the same transaction as its change |
@@ -87,18 +87,13 @@ What stays in the database whichever language the logic is in:
 - **The data, and its second lock:** the backend runs SQL as the user (`db.transaction()`), so a query filters on `ub.user_id()` in code as in SQL, and the tables' policies apply to both.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
-### Moving an RPC function to code
+### A SQL function and a route are two things
 
 > Step by step, with an example: [sql-to-node.md](../get-started/sql-to-node.md).
 
-A backend route on `POST /api/rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
-
-1. Write the route: `app.post('/api/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
-2. Check its arguments, and keep the same answer. `client.rpc('<name>', …)` keeps the SQL function's types while it is in the database: nothing changes for the client.
-3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration; its types go with it), or keep it.
-
-- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.transaction`).
-- **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
+- **`/api/rpc/<name>` is only for the SQL functions,** typed from the database. A route written there stops the backend at startup.
+- **A route is the project's own:** its address, arguments, answer and types. Rewriting a function in Node is writing a new route, calling it in the frontend, then dropping the function. Nothing links the two.
+- **It needs a login, like a function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)). It runs its SQL as the caller (`db.transaction`).
 
 ## Workspace structure
 

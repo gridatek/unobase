@@ -527,8 +527,6 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
   const result = (name: string) => doc.paths[`/api/rpc/${name}`].post.responses['200'].content['application/json'].schema;
   const projectRef = { $ref: '#/components/schemas/public.projects' };
 
-  // hello is answered by code in the demo (docs/contributing/architecture.md, "Moving an RPC function to code"): its path is the
-  // project spec's, which replaces the generated one (a SQL function could return null; the code never does).
   assert.deepEqual(result('hello'), { type: 'string' });
   assert.deepEqual(result('delete_project'), { type: 'boolean' });
   assert.deepEqual(result('create_project'), projectRef);

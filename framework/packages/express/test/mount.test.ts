@@ -67,6 +67,17 @@ test('Express: publicRoutes and the routes of a Router: a misspelled one stops t
   await start(['/store/items'], 'expression');
 });
 
+test('Express: a route of a Router on an address the framework answers stops the startup', async () => {
+  const app = express();
+  const unobase = await mountUnobase(app, { settings });
+  app.use('/api', express.Router().get('/health', (_req, res) => res.json('mine')));
+  try {
+    await assert.rejects(unobase.start(), /your route GET \/api\/health would never run/);
+  } finally {
+    await unobase.close();
+  }
+});
+
 test('Express: middleware before mountUnobase is allowed, and the routes after it', async () => {
   const app = express();
   app.use((_req, _res, next) => next());

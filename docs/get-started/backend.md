@@ -140,7 +140,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file, or commenting it out, closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function. `unobase migrate` warns about each one: open to visitors in the database, and no SQL file says `@public`. It can't see a comment written by dynamic SQL (`EXECUTE format('COMMENT ON …')`), and warns about that function too: if it's meant to be open, write a plain `COMMENT ON FUNCTION` instead.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
 - **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
-- **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
+- **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)).
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 
 #### Your routes: `publicRoutes`
@@ -150,7 +150,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```ts
 const unobase = await mountUnobase(app, {
   features: [auth(), rpc()],
-  publicRoutes: ['/api/rpc/hello', '/api/stripe-webhook', '/api/products/:id'],
+  publicRoutes: ['/api/stripe-webhook', '/api/products/:id'],
 });
 ```
 
@@ -159,7 +159,7 @@ const unobase = await mountUnobase(app, {
 - **Two routes for one address must both be listed:** with `/api/products/export` not in the list, it keeps needing a login, although `/api/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
 - **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
-- **Only your routes.** The framework's paths (`/api/auth`, `/api/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
+- **Only your routes.** The framework's paths (`/api/auth`, `/api/rpc`, `/api/storage`…) can't be listed; a SQL function says `@public` itself.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **Another Express app mounted in yours** (`app.use('/shop', otherApp)`), or a path written as a regular expression, hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens those it matches. Put visitors' routes on the app itself, or in an `express.Router`: write its whole path, `/shop/items/:id`.
 - **Your routes come after `mountUnobase(app, options)`**, or `await app.register(unobasePlugin, options)`, each with its `await`: one added before would be outside all this, so it stops the backend at startup, with its name.
@@ -180,10 +180,9 @@ COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@meth
 
 - **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed, and the backend's log names the function.
 - **Anything else on that line** (`@methods get`, no method, spaces before it) isn't the hint, nor is the hint written twice: the function answers `POST`, and the backend warns at startup.
-- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may. The answer of a function moved to code has the same headers, unless your route writes its own `Cache-Control`.
+- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
 - **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method, `QUERY`'s too (OpenAPI 3.2, [openapi.md](../database/openapi.md)).
-- **Moved to code:** a route on the same method and path replaces the function for that method.
 
 ### A limit of its own: `@max-body-size-kb`
 
@@ -196,7 +195,7 @@ COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size
 - **A number of KB,** from 1 to 102400 (100 MB), larger or smaller than the setting.
 - **Anything else on that line** (`10mb`, spaces before it) isn't the hint, nor is the hint written twice: the function keeps the setting's limit, and the backend warns at startup. It warns too on a function that only answers `GET`, which has no body.
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
-- **A route of yours,** functions moved to code included, has your framework's limit instead ([body limits](#request-handling)).
+- **A route of yours** has your framework's limit instead ([body limits](#request-handling)).
 
 ### Arguments and results
 
@@ -223,13 +222,13 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
-- **Your own routes:** each query of `db.transaction` has the same limit, functions moved to code included, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
+- **Your own routes:** each query of `db.transaction` has the same limit, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
 
 ### What is exposed
 
 The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
-A function can move to code at any time: a route on the same `/api/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
+`/api/rpc` is only for these functions. In TypeScript, write a [route of your own](#custom-endpoints), at another address: from the start, or later, to [rewrite a SQL function in Node](sql-to-node.md).
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub.send_email()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
@@ -399,7 +398,7 @@ await unobase.start();
 const server = app.listen(unobase.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers itself (`/api/health`) never runs: a warning names it. Add the lines of [Stopping](#stopping) after both examples.
+Call `unobase.start()` after registering routes so Unobase can check them and `publicRoutes`, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers (`/api/rpc/hello`, `/api/health`) would never run: it stops the startup, with its name. Add the lines of [Stopping](#stopping) after both examples.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 

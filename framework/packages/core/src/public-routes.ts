@@ -6,19 +6,14 @@ import type { RouteInfo } from './http/router.ts';
  * call"). Every other one needs a login. Whatever is unclear stays closed.
  */
 
-/**
- * The framework's paths, and what is under them: all in `/api`, the rest of which is the project's.
- * Never the project's to open, but `/api/rpc/<name>`: a SQL function moved to code.
- */
+/** The framework's paths, and what is under them: all in `/api`, the rest of which is the project's. */
 export const FRAMEWORK_PATHS: readonly string[] = [
   ...['/api/auth', '/api/rpc', '/api/storage', '/api/realtime', '/api/admin'],
   ...['/api/health', '/api/openapi.json', '/api/docs'],
 ];
-const RPC_FUNCTION = /^\/api\/rpc\/[^/]+$/;
 
 /** Whether a path is the framework's: no route of the project answers visitors there. */
-export const isFrameworks = (path: string): boolean =>
-  !RPC_FUNCTION.test(path) && FRAMEWORK_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+const isFrameworks = (path: string): boolean => FRAMEWORK_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 
 const isParameter = (segment: string): boolean => /^:\w+$/.test(segment);
 const isPlain = (segment: string): boolean => /^[\w.~%-]*$/.test(segment);
@@ -38,6 +33,14 @@ export function checkPublicRoutes(publicRoutes: unknown): void {
       problems.push(`${at}: write each route, with :name for a part that varies`);
     }
   }
+  if (problems.length > 0) throw new ConfigError(problems);
+}
+
+/** Refuses a route on an address the framework answers (`answers`: a SQL function's, `/api/health`…): it would never run. */
+export function checkOwnPaths(routes: readonly RouteInfo[], answers: (method: string, path: string) => boolean): void {
+  const problems = routes
+    .filter((route) => isRoute(route) && isFrameworks(route.path) && answers(route.method, route.path))
+    .map(({ method, path }) => `your route ${method} ${path} would never run: the framework answers there. Give it another path`);
   if (problems.length > 0) throw new ConfigError(problems);
 }
 

@@ -48,23 +48,10 @@ const unobase = await mountUnobase(app, {
     openapi(),
     admin(),
   ],
-  // This backend's own routes visitors may call; any other needs a login.
-  publicRoutes: ['/api/rpc/hello'],
 });
 
 app.onError(unobaseErrorHandler(unobase));
 app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
-
-// An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
-// replaces the SQL function fn.hello, with the same request and response. Visitors may call it (publicRoutes, above), as
-// the function's @public said.
-app.post('/api/rpc/hello', async (c) => {
-  // Every argument has a default: the body may be empty.
-  const { name = 'world' } = (JSON.parse((await c.req.text()).trim() || '{}') ?? {}) as { name?: unknown };
-  if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be string');
-  c.header('X-Demo-Implementation', 'node');
-  return c.json(`Hello, ${name}!`);
-});
 
 // Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/api/project-stats', async (c) => {

@@ -6,8 +6,6 @@
  * - `GET /custom/me`: `{ email }` of `requireUser`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
  * - `POST /custom/import`: `{ length }` of the body's `text`, the framework's own limit raised to 200 KB;
- * - `POST /api/rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
- * - `POST /api/rpc/closed`: `"closed"`, not in `publicRoutes`;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
  * - `GET /custom/open/:name`: `{ name }`, in `publicRoutes`;
  * - `GET /custom/open/:group/:item` and `DELETE /custom/:kind/:id`: `"private"`, not in `publicRoutes`;
@@ -21,8 +19,7 @@
  * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;
  * - `GET /custom/nested`: `{ same }`, whether a transaction in another one is the same (`nestedTransactions`);
  * - `GET` and `POST /custom/work/:seconds`: `fn.work(seconds)` in the caller's transaction;
- * - `GET /custom/busy`: a 503 as the framework writes it, with the message `Back in 5 minutes`;
- * - `GET /api/rpc/shelf`: `"shelf"`, a function only in code.
+ * - `GET /custom/busy`: a 503 as the framework writes it, with the message `Back in 5 minutes`.
  *
  * Errors and unknown paths go through the adapter's own handlers (`unobaseErrorHandler`, `unobaseNotFoundHandler`). The
  * NestJS module answers an `ApiError` and PostgreSQL's errors; bugs and unknown paths are Nest's.
@@ -81,8 +78,6 @@ export function frameworkTests(
       COMMENT ON FUNCTION fn.small_filter(text) IS '@max-body-size-kb 1';
       CREATE FUNCTION fn.echo_public(name text DEFAULT 'nobody') RETURNS text LANGUAGE sql AS $$ SELECT name $$;
       COMMENT ON FUNCTION fn.echo_public(text) IS '@public';
-      CREATE FUNCTION fn.routed() RETURNS text LANGUAGE sql AS $$ SELECT 'sql' $$;
-      COMMENT ON FUNCTION fn.routed() IS '@public';
       CREATE FUNCTION fn.slow() RETURNS void LANGUAGE sql AS $$ SELECT pg_sleep(20) $$;
       CREATE TABLE public.finished (seconds integer);
       CREATE FUNCTION fn.work(seconds integer) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -101,7 +96,7 @@ export function frameworkTests(
         'cors-origins': ORIGIN,
       },
       features: [auth(), rpc(), storage(), realtime()],
-      publicRoutes: ['/api/rpc/hello', '/custom/open/:name', '/custom/who'],
+      publicRoutes: ['/custom/open/:name', '/custom/who'],
     });
   });
 
@@ -353,33 +348,13 @@ export function frameworkTests(
     }
   });
 
-  test(`${framework}: a project route replaces an SQL function; other functions are the rpc feature's`, async () => {
-    const hello = await call('/api/rpc/hello', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"name":"x"}',
-    });
-    assert.equal(await json(hello), `Hello from ${framework}`);
-    // A GET, as the function's was: never one user's answer for another, from a cache.
-    const shelf = await call('/api/rpc/shelf');
-    assert.equal(await json(shelf), 'shelf');
-    const vary = (shelf.headers.get('Vary') ?? '').split(/\s*,\s*/);
-    for (const name of ['Cookie', 'Authorization', 'Origin']) assert.ok(vary.includes(name), `Vary: ${vary.join(', ')}`);
-    assert.equal(shelf.headers.get('Cache-Control'), 'private');
-    const missing = await call('/api/rpc/no_such_function', { method: 'POST' });
-    assert.equal(missing.status, 404);
-    assert.match((await json(missing)).message, /Function not found/);
-  });
-
   test(`${framework}: the project's routes need a login, but those of publicRoutes`, async () => {
     const visit = async (path: string, method = 'GET') => {
       const response = await call(path, { method, auth: false });
       return [response.status, await json(response)];
     };
     const refused = [401, { error: 'unauthorized', message: 'Not logged in' }];
-    assert.deepEqual(await visit('/api/rpc/hello', 'POST'), [200, `Hello from ${framework}`]);
     assert.deepEqual(await visit('/custom/open/tea'), [200, { name: 'tea' }]);
-    assert.deepEqual(await visit('/api/rpc/closed', 'POST'), refused);
     // Two routes match: both must be listed. However the address is written.
     for (const path of ['/custom/open/private', '/custom/open/PRIVATE', '/custom/open/priv%61te']) {
       assert.deepEqual(await visit(path), refused, path);
@@ -403,7 +378,6 @@ export function frameworkTests(
       assert.doesNotMatch(answer.body, /private/, path);
     }
 
-    assert.equal(await json(await call('/api/rpc/closed', { method: 'POST' })), 'closed');
     assert.equal(await json(await call('/custom/open/private')), 'private');
     assert.equal(await json(await call('/custom/open/a/b')), 'private');
     assert.equal(await json(await call('/custom/open/pages')), 'private');
@@ -425,6 +399,10 @@ export function frameworkTests(
     const got = await call('/api/rpc/echo_n?n=3');
     assert.equal(got.status, 200);
     assert.equal(await json(got), 3);
+    // Never one user's answer for another, from a cache.
+    const vary = (got.headers.get('Vary') ?? '').split(/\s*,\s*/);
+    for (const name of ['Cookie', 'Authorization', 'Origin']) assert.ok(vary.includes(name), `Vary: ${vary.join(', ')}`);
+    assert.equal(got.headers.get('Cache-Control'), 'private');
     const refused = await call('/api/rpc/echo_n', { method: 'POST' });
     assert.equal(refused.status, 405);
     assert.equal(refused.headers.get('allow'), 'GET, HEAD');
@@ -436,6 +414,7 @@ export function frameworkTests(
       return [response.status, await json(response)];
     };
     assert.deepEqual(await answer('/custom/boom'), [409, { error: 'conflict', message: 'Boom' }]);
+    assert.deepEqual(await answer('/api/rpc/no_such_function'), [404, { error: 'not_found', message: 'Function not found: no_such_function' }]);
     // A SQL error in the project's own route: as /api/rpc answers it, the constraint's name with it.
     assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
     const [status, refused] = await answer('/custom/admin');

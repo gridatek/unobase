@@ -26,8 +26,6 @@ let member: Client;
 before(async () => {
   db = await startDatabase();
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
-  // A SQL function a project route replaces (docs/contributing/architecture.md, "Where the logic lives").
-  await db.owner`CREATE FUNCTION fn.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
   // A function returning one row, or none (a project id that doesn't exist).
   await db.owner`CREATE FUNCTION fn.project_or_none(project_id uuid) RETURNS public.projects LANGUAGE sql
     AS $$ SELECT * FROM public.projects WHERE id = project_id $$`;
@@ -92,14 +90,12 @@ before(async () => {
       END $$;`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
-    publicRoutes: ['/api/rpc/moved_to_code', '/api/rpc/only_in_code'],
+    publicRoutes: ['/custom/open'],
     configure: (app) => {
-      // RPC functions in code: one replaces a SQL function, one has none.
-      app.post('/api/rpc/moved_to_code', (c) => c.json('from code'));
-      app.post('/api/rpc/broken_in_code', () => {
+      app.post('/custom/broken', () => {
         throw new Error('connection lost');
       });
-      app.post('/api/rpc/only_in_code', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
+      app.post('/custom/open', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
         const [row] = await c.var.unobase.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);
@@ -284,21 +280,10 @@ describe('rpc', () => {
     assert.equal((await new Client().post('/api/rpc/about_public', {})).status, 401);
   });
 
-  test('a project route on /api/rpc/<name> replaces the SQL function; in publicRoutes, visitors may call it', async () => {
-    const moved = await new Client().post('/api/rpc/moved_to_code', {});
-    assert.equal(moved.status, 200);
-    assert.equal(await moved.json(), 'from code');
-
-    assert.deepEqual(await (await new Client().post('/api/rpc/only_in_code', { a: 1 })).json(), {
-      user: null,
-      body: { a: 1 },
-    });
+  test('a project route in publicRoutes: visitors may call it, and it knows who is logged in', async () => {
+    assert.deepEqual(await (await new Client().post('/custom/open', { a: 1 })).json(), { user: null, body: { a: 1 } });
     const user = await signup();
-    const asUser = await (await user.api.post('/api/rpc/only_in_code', {})).json();
-    assert.equal(typeof asUser.user, 'string');
-
-    // The other functions still answer from SQL.
-    assert.equal(await (await new Client().post('/api/rpc/hello', {})).json(), 'Hello, world!');
+    assert.equal(typeof (await (await user.api.post('/custom/open', {})).json()).user, 'string');
   });
 
   test('public functions are callable without logging in, with SQL defaults', async () => {
@@ -553,7 +538,7 @@ describe('rpc', () => {
     const dev = await start({
       env: { ...db.env(), 'storage.local.path': storageDir, UB_DEV_MODE: 'true' },
       configure: (app) => {
-        app.post('/api/rpc/broken_in_code', () => {
+        app.post('/custom/broken', () => {
           throw new Error('connection lost');
         });
       },
@@ -562,13 +547,13 @@ describe('rpc', () => {
     let logged = 0;
     // A request's error only: the two backends' background work may log too.
     console.error = (...args: unknown[]) => {
-      if (/^Unobase: POST \/api\/rpc\/\w+ failed: /.test(String(args[0]))) logged++;
+      if (/^Unobase: POST \/(api\/rpc|custom)\/\w+ failed: /.test(String(args[0]))) logged++;
       else log(...args);
     };
     /** Status, code, message and constraint, and whether the backend logged it. */
-    const answer = async (name: string, args: object, port = server.port) => {
+    const answer = async (name: string, args: object, port = server.port, path = `/api/rpc/${name}`) => {
       const before = logged;
-      const response = await fetch(`http://localhost:${port}/api/rpc/${name}`, {
+      const response = await fetch(`http://localhost:${port}${path}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
@@ -606,8 +591,8 @@ describe('rpc', () => {
       }
       // An error of the backend's code.
       const broken = { status: 500, error: 'internal_error', message: 'Internal error', logged: true };
-      assert.deepEqual(await answer('broken_in_code', {}), broken);
-      assert.deepEqual(await answer('broken_in_code', {}, dev.port), { ...broken, message: 'connection lost' });
+      assert.deepEqual(await answer('broken', {}, server.port, '/custom/broken'), broken);
+      assert.deepEqual(await answer('broken', {}, dev.port, '/custom/broken'), { ...broken, message: 'connection lost' });
       // The connection really lost, in the middle of a call; the next one works.
       const gone = "The database doesn't answer: try again in a moment";
       assert.deepEqual(await answer('hang_up', {}), { status: 503, error: 'unavailable', message: gone, logged: false });

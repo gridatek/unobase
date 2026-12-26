@@ -97,7 +97,7 @@ test('with auth: the access rule, and only the chosen features', async () => {
 test('publicRoutes: each must be a route of the project, never one of the framework; said in the log', async () => {
   const run = (publicRoutes: string[], configure?: StartOptions['configure']) =>
     start({ env: db.env(), features: [auth(), rpc()], publicRoutes, configure });
-  await assert.rejects(run(['/api/rpc/nothing']), /publicRoutes: "\/api\/rpc\/nothing" is no route of this backend/);
+  await assert.rejects(run(['/api/nothing']), /publicRoutes: "\/api\/nothing" is no route of this backend/);
   // As its route writes it.
   await assert.rejects(
     run(['/api/items/:id'], (app) => void app.get('/api/items/:item', (c) => c.json(1))),
@@ -153,14 +153,13 @@ test('publicRoutes without auth: nobody can log in, so no route closes another',
   }
 });
 
-test('publicRoutes by method: a GET route for every address leaves a POST open; app.all replaces a SQL function', async () => {
+test('publicRoutes by method: a GET route for every address leaves a POST open', async () => {
   const server = await start({
     env: db.env(),
     features: [auth(), rpc()],
-    publicRoutes: ['/api/webhook', '/api/rpc/hello'],
+    publicRoutes: ['/api/webhook'],
     configure: (app) => {
       app.post('/api/webhook', (c) => c.json('received'));
-      app.all('/api/rpc/hello', (c) => c.json('from code'));
       app.get('/pages/*', (c) => c.json('page'));
       app.get('/api/*', (c) => c.json('page'));
     },
@@ -170,10 +169,24 @@ test('publicRoutes by method: a GET route for every address leaves a POST open; 
     assert.equal(await (await call(server, '/api/webhook', post)).json(), 'received');
     assert.equal((await call(server, '/api/webhook')).status, 401);
     assert.equal((await call(server, '/api/webhook', { method: 'HEAD' })).status, 401);
-    assert.equal(await (await call(server, '/api/rpc/hello', post)).json(), 'from code');
   } finally {
     await server.close();
   }
+});
+
+test('/api/rpc is for the SQL functions: a route written there stops the startup', async () => {
+  const run = (options: Pick<StartOptions, 'configure' | 'publicRoutes'>) => start({ env: db.env(), features: [auth(), rpc()], ...options });
+  // Whether a SQL function has this name or not.
+  await assert.rejects(
+    run({
+      configure: (app) => {
+        app.post('/api/rpc/hello', (c) => c.json('from Node'));
+        app.all('/api/rpc/only_in_node', (c) => c.json('from Node'));
+      },
+    }),
+    (e: Error) => ['POST /api/rpc/hello', 'ALL /api/rpc/only_in_node'].every((route) => e.message.includes(`your route ${route} would never run`)),
+  );
+  await assert.rejects(run({ publicRoutes: ['/api/rpc/hello'] }), /publicRoutes: "\/api\/rpc\/hello" is a path of the framework/);
 });
 
 test('the features each need are checked before starting', async () => {

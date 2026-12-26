@@ -20,16 +20,15 @@ declare module '@unobase/core' {
 export function rpc(): Feature {
   return {
     name: 'rpc',
-    // The routes check it, per function; for a project's route on /api/rpc/<name>, core does (publicRoutes).
+    // The routes check it, per function.
     isOpen: (path) => path === '/api/rpc' || path.startsWith('/api/rpc/'),
     setup(backend) {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
     },
-    routes({ app, config, db, functions, checkResult, projectRoutes, sessions }) {
+    routes({ app, config, db, functions, checkResult, sessions }) {
       // Without the auth feature nobody can log in: as for the access rule, each function decides.
       rpcRoutes(app, functions!, db, {
-        projectRoutes,
         loginRequired: sessions !== NO_SESSIONS,
         checkResult,
         timeoutSeconds: config.functionTimeoutSeconds,

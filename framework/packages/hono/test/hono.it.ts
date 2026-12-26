@@ -29,8 +29,6 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/me', (c) => c.json({ email: c.var.unobase.requireUser().email }));
   app.post('/custom/echo', async (c) => c.json({ email: c.var.unobase.requireUser().email, body: await c.req.json() }));
   app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
-  app.post('/api/rpc/hello', (c) => c.json('Hello from Hono'));
-  app.post('/api/rpc/closed', (c) => c.json('closed'));
   app.get('/custom/open/private', (c) => c.json('private'));
   app.on('GET', ['/custom/open/export', '/custom/open/all', '/custom/open/report-1'], (c) => c.json('private'));
   app.get('/custom/open/pages/*', (c) => c.json('private'));
@@ -54,11 +52,9 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/busy', () => {
     throw new HTTPException(503, { message: 'Back in 5 minutes' });
   });
-  app.get('/api/rpc/shelf', (c) => c.json('shelf'));
   // Hono's own ways.
   app.get('/hono/raw', () => new Response('raw'));
   app.get('/hono/own-cache', (c) => c.json('cached', 200, { 'Cache-Control': 'public, max-age=60' }));
-  app.get('/api/rpc/own_cache', (c) => c.json('cached', 200, { 'Cache-Control': 'no-store' }));
   app.get('/hono/basic', basicAuth({ username: 'ada', password: 'secret' }), (c) => c.json('in'));
   app.get('/hono/teapot', () => {
     throw new HTTPException(418, { message: 'A teapot' });
@@ -92,15 +88,8 @@ test("Hono: the project's own cors() besides: each header once, or browsers refu
   assert.deepEqual([...new Set(response.headers.get('Vary')!.split(', '))], ['Origin']);
 });
 
-test("Hono: a route's own Cache-Control stays, on a function moved to code too", async () => {
+test("Hono: a route's own Cache-Control stays", async () => {
   assert.equal((await fetch(`${base}/hono/own-cache`)).headers.get('Cache-Control'), 'public, max-age=60');
-  const signup = await fetch(`${base}/api/auth/sign-up/email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'cache@example.com', password: 'correct-horse-battery', name: '' }),
-  });
-  const headers = { Authorization: `Bearer ${signup.headers.get('set-auth-token')}` };
-  assert.equal((await fetch(`${base}/api/rpc/own_cache`, { headers })).headers.get('Cache-Control'), 'no-store');
 });
 
 test("Hono: an HTTPException keeps its own response: basicAuth's makes the browser ask for the password", async () => {

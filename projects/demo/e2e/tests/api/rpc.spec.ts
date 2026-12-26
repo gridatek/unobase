@@ -10,24 +10,10 @@ test('a @public function is callable without logging in, with SQL defaults', asy
 
   const withArgument = await anon.post('/api/rpc/hello', { data: { name: 'Unobase' } });
   expect(await withArgument.json()).toBe('Hello, Unobase!');
-  await anon.dispose();
-});
-
-test('hello moved to code: the backend route answers instead of the SQL function, the same way', async () => {
-  // docs/contributing/architecture.md, "Where the logic lives": backend/src/main.ts.
-  const anon = await anonymousClient();
-  const hello = await anon.post('/api/rpc/hello', { data: {} });
-  expect(hello.headers()['x-demo-implementation']).toBe('node');
-  expect(await hello.json()).toBe('Hello, world!');
 
   const notAString = await anon.post('/api/rpc/hello', { data: { name: 42 } });
   expect(notAString.status()).toBe(400);
   expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be string' });
-  // The other functions still answer from SQL.
-  const user = await signup();
-  const projects = await user.api.post('/api/rpc/list_my_projects', { data: {} });
-  expect(projects.status()).toBe(200);
-  expect(projects.headers()['x-demo-implementation']).toBeUndefined();
   await anon.dispose();
 });
 

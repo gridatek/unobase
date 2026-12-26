@@ -11,21 +11,21 @@ const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], se
 
 test("the framework's paths are under /api; the rest is the project's, under /api too", () => {
   for (const path of [
-    ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/a/b', '/api/storage/files', '/api/realtime/events'],
+    ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/hello', '/api/storage/files', '/api/realtime/events'],
     ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs'],
   ]) {
     assert.throws(() => checkPublicRoutes([path]), { problems: [`publicRoutes: "${path}" is a path of the framework`] }, path);
   }
-  checkPublicRoutes(['/api', '/api/orders', '/api/authors', '/api/storage-boxes', '/api/rpc/hello']);
+  checkPublicRoutes(['/api', '/api/orders', '/api/authors', '/api/storage-boxes']);
   checkPublicRoutes(['/auth/sign-in', '/rpc', '/storage/files', '/realtime', '/docs', '/openapi.json', '/health', '/admin']);
 });
 
 test('a listed route is open, as it is written; :name stands for one part', () => {
-  assert.equal(open('/api/rpc/hello', ['/api/rpc/hello']), true);
+  assert.equal(open('/api/hello', ['/api/hello']), true);
   assert.equal(open('/', ['/']), true);
   assert.equal(open('/shop/tea', ['/shop/:name']), true);
-  for (const path of ['/api/rpc/hello/', '/api/rpc/Hello', '/api/rpc/hell%6f', '/api/rpc/hello2', '/api/rpc', '/api/rpc/hello/more']) {
-    assert.equal(open(path, ['/api/rpc/hello']), false, path);
+  for (const path of ['/api/hello/', '/api/Hello', '/api/hell%6f', '/api/hello2', '/api', '/api/hello/more']) {
+    assert.equal(open(path, ['/api/hello']), false, path);
   }
   for (const path of ['/shop', '/shop/', '/shop/a/b']) assert.equal(open(path, ['/shop/:name']), false, path);
 });
@@ -90,15 +90,15 @@ test('an address not sent as it is checked stays closed: a framework may route t
 });
 
 test('the framework keeps its own paths, whatever the pattern', () => {
-  for (const path of ['/api/auth/get-session', '/api/storage/files', '/api/realtime/events', '/api/admin', '/api/health', '/api/rpc/a/b']) {
+  for (const path of ['/api/auth/get-session', '/api/storage/files', '/api/realtime/events', '/api/admin', '/api/health', '/api/rpc/hello']) {
     assert.equal(open(path, ['/:a/:b', '/:a/:b/:c']), false, path);
   }
 });
 
 test('a path no route has is refused; not when the adapter has routes it can’t list', () => {
-  checkPublicRoutesExist(['/api/rpc/hello'], get('/api/rpc/hello'));
-  assert.throws(() => checkPublicRoutesExist(['/api/rpc/helo'], get('/api/rpc/hello', '/*')), {
-    problems: ['publicRoutes: "/api/rpc/helo" is no route of this backend (its routes: /api/rpc/hello)'],
+  checkPublicRoutesExist(['/api/hello'], get('/api/hello'));
+  assert.throws(() => checkPublicRoutesExist(['/api/helo'], get('/api/hello', '/*')), {
+    problems: ['publicRoutes: "/api/helo" is no route of this backend (its routes: /api/hello)'],
   });
   checkPublicRoutesExist(['/nested/hello'], [{ method: 'ALL', path: '*', unlisted: true }]);
 });

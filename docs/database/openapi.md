@@ -22,7 +22,7 @@ The API comes from places that are not route code, so the document comes from th
 | **Better Auth's others** | The rest of `/api/auth/*`: passkeys, two-factor, sessions… and your [plugins](../auth/plugins.md)' | Better Auth's own description of them |
 | **Functions** | `POST /api/rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
 
-**Your own routes aren't in it:** your framework's tools describe them if you want it (`@hono/zod-openapi`, `@fastify/swagger`, `@nestjs/swagger`…), at an address of yours. A SQL function [moved to Node](../get-started/sql-to-node.md) is still there while it is in the database, as SQL describes it.
+**Your own routes aren't in it:** your framework's tools describe them if you want it (`@hono/zod-openapi`, `@fastify/swagger`, `@nestjs/swagger`…), at an address of yours.
 
 ## The fixed spec: `framework/packages/openapi/spec/openapi.yaml`
 
