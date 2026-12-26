@@ -591,7 +591,7 @@ describe('rpc', () => {
     let logged = 0;
     // A request's error only: the two backends' background work may log too.
     console.error = (...args: unknown[]) => {
-      if (args[0] === 'Unobase: request failed') logged++;
+      if (/^Unobase: POST \/api\/rpc\/\w+ failed: /.test(String(args[0]))) logged++;
       else log(...args);
     };
     /** Status, code, message and constraint, and whether the backend logged it. */
@@ -638,7 +638,8 @@ describe('rpc', () => {
       assert.deepEqual(await answer('broken_in_code', {}), broken);
       assert.deepEqual(await answer('broken_in_code', {}, dev.port), { ...broken, message: 'connection lost' });
       // The connection really lost, in the middle of a call; the next one works.
-      assert.deepEqual(await answer('hang_up', {}), broken);
+      const gone = "The database doesn't answer: try again in a moment";
+      assert.deepEqual(await answer('hang_up', {}), { status: 503, error: 'unavailable', message: gone, logged: false });
       assert.equal(await (await new Client().post('/api/rpc/hello')).json(), 'Hello, world!');
     } finally {
       console.error = log;

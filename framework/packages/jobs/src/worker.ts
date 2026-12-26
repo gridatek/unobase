@@ -1,5 +1,5 @@
 import type { Db, TransactionSql } from '@unobase/core';
-import { DOCS } from '@unobase/core/internal';
+import { DOCS, logError as log } from '@unobase/core/internal';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 const JOBS_CHANNEL = 'unobase_jobs';
@@ -341,6 +341,4 @@ function errorText(e: unknown): string {
   return String(e);
 }
 
-function logError(e: unknown): void {
-  console.error('Unobase: jobs:', e);
-}
+const logError = (e: unknown): void => log('jobs', e);

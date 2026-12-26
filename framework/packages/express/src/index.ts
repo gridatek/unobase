@@ -39,12 +39,12 @@ export function roleGuard(role: string): RequestHandler {
  * logged, its message only in dev mode.
  */
 export function unobaseErrorHandler(unobase: Unobase): ErrorRequestHandler {
-  return (error, _req, res, next) => {
+  return (error, req, res, next) => {
     if (res.headersSent) {
       next(error);
       return;
     }
-    const { status, body } = core.errorJson(error, unobase.config.devMode);
+    const { status, body } = core.errorJson(error, unobase.config.devMode, req);
     res.status(status).json(body);
   };
 }

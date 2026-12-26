@@ -214,7 +214,7 @@ describe('arguments', () => {
     });
     assert.deepEqual(lines, []);
     const endless = await logged(async () => assert.equal((await call('endless', { n: 1 }))[0], 500));
-    assert.match(endless.join('\n'), /request failed.*stack depth limit exceeded/);
+    assert.match(endless.join('\n'), /POST \/api\/rpc\/endless failed: .*stack depth limit exceeded/);
   });
 
   test('GET: a parameter that is no list is given once; an unknown one is refused, whatever its name', async () => {

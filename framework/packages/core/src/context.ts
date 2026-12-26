@@ -47,11 +47,11 @@ export interface UnobaseRequestContext extends RequestState {
   readonly db: RequestDb;
 }
 
-/** Who is calling, for the project's routes. `limits`: of the queries of its transactions. */
+/** Who is calling, for the project's routes. `limits`: of the queries of its transactions, and the request's name. */
 export function requestContext(
   db: Db,
   state: RequestState,
-  limits: Required<Pick<AsUserOptions, 'timeoutSeconds'>> & Pick<AsUserOptions, 'signal'>,
+  limits: Required<Pick<AsUserOptions, 'timeoutSeconds' | 'name'>> & Pick<AsUserOptions, 'signal'>,
 ): UnobaseRequestContext {
   return {
     ...state,

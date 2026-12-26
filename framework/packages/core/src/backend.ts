@@ -3,13 +3,13 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
-import { connectionProblem } from './connection.ts';
 import { cors } from './cors.ts';
-import { createDb, type Db } from './db.ts';
-import { DOCS, OWN_AUTHORITY } from './docs.ts';
-import { ApiError, createErrorHandler } from './errors.ts';
+import { createDb, createHealthPool, type Db, type DriverSql } from './db.ts';
+import { DOCS } from './docs.ts';
+import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
+import { connectionMessage, watchConnections } from './log.ts';
 import { requestContext, type UnobaseRequestContext } from './context.ts';
 import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
@@ -255,6 +255,8 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     log(`warning: ${warning}`);
   }
 
+  const healthPool = createHealthPool(config.db);
+  const unwatch = watchConnections(config);
   const backend: FeatureContext = {
     config,
     db,
@@ -290,7 +292,8 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     (closing ??= (async () => {
       await stop().catch(() => {}); // its errors: reported below
       await run('close');
-      await db.close();
+      await Promise.all([db.close(), healthPool.end({ timeout: 0 })]);
+      unwatch();
       report();
     })());
 
@@ -299,7 +302,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       await feature.setup?.(backend);
       started.push(feature);
     }
-    buildApp(backend, features, publicRoutes);
+    buildApp(backend, features, publicRoutes, healthPool);
   } catch (e) {
     const error = await startupError(e, db, config);
     await close().catch(() => {});
@@ -325,7 +328,8 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     if (response) return { response };
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
     const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
-    const caller = requestContext(db, c.state, { timeoutSeconds: config.functionTimeoutSeconds, signal });
+    const name = requestName({ method: c.req.method, url: c.req.path });
+    const caller = requestContext(db, c.state, { timeoutSeconds: config.functionTimeoutSeconds, signal, name });
     return { response: null, caller, headers: c.headers };
   };
 
@@ -388,7 +392,7 @@ const HEALTH = '/api/health';
 const HEALTH_TIMEOUT_MS = 3000;
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
-function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[]): void {
+function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[], healthPool: DriverSql): void {
   const { app, config, db } = backend;
 
   for (const feature of features) feature.first?.(backend);
@@ -437,7 +441,8 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
     // Not only refused: a database that stopped answering too. Its limit also cancels a check waiting for a connection.
     const limit = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
     const late = new Promise<false>((resolve) => limit.addEventListener('abort', () => resolve(false), { once: true }));
-    const answers = db.sql`SELECT 1`.signal(limit).then(
+    // Its own connection, as every other may be held by a call; or one of theirs, when the database has none left for it.
+    const answers = Promise.any([healthPool`SELECT 1`.signal(limit), db.sql`SELECT 1`.signal(limit)]).then(
       () => true,
       () => false,
     );
@@ -460,28 +465,8 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
 
 /** A readable error when PostgreSQL can't be reached or refuses the connection, or null for any other error. */
 function connectionError(e: unknown, config: UnobaseConfig): Error | null {
-  const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
-  const { message } = e as Error;
-  switch (connectionProblem(e)) {
-    case 'unreachable':
-      return new Error(
-        `Unobase: cannot reach ${where}. ` +
-          (config.environment === 'local'
-            ? 'Is it running? Locally: unobase up'
-            : `Check db.host and db.port, and that it accepts connections from this server (${message})`),
-        { cause: e },
-      );
-    case 'certificate':
-      return new Error(
-        `Unobase: ${where}: its certificate isn't accepted (db.ssl: verify-full): ${message}. A provider with its own ` +
-          `certificate authority: NODE_EXTRA_CA_CERTS=<its .pem file> (${OWN_AUTHORITY})`,
-        { cause: e },
-      );
-    case 'refused':
-      return new Error(`Unobase: ${where} refused the connection: ${message}`, { cause: e });
-    case null:
-      return null;
-  }
+  const message = connectionMessage(e, config);
+  return message === null ? null : new Error(`Unobase: ${message}`, { cause: e });
 }
 
 /** Why a feature didn't start: the database, when it is what doesn't answer, not another server (S3, the login server). */

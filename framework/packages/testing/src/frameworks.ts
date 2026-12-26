@@ -602,6 +602,24 @@ export function frameworkTests(
     assert.deepEqual([missing, unknown.error], [404, 'not_found']);
   });
 
+  test(`${framework}: a bug's route is in the log, without its query; a database lost meanwhile is a 503`, async (t) => {
+    if (framework !== 'NestJS') {
+      const logged = t.mock.method(console, 'error', () => {});
+      assert.equal((await call('/custom/crash?token=secret')).status, 500);
+      const [line] = logged.mock.calls.map((c) => String(c.arguments[0]).split('\n')[0]);
+      assert.equal(line, 'Unobase: GET /custom/crash failed: Error: secret detail');
+    }
+    t.mock.method(console, 'warn', () => {});
+    const working = call('/custom/work/20');
+    for (let ended = 0; ended === 0; ) {
+      const rows = await db.owner`
+        SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%fn.work%' AND pid <> pg_backend_pid()`;
+      ended = rows.length;
+    }
+    const lost = await working;
+    assert.deepEqual([lost.status, await json(lost)], [503, { error: 'unavailable', message: "The database doesn't answer: try again in a moment" }]);
+  });
+
   test(`${framework}: a request no route can read is the client's mistake: no 500, nothing in the log`, async (t) => {
     const logged = t.mock.method(console, 'error', () => {});
     const raw = (request: string) =>

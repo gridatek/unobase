@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { type AddressInfo, createServer as createTcpServer } from 'node:net';
+import { type AddressInfo, createServer as createTcpServer, type Socket } from 'node:net';
 import { test } from 'node:test';
 
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
@@ -9,7 +9,7 @@ import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
 import { requestContext } from '../src/context.ts';
 
-const request = { timeoutSeconds: 30 };
+const request = { timeoutSeconds: 30, name: 'GET /' };
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
   const calls: string[] = [];
@@ -57,7 +57,7 @@ test('native startup validates routes, needs a server for HTTP features and unwi
 test("no database, when a feature first asks for it: where it was looked for, and what starts it", async () => {
   const asks = { name: 'asks', start: ({ db }: { db: { sql: Sql } }) => db.sql`SELECT 1`.then(() => {}) };
   // Nothing on the port; or Docker, which takes the connection and closes it while PostgreSQL isn't there.
-  const closing = createTcpServer((socket) => socket.destroy()).listen(0, '127.0.0.1');
+  const closing = createTcpServer((socket) => socket.end()).listen(0, '127.0.0.1');
   await once(closing, 'listening');
   const { port } = closing.address() as AddressInfo;
   try {
@@ -70,6 +70,37 @@ test("no database, when a feature first asks for it: where it was looked for, an
     }
   } finally {
     closing.close();
+  }
+});
+
+for (const [what, onConnection] of [
+  ['gone, its port still open (Docker)', (socket: Socket) => void socket.end()],
+  ['frozen', () => {}],
+] as const) test(`the database ${what} while the backend runs: said as such, not as too many calls`, async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => void lines.push(line));
+  const sockets: Socket[] = [];
+  const server = createTcpServer((socket) => {
+    sockets.push(socket.on('error', () => {}));
+    onConnection(socket);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const feature = {
+    name: 'asks',
+    routes: ({ app, db }: FeatureContext) => void app.get('/api/ask', async (c) => c.json(await db.sql`SELECT 1`)),
+  };
+  const ub = await createUnobase({ settings: { ...settings, 'db.host': '127.0.0.1', 'db.port': String(port) }, features: [feature] });
+  try {
+    await ub.start();
+    const { response } = await ub.handle(new Request('http://localhost/api/ask'));
+    assert.deepEqual([response!.status, await response!.json()], [503, { error: 'unavailable', message: "The database doesn't answer: try again in a moment" }]);
+    assert.equal(lines.length, 1, lines.join('\n'));
+    assert.match(lines[0]!, new RegExp(`^Unobase: cannot reach PostgreSQL at 127\\.0\\.0\\.1:${port} .*unobase up`));
+  } finally {
+    await ub.close();
+    for (const socket of sockets) socket.destroy();
+    server.close();
   }
 });
 

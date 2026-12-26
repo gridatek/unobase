@@ -59,7 +59,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
         '503':
-          description: Down (the database can't be reached)
+          description: Down (the database doesn't answer within 3 seconds). Up while every connection is only held by calls
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }

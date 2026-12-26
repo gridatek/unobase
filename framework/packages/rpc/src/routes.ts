@@ -81,7 +81,7 @@ export function rpcRoutes(
           if (reading) await sql`SET TRANSACTION READ ONLY`;
           return work(async (text, params) => (await sql.unsafe(text, params).values()) as unknown as unknown[][]);
         },
-        { ...sqlOptions(c), signal, timeoutSeconds },
+        { ...sqlOptions(c), signal, timeoutSeconds, name: `fn.${name}` },
       );
     const names = new Set(Object.keys(given));
     let result: string | null;

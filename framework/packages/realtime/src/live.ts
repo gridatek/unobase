@@ -3,7 +3,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 
 import type { AsUserOptions, CurrentUser, Db, UnobaseConfig } from '@unobase/core';
-import { cookieCounts, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
+import { cookieCounts, type FoundSession, logError, sessionKey, type Sessions } from '@unobase/core/internal';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import {
@@ -160,7 +160,9 @@ export class LiveHub {
     );
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
-    this.#timers.push(setInterval(() => void this.#checkAll(), this.#checkMs));
+    // A round at a time: with many sockets, or a slow database, one may last longer than that.
+    let round: Promise<void> | undefined;
+    this.#timers.push(setInterval(() => void (round ??= this.#checkAll().finally(() => (round = undefined))), this.#checkMs));
     this.#timers.push(setInterval(() => void this.refreshPresence(), this.#presenceMs));
     for (const timer of this.#timers) timer.unref();
   }
@@ -198,7 +200,7 @@ export class LiveHub {
       connection.queue = connection.queue
         .then(() => this.#handle(connection, isBinary ? null : data.toString()))
         .catch((e: unknown) => {
-          console.error('Unobase: realtime socket:', e);
+          logError('realtime socket', e);
           connection.send({ type: 'error', code: 'internal_error', message: 'Unexpected error' });
         })
         .finally(() => {
@@ -217,7 +219,7 @@ export class LiveHub {
       }, this.#authMs).unref();
     }).catch((e: unknown) => {
       // The session couldn't be read (the database doesn't answer): the client connects again.
-      console.error('Unobase: realtime socket:', e);
+      logError('realtime socket', e);
       connection.close(CLOSE_ERROR, 'Unexpected error');
     });
   }
@@ -432,7 +434,7 @@ export class LiveHub {
       if (relay.t === 'p') this.#deliverPresence(relay.c, relay.j, relay.l);
       else this.#deliver(relay.c, relay.e, relay.p, relay.f, null);
     } catch (e) {
-      console.error('Unobase: realtime relay:', e);
+      logError('realtime relay', e);
     }
   }
 
@@ -461,7 +463,7 @@ export class LiveHub {
         }
       }
     } catch (e) {
-      console.error('Unobase: realtime presence:', e);
+      logError('realtime presence', e);
     }
   }
 
@@ -493,7 +495,7 @@ export class LiveHub {
   /** Removes the connection's presence in a channel, if it tracked there; announced once removed. */
   #untrack(connection: Connection, stored: string): void {
     if (!connection.tracked.delete(stored)) return;
-    this.#announceUntrack(connection, stored).catch((e: unknown) => console.error('Unobase: realtime presence:', e));
+    this.#announceUntrack(connection, stored).catch((e: unknown) => logError('realtime presence', e));
   }
 
   async #announceUntrack(connection: Connection, stored: string): Promise<void> {
@@ -540,7 +542,7 @@ export class LiveHub {
       }
       for (const [stored, leaves] of byChannel) await this.#presence(stored, [], leaves);
     } catch (e) {
-      console.error('Unobase: realtime presence refresh:', e);
+      logError('realtime presence refresh', e);
     }
   }
 
@@ -599,7 +601,7 @@ export class LiveHub {
           }
         }
       } catch (e) {
-        console.error('Unobase: realtime socket check:', e);
+        logError('realtime socket check', e);
       }
     }
   }

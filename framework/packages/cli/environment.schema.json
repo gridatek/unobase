@@ -116,7 +116,7 @@
           "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "pool-size": {
-          "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (https://github.com/gridatek/unobase/blob/main/docs/database/types.md). Up to twice this many in all. Required.",
+          "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's. Up to twice this many in all, and two: how many to plan is in https://github.com/gridatek/unobase/blob/main/docs/deploy/README.md (Under load). Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 1000 },
             { "type": "string", "pattern": "^[0-9]+$" },

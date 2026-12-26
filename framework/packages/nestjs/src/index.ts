@@ -24,7 +24,7 @@ import {
   type UnobaseOptions,
   type UnobaseRequestContext,
 } from '@unobase/core';
-import { errorJson, mountRuntime, nodeMiddleware, type RouteInfo } from '@unobase/core/internal';
+import { errorJson, mountRuntime, nodeMiddleware, type RouteInfo, unavailable } from '@unobase/core/internal';
 
 /** Inject the application runtime in a singleton, or UnobaseDb for just the caller's transactions. */
 export const UNOBASE = Symbol('Unobase');
@@ -57,17 +57,17 @@ export function Roles(role: string, ...more: string[]) {
       try {
         for (const required of [role, ...more]) context.requireRole(required);
       } catch (error) {
-        throw asNests(error, false);
+        throw asNests(error, false, ctx);
       }
       return true;
     },
   });
 }
 
-/** PostgreSQL's errors, by name as core knows them: `postgres` is the application's, maybe another copy of it. */
+/** PostgreSQL's errors, by name as core knows them (`postgres` is the application's, maybe another copy of it), and those of a database that doesn't answer. */
 class DatabaseError {
   static [Symbol.hasInstance](error: unknown): boolean {
-    return error instanceof Error && error.name === 'PostgresError';
+    return error instanceof Error && (error.name === 'PostgresError' || unavailable(error) !== null);
   }
 }
 
@@ -75,19 +75,19 @@ class DatabaseError {
  * Unobase's errors (an `ApiError`, and PostgreSQL's) as Nest's `HttpException`, with the status and the answer they have
  * in `/api/rpc`: the application's own filters know no others, and its filter for every error would make them a 500.
  */
-function asNests(error: unknown, devMode: boolean): unknown {
+function asNests(error: unknown, devMode: boolean, context: ExecutionContext): unknown {
   if (!(error instanceof ApiError || error instanceof DatabaseError)) return error;
-  const { status, body } = errorJson(error, devMode);
+  const { status, body } = errorJson(error, devMode, context.switchToHttp().getRequest());
   return new HttpException(body, status, { cause: error });
 }
 
 /** What a controller, its services and its parameters throw. A guard's errors never reach an interceptor. */
 function errorsAsNests(unobase: Unobase): NestInterceptor {
   return {
-    intercept: (_ctx, next) =>
+    intercept: (context, next) =>
       next.handle().pipe(
         catchError((error: unknown) => {
-          throw asNests(error, unobase.config.devMode);
+          throw asNests(error, unobase.config.devMode, context);
         }),
       ),
   };
@@ -106,10 +106,11 @@ class UnobaseFilter implements ExceptionFilter {
   }
 
   catch(error: unknown, host: ArgumentsHost) {
-    const response = host.switchToHttp().getResponse();
+    const http = host.switchToHttp();
+    const response = http.getResponse();
     const adapter = this.host.httpAdapter;
     if (adapter.isHeadersSent(response)) return;
-    const { status, body } = errorJson(error, this.unobase.config.devMode);
+    const { status, body } = errorJson(error, this.unobase.config.devMode, http.getRequest());
     adapter.reply(response, body, status);
   }
 }

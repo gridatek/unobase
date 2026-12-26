@@ -3,7 +3,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 
 import type { UnobaseConfig } from './config.ts';
+import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
+import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
 
 /** The values a query takes and gives besides postgres.js' own (`TYPES`, docs/database/types.md). */
 type Types = {
@@ -23,7 +25,7 @@ export type DriverSql = postgres.Sql;
 /**
  * Runs database work with the right identity.
  *
- * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE ub_caller`, and `app.user_id` set when logged in,
+ * - {@link Db.asUser}: inside a transaction with the role `ub_caller`, and `app.user_id` set when logged in,
  *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/auth/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
@@ -46,6 +48,8 @@ export interface AsUserOptions {
   signal?: AbortSignal;
   /** How long each query may run, in seconds: past it, PostgreSQL stops it (57014). None: no limit. */
   timeoutSeconds?: number;
+  /** What it is for (`GET /api/orders`): named in the log when it holds its connection for more than 2 seconds. */
+  name?: string;
 }
 
 export interface Db {
@@ -57,7 +61,7 @@ export interface Db {
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
-  asSystem<T>(work: (sql: TransactionSql) => Promise<T>, options?: Pick<AsUserOptions, 'signal' | 'timeoutSeconds'>): Promise<T>;
+  asSystem<T>(work: (sql: TransactionSql) => Promise<T>, options?: Pick<AsUserOptions, 'signal' | 'timeoutSeconds' | 'name'>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
   close(): Promise<void>;
 }
@@ -162,6 +166,11 @@ function connection(config: UnobaseConfig['db']) {
     username: config.user,
     password: config.password,
     max: config.poolMax,
+    // Seconds: a call waits so long for a connection when every one is held, and a lost database is tried again so often.
+    queue_timeout: CONNECTION_WAIT_SECONDS,
+    // Sooner than the wait ends: a call without a database is told so, not that every connection is held.
+    connect_timeout: CONNECTION_WAIT_SECONDS / 2,
+    backoff: (failures: number) => Math.min(3 ** failures / 100, 2),
     // db.ssl: verify-full checks the server's certificate against the system's authorities; require only encrypts.
     ...(config.ssl === 'disable' ? {} : { ssl: config.ssl === 'verify-full' ? ('verify-full' as const) : ('require' as const) }),
   };
@@ -183,6 +192,14 @@ export function createDb(config: UnobaseConfig['db']): Db {
 export function createDriverPool(config: UnobaseConfig['db']): DriverSql {
   return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
 }
+
+/** One connection of its own, for the health check: the database answers, when every other is held by a call. */
+export function createHealthPool(config: UnobaseConfig['db']): DriverSql {
+  return postgres({ ...connection(config), max: 1, connection: { application_name: 'unobase-health' } });
+}
+
+/** Holding a connection longer than this is said in the log, for a call. */
+const SLOW_SECONDS = 2;
 
 /** The transaction that the running code is in: whose it is, and the last one started inside it. */
 interface OpenTransaction {
@@ -215,13 +232,22 @@ export function dbFor(sql: Sql): Db {
   };
 
   /** `caller`: whose transaction it is; `first`: its settings, unless it is part of another one, which has them. */
-  const transaction = <T>(caller: string, work: Work<T>, first?: (tx: TransactionSql) => Promise<unknown>, signal?: AbortSignal): Promise<T> => {
+  const transaction = <T>(caller: string, work: Work<T>, { first, signal, name }: Start): Promise<T> => {
     const open = current.getStore();
     if (!open || open.state === 'done') {
       return sql
         .begin(async (tx) => {
+          const began = performance.now();
           await first?.(tx);
-          return run(signal ? stoppedBy(signal, tx) : tx, caller, work);
+          const result = await run(signal ? stoppedBy(signal, tx) : tx, caller, work);
+          const seconds = (performance.now() - began) / 1000;
+          if (name && seconds > SLOW_SECONDS) {
+            warnSeldom(
+              `slow ${name}`,
+              `${name} held a connection to the database for ${seconds.toFixed(1)} s, and others may wait for one: make it faster, or a background job (${DOCS}/features/jobs.md)`,
+            );
+          }
+          return result;
         })
         .signal(signal)
         .catch((error: unknown) => {
@@ -251,28 +277,41 @@ export function dbFor(sql: Sql): Db {
     return result;
   };
 
-  const limit = (seconds: number) => `SET LOCAL statement_timeout = '${Number(seconds)}s'`;
-
   return {
     sql,
     asUser: (userId, work, options = {}) => {
-      const { twoFactor = false, roles = null, timeoutSeconds, signal } = options;
-      const first = async (tx: TransactionSql) => {
-        await tx.unsafe(`SET LOCAL ROLE ub_caller${timeoutSeconds ? `; ${limit(timeoutSeconds)}` : ''}`);
-        if (userId === null) return;
-        await tx`SELECT set_config('app.user_id', ${userId}, true)`;
-        if (twoFactor) await tx`SELECT set_config('app.two_factor', 'true', true)`;
-        if (roles) await tx`SELECT set_config('app.roles', ${JSON.stringify(roles)}, true)`;
-      };
-      return transaction(JSON.stringify([userId, twoFactor, roles]), work, first, signal);
+      const { twoFactor = false, roles = null, timeoutSeconds, signal, name } = options;
+      const settings: Record<string, string> = { role: 'ub_caller', ...limit(timeoutSeconds) };
+      if (userId !== null) {
+        settings['app.user_id'] = userId;
+        if (twoFactor) settings['app.two_factor'] = 'true';
+        if (roles) settings['app.roles'] = JSON.stringify(roles);
+      }
+      return transaction(JSON.stringify([userId, twoFactor, roles]), work, { first: (tx) => set(tx, settings), signal, name });
     },
-    asSystem: (work, { timeoutSeconds, signal } = {}) =>
-      transaction(SYSTEM, work, timeoutSeconds ? (tx) => tx.unsafe(limit(timeoutSeconds)) : undefined, signal),
+    asSystem: (work, { timeoutSeconds, signal, name } = {}) =>
+      transaction(SYSTEM, work, { ...(timeoutSeconds && { first: (tx) => set(tx, limit(timeoutSeconds)) }), signal, name }),
     close: () => sql.end({ timeout: 5 }),
   };
 }
 
 const SYSTEM = 'system';
+
+/** How a transaction starts, when it isn't part of another one. */
+interface Start {
+  /** Its settings. */
+  first?: (tx: TransactionSql) => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  name?: string | undefined;
+}
+
+const limit = (seconds: number | undefined): Record<string, string> => (seconds ? { statement_timeout: `${Number(seconds)}s` } : {});
+
+/** Settings of this transaction only (`SET LOCAL`), in one query: each is a trip to the database. */
+function set(tx: TransactionSql, settings: Record<string, string>): Promise<unknown> {
+  const calls = Object.keys(settings).map((_, i) => `set_config($${2 * i + 1}, $${2 * i + 2}, true)`);
+  return tx.unsafe(`SELECT ${calls.join(', ')}`, Object.entries(settings).flat(), { prepare: true });
+}
 
 /** The same `sql`, each query of which is stopped once the signal aborts, those of its savepoints too. */
 function stoppedBy(signal: AbortSignal, sql: TransactionSql): TransactionSql {

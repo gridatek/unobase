@@ -110,7 +110,7 @@ All under `/api`, so a proxy has one path to forward, and your frontend's pages 
 | `/api/storage/files`, `/api/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /api/realtime/events`, `GET /api/realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /api/openapi.json`, `GET /api/docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
-| `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer within 3 seconds |
+| `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer within 3 seconds. Busy isn't down: it has a connection of its own |
 
 ### Names: your SQL's names are your API's
 
@@ -219,7 +219,7 @@ PostgreSQL reads the arguments' values, and writes the result. An argument takes
 
 ### How long a function may run
 
-At most `backend.function-timeout-seconds` (30 in a new project): past it, PostgreSQL stops the function, which changed nothing, and the call answers `504 timeout`. The backend's log names the function. Without a limit, a few slow calls would hold every connection of `db.pool-size`, and the others would wait.
+At most `backend.function-timeout-seconds` (30 in a new project): past it, PostgreSQL stops the function, which changed nothing, and the call answers `504 timeout`. The backend's log names the function, and those that take more than 2 seconds. Slow calls hold the connections of `db.pool-size`: when none is free for 10 seconds, the others answer `503 unavailable` ([under load](../deploy/README.md#under-load)).
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
@@ -573,7 +573,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 | What | Rule |
 |---|---|
 | **Passwords and sessions** | Better Auth's, in `ub` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
-| **The caller's role** | Each request runs in a transaction with `SET LOCAL ROLE ub_caller`, and `set_config('app.user_id', …, true)` when logged in. |
+| **The caller's role** | Each request runs in a transaction with the role `ub_caller`, and `app.user_id` when logged in, both set by `set_config(…, true)`. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 
 ## Startup check rules

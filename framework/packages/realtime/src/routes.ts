@@ -1,5 +1,5 @@
 import { ApiError, type AsUserOptions, type Db, type UnobaseConfig } from '@unobase/core';
-import { readToken, requireUser, type Router, sessionKey, type Sessions, sqlOptions, streamSSE } from '@unobase/core/internal';
+import { logError, readToken, requireUser, type Router, sessionKey, type Sessions, sqlOptions, streamSSE } from '@unobase/core/internal';
 
 import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
 import { MAX_BEHIND, type RealtimeEvent, type RealtimeHub, type Subscriber } from './hub.ts';
@@ -133,7 +133,7 @@ export function realtimeRoutes(
           }),
         );
       } catch (e) {
-        console.error('Unobase: realtime:', e);
+        logError('realtime', e);
         close();
       }
       await done;

@@ -96,7 +96,44 @@ What the backend answers (`cors.ts`):
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
 | Anything else (same origin, other origins, no `Origin`) | Without CORS headers: the browser blocks other origins from reading the answer. From another origin, the session cookie is ignored |
 
+## Under load
+
+**How many connections to plan.** One backend opens, when it needs them, up to **2 × `db.pool-size` + 2**: its own pool, Better Auth's, one that listens for events and jobs, one for the health check. With `pool-size: 10`, 22. While a deployment replaces the backend, the old one and the new one run together: count both. PostgreSQL keeps 3 for its administrator, and the migration takes a few. So, at most:
+
+| Your database's `max_connections` | One backend | Two backends |
+|---|---|---|
+| 25 | `pool-size: 4` | Too few |
+| 50 | `pool-size: 10` | `pool-size: 4` |
+| 100 | `pool-size: 20` | `pool-size: 10` |
+
+A larger pool isn't faster by itself: most calls take a few milliseconds of a connection. It helps when calls are slow, and making them faster helps more. A backend is one Node process, so one processor core: for more calls than it can answer, run several. They share the work through the database.
+
+**What a call gets when it can't be served:**
+
+| | Answer |
+|---|---|
+| Every connection is held, and none is free for 10 seconds | `503` `unavailable`: "Too many calls at once: try again in a moment". It did nothing |
+| The database doesn't answer, refuses, or restarts | `503` `unavailable`: "The database doesn't answer: try again in a moment". The backend connects again by itself, within about 2 seconds |
+| A query takes more than `backend.function-timeout-seconds` | `504` `timeout`. It was stopped, and changed nothing |
+
+**The health check** (`GET /api/health`) says whether the database answers, on a connection of its own. A backend that is only busy stays `UP`: restarting it would make things worse.
+
+**Many people logging in at once** wait for each other, not the rest of your app: a password takes about a tenth of a second of a processor, on purpose, and the backend checks three at a time. That is about 30 logins a second. For more on a larger machine, set Node's own variable `UV_THREADPOOL_SIZE` (4 by default) where the backend runs: one less than its value are checked at a time.
+
+**What the log says:**
+
+| Line | What to do |
+|---|---|
+| `fn.report held a connection to the database for 6.2 s`, or `GET /api/report held…` | The slow calls, over 2 seconds. Make them faster (an index, fewer rows), or a [background job](../features/jobs.md) |
+| `POST /api/rpc/hello waited 10 s for a connection`, or `jobs waited…` | Every connection was held: look for the slow calls above. The first that waited is named, a call or background work |
+| `PostgreSQL at … has no connection left for this backend` | The database takes fewer than your backends ask for. The backend works with those it has: lower `db.pool-size`, or allow more |
+| `cannot reach PostgreSQL at …`, `… refused the connection` | The database is down, or its settings changed |
+| `POST /api/rpc/buy failed: PostgresError: …` | A bug, with its place in the SQL or the code, and its cause |
+
+The first four are said once a minute at most, each with how many times it happened since. A line names the call without its query (`?…`), which may hold private values.
+
 ## Tests
 
+- **Under load:** `framework/packages/core/test/under-load.it.ts`.
 - **Unit:** `framework/packages/core/test/cors.test.ts`, including the startup check of `cors-origins`.
 - **E2E (CI):** `tests/api/cors.spec.ts` checks an allowed origin: in the S3 job the frontend's, allowed by itself (`frontend.url`, another origin than `backend.url`); in the local job another frontend's, listed in `cors-origins` by the run. The **S3 job runs the frontend on its own origin** (`backend.url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through `tools/serve-frontend.ts`'s proxy, and reads public files from the backend.

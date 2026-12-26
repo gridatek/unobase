@@ -72,8 +72,8 @@ export function unobaseErrorHandler(unobase: Unobase) {
   return (error: unknown, request: FastifyRequest, reply: FastifyReply) => {
     const { log } = request;
     // `Fastify()` without a logger: one that writes nothing, and has no level.
-    const logger = 'level' in log ? { error: (message: string, e: Error) => log.error(e, message), warn: (message: string) => log.warn(message) } : console;
-    const { status, body } = core.errorJson(error, unobase.config.devMode, logger);
+    const logger = 'level' in log ? { error: (message: string, e: Error) => log.error(e, message), warn: (message: string) => log.warn(message) } : undefined;
+    const { status, body } = core.errorJson(error, unobase.config.devMode, request, logger);
     return reply.status(status).send(body);
   };
 }
