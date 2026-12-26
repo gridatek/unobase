@@ -62,7 +62,8 @@ test("the partner's admin gives a user a role: theirs at the partner at once, wi
   await partnerLogin(page, PARTNER_ADMIN_USER, { allow: 'if-asked' });
   const admin = await adminRoutes(page);
   const [found] = (await (await admin.get(`users?search=${encodeURIComponent(email)}`)).json()) as { id: string }[];
-  expect((await admin.post(`users/${found!.id}/roles`, { role: 'moderator', granted: true })).status()).toBe(204);
+  const given = await admin.post(`users/${found!.id}/roles`, { role: 'moderator', granted: true });
+  expect(await given.json()).toEqual({ roles: ['moderator', 'user'] });
 
   await user.reload();
   await expect(user.getByTestId('roles')).toHaveText('moderator, user');
