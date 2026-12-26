@@ -126,7 +126,7 @@ export interface ClientOptions {
   redirectUri?: string;
   /** Custom `fetch` implementation. Default: the global `fetch`. */
   fetch?: typeof fetch;
-  /** WebSocket implementation for live channels. Default: the global `WebSocket` (browsers, Node 22+). */
+  /** WebSocket implementation for the rooms. Default: the global `WebSocket` (browsers, Node 22+). */
   WebSocket?: WebSocketFactory;
 }
 
@@ -193,8 +193,8 @@ export interface ExternalLogin {
 
 export class UnobaseClient<D = AnyDatabase> implements Transport {
   readonly storage: StorageApi;
-  /** Realtime events (SSE): `client.realtime.on('user', 'project_created', handler)`. */
-  readonly realtime: RealtimeApi;
+  /** The connection of the rooms ({@link UnobaseClient.room}): whether it is open, and closing it. */
+  readonly realtime: Realtime;
 
   readonly backendUrl: string;
   readonly storageUrl: string;
@@ -229,22 +229,33 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
         : null;
     this.storage = new StorageApi(this);
     const WebSocketImpl = options.WebSocket ?? (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
-    this.realtime = new RealtimeApi(
-      { open: (path, headers, signal) => this.open(path, headers, signal) },
-      {
-        socketUrl: () => socketUrl(this.backendUrl),
-        createSocket: (url) => {
-          if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
-          return new WebSocketImpl(url);
-        },
-        token: () => this.bearer(),
+    this.realtime = new Realtime({
+      createSocket: () => {
+        if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
+        return new WebSocketImpl(socketUrl(this.backendUrl));
       },
-    );
+      token: () => this.bearer(),
+    });
+  }
+
+  /**
+   * Enters a room (docs/features/realtime.md): it gets what your backend and the other apps in it send, with
+   * `room.on(event, handler)`. Every room of a client is on one connection, opened with the first one.
+   *
+   * ```ts
+   * const room = client.room('room:42');
+   * room.on('move', ({ x, y }, { from }) => draw(from, x, y));
+   * room.send('move', { x: 3, y: 5 });
+   * room.leave();
+   * ```
+   */
+  room(name: string): Room {
+    return this.realtime.room(name);
   }
 
   /**
    * The current session token (token mode; always `null` in cookie mode), or external mode's access token. Token mode: one
-   * given here is as a login with it, `null` as a logout, for the realtime connections too; the other modes keep theirs.
+   * given here is as a login with it, `null` as a logout, for the realtime connection too; the other modes keep theirs.
    */
   get token(): string | null {
     return this.#external ? this.#external.token : this.sessionToken;
@@ -439,31 +450,16 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
     return this.mode === 'token' ? this.sessionToken : null;
   }
 
-  /** After a login or a logout: the token (token mode), and the realtime connections, which follow the session. */
+  /** After a login or a logout: the token (token mode), and the realtime connection, which follows the session. */
   private setSession(token: string | null): void {
     if (this.mode === 'token') this.sessionToken = token;
-    // The same session given again (renewed, the name changed): the connections stay.
+    // The same session given again (renewed, the name changed): the connection stays.
     const session = sessionOf(token);
     if (session !== null && session === this.#session) return;
     this.#session = session;
     this.realtime.sessionChanged(token !== null);
   }
 
-  /** Opens a long-lived GET (the realtime stream) with the session; throws {@link UnobaseError} if it is not 2xx. */
-  private async open(path: string, extraHeaders: Record<string, string>, signal: AbortSignal): Promise<Response> {
-    const headers: Record<string, string> = { ...extraHeaders };
-    const bearer = await this.bearer();
-    if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
-    const response = await this.fetchFn(this.backendUrl + path, {
-      method: 'GET',
-      headers,
-      credentials: this.#credentials,
-      cache: 'no-store',
-      signal,
-    });
-    if (!response.ok) throw await toError(response);
-    return response;
-  }
 }
 
 /** Calls the app's handlers, each on its own: one that throws stops neither the others nor the client. */
@@ -475,11 +471,6 @@ function callHandlers<A extends unknown[]>(handlers: Iterable<(...args: A) => vo
       console.error('Unobase client: a handler failed', e);
     }
   }
-}
-
-/** The handlers registered for an event, or for all (`'*'`). */
-function handlersOf<H>(entries: Iterable<{ event: string; handler: H }>, event: string): H[] {
-  return [...entries].filter((entry) => entry.event === '*' || entry.event === event).map((entry) => entry.handler);
 }
 
 export class StorageApi {
@@ -521,292 +512,34 @@ export class StorageApi {
   }
 }
 
-/** A realtime event (docs/features/realtime.md), as published from SQL with `ub.publish()` or `ub.notify_user()`. */
-export interface RealtimeEvent<P = unknown> {
-  /** The channel as subscribed, e.g. `user` or `project:42`. */
-  channel: string;
+/** What a room gets, from your backend or from another app. */
+export interface RoomMessage<P = unknown> {
   event: string;
   payload: P;
-}
-
-export type RealtimeHandler<P = unknown> = (event: RealtimeEvent<P>) => void;
-
-/** What RealtimeApi needs from the client. */
-interface StreamTransport {
-  open(path: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response>;
-}
-
-/**
- * Realtime events over Server-Sent Events (`GET /api/realtime/events`, docs/features/realtime.md): one stream for all the
- * subscribed channels, opened on first use, reconnected after a network error and resumed from the last event
- * received, so nothing is missed. When the backend can't resume (too long away), {@link onResync} handlers run:
- * reload your data.
- *
- * ```ts
- * const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());
- * client.realtime.onResync(() => reloadEverything());
- * ```
- *
- * Logging out closes the stream; logging in again reopens it for the handlers still registered.
- */
-export class RealtimeApi {
-  private readonly handlers = new Map<string, Set<{ event: string; handler: RealtimeHandler<any> }>>();
-  private readonly resyncHandlers = new Set<() => void>();
-  private readonly errorHandlers = new Set<(error: UnobaseError) => void>();
-  private readonly readyHandlers = new Set<() => void>();
-  private abort: AbortController | null = null;
-  private lastEventId: string | null = null;
-  private retryMs = 1000;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectQueued = false;
-  /** Stopped by a 401: a new token may open it again. */
-  private refused = false;
-
-  private readonly socket: LiveSocket;
-
-  constructor(
-    private readonly transport: StreamTransport,
-    socketTransport: SocketTransport,
-  ) {
-    this.socket = new LiveSocket(socketTransport, (error) => callHandlers(this.errorHandlers, error));
-  }
-
-  /**
-   * A live channel (WebSocket): `channel.on(event, handler)`, `channel.broadcast(event, payload)`, `channel.leave()`.
-   * All channels share one socket, opened on first use and reconnected (channels joined again) after a drop.
-   */
-  channel(name: string): LiveChannel {
-    return this.socket.channel(name);
-  }
-
-  /** True while the live channels' socket is open and logged in. */
-  get socketConnected(): boolean {
-    return this.socket.connected;
-  }
-
-  /** This client's presence key while the socket is open (`PresenceMember.key` of its own entries), else null. */
-  get connectionId(): string | null {
-    return this.socket.connectionId;
-  }
-
-  /**
-   * Calls `handler` for each event named `event` (or `'*'` for all) on `channel`. Returns a function that removes
-   * the handler; the stream closes when no handler is left.
-   */
-  on<P = unknown>(channel: string, event: string, handler: RealtimeHandler<P>): () => void {
-    let set = this.handlers.get(channel);
-    const isNew = !set;
-    if (!set) this.handlers.set(channel, (set = new Set()));
-    const entry = { event, handler };
-    set.add(entry);
-    if (isNew) this.queueReconnect();
-    return () => {
-      set.delete(entry);
-      if (set.size === 0 && this.handlers.get(channel) === set) {
-        this.handlers.delete(channel);
-        this.queueReconnect();
-      }
-    };
-  }
-
-  /** Events were possibly missed (the backend couldn't resume): reload your data. Returns a remover. */
-  onResync(handler: () => void): () => void {
-    this.resyncHandlers.add(handler);
-    return () => this.resyncHandlers.delete(handler);
-  }
-
-  /** The stream is live (after each connect and reconnect). Returns a remover. */
-  onReady(handler: () => void): () => void {
-    this.readyHandlers.add(handler);
-    return () => this.readyHandlers.delete(handler);
-  }
-
-  /**
-   * The stream stopped and won't reconnect by itself: not logged in (401), a channel refused (403) or invalid (400),
-   * realtime not set up (404). A later login reconnects. Returns a remover.
-   */
-  onError(handler: (error: UnobaseError) => void): () => void {
-    this.errorHandlers.add(handler);
-    return () => this.errorHandlers.delete(handler);
-  }
-
-  /** The channels subscribed to. */
-  get channels(): string[] {
-    return [...this.handlers.keys()];
-  }
-
-  /** True while the stream is open or connecting. */
-  get connected(): boolean {
-    return this.abort !== null;
-  }
-
-  /** Removes every handler and closes the stream. */
-  close(): void {
-    this.handlers.clear();
-    this.disconnect();
-    this.socket.close();
-  }
-
-  /**
-   * Called by the client when external mode's access token was refreshed: the socket gets it. The stream reconnects
-   * with it when the backend closes it, at the old token's expiry. What was refused with the old one opens again.
-   */
-  tokenChanged(token: string): void {
-    if (this.refused) this.queueReconnect();
-    this.socket.tokenChanged(token);
-  }
-
-  /** Called by the client after the session's second step (two-factor): opens what the backend refused until then. */
-  reopen(): void {
-    if (!this.abort) this.queueReconnect();
-    this.socket.reopen();
-  }
-
-  /** Called by the client after login and logout. */
-  sessionChanged(loggedIn: boolean): void {
-    // Another session (maybe another user): start from now, not from the old position.
-    this.lastEventId = null;
-    this.disconnect();
-    if (loggedIn) this.queueReconnect();
-    this.socket.sessionChanged(loggedIn);
-  }
-
-  private disconnect(): void {
-    this.abort?.abort();
-    this.abort = null;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-  }
-
-  /** Reconnects once after the current task, so several `on()` calls in a row open one stream. */
-  private queueReconnect(): void {
-    if (this.reconnectQueued) return;
-    this.reconnectQueued = true;
-    queueMicrotask(() => {
-      this.reconnectQueued = false;
-      this.disconnect();
-      this.retryMs = 1000;
-      if (this.handlers.size > 0) void this.connect();
-      else this.lastEventId = null; // nothing subscribed: nothing to resume
-    });
-  }
-
-  private async connect(): Promise<void> {
-    const abort = new AbortController();
-    this.abort = abort;
-    this.refused = false;
-    let silence: ReturnType<typeof setTimeout> | undefined;
-    const alive = () => {
-      clearTimeout(silence);
-      silence = setTimeout(() => abort.abort(), SILENCE_MS);
-    };
-    const headers: Record<string, string> = { Accept: 'text/event-stream' };
-    if (this.lastEventId) headers['Last-Event-ID'] = this.lastEventId;
-    const path = `/api/realtime/events?channels=${encodeURIComponent(this.channels.join(','))}`;
-    try {
-      alive();
-      const response = await this.transport.open(path, headers, abort.signal);
-      await this.read(response, abort.signal, alive);
-      this.retry(abort); // the stream ended (deploy, logout elsewhere…), or went silent: reconnect and resume
-    } catch (e) {
-      if (this.abort !== abort) return;
-      if (e instanceof UnobaseError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
-        this.abort = null;
-        this.refused = e.status === 401;
-        callHandlers(this.errorHandlers, e);
-        return;
-      }
-      this.retry(abort); // network error or 5xx
-    } finally {
-      clearTimeout(silence);
-    }
-  }
-
-  private retry(abort: AbortController): void {
-    if (this.abort !== abort) return;
-    const delay = this.retryMs;
-    this.retryMs = Math.min(this.retryMs * 2, 30_000);
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null;
-      if (this.abort === abort && this.handlers.size > 0) void this.connect();
-    }, delay);
-  }
-
-  /** Reads the stream until its end; `alive` is called each time something arrives. */
-  private async read(response: Response, signal: AbortSignal, alive: () => void): Promise<void> {
-    if (!response.body) return;
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    signal.addEventListener('abort', () => void reader.cancel().catch(() => undefined), { once: true });
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done || signal.aborted) return;
-      alive();
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
-      let end: number;
-      while ((end = buffer.indexOf('\n\n')) >= 0) {
-        const block = buffer.slice(0, end);
-        buffer = buffer.slice(end + 2);
-        if (!signal.aborted) this.dispatch(block);
-      }
-    }
-  }
-
-  private dispatch(block: string): void {
-    let event = 'message';
-    let id: string | undefined;
-    const data: string[] = [];
-    for (const line of block.split('\n')) {
-      if (line === '' || line.startsWith(':')) continue;
-      const colon = line.indexOf(':');
-      const field = colon < 0 ? line : line.slice(0, colon);
-      const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
-      if (field === 'event') event = value;
-      else if (field === 'id') id = value;
-      else if (field === 'data') data.push(value);
-    }
-    if (id !== undefined) this.lastEventId = id;
-    if (event === 'ready') {
-      this.retryMs = 1000;
-      callHandlers(this.readyHandlers);
-    } else if (event === 'resync') {
-      callHandlers(this.resyncHandlers);
-    } else if (event === 'event' && data.length > 0) {
-      const message = JSON.parse(data.join('\n')) as RealtimeEvent;
-      callHandlers(handlersOf(this.handlers.get(message.channel) ?? [], message.event), message);
-    }
-  }
-}
-
-/** A broadcast received on a live channel (docs/features/realtime.md, "Live channels"). */
-export interface LiveMessage<P = unknown> {
-  /** The channel as joined, e.g. `room:lobby`. */
-  channel: string;
-  event: string;
-  payload: P;
-  /** The user whose app sent it. Null: your backend (`ub.broadcast()`), which no app can pretend to be. */
+  /** The user whose app sent it. Null: your backend (`ub.publish()`, `ub.broadcast()`), which no app can pretend to be. */
   from: string | null;
 }
 
-export type LiveHandler<P = unknown> = (message: LiveMessage<P>) => void;
+export type RoomHandler<P = unknown> = (payload: P, message: RoomMessage<P>) => void;
 
-/** A presence member (docs/features/realtime.md, "Presence"): a connection that tracked, with its state. */
-export interface PresenceMember<S = unknown> {
-  /** The connection id: a user with two tabs is two members. */
+/** Someone in a room (docs/features/realtime.md, "Who is there"): an app that showed itself with {@link Room.track}. */
+export interface RoomMember<S = unknown> {
+  /** Its connection's id: a user with two devices is two members. */
   key: string;
-  /** The user id. */
+  /** The user's id. */
   user: string;
+  /** This app itself. */
+  me: boolean;
   state: S;
 }
 
-/** What changed: `leaves` are applied, then `joins` (a join with a known key is a new state). */
-export interface PresenceChange<S = unknown> {
-  joins: PresenceMember<S>[];
-  leaves: Omit<PresenceMember<S>, 'state'>[];
+/** Who came or has a new state (`joins`), and who left, with their last state. */
+export interface MembersChange<S = unknown> {
+  joins: RoomMember<S>[];
+  leaves: RoomMember<S>[];
 }
 
-export type PresenceHandler<S = unknown> = (members: PresenceMember<S>[], change: PresenceChange<S>) => void;
+export type MembersHandler<S = unknown> = (members: RoomMember<S>[], change: MembersChange<S>) => void;
 
 /** The minimal WebSocket the client needs: the browser's, Node's global one, or any compatible implementation. */
 export interface WebSocketLike {
@@ -821,17 +554,16 @@ export interface WebSocketLike {
 
 export type WebSocketFactory = new (url: string) => WebSocketLike;
 
-/** What the live channels need from the client. */
+/** What the rooms need from the client. */
 interface SocketTransport {
-  /** `ws(s)://…/api/realtime/socket`. */
-  socketUrl(): string;
-  createSocket(url: string): WebSocketLike;
-  /** The token to send in an `auth` message, or null (cookie mode: the cookie logs in). */
+  /** Opens `/api/realtime/socket`. */
+  createSocket(): WebSocketLike;
+  /** The token to log in with, or null (cookie mode: the cookie does it). */
   token(): Promise<string | null>;
 }
 
-/** The backend sends something on a stream every 25 seconds: this long without anything, the connection is dead. */
-const SILENCE_MS = 60_000;
+/** A room the backend failed to open is asked again after this. */
+const JOIN_RETRY_MS = 5_000;
 
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
@@ -842,348 +574,406 @@ const ERROR_STATUS: Record<string, number> = {
   internal_error: 500,
 };
 
+/** What a room's handlers are called for. */
+interface RoomHandlers {
+  message: Set<{ event: string; handler: RoomHandler<any> }>;
+  joined: Set<() => void>;
+  resync: Set<() => void>;
+  members: Set<MembersHandler<any>>;
+  error: Set<(error: UnobaseError) => void>;
+}
+
+/** Adds a handler; returns what removes it. */
+function add<H>(handlers: Set<H>, handler: H): () => void {
+  handlers.add(handler);
+  return () => void handlers.delete(handler);
+}
+
 /**
- * A live channel (WebSocket, docs/features/realtime.md): messages that only matter now, sent to whoever is in the channel.
- * Get one with `client.realtime.channel(name)`; it is joined once the socket is open, and joined again after a
- * reconnect.
+ * A room (docs/features/realtime.md), from {@link UnobaseClient.room}. It is joined as soon as the backend answers, and
+ * again after a lost connection: what your backend saved for the room meanwhile (`ub.publish()`) then arrives.
+ *
+ * Each part of an app that needs a room asks for its own: they share it, and leave it one by one.
  */
-export class LiveChannel {
+export class Room {
   readonly name: string;
-  private readonly handlers = new Set<{
-    event: string;
-    handler: LiveHandler<any>;
-  }>();
-  private readonly errorHandlers = new Set<(error: UnobaseError) => void>();
-  private readonly joinedHandlers = new Set<() => void>();
-  private readonly presenceHandlers = new Set<PresenceHandler<any>>();
-  private readonly members = new Map<string, PresenceMember>();
-  /** The state given to track(), sent again after each join; undefined when not tracking. */
-  private tracked: unknown = undefined;
-  /** Joined on the current socket. */
-  joined = false;
-  /** Refused (`channel_forbidden`): not joined again until `channel()` is called again. */
-  refused = false;
+  readonly #channel: Channel;
+  readonly #realtime: Realtime;
+  #left = false;
+  /** @internal */
+  readonly handlers: RoomHandlers = { message: new Set(), joined: new Set(), resync: new Set(), members: new Set(), error: new Set() };
 
-  constructor(
-    name: string,
-    private readonly socket: LiveSocket,
-  ) {
-    this.name = name;
+  /** @internal */
+  constructor(channel: Channel, realtime: Realtime) {
+    this.name = channel.name;
+    this.#channel = channel;
+    this.#realtime = realtime;
   }
 
-  /** Calls `handler` for each broadcast named `event` (or `'*'` for all). Returns a function that removes it. */
-  on<P = unknown>(event: string, handler: LiveHandler<P>): () => void {
-    const entry = { event, handler };
-    this.handlers.add(entry);
-    return () => this.handlers.delete(entry);
+  /** In the room now: false until the backend answers, and while the connection is lost. */
+  get joined(): boolean {
+    return !this.#left && this.#channel.state === 'joined';
+  }
+
+  /** Calls `handler` with what is sent to the room as `event` (`'*'`: everything). Returns a function that removes it. */
+  on<P = unknown>(event: string, handler: RoomHandler<P>): () => void {
+    return add(this.handlers.message, { event, handler });
   }
 
   /**
-   * Sends to everyone else in the channel (also the user's other tabs and devices), or to the backend's `onMessage` if
-   * it has one. Returns false when it couldn't be sent (not joined yet, or disconnected): live messages are not queued.
+   * Sends to everyone else in the room (also the user's other devices), or to your backend's `onMessage` if it has one. It
+   * isn't saved. Returns false when it couldn't be sent: not joined yet, or the connection is lost.
    */
-  broadcast(event: string, payload: unknown = {}): boolean {
-    if (!this.joined) return false;
-    return this.socket.send({
-      type: 'broadcast',
-      channel: this.name,
-      event,
-      payload,
-    });
+  send(event: string, payload: unknown = {}): boolean {
+    return this.joined && this.#realtime.send({ type: 'send', channel: this.name, event, payload });
+  }
+
+  /** Shows this app to the others in the room, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave}. */
+  track(state: unknown = {}): void {
+    if (this.#left) return;
+    this.#channel.states.delete(this);
+    this.#channel.states.set(this, state);
+    this.#realtime.show(this.#channel);
+  }
+
+  /** Doesn't show this app anymore. */
+  untrack(): void {
+    if (this.#channel.states.delete(this)) this.#realtime.show(this.#channel);
+  }
+
+  /** Who is in the room now: the apps that showed themselves ({@link track}). Empty while not joined. */
+  get members(): RoomMember[] {
+    return this.joined ? [...this.#channel.members.values()] : [];
+  }
+
+  /** Calls `handler` with the members, after each change. */
+  onMembers<S = unknown>(handler: MembersHandler<S>): () => void {
+    return add(this.handlers.members, handler);
+  }
+
+  /** Calls `handler` once in the room (now, if it is already), and again each time after a lost connection. */
+  onJoined(handler: () => void): () => void {
+    if (this.joined) queueMicrotask(() => this.joined && this.handlers.joined.has(handler) && callHandlers([handler]));
+    return add(this.handlers.joined, handler);
+  }
+
+  /** Calls `handler` when something saved may have been missed (away too long): load your data again. */
+  onResync(handler: () => void): () => void {
+    return add(this.handlers.resync, handler);
   }
 
   /**
-   * Errors about this channel: `channel_forbidden` (403), `payload_too_large` (413), `rate_limited` (429), and those of
-   * the backend's `onMessage`…
+   * The room's errors. It isn't joined, and won't be by itself: `channel_forbidden` (403), `unauthorized` (401, until the
+   * next login). Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), and those of your `onMessage`.
    */
   onError(handler: (error: UnobaseError) => void): () => void {
-    this.errorHandlers.add(handler);
-    return () => this.errorHandlers.delete(handler);
+    return add(this.handlers.error, handler);
   }
 
-  /** Joined (after each connect and reconnect). */
-  onJoined(handler: () => void): () => void {
-    this.joinedHandlers.add(handler);
-    return () => this.joinedHandlers.delete(handler);
-  }
-
-  /** Leaves the channel; the socket closes with the last channel. */
+  /** Leaves the room. The connection closes with the last one. */
   leave(): void {
-    this.tracked = undefined;
-    this.socket.leave(this);
-  }
-
-  /**
-   * Presence: adds this connection to the channel's members with `state` (or replaces its state). Kept: sent again
-   * after a reconnect, until `untrack()` or `leave()`.
-   */
-  track(state: unknown = {}): void {
-    this.tracked = state;
-    if (this.joined) this.socket.send({ type: 'track', channel: this.name, state });
-  }
-
-  /** Removes this connection from the channel's members. */
-  untrack(): void {
-    if (this.tracked === undefined) return;
-    this.tracked = undefined;
-    if (this.joined) this.socket.send({ type: 'untrack', channel: this.name });
-  }
-
-  /** The members right now (empty while not joined). */
-  get presence(): PresenceMember[] {
-    return [...this.members.values()];
-  }
-
-  /** Calls `handler` with all the members after each change (joined, track, untrack, leave, disconnect). */
-  onPresence<S = unknown>(handler: PresenceHandler<S>): () => void {
-    this.presenceHandlers.add(handler);
-    return () => this.presenceHandlers.delete(handler);
-  }
-
-  private emitPresence(change: PresenceChange): void {
-    callHandlers(this.presenceHandlers, this.presence, change);
-  }
-
-  /** @internal */
-  applyPresence(joins: PresenceMember[], leaves: Omit<PresenceMember, 'state'>[]): void {
-    if (!this.joined) return; // the members come with joined
-    for (const leave of leaves) this.members.delete(leave.key);
-    for (const join of joins) this.members.set(join.key, join);
-    this.emitPresence({ joins, leaves });
-  }
-
-  /** @internal Not joined anymore (left, disconnected, refused): no members. */
-  reset(): void {
-    this.joined = false;
-    if (this.members.size === 0) return;
-    const leaves = this.presence.map(({ key, user }) => ({ key, user }));
-    this.members.clear();
-    this.emitPresence({ joins: [], leaves });
-  }
-
-  /** @internal */
-  receive(message: LiveMessage): void {
-    callHandlers(handlersOf(this.handlers, message.event), message);
-  }
-
-  /** @internal */
-  setJoined(presence: PresenceMember[] = []): void {
-    const again = this.joined;
-    this.joined = true;
-    const leaves = this.presence.map(({ key, user }) => ({ key, user }));
-    this.members.clear();
-    for (const member of presence) this.members.set(member.key, member);
-    this.emitPresence({ joins: presence, leaves });
-    if (again) return; // still joined: the backend had missed changes, and sends the members anew
-    if (this.tracked !== undefined)
-      this.socket.send({
-        type: 'track',
-        channel: this.name,
-        state: this.tracked,
-      });
-    callHandlers(this.joinedHandlers);
-  }
-
-  /** @internal */
-  fail(error: UnobaseError): void {
-    if (error.code === 'channel_forbidden') {
-      this.reset();
-      this.refused = true;
-    }
-    callHandlers(this.errorHandlers, error);
+    if (this.#left) return;
+    this.untrack();
+    this.#left = true;
+    this.#realtime.leave(this, this.#channel);
   }
 }
 
-/** The one WebSocket of a client, shared by its live channels. */
-class LiveSocket {
-  private readonly channels = new Map<string, LiveChannel>();
-  private ws: WebSocketLike | null = null;
-  private ready = false;
-  private retryMs = 1000;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
-  private pongTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The backend refused the session: no new try before it changes. */
-  private refused = false;
-  /** `ready.connection`: this socket's presence key. */
-  connectionId: string | null = null;
+/** A room as the connection has it: joined once, whatever the number of {@link Room}s the app asked for. */
+class Channel {
+  readonly name: string;
+  readonly rooms = new Set<Room>();
+  /** `away`: not asked on this connection. `refused`: not asked again until `room()` is called again, or a login. */
+  state: 'away' | 'joining' | 'joined' | 'refused' = 'away';
+  /** Its last join's `ref`: the answer to one before (left, then entered again) isn't its answer. */
+  ref = '';
+  /** Of the last saved message received: what came after it arrives when it is joined again. */
+  position: string | undefined;
+  readonly members = new Map<string, RoomMember>();
+  /** What each room gave to `track()`: the last one is shown. */
+  readonly states = new Map<Room, unknown>();
 
-  constructor(
-    private readonly transport: SocketTransport,
-    private readonly onError: (error: UnobaseError) => void,
-  ) {}
-
-  get connected(): boolean {
-    return this.ready;
+  constructor(name: string) {
+    this.name = name;
   }
 
-  channel(name: string): LiveChannel {
-    let channel = this.channels.get(name);
-    if (channel) {
-      if (channel.refused) {
-        channel.refused = false;
-        if (this.ready) this.send({ type: 'join', channel: name });
-      }
-      return channel;
+  receive(message: RoomMessage): void {
+    for (const { handlers } of [...this.rooms]) {
+      const listening = [...handlers.message].filter(({ event }) => event === '*' || event === message.event);
+      callHandlers(listening.map(({ handler }) => handler), message.payload, message);
     }
-    channel = new LiveChannel(name, this);
-    this.channels.set(name, channel);
-    this.refused = false;
-    if (this.ready) this.send({ type: 'join', channel: name });
-    else if (!this.ws && !this.retryTimer) this.connect();
-    return channel;
   }
 
-  leave(channel: LiveChannel): void {
-    if (this.channels.get(channel.name) !== channel) return;
-    this.channels.delete(channel.name);
-    channel.reset();
-    if (this.channels.size === 0) this.disconnect();
-    else if (this.ready) this.send({ type: 'leave', channel: channel.name });
+  tell(what: 'joined' | 'resync'): void {
+    for (const { handlers } of [...this.rooms]) callHandlers(handlers[what]);
   }
 
+  fail(error: UnobaseError): void {
+    for (const { handlers } of [...this.rooms]) callHandlers(handlers.error, error);
+  }
+
+  /** Applies who left (by key), then who came or has a new state. */
+  change(joins: RoomMember[], leaves: string[]): void {
+    const left = leaves.flatMap((key) => this.members.get(key) ?? []);
+    for (const { key } of left) this.members.delete(key);
+    for (const member of joins) this.members.set(member.key, member);
+    for (const room of [...this.rooms]) callHandlers(room.handlers.members, room.members, { joins, leaves: left });
+  }
+
+  /** Not in it anymore: nobody to see. */
+  out(state: 'away' | 'refused'): void {
+    this.state = state;
+    if (this.members.size > 0) this.change([], [...this.members.keys()]);
+  }
+}
+
+/**
+ * The one connection of a client, a WebSocket, for all its rooms: opened with the first one, closed with the last. It
+ * follows the login, and comes back by itself after a drop.
+ */
+export class Realtime {
+  readonly #transport: SocketTransport;
+  readonly #channels = new Map<string, Channel>();
+  #ws: WebSocketLike | null = null;
+  #ready = false;
+  /** This connection's id: its key among the members. */
+  #connection = '';
+  #refs = 0;
+  #retryMs = 1000;
+  #retryTimer: ReturnType<typeof setTimeout> | undefined;
+  #pingTimer: ReturnType<typeof setInterval> | undefined;
+  #silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The backend refused the session: no new try before it changes. */
+  #refused = false;
+
+  /** @internal */
+  constructor(transport: SocketTransport) {
+    this.#transport = transport;
+  }
+
+  /** True while the connection is open and logged in. */
+  get connected(): boolean {
+    return this.#ready;
+  }
+
+  /** Leaves every room, and closes the connection: a program in Node can end. */
+  close(): void {
+    for (const channel of this.#channels.values()) for (const room of [...channel.rooms]) room.leave();
+    this.#channels.clear();
+    this.#disconnect();
+  }
+
+  /** @internal */
+  room(name: string): Room {
+    let channel = this.#channels.get(name);
+    if (!channel) this.#channels.set(name, (channel = new Channel(name)));
+    const room = new Room(channel, this);
+    channel.rooms.add(room);
+    if (channel.state === 'refused') channel.state = 'away';
+    if (this.#ready) {
+      if (channel.state === 'away') this.#join(channel);
+    } else if (!this.#ws && !this.#retryTimer) {
+      this.#refused = false;
+      this.#connect();
+    }
+    return room;
+  }
+
+  /** @internal */
+  leave(room: Room, channel: Channel): void {
+    channel.rooms.delete(room);
+    // Once the app has done its work: a part of it that leaves, and another that enters, keep the room and the connection.
+    queueMicrotask(() => {
+      if (channel.rooms.size > 0 || this.#channels.get(channel.name) !== channel) return;
+      this.#channels.delete(channel.name);
+      if (this.#channels.size === 0) this.#disconnect();
+      else if (channel.state !== 'away') this.send({ type: 'leave', channel: channel.name });
+    });
+  }
+
+  /** @internal */
   send(message: object): boolean {
-    if (!this.ws || !this.ready) return false;
-    this.ws.send(JSON.stringify(message));
+    if (!this.#ready) return false;
+    this.#ws!.send(JSON.stringify(message));
     return true;
   }
 
-  close(): void {
-    for (const channel of this.channels.values()) channel.reset();
-    this.channels.clear();
-    this.disconnect();
+  /** @internal Shows the others the last state given to `track()`, or nothing anymore. */
+  show({ name, state, states }: Channel): void {
+    if (state !== 'joined') return;
+    this.send(states.size > 0 ? { type: 'track', channel: name, state: [...states.values()].at(-1) } : { type: 'untrack', channel: name });
   }
 
-  /** The same user's new access token (external mode): the socket stays open, with its channels. */
+  /** @internal The same user's new access token (external mode): the connection stays open, with its rooms. */
   tokenChanged(token: string): void {
-    if (this.refused) this.reopen();
+    if (this.#refused) this.reopen();
     else this.send({ type: 'auth', token });
   }
 
+  /** @internal The session passed its second step (two-factor): opens what was refused until then. */
   reopen(): void {
-    if (this.refused) this.sessionChanged(true);
+    if (!this.#refused) return;
+    this.#refused = false;
+    if (this.#channels.size > 0) this.#connect();
   }
 
+  /** @internal After a login or a logout. */
   sessionChanged(loggedIn: boolean): void {
-    this.disconnect();
-    this.refused = !loggedIn;
-    if (loggedIn && this.channels.size > 0) this.connect();
+    this.#disconnect();
+    for (const channel of this.#channels.values()) {
+      channel.state = 'away'; // maybe another user, whom the backend lets in
+      channel.position = undefined; // and from now, not from where the other one was
+    }
+    this.#refused = true;
+    if (loggedIn) this.reopen();
   }
 
-  private connect(): void {
-    if (this.refused) return;
-    const ws = this.transport.createSocket(this.transport.socketUrl());
-    this.ws = ws;
+  #join(channel: Channel): void {
+    channel.state = 'joining';
+    channel.ref = String(++this.#refs);
+    this.send({ type: 'join', channel: channel.name, position: channel.position, ref: channel.ref });
+  }
+
+  #connect(): void {
+    const ws = this.#transport.createSocket();
+    this.#ws = ws;
     ws.onopen = async () => {
-      this.startPings(ws);
-      const token = await this.transport.token();
-      if (token && this.ws === ws) ws.send(JSON.stringify({ type: 'auth', token }));
+      if (this.#ws !== ws) return;
+      this.#startPings(ws);
+      const token = await this.#transport.token();
+      if (this.#ws === ws) ws.send(JSON.stringify({ type: 'auth', ...(token && { token }) }));
     };
     ws.onmessage = (event) => {
-      if (this.ws !== ws) return;
+      if (this.#ws !== ws) return;
+      clearTimeout(this.#silenceTimer);
+      this.#silenceTimer = undefined;
       let message: Record<string, any>;
       try {
         message = JSON.parse(String(event.data));
       } catch {
         return;
       }
-      this.dispatch(message);
+      this.#receive(message);
     };
     ws.onclose = (event) => {
-      if (this.ws !== ws) return;
-      this.dropped();
-      if (event.code === 4401 || event.code === 4403) {
-        this.refused = true;
-        this.onError(
-          event.code === 4401
-            ? new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in')
-            : new UnobaseError(403, 'two_factor_required', event.reason),
-        );
+      if (this.#ws !== ws) return;
+      this.#dropped();
+      if (event.code !== 4401 && event.code !== 4403) {
+        this.#reconnect();
         return;
       }
-      this.scheduleReconnect();
+      this.#refused = true;
+      const error =
+        event.code === 4401
+          ? new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in')
+          : new UnobaseError(403, 'two_factor_required', event.reason);
+      for (const channel of [...this.#channels.values()]) channel.fail(error);
     };
     ws.onerror = () => undefined; // followed by onclose
   }
 
-  private dispatch(message: Record<string, any>): void {
+  #receive(message: Record<string, any>): void {
+    if (message['type'] === 'ready') {
+      this.#ready = true;
+      this.#connection = message['connection'];
+      this.#retryMs = 1000;
+      for (const channel of this.#channels.values()) if (channel.state === 'away') this.#join(channel);
+      return;
+    }
+    if (message['type'] === 'error') {
+      this.#failed(message);
+      return;
+    }
+    const channel = this.#channels.get(message['channel']);
+    if (!channel) return;
+    const members = (list: Omit<RoomMember, 'me'>[]) => list.map((m) => ({ ...m, me: m.key === this.#connection }));
     switch (message['type']) {
-      case 'ready':
-        this.ready = true;
-        this.connectionId = message['connection'] ?? null;
-        this.retryMs = 1000;
-        for (const channel of this.channels.values()) {
-          if (!channel.refused) this.send({ type: 'join', channel: channel.name });
-        }
-        break;
-      case 'joined':
-        this.channels.get(message['channel'])?.setJoined(message['presence'] ?? []);
-        break;
-      case 'presence':
-        this.channels.get(message['channel'])?.applyPresence(message['joins'] ?? [], message['leaves'] ?? []);
-        break;
-      case 'broadcast':
-        this.channels.get(message['channel'])?.receive({
-          channel: message['channel'],
-          event: message['event'],
-          payload: message['payload'],
-          from: message['from'],
-        });
-        break;
-      case 'pong':
-        if (this.pongTimer) clearTimeout(this.pongTimer);
-        this.pongTimer = null;
-        break;
-      case 'error': {
-        const error = new UnobaseError(ERROR_STATUS[message['code']] ?? 400, message['code'], message['message']);
-        const channel = message['channel'] ? this.channels.get(message['channel']) : undefined;
-        if (channel) channel.fail(error);
-        else this.onError(error);
+      case 'message': {
+        const { event, payload, from, position } = message;
+        if (position) channel.position = position;
+        channel.receive({ event, payload, from });
         break;
       }
+      case 'joined': {
+        const answer = channel.state === 'joining' && message['ref'] === channel.ref;
+        // Without having asked: the backend had missed changes, and sends the members anew.
+        if (!answer && channel.state !== 'joined') return;
+        channel.state = 'joined';
+        const joins = members(message['presence']);
+        const here = new Set(joins.map(({ key }) => key));
+        channel.change(joins, [...channel.members.keys()].filter((key) => !here.has(key)));
+        if (!answer) return;
+        channel.position = message['position'];
+        if (channel.states.size > 0) this.show(channel);
+        if (message['resync']) channel.tell('resync');
+        channel.tell('joined');
+        break;
+      }
+      case 'presence':
+        // Before `joined`, which brings the members: nothing.
+        if (channel.state === 'joined') channel.change(members(message['joins']), message['leaves'].map((m: { key: string }) => m.key));
+        break;
     }
   }
 
-  /** A ping every 25 seconds; no pong within 10 seconds means the connection is dead: reconnect. */
-  private startPings(ws: WebSocketLike): void {
-    this.pingTimer = setInterval(() => {
-      if (this.ws !== ws) return;
+  #failed({ code, message, ref, channel: name }: Record<string, any>): void {
+    if (code === 'unauthorized') return; // the connection closes, and says so
+    const error = new UnobaseError(ERROR_STATUS[code] ?? 400, code, message);
+    if (ref === undefined) {
+      const channel = this.#channels.get(name);
+      if (code === 'channel_forbidden') channel?.out('refused'); // not anymore
+      channel?.fail(error);
+      return;
+    }
+    // The answer to a join: of a room since left, there is nobody to tell.
+    const channel = [...this.#channels.values()].find((c) => c.state === 'joining' && c.ref === ref);
+    if (!channel) return;
+    channel.state = code === 'internal_error' ? 'away' : 'refused';
+    if (channel.state === 'away') {
+      setTimeout(() => {
+        if (this.#ready && channel.state === 'away' && channel.rooms.size > 0) this.#join(channel);
+      }, JOIN_RETRY_MS);
+    }
+    channel.fail(error);
+  }
+
+  /** A ping every 25 seconds; nothing received within 10 seconds means the connection is dead: reconnect. */
+  #startPings(ws: WebSocketLike): void {
+    this.#pingTimer = setInterval(() => {
       ws.send(JSON.stringify({ type: 'ping' }));
-      this.pongTimer ??= setTimeout(() => {
-        if (this.ws === ws) ws.close(4000, 'No pong');
-        this.dropped();
-        this.scheduleReconnect();
+      this.#silenceTimer ??= setTimeout(() => {
+        ws.close(4000, 'No answer');
+        this.#dropped();
+        this.#reconnect();
       }, 10_000);
     }, 25_000);
   }
 
-  private dropped(): void {
-    this.ws = null;
-    this.ready = false;
-    this.connectionId = null;
-    for (const channel of this.channels.values()) channel.reset();
-    if (this.pingTimer) clearInterval(this.pingTimer);
-    if (this.pongTimer) clearTimeout(this.pongTimer);
-    this.pingTimer = null;
-    this.pongTimer = null;
+  #dropped(): void {
+    this.#ws = null;
+    this.#ready = false;
+    clearInterval(this.#pingTimer);
+    clearTimeout(this.#silenceTimer);
+    this.#silenceTimer = undefined;
+    for (const channel of this.#channels.values()) if (channel.state !== 'refused') channel.out('away');
   }
 
-  private scheduleReconnect(): void {
-    if (this.channels.size === 0 || this.retryTimer) return;
-    const delay = this.retryMs;
-    this.retryMs = Math.min(this.retryMs * 2, 30_000);
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null;
-      if (!this.ws && this.channels.size > 0) this.connect();
+  #reconnect(): void {
+    if (this.#channels.size === 0) return;
+    const delay = this.#retryMs;
+    this.#retryMs = Math.min(this.#retryMs * 2, 30_000);
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = undefined;
+      this.#connect();
     }, delay);
   }
 
-  private disconnect(): void {
-    const ws = this.ws;
-    this.dropped();
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    this.retryMs = 1000;
+  #disconnect(): void {
+    const ws = this.#ws;
+    this.#dropped();
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = undefined;
+    this.#retryMs = 1000;
     ws?.close(1000, 'Closed by the client');
   }
 }
@@ -1265,7 +1055,7 @@ const sessionOf = (token: string | null | undefined): string | null => token?.sp
 /** `ws(s)://<host>/api/realtime/socket` from the backend URL (same origin when it is empty). */
 function socketUrl(backendUrl: string): string {
   const base = backendUrl || (typeof location === 'undefined' ? '' : location.origin);
-  if (!base) throw new Error('Unobase client: backendUrl is required for live channels outside a browser');
+  if (!base) throw new Error('Unobase client: backendUrl is required for rooms outside a browser');
   return base.replace(/^http/, 'ws') + '/api/realtime/socket';
 }
 

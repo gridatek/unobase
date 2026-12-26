@@ -1,6 +1,6 @@
 /**
  * @unobase/core's public API (docs/get-started/backend.md, "Versions"): what a builder's backend uses, the names a
- * version promises. The features' and the adapters' plumbing (router, cookies, SSE, tokens, migrations…) is
+ * version promises. The features' and the adapters' plumbing (router, cookies, tokens, migrations…) is
  * @unobase/core/internal: the framework's own packages, released together, no promise between versions.
  */
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ test('each HTTP adapter exposes a single integration API', () => {
 test('@unobase/core/internal: everything the public entry has, and the plumbing', async () => {
   const internal = await import('../src/internal.ts');
   for (const name of Object.keys(await import('../src/index.ts'))) assert.ok(name in internal, name);
-  for (const name of ['Router', 'Context', 'streamSSE', 'readToken', 'loadConfig']) {
+  for (const name of ['Router', 'Context', 'readToken', 'loadConfig']) {
     assert.ok(name in internal, name);
   }
   const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'));

@@ -1,5 +1,5 @@
 import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { UnobaseError } from '@unobase/client';
+import { type Room, UnobaseError } from '@unobase/client';
 
 import { Api, OrderLine, Product, User } from './api';
 
@@ -16,7 +16,7 @@ const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 })
 export class App implements OnInit, OnDestroy {
   private readonly client = inject(Api).client;
-  private stopEvents: (() => void) | null = null;
+  private mine: Room | null = null;
 
   protected readonly statuses = STATUSES;
   protected readonly user = signal<User | null>(null);
@@ -38,7 +38,7 @@ export class App implements OnInit, OnDestroy {
     // Logged out on the login server: the backend refuses the token at once (back-channel logout,
     // docs/auth/external-auth.md), and the client tells us.
     this.client.onLoggedOut(() => {
-      this.stopEvents?.();
+      this.mine?.leave();
       this.user.set(null);
       this.notice.set(null);
       this.error.set('You were logged out.');
@@ -58,7 +58,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.stopEvents?.();
+    this.mine?.leave();
   }
 
   protected value(event: Event): string {
@@ -125,8 +125,9 @@ export class App implements OnInit, OnDestroy {
     this.products.set(await this.client.rpc('list_products'));
     await this.loadOrders();
     // An admin changed an order's status: shown at once (docs/features/realtime.md).
-    this.stopEvents?.();
-    this.stopEvents = this.client.realtime.on('user', 'order_status', () => void this.run(() => this.loadOrders()));
+    this.mine?.leave();
+    this.mine = this.client.room('user');
+    this.mine.on('order_status', () => void this.run(() => this.loadOrders()));
   }
 
   private async loadOrders(): Promise<void> {

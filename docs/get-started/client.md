@@ -156,7 +156,7 @@ export default defineConfig({
 { "/api": { "target": "http://localhost:10101", "ws": true } }
 ```
 
-- **`ws`** is for the [live channels](../features/realtime.md#live-channels-websocket).
+- **`ws`** is for [realtime](../features/realtime.md#infrastructure).
 - **On another port,** the emails' links and the logins with a provider go to `frontend.url`, where nothing answers.
 - **Without a proxy,** write `backend.url: http://localhost:10101` in `unobase-local.yaml`, then run both `npx unobase frontend-config` and `npx unobase backend-config`, and restart the backend. It then takes calls from `frontend.url` only: from any other address, the browser says they are blocked by CORS.
 
@@ -211,26 +211,29 @@ The type is your word: nothing checks that the route answers it. In a monorepo, 
 
 ## Realtime
 
-`client.realtime` receives the events published from SQL, as they happen, over one Server-Sent Events stream (see [realtime.md](../features/realtime.md)):
+The app enters a room: it receives what your backend sends there, sends to the others, and sees who is there ([realtime.md](../features/realtime.md)):
 
 ```ts
-const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());
-client.realtime.onResync(() => reloadEverything()); // events may be missing: reload
+const room = client.room('room:lobby');
+
+room.on('message', ({ text }: { text: string }, { from }) => show(text, from));
+room.send('message', { text: 'Hello' }); // to the others, or to your backend's onMessage
+
+room.track({ name: 'Ada' });             // show me to the others
+room.onMembers((members) => showOnline(members.map((m) => m.state)));
+
+room.leave();
 ```
 
-It reconnects and resumes by itself, closes on logout and reopens on login.
-
-Live channels (WebSocket) carry messages that only matter now, to whoever is in the channel. Your backend can send too, and check what the app sends ([how](../features/realtime.md#sending-from-the-backend)):
+`user` is the logged-in user's own room, on all their devices. Every other one needs [your rule](../features/realtime.md#channels).
 
 ```ts
-const lobby = client.realtime.channel('room:lobby');
-lobby.on('message', ({ payload, from }) => show(payload, from));
-lobby.broadcast('message', { text: 'Hello' });
-
-// Presence: who is here, with a small state each.
-lobby.track({ name: 'Ada' });
-lobby.onPresence((members) => showOnline(members.map((m) => m.state)));
+const mine = client.room('user');
+mine.on('project_created', () => reload());
+mine.onResync(() => reload()); // away too long: something may be missing
 ```
+
+One connection for all the rooms. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login.
 
 ## In the workspace
 

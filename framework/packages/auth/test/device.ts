@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 
-import type { Database } from '@unobase/testing';
+import { type Database, RealtimeSocket } from '@unobase/testing';
 import { createAuthClient } from 'better-auth/client';
 import { adminClient, emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
@@ -75,6 +75,12 @@ export const aMinuteLater = (db: Database) =>
 /** Each authenticator code works once, and only 3 are valid at a time: the tests forget the used ones. */
 const forgetUsedCodes = (db: Database) =>
   db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
+
+/** Its realtime connection, logged in by the cookie. */
+export function socketOf({ cookies, base }: Device): RealtimeSocket {
+  const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  return new RealtimeSocket(Number(new URL(base).port), { Cookie: cookie, Origin: base });
+}
 
 /**
  * Turns two-factor on, with the user's password if they have one: the secret (for codes) and the backup codes. Their

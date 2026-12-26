@@ -1,9 +1,9 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { LiveChannel, PresenceMember, UnobaseError } from '@unobase/client';
+import { Room, RoomMember, UnobaseError } from '@unobase/client';
 
 import { Api, Message, Ticket, User } from './api';
 
-/** What each page tells the others in a ticket's live channel (docs/features/realtime.md, "Presence"). */
+/** What each page shows the others in a ticket's room (docs/features/realtime.md, "Who is there"). */
 interface HereState {
   agent: boolean;
 }
@@ -15,9 +15,9 @@ const TYPING_MS = 3000;
  * The helpdesk, one of the company's apps: its users log in on the company's login server (projects/accounts), and it
  * gives its own roles: its agents (docs/auth/login-server.md, "Roles").
  *
- * Live: a new message shows at once on the ticket's open pages (an event from SQL), and the ticket's live channel says
+ * Live: a new message shows at once on the ticket's open pages (sent from SQL), and the ticket's room says
  * who is there and who is typing (docs/features/realtime.md, WebSocket). Logged out on the login server, the backend closes the
- * page's live connection at once (back-channel logout): the others see this page leave.
+ * page's connection at once (back-channel logout): the others see this page leave.
  */
 @Component({
   selector: 'app-root',
@@ -26,10 +26,9 @@ const TYPING_MS = 3000;
 })
 export class App implements OnInit, OnDestroy {
   private readonly client = inject(Api).client;
-  private stopAgentEvents: (() => void) | null = null;
-  private stopTicketEvents: (() => void) | null = null;
-  private stopRealtimeErrors: (() => void) | null = null;
-  private live: LiveChannel | null = null;
+  /** The open ticket's room, and the agents' one. */
+  private room: Room | null = null;
+  private agents: Room | null = null;
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTypingSent = 0;
 
@@ -45,7 +44,7 @@ export class App implements OnInit, OnDestroy {
   /** The open ticket, its messages, and who else is on it right now. */
   protected readonly ticket = signal<Ticket | null>(null);
   protected readonly messages = signal<Message[]>([]);
-  protected readonly others = signal<PresenceMember<HereState>[]>([]);
+  protected readonly others = signal<RoomMember<HereState>[]>([]);
   protected readonly typing = signal(false);
 
   protected readonly subject = signal('');
@@ -112,29 +111,23 @@ export class App implements OnInit, OnDestroy {
     await this.run(async () => {
       this.closeTicketView();
       this.ticket.set(ticket);
-      const channel = `ticket:${ticket.id}`;
-      await this.loadMessages();
-      // Stored: a new message, the ticket closed. Re-read through rpc, which answers only what I may see.
-      const stopMessage = this.client.realtime.on(channel, 'message', () => void this.run(() => this.loadMessages()));
-      const stopClosed = this.client.realtime.on(channel, 'closed', () => void this.run(() => this.reloadTicket()));
-      this.stopTicketEvents = () => {
-        stopMessage();
-        stopClosed();
-      };
-      // Not stored: who is here, who is typing.
-      const live = this.client.realtime.channel(channel);
-      this.live = live;
-      live.track({ agent: this.isAgent() } satisfies HereState);
-      live.onPresence<HereState>((members) => {
-        const mine = this.client.realtime.connectionId;
-        this.others.set(members.filter((m) => m.key !== mine && m.user !== this.user()?.id));
-      });
-      live.on('typing', () => {
+      const room = this.enter(`ticket:${ticket.id}`);
+      this.room = room;
+      // A new message, the ticket closed. Read again through rpc, which answers only what I may see; and once in the
+      // room, for what came meanwhile.
+      const loadMessages = () => void this.run(() => this.loadMessages());
+      room.on('message', loadMessages);
+      room.on('closed', () => void this.run(() => this.reloadTicket()));
+      room.onJoined(loadMessages);
+      // Not saved: who is here, who is typing.
+      room.track({ agent: this.isAgent() } satisfies HereState);
+      room.onMembers<HereState>((members) => this.others.set(members.filter((m) => m.user !== this.user()?.id)));
+      room.on('typing', () => {
         this.typing.set(true);
         if (this.typingTimer) clearTimeout(this.typingTimer);
         this.typingTimer = setTimeout(() => this.typing.set(false), TYPING_MS);
       });
-      live.onError((e) => this.error.set(e.message));
+      await this.loadMessages();
     });
   }
 
@@ -148,7 +141,7 @@ export class App implements OnInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastTypingSent > TYPING_MS / 2) {
       this.lastTypingSent = now;
-      this.live?.broadcast('typing');
+      this.room?.send('typing');
     }
   }
 
@@ -173,14 +166,19 @@ export class App implements OnInit, OnDestroy {
 
   private async load(): Promise<void> {
     await this.loadTickets();
-    // The live connections end with the session (logged out here, or on the login server): 401.
-    this.stopRealtimeErrors?.();
-    this.stopRealtimeErrors = this.client.realtime.onError((e) => void this.showError(e));
     if (this.isAgent()) {
       // A ticket opened or updated: the agents' list, at once.
-      this.stopAgentEvents?.();
-      this.stopAgentEvents = this.client.realtime.on('agents', '*', () => void this.run(() => this.loadTickets()));
+      this.agents?.leave();
+      this.agents = this.enter('agents');
+      this.agents.on('*', () => void this.run(() => this.loadTickets()));
     }
+  }
+
+  /** The room's connection ends with the session (logged out here, or on the login server): a 401. */
+  private enter(name: string): Room {
+    const room = this.client.room(name);
+    room.onError((e) => void this.showError(e));
+    return room;
   }
 
   private async loadTickets(): Promise<void> {
@@ -201,10 +199,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   private closeTicketView(): void {
-    this.stopTicketEvents?.();
-    this.stopTicketEvents = null;
-    this.live?.leave();
-    this.live = null;
+    this.room?.leave();
+    this.room = null;
     this.others.set([]);
     this.typing.set(false);
     this.ticket.set(null);
@@ -213,10 +209,8 @@ export class App implements OnInit, OnDestroy {
 
   private stopAll(): void {
     this.closeTicketView();
-    this.stopAgentEvents?.();
-    this.stopAgentEvents = null;
-    this.stopRealtimeErrors?.();
-    this.stopRealtimeErrors = null;
+    this.agents?.leave();
+    this.agents = null;
   }
 
   private async run(work: () => Promise<unknown>): Promise<void> {
@@ -240,7 +234,7 @@ export class App implements OnInit, OnDestroy {
     if (e instanceof UnobaseError && e.status === 401) {
       // A refused call: onLoggedOut (above) shows it.
       if (this.user() === null) return;
-      // The live connection closed (4401) without a call: ask who is logged in.
+      // The connection closed (4401) without a call: ask who is logged in.
       if ((await this.client.external!.user().catch(() => this.user())) === null) {
         this.loggedOut();
         return;

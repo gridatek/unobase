@@ -274,7 +274,7 @@ storage:
   local:
     path: data/storage           # from this folder: unobase/data/storage (keep data/ out of Git)
 realtime:
-  retention-hours: 24          # events kept for clients to resume
+  retention-hours: 24          # saved messages kept for apps that come back
 jobs:
   concurrency: 2               # jobs run at once by each backend
   retention-days: 7            # done and failed jobs kept

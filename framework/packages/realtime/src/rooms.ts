@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import { callerState, cookieCounts, errorJson, type FoundSession, logError, type RequestState, sessionKey, type Sessions } from '@unobase/core/internal';
@@ -13,29 +14,35 @@ import {
   MAX_PAYLOAD_BYTES,
   storedChannel,
 } from './channels.ts';
+import { formatPosition } from './position.ts';
 import type { ChannelRules } from './rules.ts';
+import type { SavedMessages, Subscriber } from './saved.ts';
 
-/** The notification that relays broadcasts between backend instances (it carries the message). */
+/** The notification that relays what isn't saved between backend instances (it carries the message). */
 const LIVE_CHANNEL = 'unobase_realtime_live';
 const SOCKET_PATH = '/api/realtime/socket';
 
-/** Closing codes (docs/features/realtime.md, "Live channels"). */
+/** Closing codes (docs/features/realtime.md, "The socket"). */
 const CLOSE_UNAUTHORIZED = 4401;
 /** The user's role requires a second step that the session hasn't passed (docs/auth/two-factor.md, "Requiring it"). */
 const CLOSE_TWO_FACTOR = 4403;
 const TWO_FACTOR_REASON = 'Your role requires two-factor authentication';
 const CLOSE_IDLE = 4408;
-/** Something failed on the server (WebSocket's own code): the client connects again. */
+/** The server can't go on with this connection (WebSocket's own code): the client connects again. */
 const CLOSE_ERROR = 1011;
 
 const MAX_MESSAGE_BYTES = 16 * 1024;
 const MAX_MESSAGES_PER_SECOND = 30;
+/** What says where the app is, and as whom: over the limit, it waits its turn, where another message is dropped. */
+const TAKES_TURNS: ReadonlySet<unknown> = new Set(['join', 'leave', 'track', 'untrack']);
 /** With this many messages waiting for the database, a connection isn't read further: the rest waits at the client. */
 const MAX_WAITING = 30;
-/** A connection with this much unsent data is too slow: closed (it reconnects). */
-const MAX_BUFFERED_BYTES = 1024 * 1024;
+/** A connection with this much unsent data is too slow: closed (it reconnects). More than a batch of saved messages. */
+const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+/** Time to say goodbye, when the backend stops: an app that is asleep would hold it up. */
+const GOODBYE_MS = 1000;
 
-export interface LiveTiming {
+export interface RoomsTiming {
   /** Time to log in with an `auth` message. */
   authMs?: number;
   /** A connection that sent nothing for this long is closed (clients ping every 25 seconds). */
@@ -46,7 +53,7 @@ export interface LiveTiming {
   presenceMs?: number;
 }
 
-/** A presence member (docs/features/realtime.md, "Presence"): a connection that tracked, with its state. */
+/** A presence member (docs/features/realtime.md, "Who is there"): a connection that tracked, with its state. */
 interface Member {
   key: string;
   user: string;
@@ -56,7 +63,7 @@ interface Member {
 type Leave = Omit<Member, 'state'>;
 
 /**
- * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a broadcast, or a
+ * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a message, or a
  * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections; none for
  * `ub.broadcast()`, which has no sender either (`f` is null).
  */
@@ -73,14 +80,14 @@ class Connection {
   caller: RequestState = callerState(null);
   token: string | null = null;
   tokenHash: string | null = null;
-  /** Stored channel name → the name the client used. */
-  readonly channels = new Map<string, string>();
+  /** Stored channel name → the name the client used, and its part of the saved messages. */
+  readonly channels = new Map<string, { name: string; saved: Subscriber }>();
   /** Stored channel name → presence state, for the channels it tracked. */
   readonly tracked = new Map<string, unknown>();
   lastSeen = Date.now();
   windowStart = 0;
   windowCount = 0;
-  /** Messages are handled one after the other, in order (some wait for the database). */
+  /** Messages are handled one after the other, in order (some wait for the database), but `ping`, answered at once. */
   queue: Promise<void> = Promise.resolve();
   waiting = 0;
   readonly ws: WebSocket;
@@ -102,6 +109,21 @@ class Connection {
     this.ws.send(JSON.stringify(message));
   }
 
+  /** Resolves when everything sent has left for the client (a ping's turn comes after it), or the client is gone. */
+  drained(): Promise<void> {
+    return new Promise((resolve) => this.ws.ping('', false, () => resolve()));
+  }
+
+  /** One more message: whether that is too many in a second. */
+  counts(): boolean {
+    const now = Date.now();
+    if (now - this.windowStart >= 1000) {
+      this.windowStart = now;
+      this.windowCount = 0;
+    }
+    return ++this.windowCount > MAX_MESSAGES_PER_SECOND;
+  }
+
   close(code: number, reason: string): void {
     if (this.ws.readyState === this.ws.OPEN || this.ws.readyState === this.ws.CONNECTING) {
       this.ws.close(code, reason);
@@ -110,14 +132,16 @@ class Connection {
 }
 
 /**
- * Live channels over WebSocket, docs/features/realtime.md: join, leave and broadcast, not stored. Broadcasts are
- * delivered right away to this instance's connections and relayed to the other instances through NOTIFY.
+ * The rooms of this backend instance, docs/features/realtime.md: each app's one connection, a WebSocket, and the channels
+ * it joined. What an app or `ub.broadcast()` sends isn't saved: it goes right away to this instance's connections, and to
+ * the other instances through NOTIFY. What `ub.publish()` saved comes from {@link SavedMessages}.
  */
-export class LiveHub {
+export class Rooms {
   readonly #db: Db;
   readonly #sessions: Sessions;
   readonly #config: UnobaseConfig;
   readonly #rules: ChannelRules;
+  readonly #saved: SavedMessages;
   readonly #authMs: number;
   readonly #idleMs: number;
   readonly #checkMs: number;
@@ -130,11 +154,19 @@ export class LiveHub {
   #unlisten: (() => Promise<void>) | undefined;
   #detach?: () => void;
 
-  constructor(db: Db, sessions: Sessions, config: UnobaseConfig, rules: ChannelRules, timing: LiveTiming = {}) {
+  constructor(
+    db: Db,
+    sessions: Sessions,
+    config: UnobaseConfig,
+    rules: ChannelRules,
+    saved: SavedMessages,
+    timing: RoomsTiming = {},
+  ) {
     this.#db = db;
     this.#sessions = sessions;
     this.#config = config;
     this.#rules = rules;
+    this.#saved = saved;
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
@@ -184,10 +216,12 @@ export class LiveHub {
     for (const connection of this.#connections) connection.close(1001, 'The backend is stopping');
     await this.#unlisten?.().catch(() => undefined);
     this.#unlisten = undefined;
+    const goodbye = setTimeout(() => this.#connections.forEach(({ ws }) => ws.terminate()), GOODBYE_MS);
     await new Promise<void>((resolve) => this.#wss.close(() => resolve()));
+    clearTimeout(goodbye);
   }
 
-  /** Closes the sockets of a session (logout through this instance). */
+  /** Closes the connections of a session (logout through this instance). */
   closeSession(tokenHash: string): void {
     for (const connection of this.#connections) {
       if (connection.tokenHash === tokenHash) connection.close(CLOSE_UNAUTHORIZED, 'Logged out');
@@ -201,13 +235,17 @@ export class LiveHub {
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       connection.lastSeen = Date.now();
+      const tooMany = connection.counts();
+      const message = isBinary ? null : parse(data.toString());
+      const type = message?.['type'];
+      // Not behind a slow database: the client would think that the connection is dead.
+      if (type === 'ping' && !tooMany) {
+        connection.send(withRef(message!, { type: 'pong' }));
+        return;
+      }
       if (++connection.waiting >= MAX_WAITING) ws.pause();
       connection.queue = connection.queue
-        .then(() => this.#handle(connection, isBinary ? null : data.toString()))
-        .catch((e: unknown) => {
-          logError('realtime socket', e);
-          connection.send({ type: 'error', code: 'internal_error', message: 'Unexpected error' });
-        })
+        .then(() => this.#handle(connection, message, tooMany))
         .finally(() => {
           if (--connection.waiting < MAX_WAITING) ws.resume();
         });
@@ -266,49 +304,40 @@ export class LiveHub {
     return true;
   }
 
-  async #handle(connection: Connection, text: string | null): Promise<void> {
-    const now = Date.now();
-    if (now - connection.windowStart >= 1000) {
-      connection.windowStart = now;
-      connection.windowCount = 0;
-    }
-    if (++connection.windowCount > MAX_MESSAGES_PER_SECOND) {
-      connection.send({ type: 'error', code: 'rate_limited', message: 'Too many messages: this one was dropped' });
-      return;
-    }
-
-    let message: Record<string, unknown>;
-    try {
-      message = text === null ? null : JSON.parse(text);
-    } catch {
-      message = null as never;
-    }
-    if (
-      typeof message !== 'object' ||
-      message === null ||
-      Array.isArray(message) ||
-      typeof message['type'] !== 'string'
-    ) {
+  async #handle(connection: Connection, message: Message | null, tooMany: boolean): Promise<void> {
+    if (!message) {
       connection.send({ type: 'error', code: 'invalid_message', message: 'Messages are JSON objects with a type' });
       return;
     }
-    const ref = typeof message['ref'] === 'string' && message['ref'].length <= 50 ? message['ref'] : undefined;
-    const reply = (body: Record<string, unknown>) => connection.send(ref === undefined ? body : { ...body, ref });
-    const error = (code: string, text: string, channel?: string) =>
-      reply(
-        channel === undefined
-          ? { type: 'error', code, message: text }
-          : { type: 'error', code, message: text, channel },
-      );
-
-    const type = message['type'];
-    if (type === 'ping') {
-      reply({ type: 'pong' });
-      return;
+    const reply = (body: Message) => connection.send(withRef(message, body));
+    const channel = isValidChannel(message['channel']) ? message['channel'] : undefined;
+    const error = (code: string, text: string) => reply({ type: 'error', code, message: text, channel });
+    if (tooMany) {
+      if (!TAKES_TURNS.has(message['type'])) {
+        error('rate_limited', 'Too many messages: this one was dropped');
+        return;
+      }
+      await wait(1000 / MAX_MESSAGES_PER_SECOND);
     }
+    try {
+      await this.#answer(connection, message, reply, error);
+    } catch (e) {
+      logError('realtime socket', e);
+      error('internal_error', 'Unexpected error');
+    }
+  }
+
+  async #answer(
+    connection: Connection,
+    message: Message,
+    reply: (body: Message) => void,
+    error: (code: string, text: string) => void,
+  ): Promise<void> {
+    const type = message['type'];
     if (type === 'auth') {
       const token = message['token'];
       if (connection.user) {
+        if (token === undefined) return; // the cookie did it
         // A new token of the same user (external mode's access tokens expire, docs/auth/external-auth.md): the socket
         // keeps its channels.
         const session = typeof token === 'string' ? await this.#sessions.session(token) : null;
@@ -326,8 +355,8 @@ export class LiveHub {
         return;
       }
       if (typeof token !== 'string' || !(await this.#login(connection, token))) {
-        error('unauthorized', 'Invalid or expired session');
-        connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
+        error('unauthorized', 'Not logged in');
+        connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
       }
       return;
     }
@@ -337,64 +366,78 @@ export class LiveHub {
       return;
     }
 
-    const channel = message['channel'];
-    if (['join', 'leave', 'broadcast', 'track', 'untrack'].includes(type as string)) {
-      if (!isValidChannel(channel)) {
-        error('invalid_channel', 'Invalid channel name');
-        return;
-      }
+    const name = message['channel'];
+    if (!isValidChannel(name)) {
+      if (TAKES_TURNS.has(type) || type === 'send') error('invalid_channel', 'Invalid channel name');
+      else error('invalid_message', `Unknown message type: ${String(type).slice(0, 50)}`);
+      return;
     }
+    const stored = storedChannel(name, user.id);
     switch (type) {
       case 'join': {
-        const name = channel as string;
-        const stored = storedChannel(name, user.id);
+        let place: { position?: string; resync?: true } = {};
         if (!connection.channels.has(stored)) {
           if (connection.channels.size >= MAX_CHANNELS) {
-            error('too_many_channels', `At most ${MAX_CHANNELS} channels per socket`, name);
+            error('too_many_channels', `At most ${MAX_CHANNELS} channels per connection`);
             return;
           }
           if (!(await this.#isLoggedIn(connection))) return;
           if (!(await this.#rules.mayUse(connection.caller, name))) {
-            error('channel_forbidden', 'Not allowed to join this channel', name);
+            error('channel_forbidden', 'Not allowed to join this channel');
             return;
           }
           if (connection.ws.readyState !== connection.ws.OPEN) return;
-          connection.channels.set(stored, name);
+          const saved: Subscriber = {
+            channel: stored,
+            deliver: ({ event, payload, ...at }) =>
+              connection.send({ type: 'message', channel: name, event, payload, from: null, position: formatPosition(at) }),
+            drained: () => connection.drained(),
+            close: () => connection.close(CLOSE_ERROR, 'Come back from the last position'),
+          };
+          connection.channels.set(stored, { name, saved });
           let set = this.#byChannel.get(stored);
           if (!set) this.#byChannel.set(stored, (set = new Set()));
           set.add(connection);
+          try {
+            const last = message['position'];
+            const { position, resync } = await this.#saved.subscribe(saved, last === undefined ? undefined : String(last));
+            place = { position: formatPosition(position), ...(resync && { resync }) };
+          } catch (e) {
+            this.#leave(connection, stored);
+            throw e;
+          }
         }
         // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
-        reply({ type: 'joined', channel: name, presence: (await this.#members([stored])).get(stored) ?? [] });
+        const presence = (await this.#members([stored])).get(stored) ?? [];
+        if (!connection.channels.has(stored)) return; // refused meanwhile, by a check
+        reply({ type: 'joined', channel: name, presence, ...place });
         return;
       }
       case 'leave': {
-        this.#leave(connection, storedChannel(channel as string, user.id));
-        reply({ type: 'left', channel });
+        this.#leave(connection, stored);
+        reply({ type: 'left', channel: name });
         return;
       }
-      case 'broadcast': {
-        const name = channel as string;
-        const stored = storedChannel(name, user.id);
+      case 'send': {
         if (!connection.channels.has(stored)) {
-          error('not_joined', 'Join the channel before broadcasting to it', name);
+          error('not_joined', 'Join the channel before sending to it');
           return;
         }
         const event = message['event'];
         if (!isValidEvent(event)) {
-          error('invalid_message', 'Invalid event name', name);
+          error('invalid_message', 'Invalid event name');
           return;
         }
         const payload = message['payload'] === undefined ? {} : message['payload'];
         if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_PAYLOAD_BYTES) {
-          error('payload_too_large', `Payloads are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          error('payload_too_large', `Payloads are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`);
           return;
         }
         try {
           if (await this.#rules.onMessage(connection.caller, name, event, payload)) return;
         } catch (e) {
           const { body } = errorJson(e, this.#config.devMode, { method: 'onMessage', url: name });
-          error(body.error, body.message, name);
+          error(body.error, body.message);
           return;
         }
         this.#deliver(stored, event, payload, user.id, connection);
@@ -403,27 +446,25 @@ export class LiveHub {
         return;
       }
       case 'track': {
-        const name = channel as string;
-        const stored = storedChannel(name, user.id);
         if (!connection.channels.has(stored)) {
-          error('not_joined', 'Join the channel before tracking presence in it', name);
+          error('not_joined', 'Join the channel before tracking presence in it');
           return;
         }
         const sent = message['state'] === undefined ? {} : message['state'];
         if (Buffer.byteLength(JSON.stringify(sent), 'utf8') > MAX_PAYLOAD_BYTES) {
-          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`);
           return;
         }
         if (!(await this.#isLoggedIn(connection))) return;
         // The project's rule may replace what the app says with checked facts, or refuse it.
         const checked = await this.#rules.presenceState(connection.caller, name, sent);
         if (checked === null) {
-          error('presence_forbidden', 'Not allowed to track this presence state in this channel', name);
+          error('presence_forbidden', 'Not allowed to track this presence state in this channel');
           return;
         }
         const state = checked.state;
         if (Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_PAYLOAD_BYTES) {
-          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`);
           return;
         }
         await this.#db.sql`
@@ -441,7 +482,7 @@ export class LiveHub {
         return;
       }
       case 'untrack': {
-        this.#untrack(connection, storedChannel(channel as string, user.id));
+        this.#untrack(connection, stored);
         return;
       }
       default:
@@ -453,7 +494,7 @@ export class LiveHub {
   #deliver(stored: string, event: string, payload: unknown, from: string | null, except: Connection | null): void {
     for (const connection of this.#byChannel.get(stored) ?? []) {
       if (connection === except) continue;
-      connection.send({ type: 'broadcast', channel: connection.channels.get(stored), event, payload, from });
+      connection.send({ type: 'message', channel: connection.channels.get(stored)?.name, event, payload, from });
     }
   }
 
@@ -488,7 +529,7 @@ export class LiveHub {
       const members = await this.#members([...this.#byChannel.keys()]);
       for (const [stored, connections] of this.#byChannel) {
         for (const connection of connections) {
-          const channel = connection.channels.get(stored);
+          const channel = connection.channels.get(stored)?.name;
           connection.send({ type: 'joined', channel, presence: members.get(stored) ?? [] });
         }
       }
@@ -518,7 +559,7 @@ export class LiveHub {
 
   #deliverPresence(stored: string, joins: Member[], leaves: Leave[]): void {
     for (const connection of this.#byChannel.get(stored) ?? []) {
-      connection.send({ type: 'presence', channel: connection.channels.get(stored), joins, leaves });
+      connection.send({ type: 'presence', channel: connection.channels.get(stored)?.name, joins, leaves });
     }
   }
 
@@ -578,6 +619,8 @@ export class LiveHub {
 
   #leave(connection: Connection, stored: string): void {
     this.#untrack(connection, stored);
+    const joined = connection.channels.get(stored);
+    if (joined) this.#saved.unsubscribe(joined.saved);
     connection.channels.delete(stored);
     const set = this.#byChannel.get(stored);
     set?.delete(connection);
@@ -596,7 +639,7 @@ export class LiveHub {
     }
   }
 
-  /** Checks every socket's session now (a session of the login server ended: back-channel logout). */
+  /** Checks every connection's session now (a session of the login server ended: back-channel logout). */
   recheckAll(): Promise<void> {
     return this.#checkAll();
   }
@@ -617,7 +660,7 @@ export class LiveHub {
     try {
       if (!(await this.#isLoggedIn(connection))) return;
       for (const stored of channels) {
-        const channel = connection.channels.get(stored);
+        const channel = connection.channels.get(stored)?.name;
         if (channel === undefined || (await this.#rules.mayUse(connection.caller, channel))) continue;
         this.#leave(connection, stored);
         connection.send({ type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel });
@@ -626,6 +669,23 @@ export class LiveHub {
       logError('realtime socket check', e);
     }
   }
+}
+
+type Message = Record<string, unknown>;
+
+/** A message as the client sent it; null when it isn't one. */
+function parse(text: string): Message | null {
+  try {
+    const message: unknown = JSON.parse(text);
+    return typeof message === 'object' && message !== null && typeof (message as Message)['type'] === 'string' ? (message as Message) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The answer to a message carries its `ref` back. */
+function withRef({ ref }: Message, body: Message): Message {
+  return typeof ref === 'string' && ref.length <= 50 ? { ...body, ref } : body;
 }
 
 function bearer(request: IncomingMessage): string | null {

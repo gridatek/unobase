@@ -1,0 +1,327 @@
+/**
+ * The client's rooms when something goes wrong (docs/features/realtime.md, "The app"): a dead connection, a handler that
+ * throws, a token that expired, an answer that comes late. With a made-up backend and login server, and a made-up time.
+ */
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { setImmediate as turn } from 'node:timers/promises';
+
+// The compiled package, as apps have it (`build` first).
+import { type ClientOptions, createClient, type WebSocketLike } from '../dist/index.js';
+import { browserStorage, SAVED_TOKENS } from './browser-storage.ts';
+
+const API = 'https://api.example.com';
+const LOGIN = 'https://login.example.com';
+
+/** Lets what is ready happen. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) await turn();
+}
+
+/** Lets this much time pass, and what comes of it happen. */
+async function pass(ms: number): Promise<void> {
+  mock.timers.tick(ms);
+  await settle();
+}
+
+/** The computer sleeps: the time passes, the timers don't. */
+const sleep = (ms: number) => mock.timers.setTime(Date.now() + ms);
+
+/** The connection, as the backend has it. It opens by itself. */
+class Socket implements WebSocketLike {
+  static all: Socket[] = [];
+  /** What the backend does with each message. */
+  static answer: (socket: Socket, message: any) => void = () => {};
+  readyState = 1;
+  onopen: WebSocketLike['onopen'] = null;
+  onmessage: WebSocketLike['onmessage'] = null;
+  onclose: WebSocketLike['onclose'] = null;
+  onerror: WebSocketLike['onerror'] = null;
+  readonly received: any[] = [];
+
+  constructor() {
+    Socket.all.push(this);
+    setImmediate(() => this.onopen?.({}));
+  }
+  send(data: string) {
+    const message = JSON.parse(data);
+    this.received.push(message);
+    Socket.answer(this, message);
+  }
+  close() {}
+  say = (message: object) => setImmediate(() => this.onmessage?.({ data: JSON.stringify(message) }));
+  drop = (code: number) => setImmediate(() => this.onclose?.({ code, reason: '' }));
+}
+
+let client: ReturnType<typeof createClient>;
+
+beforeEach(() => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  Socket.all = [];
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', connection: '1' });
+    if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+  };
+});
+
+afterEach(async () => {
+  client.realtime.close();
+  await client.external?.logout().catch(() => undefined); // its timer
+  mock.timers.reset();
+});
+
+/** A client of a backend, that answers its other calls from `answers`. */
+function connect(options: ClientOptions, answers: Record<string, () => unknown> = {}) {
+  client = createClient({
+    backendUrl: API,
+    WebSocket: Socket,
+    ...options,
+    fetch: async (input) => Response.json((await answers[String(input)]?.()) ?? null),
+  });
+  return client;
+}
+
+/** Without `ping`, unless asked. */
+const typesOf = (socket: Socket) => socket.received.map((message) => message.type).filter((type) => type !== 'ping');
+const saved = (event: string, position: string) => ({ type: 'message', channel: 'user', event, payload: null, from: null, position });
+
+test('a connection gone silent is replaced, from its last position; one that answers, or only receives, stays', async () => {
+  let pongs = true;
+  const answer = Socket.answer;
+  Socket.answer = (socket, message) => {
+    if (message.type === 'ping' && pongs) socket.say({ type: 'pong' });
+    answer(socket, message);
+  };
+  const room = connect({ auth: 'cookie' }).room('user');
+  const received: string[] = [];
+  room.on('*', (_payload, { event }) => received.push(event));
+  await settle();
+  Socket.all[0]!.say(saved('one', '1-7-1'));
+  for (let i = 0; i < 5; i++) await pass(25_000);
+  assert.equal(Socket.all.length, 1);
+
+  // A long replay: no pong yet, but messages.
+  pongs = false;
+  await pass(25_000);
+  Socket.all[0]!.say(saved('two', '1-8-1'));
+  await settle();
+  await pass(10_000);
+  assert.equal(Socket.all.length, 1);
+
+  // Nothing anymore, not even an error: the connection is dead.
+  await pass(15_000);
+  await pass(10_000);
+  assert.equal(room.joined, false);
+  await pass(1_000);
+  assert.equal(Socket.all.length, 2);
+  assert.equal(Socket.all[1]!.received.find((message) => message.type === 'join').position, '1-8-1');
+  assert.deepEqual([room.joined, received], [true, ['one', 'two']]);
+});
+
+test('away too long: onResync, for the rooms that may have missed something', async () => {
+  const client = connect({ auth: 'token', token: 'token' });
+  const calls: string[] = [];
+  for (const name of ['user', 'room:lobby']) {
+    const entered = client.room(name);
+    entered.onResync(() => calls.push(`${name} reloads`));
+    entered.onJoined(() => calls.push(`${name} joined`));
+  }
+  await settle();
+  assert.deepEqual(calls, ['user joined', 'room:lobby joined']);
+
+  calls.length = 0;
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', connection: '2' });
+    if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '9-0-1', ref, ...(channel === 'user' && { resync: true }) });
+  };
+  Socket.all[0]!.drop(1006);
+  await settle();
+  await pass(1_000);
+  assert.deepEqual(calls, ['user reloads', 'user joined', 'room:lobby joined']);
+});
+
+test('a handler that throws: its error is logged, the other handlers get the message, the connection stays', async () => {
+  const log = mock.method(console, 'error', () => {});
+  try {
+    const client = connect({ auth: 'token', token: 'token' });
+    Socket.answer = (socket, { type, channel, ref }) => {
+      if (type === 'auth') socket.say({ type: 'ready', connection: '1' });
+      if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', resync: true, ref });
+    };
+    const calls: string[] = [];
+    /** Two handlers of the same thing: the first one throws. */
+    const both = (add: (handler: () => void) => unknown, name: string) => {
+      add(() => {
+        throw new Error(name);
+      });
+      add(() => void calls.push(name));
+    };
+    const room = client.room('room:lobby');
+    both((handler) => room.onJoined(handler), 'joined');
+    both((handler) => room.onResync(handler), 'resync');
+    both((handler) => room.onMembers(handler), 'members');
+    both((handler) => room.on('typing', handler), 'message');
+    both((handler) => room.onError(handler), 'error');
+    await settle();
+    const [socket] = Socket.all;
+    socket!.say({ type: 'message', channel: 'room:lobby', event: 'typing', payload: null, from: '2' });
+    socket!.say({ type: 'error', code: 'rate_limited', message: '', channel: 'room:lobby' });
+    await settle();
+
+    const all = ['error', 'joined', 'members', 'message', 'resync'];
+    assert.deepEqual(calls.sort(), all);
+    assert.deepEqual(log.mock.calls.map((call) => (call.arguments[1] as Error).message).sort(), all);
+    await pass(10_000);
+    assert.deepEqual([Socket.all.length, client.realtime.connected], [1, true]);
+  } finally {
+    log.mock.restore();
+  }
+});
+
+test("left and entered again before the backend's answer: only the last one counts", async () => {
+  const client = connect({ auth: 'token', token: 'token' });
+  client.room('user');
+  await settle();
+  const [socket] = Socket.all;
+  const asked: { ref: string }[] = [];
+  Socket.answer = (_socket, message) => void (message.type === 'join' && asked.push(message));
+
+  const first = client.room('room:42');
+  first.leave();
+  await settle();
+  const second = client.room('room:42');
+  let joined = 0;
+  second.onJoined(() => joined++);
+  await settle();
+  assert.equal(asked.length, 2);
+  // The backend answers in order: the first join, then the leave, then the second one.
+  socket!.say({ type: 'joined', channel: 'room:42', presence: [], position: '1-0-1', ref: asked[0]!.ref });
+  await settle();
+  assert.deepEqual([second.joined, joined], [false, 0]);
+  socket!.say({ type: 'joined', channel: 'room:42', presence: [], position: '2-0-1', ref: asked[1]!.ref });
+  await settle();
+  assert.deepEqual([first.joined, second.joined, joined], [false, true, 1]);
+
+  // Left and entered again at once (React's strict mode, another page of the app): nothing to tell the backend.
+  const before = typesOf(socket!).length;
+  second.leave();
+  assert.equal(client.room('room:42').joined, true);
+  await settle();
+  assert.deepEqual([typesOf(socket!).length, Socket.all.length], [before, 1]);
+});
+
+test('a room the backend failed to open (its database was away): asked again', async () => {
+  const client = connect({ auth: 'token', token: 'token' });
+  let fails = true;
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', connection: '1' });
+    if (type !== 'join') return;
+    if (fails) socket.say({ type: 'error', code: 'internal_error', message: '', channel, ref });
+    else socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+  };
+  const room = client.room('user');
+  const errors: string[] = [];
+  room.onError((error) => errors.push(error.code));
+  await settle();
+  assert.deepEqual([room.joined, errors], [false, ['internal_error']]);
+  fails = false;
+  await pass(5_000);
+  assert.deepEqual([room.joined, errors.length, Socket.all.length], [true, 1, 1]);
+});
+
+test('two parts of an app that show themselves in the same room: the last state, then the other one', async () => {
+  const client = connect({ auth: 'token', token: 'token' });
+  const [a, b] = [client.room('room:42'), client.room('room:42')];
+  await settle();
+  const [socket] = Socket.all;
+  const shown = () => socket!.received.filter(({ type }) => type.endsWith('track')).map(({ type, state }) => state ?? type);
+  a.track('a');
+  b.track('b');
+  b.leave();
+  a.untrack();
+  assert.deepEqual(shown(), ['a', 'b', 'a', 'untrack']);
+});
+
+test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
+  const room = connect({ auth: 'token', token: 'token' }).room('room:lobby');
+  let joined = 0;
+  room.onJoined(() => joined++);
+  room.track({ name: 'Ada' });
+  await settle();
+  const [socket] = Socket.all;
+  const ada = { key: '1', user: 'ada', state: { name: 'Ada' } };
+  socket!.say({ type: 'presence', channel: 'room:lobby', joins: [ada, { key: '2', user: 'bob', state: {} }], leaves: [] });
+  await settle();
+  assert.equal(room.members.length, 2);
+  const changes: unknown[] = [];
+  room.onMembers((members) => changes.push(members));
+  socket!.say({ type: 'joined', channel: 'room:lobby', presence: [ada] });
+  await settle();
+  assert.deepEqual(changes, [[{ ...ada, me: true }]]);
+  assert.equal(joined, 1);
+  assert.deepEqual(socket!.received.map((message) => message.type), ['auth', 'join', 'track']);
+});
+
+/** External mode in a tab already logged in: a login server whose tokens last 5 minutes, and a backend that checks them. */
+async function external() {
+  Object.assign(globalThis, { location: { origin: 'https://shop.example.com', search: '' } });
+  browserStorage();
+  localStorage.setItem(
+    SAVED_TOKENS,
+    JSON.stringify({ accessToken: 'old', refreshToken: 'refresh', expiresAt: 0 }),
+  );
+  const login = { up: true };
+  const expiry = new Map<string | null, number>();
+  const valid = (token: string | null) => (expiry.get(token) ?? 0) > Date.now();
+  Socket.answer = (socket, { type, channel, token, ref }) => {
+    if (type === 'auth' && valid(token)) socket.say({ type: 'ready', connection: '1' });
+    if (type === 'auth' && !valid(token)) socket.drop(4401);
+    if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+  };
+  connect(
+    { auth: 'external' },
+    {
+      [`${API}/api/auth/config`]: () => ({ mode: 'external', issuer: LOGIN, clientId: 'shop', audience: 'shop' }),
+      [`${LOGIN}/.well-known/openid-configuration`]: () => ({ token_endpoint: `${LOGIN}/token` }),
+      [`${LOGIN}/token`]: async () => {
+        for (let i = 0; i < 5; i++) await turn(); // longer than a socket takes to open
+        if (!login.up) throw new TypeError('fetch failed');
+        const token = `token-${expiry.size + 1}`;
+        expiry.set(token, Date.now() + 300_000);
+        return { access_token: token, refresh_token: 'next', expires_in: 300 };
+      },
+    },
+  );
+  await client.external!.loginError(); // the page's login is settled
+  const room = client.room('room:lobby');
+  const errors: string[] = [];
+  room.onError((error) => errors.push(error.code));
+  await settle();
+  assert.deepEqual([room.joined, errors], [true, []]);
+  return { login, errors, room };
+}
+
+test('external mode, after a sleep longer than the token: the socket logs in with a new one', async () => {
+  const { errors, room } = await external();
+  const sockets = Socket.all.length;
+  sleep(3_600_000);
+  Socket.all.at(-1)!.drop(1006);
+  await settle();
+  assert.equal(room.joined, false);
+  await pass(1_000);
+  assert.deepEqual([Socket.all.length, room.joined, errors], [sockets + 1, true, []]);
+});
+
+test('external mode, the login server away when the token expires: the connection opens again with the next one, where it was', async () => {
+  const { login, errors, room } = await external();
+  login.up = false;
+  sleep(3_600_000);
+  Socket.all.at(-1)!.drop(4401); // as the backend does at the token's expiry
+  await pass(2_000);
+  assert.deepEqual([room.joined, errors], [false, ['unauthorized']]);
+
+  login.up = true;
+  await pass(10_000);
+  assert.deepEqual([room.joined, errors.length], [true, 1]);
+  assert.equal(Socket.all.at(-1)!.received.find((message) => message.type === 'join').position, '1-0-1');
+});

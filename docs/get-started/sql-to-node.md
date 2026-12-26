@@ -144,7 +144,7 @@ Then run `unobase types`: `client.rpc` no longer knows the name, and your type c
 | `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`, `ub.broadcast(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`, `ub.broadcast(…)`… ([below](#events-jobs-and-emails)) |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job, ub) => … } })` ([jobs](../features/jobs.md)) |
 | `ub.realtime_authorize(channel)` | `realtime({ authorize: async (channel, ub) => … })` ([channels](../features/realtime.md#channels)) |
-| `ub.realtime_presence_state(channel, state)` | `realtime({ presenceState: (channel, state, ub) => … })` ([presence](../features/realtime.md#presence)) |
+| `ub.realtime_presence_state(channel, state)` | `realtime({ presenceState: (channel, state, ub) => … })` ([who is there](../features/realtime.md#who-is-there)) |
 | `SECURITY DEFINER`, for everyone's rows | `ub.db.asSystem(…)`, after `hasRoleOrThrow` ([below](#everyones-rows)), never inside `ub.db.transaction` |
 
 ## Events, jobs and emails

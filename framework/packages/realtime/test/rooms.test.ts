@@ -9,17 +9,23 @@ import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import type { FoundSession } from '@unobase/core/internal';
 import WebSocket from 'ws';
 
-import { LiveHub } from '../src/live.ts';
+import { Rooms } from '../src/rooms.ts';
 import type { ChannelRules } from '../src/rules.ts';
+import type { SavedMessages } from '../src/saved.ts';
 
 /** No channel is joined here: nothing asks them. */
 const NO_RULES = {} as ChannelRules;
+const NO_MESSAGES = {} as SavedMessages;
+const CONFIG = { auth: { cookieName: 'session' } } as UnobaseConfig;
+const FOUND: FoundSession = { user: { id: '1' } as CurrentUser, twoFactor: false, twoFactorMissing: false, tokenRoles: null };
+/** None of PostgreSQL's part: no relay, no presence. */
+const NO_DB = { sql: Object.assign(async () => [], { listen: async () => ({ unlisten: async () => {} }) }) } as unknown as Db;
 
 test("a socket whose messages wait (a slow database) isn't read further: the rest stays with the client", async () => {
   const COUNT = 4000;
   let found!: (session: FoundSession) => void;
   const session = new Promise<FoundSession>((resolve) => (found = resolve));
-  const hub = new LiveHub({} as Db, { session: () => session }, { auth: { cookieName: 'session' } } as UnobaseConfig, NO_RULES);
+  const hub = new Rooms({} as Db, { session: () => session }, CONFIG, NO_RULES, NO_MESSAGES);
   const server = createServer().listen(0);
   hub.attach(server);
   let connection!: Socket;
@@ -32,13 +38,13 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
     await once(ws, 'open');
     ws.send(JSON.stringify({ type: 'auth', token: 'token' })); // waits for the session
     // 60 MB.
-    const ping = JSON.stringify({ type: 'ping', padding: 'x'.repeat(15_000) });
-    for (let i = 0; i < COUNT; i++) ws.send(ping);
+    const message = JSON.stringify({ type: 'unknown', padding: 'x'.repeat(15_000) });
+    for (let i = 0; i < COUNT; i++) ws.send(message);
     await wait(1000);
     assert.ok(connection.bytesRead < 5_000_000, `${connection.bytesRead} bytes read`);
 
-    // Then all of them are read and answered: `ready`, and a pong or `rate_limited` each.
-    found({ user: { id: '1' } as CurrentUser, twoFactor: false, twoFactorMissing: false, tokenRoles: null });
+    // Then all of them are read and answered: `ready`, and an error each.
+    found(FOUND);
     for (let i = 0; i < 200 && answers <= COUNT; i++) await wait(50);
     assert.deepEqual([answers, ws.readyState], [COUNT + 1, WebSocket.OPEN]);
   } finally {
@@ -49,22 +55,19 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
 });
 
 test('a round of checks at a time, when one lasts longer than the time between them (many sockets, a slow database)', async () => {
-  const found: FoundSession = { user: { id: '1' } as CurrentUser, twoFactor: false, twoFactorMissing: false, tokenRoles: null };
   let slow = false;
   let checking = 0;
   let most = 0;
   let checks = 0;
   const session = async () => {
-    if (!slow) return found;
+    if (!slow) return FOUND;
     most = Math.max(most, ++checking);
     await wait(100);
     checking--;
     checks++;
-    return found;
+    return FOUND;
   };
-  // None of PostgreSQL's part: no relay, no presence.
-  const db = { sql: Object.assign(async () => [], { listen: async () => ({ unlisten: async () => {} }) }) } as unknown as Db;
-  const hub = new LiveHub(db, { session }, { auth: { cookieName: 'session' } } as UnobaseConfig, NO_RULES, { checkMs: 20 });
+  const hub = new Rooms(NO_DB, { session }, CONFIG, NO_RULES, NO_MESSAGES, { checkMs: 20 });
   const server = createServer().listen(0);
   hub.attach(server);
   await once(server, 'listening');
@@ -81,6 +84,24 @@ test('a round of checks at a time, when one lasts longer than the time between t
   } finally {
     ws.terminate();
     await hub.stop();
+    server.close();
+  }
+});
+
+test("an app that doesn't answer (a phone asleep) doesn't hold up the backend's stop", { timeout: 10_000 }, async () => {
+  const rooms = new Rooms(NO_DB, { session: async () => FOUND }, CONFIG, NO_RULES, NO_MESSAGES);
+  const server = createServer().listen(0);
+  rooms.attach(server);
+  await once(server, 'listening');
+  const ws = new WebSocket(`ws://localhost:${(server.address() as AddressInfo).port}/api/realtime/socket`);
+  try {
+    await once(ws, 'open');
+    ws.pause();
+    const start = Date.now();
+    await rooms.stop();
+    assert.ok(Date.now() - start < 5000, `${Date.now() - start} ms`);
+  } finally {
+    ws.terminate();
     server.close();
   }
 });

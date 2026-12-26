@@ -11,7 +11,7 @@ import { apiKey } from '@better-auth/api-key';
 import { auth, type AuthOptions } from '@unobase/auth';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
@@ -234,11 +234,11 @@ describe('an API key', () => {
     assert.equal((await call('/api/rpc/my_organizations', key)).status, 200);
   });
 
-  test('no stream of events: that needs a session', async () => {
+  test('no realtime: that needs a session', async () => {
     const { key } = await withKey();
-    const answer = await call('/api/realtime/events?channels=user', key, 'GET');
-    await answer.body?.cancel();
-    assert.equal(answer.status, 401);
+    const socket = await openSocket(server.port, { token: key, headers: { 'x-api-key': key } });
+    assert.equal(socket.ready.code, 'unauthorized');
+    assert.equal((await socket.closed).code, 4401);
   });
 });
 

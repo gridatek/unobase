@@ -1,0 +1,281 @@
+/**
+ * Saved messages (docs/features/realtime.md, "Saved, or not") on real servers, PostgreSQL migrated by Flyway with the
+ * demo's db/ folder: a room gets what `ub.publish` sent to it, resumes from its last position after a disconnect, on any
+ * instance, or is told to reload; order with a slow transaction, a client that stops reading, retention. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
+import { closeSockets, connect, type Joined, quiet, rpc, signup, type User } from './users.ts';
+
+let database: Database;
+let server: RunningServer;
+let other: RunningServer;
+
+before(async () => {
+  database = await startDatabase();
+  server = await start({ env: database.env() });
+  // A second instance on the same database: any instance delivers any message.
+  other = await start({ env: database.env() });
+});
+
+after(async () => {
+  closeSockets();
+  await server?.close();
+  await other?.close();
+  await database?.stop();
+});
+
+const createProject = (user: User, name: string, on = server) => rpc(user, 'create_project', { project_name: name }, on);
+
+/** A new connection of the user, back in a channel from a position: what it had missed, and the answer. */
+async function back(user: User, position: string, { channel = 'user', on = server } = {}) {
+  const socket = await connect(user, [], on);
+  const { answer, before } = await socket.join(channel, position);
+  return { socket, answer, missed: before };
+}
+
+/** In the user's own channel, from now. */
+async function joined(user: User, on = server): Promise<{ socket: Joined; position: string }> {
+  const socket = await connect(user, [], on);
+  const { answer } = await socket.join('user');
+  return { socket, position: answer.position };
+}
+
+test('one connection: a room gets what is saved and what is not, and the position to come back to', async () => {
+  const alice = await signup(server);
+  const { socket, position } = await joined(alice);
+  assert.match(position, /^\d+-0-\d+$/, 'from now');
+
+  const project = await createProject(alice, 'Live');
+  const { position: after, ...message } = await socket.next();
+  assert.deepEqual(message, { type: 'message', channel: 'user', event: 'project_created', payload: { id: project.id }, from: null });
+  assert.match(after, /^\d+-[1-9]\d*-\d+$/);
+
+  await server.broadcast(`user:${alice.id}`, 'hello');
+  assert.deepEqual(await socket.next(), { type: 'message', channel: 'user', event: 'hello', payload: {}, from: null });
+});
+
+test("other users' messages never arrive", async () => {
+  const [alice, bob] = [await signup(server), await signup(server)];
+  const { socket } = await joined(bob);
+  await createProject(alice, 'Not for Bob');
+  await quiet(socket);
+});
+
+test('several rooms: each its messages, in order, by the name the app used; none once left', async () => {
+  const alice = await signup(server);
+  const project = await createProject(alice, 'Shared');
+  const channel = `project:${project.id}`;
+  const socket = await connect(alice, ['user', channel], server);
+
+  await database.owner`SELECT ub.publish(${channel}, 'renamed')`;
+  await rpc(alice, 'delete_project', { project_id: project.id }, server);
+  const received = [await socket.next(), await socket.next(), await socket.next()];
+  assert.deepEqual(
+    received.map((m) => [m.channel, m.event]),
+    [[channel, 'renamed'], ['user', 'project_deleted'], [channel, 'project_deleted']],
+  );
+
+  socket.send({ type: 'leave', channel: 'user' });
+  assert.equal((await socket.next()).type, 'left');
+  await createProject(alice, 'After');
+  await quiet(socket);
+});
+
+test('channel names: the same rule as ub.publish, at most 20 for a connection', async () => {
+  const alice = await signup(server);
+  const socket = await connect(alice, [], server);
+  const answer = async (channel: string) => {
+    socket.send({ type: 'join', channel });
+    const { type, code } = await socket.next();
+    return code ?? type;
+  };
+  // Refused: a valid name, not hers to enter.
+  const valid = ['room:general.v2', 'a_b-C:1:2', 'x'.repeat(200)];
+  const invalid = ['bad channel', 'a:', ':a', 'a::b', 'a.b', 'é', '', 'x'.repeat(201)];
+  for (const name of [...valid, ...invalid]) {
+    const ok = valid.includes(name);
+    const where = name.slice(0, 40);
+    assert.equal(await answer(name), ok ? 'channel_forbidden' : 'invalid_channel', where);
+    const published = database.owner`SELECT ub.publish(${name}, 'e')`.then(
+      () => true,
+      (e: { code?: string }) => {
+        assert.equal(e.code, '22023', where);
+        return false;
+      },
+    );
+    assert.equal(await published, ok, `${where}, in SQL`);
+  }
+
+  const mine = await connect(alice, [], server);
+  await database.owner`
+    INSERT INTO public.projects (name, owner_id) SELECT 'p' || n, ${alice.id} FROM generate_series(1, 21) AS n`;
+  const projects = await database.owner<{ id: string }[]>`SELECT id FROM public.projects WHERE owner_id = ${alice.id}`;
+  const answers = [];
+  for (const { id } of projects) answers.push((await mine.join(`project:${id}`)).answer);
+  assert.deepEqual(answers.map((a) => a.code ?? a.type), [...Array(20).fill('joined'), 'too_many_channels']);
+});
+
+test('back after a disconnect: what was missed, then joined, then live; nothing twice, on any instance', async () => {
+  const alice = await signup(server);
+  const { socket, position } = await joined(alice);
+  socket.close();
+
+  const missed = [];
+  for (const name of ['One', 'Two', 'Three']) missed.push((await createProject(alice, name)).id);
+  // On the other instance: positions are the database's, not an instance's.
+  const again = await back(alice, position, { on: other });
+  assert.deepEqual(again.missed.map((m) => m.payload.id), missed);
+  assert.equal(again.answer.resync, undefined);
+  const place = (value: string) => value.split('-').slice(0, 2).join('-');
+  assert.equal(place(again.answer.position), place(again.missed[2].position));
+
+  const live = await createProject(alice, 'Four');
+  const last = await again.socket.next();
+  assert.equal(last.payload.id, live.id);
+  // From the last message received: nothing is sent twice.
+  assert.deepEqual((await back(alice, last.position)).missed, []);
+});
+
+test('each room comes back from its own position', async () => {
+  const alice = await signup(server);
+  const project = await createProject(alice, 'Shared');
+  const channel = `project:${project.id}`;
+  const first = await connect(alice, [], server);
+  const start = (await first.join(channel)).answer.position;
+  await database.owner`SELECT ub.publish(${channel}, 'one')`;
+  await first.next();
+  const { answer } = await first.join('user');
+  first.close();
+  await database.owner`SELECT ub.publish(${channel}, 'two')`;
+  await database.owner`SELECT ub.notify_user(${alice.id}, 'three')`;
+
+  const socket = await connect(alice, [], other);
+  assert.deepEqual((await socket.join(channel, start)).before.map((m) => m.event), ['one', 'two']);
+  assert.deepEqual((await socket.join('user', answer.position)).before.map((m) => m.event), ['three']);
+});
+
+test('a position that is invalid, or too old: resync, then live from now', async () => {
+  const alice = await signup(server);
+  await createProject(alice, 'Before');
+  for (const position of ['garbage', `1-1-${Math.floor(Date.now() / 1000) - 25 * 3600}`]) {
+    const { answer, missed } = await back(alice, position);
+    assert.deepEqual([answer.type, answer.resync, missed], ['joined', true, []], position);
+    assert.match(answer.position, /^\d+-0-\d+$/);
+  }
+});
+
+test('a position ahead of the database (moved to another server, or restored): resync, then live from now', async () => {
+  const alice = await signup(server);
+  const [row] = await database.owner`SELECT (CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint) + 1000000)::text AS tx`;
+  const { socket, answer, missed } = await back(alice, `${row!.tx}-5-${Math.floor(Date.now() / 1000)}`);
+  assert.deepEqual([answer.resync, missed], [true, []]);
+  assert.ok(BigInt(answer.position.split('-')[0]) < BigInt(row!.tx as string));
+  const project = await createProject(alice, 'After the move');
+  assert.equal((await socket.next()).payload.id, project.id);
+});
+
+test('an app that stops reading is disconnected; it gets the rest from its last position, however long', async () => {
+  const COUNT = 6000;
+  const alice = await signup(server);
+  const { socket } = await joined(alice);
+  // Reads nothing anymore, as an app that is suspended.
+  socket.ws.pause();
+  // 24 MB: more than the connection holds on the way.
+  await database.owner`
+    SELECT ub.notify_user(${alice.id}, 'big', jsonb_build_object('n', n, 'text', repeat('x', 4000)))
+    FROM generate_series(1, ${COUNT}::int) AS n`;
+  await new Promise((r) => setTimeout(r, 1500)); // the backend has read them all
+
+  socket.ws.resume();
+  const outcome = await Promise.race([socket.closed.then(() => 'closed'), new Promise((r) => setTimeout(() => r('still open'), 3000).unref())]);
+  assert.equal(outcome, 'closed');
+  const received = socket.messages;
+  assert.ok(received.length > 0 && received.length < COUNT - 1000, `${received.length} messages before the end`);
+
+  const rest = await back(alice, received.at(-1).position);
+  assert.deepEqual(
+    [...received, ...rest.missed].map((m) => m.payload.n),
+    Array.from({ length: COUNT }, (_, i) => i + 1),
+  );
+  assert.equal(rest.answer.resync, undefined);
+});
+
+test('messages keep their order when their number gains a digit, live and after', async () => {
+  const alice = await signup(server);
+  const { socket, position } = await joined(alice);
+  await database.owner`SELECT setval(pg_get_serial_sequence('ub.events', 'id'), 99998)`;
+  await database.owner`SELECT ub.notify_user(${alice.id}, 'step', to_jsonb(n)) FROM generate_series(1, 4) AS n`;
+  const live = [];
+  for (let i = 0; i < 4; i++) live.push(await socket.next());
+  assert.deepEqual(live.map((m) => m.payload), [1, 2, 3, 4]);
+  assert.match(live[1].position, /-100000-/);
+
+  assert.deepEqual((await back(alice, position)).missed.map((m) => m.payload), [1, 2, 3, 4]);
+  assert.deepEqual((await back(alice, live[0].position)).missed.map((m) => m.payload), [2, 3, 4]);
+});
+
+test('a slow transaction holds later messages back, then both arrive in transaction order', async () => {
+  const alice = await signup(server);
+  const { socket } = await joined(alice);
+
+  // A publishes first (so it has the older transaction id), then waits; B publishes and commits meanwhile.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let published!: () => void;
+  const aPublished = new Promise<void>((resolve) => (published = resolve));
+  const a = database.owner.begin(async (sql) => {
+    await sql`SELECT ub.notify_user(${alice.id}, 'first')`;
+    published();
+    await released;
+  });
+  await aPublished;
+  await database.owner`SELECT ub.notify_user(${alice.id}, 'second')`;
+
+  await quiet(socket, 1500); // B is committed, but A (older) is still running: nothing may pass it
+  release();
+  await a;
+  assert.deepEqual([(await socket.next()).event, (await socket.next()).event], ['first', 'second']);
+});
+
+test('a rolled-back transaction delivers nothing', async () => {
+  const alice = await signup(server);
+  const { socket } = await joined(alice);
+  await assert.rejects(
+    database.owner.begin(async (sql) => {
+      await sql`SELECT ub.notify_user(${alice.id}, 'never')`;
+      throw new Error('rollback');
+    }),
+  );
+  await quiet(socket);
+});
+
+test('a message committed through one instance is delivered by the other', async () => {
+  const alice = await signup(server);
+  const { socket } = await joined(alice, other);
+  const project = await createProject(alice, 'Across', server);
+  assert.equal((await socket.next()).payload.id, project.id);
+});
+
+test('retention: when a backend starts, messages older than the retention (plus one hour) are deleted', async () => {
+  await database.owner`
+    INSERT INTO ub.events (channel, event, created_at)
+    VALUES ('room:old', 'old', now() - interval '26 hours'), ('room:old', 'recent', now() - interval '24 hours')`;
+  const restarted = await start({ env: database.env() });
+  try {
+    for (let i = 0; ; i++) {
+      const left = await database.owner<{ event: string }[]>`SELECT event FROM ub.events WHERE channel = 'room:old'`;
+      if (left.length === 1) {
+        assert.equal(left[0]!.event, 'recent');
+        break;
+      }
+      assert.ok(i < 40, 'the old message is still there');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  } finally {
+    await restarted.close();
+  }
+});

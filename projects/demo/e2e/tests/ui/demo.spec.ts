@@ -105,7 +105,7 @@ test('the project list updates live when a project is created elsewhere', async 
   await loginWith(elsewhere, email);
   await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
 
-  // No reload: the realtime event (docs/features/realtime.md) refreshes the list.
+  // No reload: the user's own room (docs/features/realtime.md) refreshes the list.
   await expect(page.getByTestId('projects')).toContainText('Made elsewhere', {
     timeout: 10_000,
   });

@@ -1,17 +1,14 @@
 import type { Feature } from '@unobase/core';
 import { checkOptions } from '@unobase/core/internal';
 
-import { RealtimeHub } from './hub.ts';
-import { LiveHub } from './live.ts';
-import { realtimeRoutes } from './routes.ts';
+import { Rooms } from './rooms.ts';
 import { ChannelRules, type RealtimeOptions } from './rules.ts';
+import { SavedMessages } from './saved.ts';
 
 declare module '@unobase/core' {
   interface FeatureContext {
-    /** Realtime events of this instance (the realtime feature). */
-    realtime?: RealtimeHub;
-    /** Live channels over WebSocket of this instance (the realtime feature). */
-    live?: LiveHub;
+    /** The rooms of this instance (the realtime feature). */
+    realtime?: Rooms;
   }
 }
 
@@ -19,12 +16,12 @@ declare module '@unobase/core' {
 const RECHECK_CHANNEL = 'unobase_realtime_recheck';
 
 /**
- * The realtime feature (docs/features/realtime.md): events over SSE, and live channels over WebSocket, with the
- * project's rules for its channels.
+ * The realtime feature (docs/features/realtime.md): rooms, over one WebSocket for each app, with the project's rules for
+ * them.
  */
 export function realtime(options: RealtimeOptions = {}): Feature {
   checkOptions('realtime', options, { authorize: true, presenceState: true, onMessage: true });
-  let rules: ChannelRules;
+  let saved: SavedMessages;
   let unlisten: (() => Promise<void>) | undefined;
   return {
     name: 'realtime',
@@ -32,41 +29,28 @@ export function realtime(options: RealtimeOptions = {}): Feature {
       const { config, db, sessionEvents } = backend;
       // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
-      const hub = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
-      rules = new ChannelRules(backend, options);
-      const live = new LiveHub(db, sessions, config, rules);
-      sessionEvents.onLogout((key) => {
-        hub.closeSession(key);
-        live.closeSession(key);
-      });
-      sessionEvents.onEnded(() => {
-        hub.recheckAll();
-        void live.recheckAll();
-      });
-      backend.realtime = hub;
-      backend.live = live;
+      saved = new SavedMessages(db, { retentionHours: config.realtime.retentionHours });
+      const rooms = new Rooms(db, sessions, config, new ChannelRules(backend, options), saved);
+      sessionEvents.onLogout((key) => rooms.closeSession(key));
+      sessionEvents.onEnded(() => void rooms.recheckAll());
+      backend.realtime = rooms;
     },
-    routes(backend) {
-      const sessions = { session: (token: string | null) => backend.sessions.session(token) };
-      realtimeRoutes(backend.app, { sessions, hub: backend.realtime!, config: backend.config, rules });
-    },
-    async start({ db, realtime, live }) {
-      await realtime!.start();
+    async start({ db, realtime }) {
+      await saved.start();
       const listener = await db.sql.listen(RECHECK_CHANNEL, (text) => {
         const { channel, user } = JSON.parse(text) as { channel: string; user: string | null };
-        realtime!.recheckChannel(channel, user);
-        void live!.recheckChannel(channel, user);
+        void realtime!.recheckChannel(channel, user);
       });
       unlisten = () => listener.unlisten();
     },
-    async listening({ live }, server) {
-      live!.attach(server);
-      await live!.start();
+    async listening({ realtime }, server) {
+      realtime!.attach(server);
+      await realtime!.start();
     },
-    async stop({ realtime, live }) {
+    async stop({ realtime }) {
       await unlisten?.().catch(() => undefined);
       await realtime!.stop();
-      await live!.stop();
+      await saved.stop();
     },
   };
 }

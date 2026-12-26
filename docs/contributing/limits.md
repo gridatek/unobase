@@ -1,6 +1,6 @@
 # The limits of Unobase, found by building apps
 
-> Status: from `projects/accounts` and `projects/shop`, `projects/helpdesk` (live channels, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
+> Status: from `projects/accounts` and `projects/shop`, `projects/helpdesk` (realtime rooms, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
 
 See also: [login-server.md](../auth/login-server.md) · [external-auth.md](../auth/external-auth.md) · [architecture.md](architecture.md)
 
@@ -11,8 +11,8 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 | Project | What it is | What it uses |
 |---|---|---|
 | `projects/accounts` | The company's login server | `auth.login-server`, login and consent pages, the allowed apps |
-| `projects/shop` | An app of the company, logging in on accounts | External mode, its own roles, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
-| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, its own roles (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub.user_email`, back-channel logout |
+| `projects/shop` | An app of the company, logging in on accounts | External mode, its own roles, RLS, a public product picture, an email job per order, a realtime message per status change, back-channel logout |
+| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, its own roles (agents), RLS, a realtime room per ticket (new messages, who is there, typing) and one for the agents, `ub.user_email`, back-channel logout |
 | `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; its own roles; no back-channel logout |
 | `projects/company-e2e` | Playwright through the four | CI job "company apps" |
 
@@ -23,7 +23,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **The framework's SQL from the app's functions:** `ub.send_email_to_user`, `ub.notify_user`, `ub.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
 - **Several projects side by side:** each project from `unobase init` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
-- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `ub.realtime_authorize` and `ub.realtime_presence_state` ("an agent is here" from the role, not from the page). Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
+- **Rooms, and logging out across apps:** a ticket's room shows who is there and who is typing, with no SQL besides `ub.realtime_authorize` and `ub.realtime_presence_state` ("an agent is here" from the role, not from the page). Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 - **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.external.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, isn't one at the partner.
 
 ## Limits found

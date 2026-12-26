@@ -11,7 +11,7 @@ const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], se
 
 test("the framework's paths are under /api; the rest is the project's, under /api too", () => {
   for (const path of [
-    ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/hello', '/api/storage/files', '/api/realtime/events'],
+    ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/hello', '/api/storage/files', '/api/realtime/socket'],
     ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs'],
   ]) {
     assert.throws(() => checkPublicRoutes([path]), { problems: [`publicRoutes: "${path}" is a path of the framework`] }, path);
@@ -90,7 +90,7 @@ test('an address not sent as it is checked stays closed: a framework may route t
 });
 
 test('the framework keeps its own paths, whatever the pattern', () => {
-  for (const path of ['/api/auth/get-session', '/api/storage/files', '/api/realtime/events', '/api/admin', '/api/health', '/api/rpc/hello']) {
+  for (const path of ['/api/auth/get-session', '/api/storage/files', '/api/realtime/socket', '/api/admin', '/api/health', '/api/rpc/hello']) {
     assert.equal(open(path, ['/:a/:b', '/:a/:b/:c']), false, path);
   }
 });

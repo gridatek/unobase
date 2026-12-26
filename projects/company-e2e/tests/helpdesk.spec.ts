@@ -22,13 +22,13 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await expect(customer.getByTestId('ticket-subject')).toHaveText(title);
   await expect(customer.getByTestId('here')).toHaveText('Nobody else here');
 
-  // The agents' list, at once (an event from SQL), with the customer's address (ub.user_email).
+  // The agents' list, at once (sent from SQL), with the customer's address (ub.user_email).
   const listed = agent.getByTestId(`all-ticket-${title}`);
   await expect(listed).toContainText(email);
   await listed.getByRole('button').click();
   await expect(agent.getByTestId('message-body')).toHaveText(['My order never arrived.']);
 
-  // The ticket's live channel: each sees the other (presence), and the agent typing.
+  // The ticket's room: each sees the other, and the agent typing.
   await expect(agent.getByTestId('here')).toHaveText('Here now: the customer');
   await expect(customer.getByTestId('here')).toHaveText('Here now: an agent');
   await agent.getByTestId('reply-body').pressSequentially('Sorry');
@@ -36,7 +36,7 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await agent.getByTestId('reply-body').fill('Sorry about that: it ships today.');
   await agent.getByTestId('send-reply').click();
 
-  // The message, at once on the customer's page (an event on the ticket's channel).
+  // The message, at once on the customer's page (sent to the ticket's room).
   await expect(customer.getByTestId('message-body')).toHaveText([
     'My order never arrived.',
     'Sorry about that: it ships today.',
@@ -78,7 +78,7 @@ test('logged out on the login server: out of the shop and the helpdesk at once, 
   await accounts.getByTestId('logout').click();
   await expect(accounts.getByTestId('email')).toBeVisible();
 
-  // The helpdesk's backend closed the customer's live connection at once: the agent sees them leave, and the page
+  // The helpdesk's backend closed the customer's connection at once: the agent sees them leave, and the page
   // knows it was logged out, without a click.
   await expect(agent.getByTestId('here')).toHaveText('Nobody else here', {
     timeout: 5_000,

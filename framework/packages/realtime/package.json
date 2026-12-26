@@ -2,7 +2,7 @@
   "name": "@unobase/realtime",
   "version": "0.14.0",
   "private": true,
-  "description": "Unobase realtime feature: events over SSE and live channels over WebSocket.",
+  "description": "Unobase realtime feature: rooms, their messages and who is there, over a WebSocket.",
   "license": "MIT",
   "type": "module",
   "engines": {

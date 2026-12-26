@@ -90,9 +90,9 @@ In both:
 
 ## Realtime with short tokens
 
-- **Events (SSE):** the stream is checked every 30 seconds and closes once its token has expired; the client reopens it with its new token and resumes from `Last-Event-ID`, so nothing is lost.
-- **Live channels (WebSocket):** the client sends `{"type": "auth", "token": "…"}` again with each new token; the backend answers `{"type": "authenticated"}` and the socket keeps its channels and presence. A token of another user closes it with `4401`. Without a new token, the check after expiry closes it with `4401`.
-- **The login server away when a token expires:** both stop (`client.realtime.onError`, `unauthorized`), and open again by themselves with the next token.
+- **The client sends each new token** on the open connection (`{"type": "auth", "token": "…"}`): the backend answers `{"type": "authenticated"}`, and the app stays in its rooms. A token of another user closes it with `4401`.
+- **Without a new token,** the check after expiry, every 30 seconds, closes it with `4401`. The client comes back with its next token, and gets what was saved meanwhile.
+- **The login server away when a token expires:** the connection stops (`room.onError`, `unauthorized`), and opens again by itself with the next token.
 
 ## Logging out
 
@@ -101,7 +101,7 @@ In both:
 **Back-channel logout: at once.** When the login server knows the app's `/api/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
 - The backend checks it: signed by the login server (its keys), issuer, audience one of the app's clients (`auth.external.client-id`, `auth.external.other-client-ids`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
-- It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token: refused, or answered with a token that no longer has a `sid` (a [Unobase login server](login-server.md#logging-out)), it calls `client.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
+- It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's realtime connections close. The client then tries its refresh token: refused, or answered with a token that no longer has a `sid` (a [Unobase login server](login-server.md#logging-out)), it calls `client.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/api/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
 - **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.
@@ -145,8 +145,8 @@ In the demo, `main.ts` reads `/api/auth/config` before starting, and the app sho
 ## Development and tests
 
 - **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `auth` lines of the demo's `unobase/unobase-local.yaml` (commented out: `mode: external`, `external:`). CI also serves the same frontend as a second app, with the client `demo-two`, at port `…08`.
-- **Integration tests** (`framework/packages/auth/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); the token's roles in SQL, and the app's own; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
-- **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a live channel with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
+- **Integration tests** (`framework/packages/auth/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); the token's roles in SQL, and the app's own; the endpoints answering 404; no start without the login server; a realtime connection taking a new token.
+- **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a room with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
 
 ## Later
 

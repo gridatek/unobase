@@ -1,7 +1,7 @@
 /**
  * The HTTP contract, as 1.0 will promise it (spec/openapi.yaml): every route the framework's features serve is a path of
- * the spec, every error code they send is in its list (ErrorCode), and the live channels' protocol (WebSocket) is
- * written down too: the messages each side sends, and its error codes (LiveErrorCode). Read from the sources, so a new
+ * the spec, every error code they send is in its list (ErrorCode), and realtime's protocol (WebSocket) is written
+ * down too: the messages each side sends, and its error codes (RealtimeErrorCode). Read from the sources, so a new
  * route, code or message without its line in the spec fails here.
  */
 import assert from 'node:assert/strict';
@@ -49,8 +49,8 @@ function sources(): { file: string; text: string }[] {
 }
 
 const SOURCES = sources();
-const LIVE_FILE = join('realtime', 'src', 'live.ts');
-const LIVE = SOURCES.find((s) => s.file.endsWith(LIVE_FILE))!.text;
+const SOCKET_FILE = join('realtime', 'src', 'rooms.ts');
+const SOCKET = SOURCES.find((s) => s.file.endsWith(SOCKET_FILE))!.text;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
 
@@ -79,9 +79,9 @@ test('an operation with a request body lists its 413 payload_too_large', () => {
 });
 
 test("the HTTP error codes: what the features send is ErrorCode's list, no more, no less", () => {
-  // live.ts's codes are the socket's (LiveErrorCode, below).
+  // rooms.ts's codes are the socket's (RealtimeErrorCode, below).
   // Better Auth's APIError is the answer of its own endpoints (OAuth's invalid_grant), not of ours.
-  const http = SOURCES.filter(({ file }) => !file.endsWith(LIVE_FILE)).map(({ file, text }) => ({
+  const http = SOURCES.filter(({ file }) => !file.endsWith(SOCKET_FILE)).map(({ file, text }) => ({
     file,
     text: text.replace(/new APIError\([^)]*\)/g, ''),
   }));
@@ -99,19 +99,19 @@ test("the HTTP error codes: what the features send is ErrorCode's list, no more,
   assert.deepEqual(sorted(spec.components.schemas['ErrorCode']?.enum ?? []), sorted(sent));
 });
 
-test("the live channels' protocol: the client's messages, the backend's, and the socket's error codes", () => {
+test("realtime's protocol: the client's messages, the backend's, and the socket's error codes", () => {
   const types = (schema: string) =>
     sorted((spec.components.schemas[schema]?.oneOf ?? []).map((message) => message.properties.type.const));
-  // The client's: those live.ts answers.
+  // The client's: those rooms.ts answers.
   assert.deepEqual(
-    types('LiveClientMessage'),
-    sorted([...all(LIVE, /type === '([a-z_]+)'/g), ...all(LIVE, /case '([a-z_]+)'/g)]),
+    types('RealtimeClientMessage'),
+    sorted([...all(SOCKET, /type === '([a-z_]+)'/g), ...all(SOCKET, /case '([a-z_]+)'/g)]),
   );
   // The backend's: those it sends.
-  assert.deepEqual(types('LiveServerMessage'), sorted(all(LIVE, /\btype: '([a-z_]+)'/g)));
+  assert.deepEqual(types('RealtimeServerMessage'), sorted(all(SOCKET, /\btype: '([a-z_]+)'/g)));
   assert.deepEqual(
-    sorted(spec.components.schemas['LiveErrorCode']?.enum ?? []),
-    sorted([...all(LIVE, /\berror\(\s*'([a-z_]+)'/g), ...all(LIVE, /\bcode: '([a-z_]+)'/g)]),
+    sorted(spec.components.schemas['RealtimeErrorCode']?.enum ?? []),
+    sorted([...all(SOCKET, /\berror\(\s*'([a-z_]+)'/g), ...all(SOCKET, /\bcode: '([a-z_]+)'/g)]),
   );
 });
 

@@ -1,7 +1,7 @@
 /**
- * A position in the event stream (docs/features/realtime.md, "The stream"): the `(tx, id)` of the last event a client has,
- * in delivery order. Sent to clients as the SSE `id:` `<tx>-<id>-<unix seconds when sent>`; the time tells whether
- * the events after it may have been deleted by the retention cleanup.
+ * A position among the saved messages (docs/features/realtime.md, "The socket"): the `(tx, id)` of the last one a client
+ * has, in delivery order. Sent to clients as `<tx>-<id>-<unix seconds when sent>`; the time tells whether the messages
+ * after it may have been deleted by the retention cleanup.
  */
 export interface Position {
   tx: bigint;
@@ -10,7 +10,7 @@ export interface Position {
 
 const FORMAT = /^(\d{1,20})-(\d{1,20})-(\d{1,12})$/;
 
-/** The SSE id of a position, stamped with the current time. */
+/** What a client gives back, stamped with the current time. */
 export function formatPosition(position: Position, nowMs = Date.now()): string {
   return `${position.tx}-${position.id}-${Math.floor(nowMs / 1000)}`;
 }

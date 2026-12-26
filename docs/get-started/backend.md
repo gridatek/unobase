@@ -108,7 +108,7 @@ All under `/api`, so a proxy has one path to forward, and your frontend's pages 
 | `POST /api/rpc/<name>` | Call `fn.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
 | `/api/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
 | `/api/storage/files`, `/api/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
-| `GET /api/realtime/events`, `GET /api/realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
+| `GET /api/realtime/socket` | Realtime, a WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /api/openapi.json`, `GET /api/docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
 | `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer within 3 seconds. Busy isn't down: it has a connection of its own |
 
@@ -300,8 +300,8 @@ app.get('/api/project-stats', async (c) => {
 | `ub.two_factor()` | `ub.twoFactor()` |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
-| `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#publishing-from-sql)) |
-| `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([live channels](../features/realtime.md#sending-from-the-backend)) |
+| `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |
+| `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([realtime](../features/realtime.md#sending-from-the-backend)) |
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
 
@@ -340,7 +340,7 @@ const [project] = await ub.db.transaction((sql) => sql<Pick<Tables<'projects'>, 
 
 | Need | Choice | Why |
 |---|---|---|
-| HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the features need none of them | The features' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the features' dependencies. Hono is the default (very small, web-standard itself). |
+| HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the features need none of them | The features' routes are on web-standard `Request`/`Response`, with a small router and cookies of core's: no framework in the features' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, social login, passkeys and two-factor, in `ub` ([better-auth.md](../auth/better-auth.md)) |
@@ -375,7 +375,7 @@ await ub.start();
 const server = serve({ fetch: app.fetch, port: ub.config.port }); // then the lines of "Stopping"
 ```
 
-- **`ub`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `live`, `auth`. A field is there when its feature is.
+- **`ub`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `auth`. A field is there when its feature is.
 - **A misspelled option is refused** when the backend starts (`createUnobase: unknown option "feature"`), in `jobs({ … })` and `admin({ … })` too: Node doesn't check types, and a backend that lost its features would be open to everyone.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
 - **The example projects** use every feature: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every feature too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
@@ -492,7 +492,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 ```
 
-`stop()` ends workers and open streams, which would keep the server open; `close()` closes the database, once the requests in progress are answered. In Fastify, `process.once(signal, () => void app.close())`: the plugin does the rest. In NestJS, `app.enableShutdownHooks()`.
+`stop()` ends workers and realtime connections, which would keep the server open; `close()` closes the database, once the requests in progress are answered. In Fastify, `process.once(signal, () => void app.close())`: the plugin does the rest. In NestJS, `app.enableShutdownHooks()`.
 
 ### Request handling
 
@@ -502,7 +502,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 - **One route with a larger body:** raise your framework's limit for it. In Hono, there is none unless you add one. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **CORS:** the origins of `cors-origins` are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
-- **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
+- **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, realtime), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
 ### NestJS
 
@@ -580,7 +580,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 
 ## Versions
 
-**What a version promises your backend:** `@unobase/core`'s names (`createUnobase`, `ApiError`, `ConfigError`, and the types `Unobase`, `CurrentUser`, `FeatureContext`, `UnobaseOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
+**What a version promises your backend:** `@unobase/core`'s names (`createUnobase`, `ApiError`, `ConfigError`, and the types `Unobase`, `CurrentUser`, `FeatureContext`, `UnobaseOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 

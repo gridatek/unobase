@@ -37,7 +37,7 @@ Your users never see `api.example.com`: the browser calls `https://app.example.c
 
 Through Cloudflare:
 
-- **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../features/realtime.md)).
+- **Realtime works:** WebSockets pass through the tunnel, and the app sends something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../features/realtime.md)).
 - **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `storage.max-file-size-mb` at 100 or less ([storage.md](../features/storage.md#limits)).
 
 **Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
@@ -215,7 +215,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
 ```
 
 - **`--wait`** waits for the image's health check: a backend that refuses to start, for example because a secret its settings name isn't set, fails the job, and its log says why. The version before it is stopped by then: go back to it (below), or correct and deploy again.
-- **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../features/realtime.md)).
+- **A few seconds without a backend** while the container restarts: apps reconnect by themselves, and get what was saved for their rooms meanwhile ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 
 ## 6. Check

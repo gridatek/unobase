@@ -78,16 +78,15 @@ test('cookie mode: the cookie only, no token kept; the realtime connections stil
   ]);
 });
 
-test('the same session given again is no change: the realtime connections stay', async () => {
+test('the same session given again is no change: the realtime connection stays', async () => {
   const { authClient, sessions } = setup({ auth: 'cookie' });
   await authClient.signIn.email({ email: 'ada@example.com', password: 'secret' });
   await authClient.signIn.email({ email: 'ada@example.com', password: 'secret' });
   assert.deepEqual(sessions, [true]);
 });
 
-test('the second step passed on the same session: the connections refused until then open, and stay open', async () => {
+test('the second step passed on the same session: the connection refused until then opens, and stays open', async () => {
   let passed = false;
-  let streams = 0;
   let sockets = 0;
   class Socket implements WebSocketLike {
     readyState = 1;
@@ -115,26 +114,21 @@ test('the second step passed on the same session: the connections refused until 
         passed = true;
         return Response.json({ token: 'raw', user: { id: '1' } }); // the same session: no header
       }
-      streams++;
-      return passed
-        ? new Response(new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode('event: ready\n\n')) }))
-        : Response.json({ error: 'two_factor_required', message: 'A code first' }, { status: 403 });
+      return Response.json(null);
     },
   });
   const errors: string[] = [];
-  client.realtime.onError((error) => errors.push(error.code));
-  client.realtime.on('user', '*', () => {});
-  client.realtime.channel('room:lobby');
+  client.room('room:lobby').onError((error) => errors.push(error.code));
   await wait(20);
-  assert.deepEqual([client.realtime.connected, client.realtime.socketConnected, streams, sockets], [false, false, 1, 1]);
-  // One each, and none that says "logged out".
-  assert.deepEqual(errors, ['two_factor_required', 'two_factor_required']);
+  assert.deepEqual([client.realtime.connected, sockets], [false, 1]);
+  // None that says "logged out".
+  assert.deepEqual(errors, ['two_factor_required']);
 
   const { twoFactor } = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
   for (const time of ['first', 'again']) {
     assert.equal((await twoFactor.verifyTotp({ code: '123456' })).error, null);
     await wait(20);
-    assert.deepEqual([client.realtime.connected, client.realtime.socketConnected, streams, sockets], [true, true, 2, 2], time);
+    assert.deepEqual([client.realtime.connected, sockets], [true, 2], time);
   }
   client.realtime.close();
 });
