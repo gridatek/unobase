@@ -1,18 +1,19 @@
 import type { Server as HttpServer } from 'node:http';
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import { connectionProblem } from './connection.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
-import { DOCS } from './docs.ts';
+import { DOCS, OWN_AUTHORITY } from './docs.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
-import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
+import { backendConfigFile, codeSettingsProblems, ENVIRONMENT_NAME, fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
@@ -124,9 +125,9 @@ export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
-   * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
+   * Not given (nor `settings`): the file one folder above the script that started the process, where
    * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
-   * `backend/dist/main.js`), wherever it runs from.
+   * `backend/dist/main.js`), wherever it runs from; with `UB_ENV=production`, `backend/config-production.yaml`.
    */
   config?: string;
   /**
@@ -208,12 +209,8 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   const env = options.env ?? process.env;
   let file = options.config;
   if (file === undefined && options.settings === undefined) {
-    file = defaultConfigFile();
-    if (!existsSync(file)) {
-      throw new ConfigError([
-        `createUnobase: no config.yaml at ${file}, one folder above the backend's main script: npx unobase backend-config writes it (or config names another)`,
-      ]);
-    }
+    file = defaultConfigFile(env['UB_ENV'] || 'local');
+    if (!existsSync(file)) throw new ConfigError([noConfigFile(file, env['UB_ENV'] || 'local')]);
   }
   // By key, as unobase.yaml writes them: a typo is refused, not ignored.
   const named = [
@@ -366,6 +363,9 @@ function checkFeatures(features: readonly Feature[]): void {
 /** Open without a session: deployment tools call it. */
 const HEALTH = '/api/health';
 
+/** How long the database has to answer it: less than the tools that call it wait. */
+const HEALTH_TIMEOUT_MS = 3000;
+
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
 function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[]): void {
   const { app, config, db } = backend;
@@ -412,13 +412,15 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   }
   for (const feature of features) feature.guard?.(backend);
 
-  app.get('/api/health', async (c) => {
-    try {
-      await db.sql`SELECT 1`;
-      return c.json({ status: 'UP' });
-    } catch {
-      return c.json({ status: 'DOWN' }, 503);
-    }
+  app.get(HEALTH, async (c) => {
+    // Not only refused: a database that stopped answering too. Its limit also cancels a check waiting for a connection.
+    const limit = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
+    const late = new Promise<false>((resolve) => limit.addEventListener('abort', () => resolve(false), { once: true }));
+    const answers = db.sql`SELECT 1`.signal(limit).then(
+      () => true,
+      () => false,
+    );
+    return (await Promise.race([answers, late])) ? c.json({ status: 'UP' }) : c.json({ status: 'DOWN' }, 503);
   });
   for (const feature of features) feature.routes?.(backend);
 
@@ -435,28 +437,30 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   for (const feature of features) feature.last?.(backend);
 }
 
-/** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */
-/** Node's and postgres.js's codes when nothing answers (Docker takes a connection and closes it). */
-const UNREACHABLE = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ENOTFOUND',
-  'ETIMEDOUT',
-  'EAI_AGAIN',
-  'CONNECTION_CLOSED',
-  'CONNECT_TIMEOUT',
-]);
-
+/** A readable error when PostgreSQL can't be reached or refuses the connection, or null for any other error. */
 function connectionError(e: unknown, config: UnobaseConfig): Error | null {
-  const code = (e as { code?: unknown }).code;
   const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
-  if (typeof code === 'string' && UNREACHABLE.has(code)) {
-    return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: unobase up`, { cause: e });
+  const { message } = e as Error;
+  switch (connectionProblem(e)) {
+    case 'unreachable':
+      return new Error(
+        `Unobase: cannot reach ${where}. ` +
+          (config.environment === 'local'
+            ? 'Is it running? Locally: unobase up'
+            : `Check db.host and db.port, and that it accepts connections from this server (${message})`),
+        { cause: e },
+      );
+    case 'certificate':
+      return new Error(
+        `Unobase: ${where}: its certificate isn't accepted (db.ssl: verify-full): ${message}. A provider with its own ` +
+          `certificate authority: NODE_EXTRA_CA_CERTS=<its .pem file> (${OWN_AUTHORITY})`,
+        { cause: e },
+      );
+    case 'refused':
+      return new Error(`Unobase: ${where} refused the connection: ${message}`, { cause: e });
+    case null:
+      return null;
   }
-  if (code === '28P01' || code === '28000' || code === '3D000') {
-    return new Error(`Unobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
-  }
-  return null;
 }
 
 /** Why a feature didn't start: the database, when it is what doesn't answer, not another server (S3, the login server). */
@@ -473,11 +477,23 @@ function log(message: string): void {
 }
 
 /**
- * The backend's config.yaml when createUnobase names none: one folder above the script that started the process
+ * The backend's file when createUnobase names none: one folder above the script that started the process
  * (`backend/src/main.ts`, or a build's `backend/dist/main.js`), where `unobase backend-config` writes it
  * (`backend.config-dir: ../backend`). Without a script (a REPL): the working directory's.
  */
-function defaultConfigFile(): string {
+function defaultConfigFile(environment: string): string {
   const main = process.argv[1];
-  return main ? join(dirname(dirname(resolve(main))), 'config.yaml') : join(process.cwd(), 'config.yaml');
+  return join(main ? dirname(dirname(resolve(main))) : process.cwd(), backendConfigFile(environment));
+}
+
+/** No such file: what writes it; or the environment this server is, when only another's is there. */
+function noConfigFile(file: string, environment: string): string {
+  const [name, folder] = [basename(file), dirname(file)];
+  const others = existsSync(folder) ? readdirSync(folder).flatMap((entry) => /^config-(.+)\.yaml$/.exec(entry)?.[1] ?? []) : [];
+  const written = `npx unobase backend-config${environment === 'local' ? '' : ` --env ${environment}`} writes it (or config names another)`;
+  const forgotten = environment === 'local' && others.find((other) => ENVIRONMENT_NAME.test(other));
+  return (
+    `createUnobase: no ${name} at ${file}, one folder above the backend's main script: ${written}` +
+    (forgotten ? `. ${backendConfigFile(forgotten)} is there: UB_ENV=${forgotten} starts the backend with it` : '')
+  );
 }

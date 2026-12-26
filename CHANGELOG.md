@@ -2,6 +2,30 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
+## Unreleased
+
+### Deploying: the guides work word for word, and mistakes are said
+
+CI now deploys the README's project as [the guides](docs/deploy/README.md) say: the migration, the backend's image, the frontend, a backup and its restore.
+
+**What changes for a project:**
+
+- **`unobase backend-config --env production` writes `config-production.yaml`**, beside this machine's `config.yaml`. The backend reads it with `UB_ENV=production`, and refuses to start without the file of its environment. In `.gitignore`: `backend/config*.yaml`.
+- **The frontend's folder for this machine goes in `unobase-local.yaml`** (`frontend.config-dir: ../frontend/public`), and a deployment's, the build, in `unobase.yaml` (`../frontend/dist`). The same folder for both is refused.
+- **The backend no longer needs the owner's password:** `backend-config` leaves `db.migration-user` and `db.migration-password` out. `unobase config --env production` lists the variables of the backend and of the migration apart; in its JSON, each says which with `for`.
+- **A deployment without a mail server sends no email**, and its log no longer has their text, with links and codes that log in. Each email becomes a failed job.
+- **Stop your backend on `SIGTERM`**, as [the new lines of the README's backend](docs/get-started/backend.md#stopping) do: without them, a container is killed with its requests in progress.
+
+**Said instead of silent:**
+
+- Behind a proxy without `backend.client-address-header`, all visitors share one login limit: the backend warns.
+- A deployment still with `example.com` addresses is refused, each one named.
+- `unobase migrate` says in a line that the server doesn't answer, refuses the account, or has a certificate this machine doesn't know. It warns when PostgreSQL isn't version 19.
+- A storage folder the backend can't write in stops it at startup, not at the first upload.
+- `GET /api/health` answers within 3 seconds when the database is frozen.
+
+**Certificates:** `unobase init` writes `db.ssl: verify-full`. The migration trusts the same authorities as the backend, Node's, with `NODE_EXTRA_CA_CERTS` for [a provider that has its own](docs/deploy/hosted-postgres.md#a-provider-with-its-own-certificate-authority).
+
 ## 0.14.0 (2026-12-25)
 
 ### Breaking: Better Auth's own endpoints

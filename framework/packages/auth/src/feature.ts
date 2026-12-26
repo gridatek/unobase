@@ -2,7 +2,7 @@ import { ApiError, type FeatureContext, type Feature } from '@unobase/core';
 import { checkOptions, type Context, DOCS, openCors } from '@unobase/core/internal';
 import type { BetterAuthPlugin } from 'better-auth';
 
-import { clientAddress } from './address.ts';
+import { clientAddress, proxyHeader } from './address.ts';
 import { CLIENT_ADDRESS_HEADER } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
 import { checkPlugins } from './plugins.ts';
@@ -178,12 +178,22 @@ function authFeatureRoutes(backend: FeatureContext): void {
     return;
   }
   if (!auth) return;
+  // Said once: the proxy's address would stand for every visitor's.
+  let checkProxy = config.auth.rateLimit.enabled && !config.clientAddressHeader;
   // The request's headers for Better Auth, with the browser's address, for its limits: found here, whatever the browser
   // sent in that header.
   const headersOf = (c: Context) => {
     const headers = new Headers(c.req.raw.headers);
     headers.delete(CLIENT_ADDRESS_HEADER);
     const address = clientAddress(c, config.clientAddressHeader);
+    const proxy = checkProxy ? proxyHeader(c) : undefined;
+    if (proxy) {
+      checkProxy = false;
+      backend.log(
+        `warning: a proxy passes the requests on (${proxy}), and backend.client-address-header isn't set: all the visitors ` +
+          `share the login limits of one address (${DOCS}/auth/login-server.md#limits-per-address)`,
+      );
+    }
     if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
     // Node's fetch sends this one alone, a browser never does: Better Auth would want a page's Origin from a script.
     if (!headers.has('sec-fetch-site')) headers.delete('sec-fetch-mode');

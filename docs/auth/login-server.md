@@ -164,11 +164,11 @@ auth:
 
 - **Users who share an address count together**: an office behind one NAT, a school. Every app refreshes its token every few minutes for each user: 100 users with two apps open each are about 40 token requests a minute from that address, and each page load is one more. Raise the limits for them. Over the limit, Unobase's client keeps its user logged in, and tries again.
 - **On or off as written**, whatever `NODE_ENV` (Better Auth's own default would follow it). The local files of `unobase init` and of the examples turn it off: a machine's browsers, and the E2E's, share one address.
-- **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. A request without an address in that header (the backend reached without its proxy) counts as its connection's. Without it behind a proxy, every user has the proxy's address and shares one count. With it but no proxy, a browser could pick any address. The header for some proxies:
+- **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. A request without an address in that header (the backend reached without its proxy) counts as its connection's. Without it behind a proxy, every user has the proxy's address and shares one count: ten wrong logins of anyone keep everyone out for a minute. The backend warns in its log, once, when a proxy passes requests on. With it but no proxy, a browser could pick any address. The header for some proxies:
 
 | In front of the backend | `backend.client-address-header` |
 |---|---|
-| Cloudflare (proxied DNS, a Tunnel) | `cf-connecting-ip` |
+| Cloudflare (proxied DNS, a Tunnel, a Worker of the same domain) | `cf-connecting-ip` |
 | nginx with `proxy_set_header X-Real-IP $remote_addr;` | `x-real-ip` |
 | Fly.io | `fly-client-ip` |
 | Caddy (`reverse_proxy`), and most load balancers | `x-forwarded-for`: its last address is the one the proxy added |

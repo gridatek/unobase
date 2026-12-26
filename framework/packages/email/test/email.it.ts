@@ -356,7 +356,27 @@ test('invalid addresses, subjects and bodies are refused', async () => {
   );
 });
 
-test('without an SMTP server, emails are written to the log', async () => {
+test("a deployment without an SMTP server: the email fails, as one the server refused, and its text (a login's link) isn't logged", async (t) => {
+  const lines: string[] = [];
+  for (const method of ['log', 'warn', 'error'] as const) {
+    t.mock.method(console, method, (...said: unknown[]) => void lines.push(said.map(String).join(' ')));
+  }
+  const { 'db.location': _location, ...env } = database.env();
+  const server = await start({ env: { ...env, UB_ENV: 'staging' }, features: [auth(), jobs(), email()] });
+  try {
+    const to = address();
+    const [{ id }] = await db.asSystem(
+      (sql) => sql<{ id: string }[]>`SELECT ub.send_email(${to}, 'Your link', 'https://app.example.com/secret-link') AS id`,
+    );
+    assert.match(await failure(id), /no email\.smtp\.host/);
+    assert.ok(lines.some((line) => /warning: no email\.smtp\.host in staging: no email is sent/.test(line)), lines.join('\n'));
+    assert.ok(!lines.some((line) => line.includes('secret-link')), lines.join('\n'));
+  } finally {
+    await server.close();
+  }
+});
+
+test('on this machine without an SMTP server, emails are written to the log', async () => {
   const lines: string[] = [];
   await startWorker({ from: FROM, smtp: { ...smtp(1).smtp, host: '' } }, (line) => lines.push(line));
   const to = address();

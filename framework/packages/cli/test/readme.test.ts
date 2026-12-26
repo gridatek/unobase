@@ -71,13 +71,6 @@ test("README.md: the frontend's config.json written before the frontend starts, 
   assert.doesNotMatch(text, /createClient\(\{ backendUrl: 'http:\/\/localhost/);
 });
 
-test("the Oracle guide's storage volume is storage.local.path, absolute: config.yaml's relative path depends on the image's layout", () => {
-  const guide = readFileSync(resolve(REPO, 'docs/deploy/backend-oracle-cloud.md'), 'utf8');
-  const volume = /- storage:(\S+)/.exec(guide)?.[1];
-  assert.ok(volume?.startsWith('/'), `the volume: ${volume}`);
-  assert.match(guide, new RegExp(`path: ${volume}\\b`), 'storage.local.path names the volume');
-});
-
 /** Every doc a reader may open: the README, the docs, the packages' and the examples' READMEs. */
 function allDocs(): string[] {
   const readmes = (dir: string): string[] =>

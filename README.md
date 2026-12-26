@@ -82,7 +82,13 @@ app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }
 
 await unobase.start();
 const { port } = unobase.config;
-serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+const server = serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
+    void unobase.stop();
+  });
+}
 ```
 
 Dev mode, for your machine only, and what stays out of Git:
@@ -96,7 +102,7 @@ UB_DEV_MODE=true
 # .gitignore
 node_modules/
 backend/.env
-backend/config.yaml
+backend/config*.yaml
 frontend/public/config.json
 ```
 
@@ -129,7 +135,7 @@ export default defineConfig({
 });
 ```
 
-In `unobase/unobase.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
+In `unobase/unobase-local.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
 
 ```bash
 cd ../unobase
@@ -178,7 +184,7 @@ npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unob
 
 ## Deploying
 
-Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deploy/README.md) cover the settings each environment needs, and have guides for hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
+Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deploy/README.md) cover the settings each environment needs, and have guides for this project, which CI follows word for word: hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
 
 ## Documentation
 

@@ -2,7 +2,7 @@ import type { Feature } from '@unobase/core';
 
 import { DeletedFiles } from './deleted-files.ts';
 import { storageRoutes } from './routes.ts';
-import { createFileStore, createPublicFileStore, type FileStore } from './store.ts';
+import { checkWritable, createFileStore, createPublicFileStore, type FileStore } from './store.ts';
 
 declare module '@unobase/core' {
   interface FeatureContext {
@@ -31,6 +31,9 @@ export function storage(): Feature {
     },
     routes({ app, db, config, storage, publicStore }) {
       storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage });
+    },
+    async start({ config: { storage: settings } }) {
+      if (settings.type === 'local') await checkWritable(settings.local.path);
     },
     async ready({ db, storage, publicStore }) {
       deleted = new DeletedFiles(db, storage!, publicStore!);

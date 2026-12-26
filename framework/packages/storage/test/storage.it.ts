@@ -120,6 +120,20 @@ test('files deleted while no backend runs: their contents go when one starts', a
   await waitFor('the contents', async () => (await contents()).length === 0);
 });
 
+test("storage.type: local, a folder the backend can't write in: it doesn't start, and says which", async () => {
+  // A file where a folder should be: the same on every system. A folder of another account's: tools/deploy-guide.ts.
+  await writeFile(join(dir, 'taken'), '');
+  const folder = join(dir, 'taken', 'storage');
+  await assert.rejects(
+    start({ env: { ...database.env(), 'storage.local.path': folder } }),
+    (e: Error) => e.message.includes('storage.local.path') && e.message.includes(folder) && /volume|s3/.test(e.message),
+  );
+  // One it can make later: nothing made before the first upload.
+  const later = join(dir, 'not-yet', 'storage');
+  await (await start({ env: { ...database.env(), 'storage.local.path': later } })).close();
+  assert.deepEqual(await readdir(dir), ['taken']);
+});
+
 test('an upload the storage fails to keep: a 500, and nothing left of it', async (t) => {
   t.mock.method(console, 'error', () => undefined);
   const user = await signup();

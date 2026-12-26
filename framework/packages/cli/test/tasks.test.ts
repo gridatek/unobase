@@ -18,6 +18,7 @@ import {
   FRAMEWORK_COMPOSE,
   imageArgs,
   migrate,
+  TESTED_POSTGRES,
   type MigrateSteps,
   typesCommand,
 } from '../src/tasks.ts';
@@ -110,7 +111,7 @@ test("migrate: UB_ENV's database and seeds, from the files; the project's own en
     // Another environment: its database as the files say, ${…} from this machine's variables.
     process.env['SHOP_OWNER_PASSWORD'] = 'prod-secret';
     const [framework, own] = runs('staging');
-    assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory');
+    assert.match(framework!['FLYWAY_URL']!, /^jdbc:postgresql:\/\/db\.internal:5432\/shop\?sslmode=verify-full&/);
     assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/shared,filesystem:.*\/db\/seeds\/staging$/);
     // No seeds in production: the project's migrations and functions only (policies are in migrations).
@@ -150,15 +151,19 @@ test("migrate: another environment needs only the database's secrets, not the ap
   }
 });
 
-test("migrate: TLS as db.ssl says, the backend's: verify-full checks the server's certificate with Java's own list", () => {
+test("migrate: TLS as db.ssl says, the backend's: verify-full checks the server's certificate with Node's authorities, in a file", () => {
   const url = (ssl: string) =>
-    flywayRuns({ ...migrating('download').project, env: { ...ENV, 'db.ssl': ssl } }, '/fw')[0]!['FLYWAY_URL'];
+    flywayRuns({ ...migrating('download').project, env: { ...ENV, 'db.ssl': ssl } }, '/fw', 'local', '/db', 'C:\\my files\\a.pem')[0]!['FLYWAY_URL'];
   assert.equal(url('disable'), 'jdbc:postgresql://localhost:10302/shop?sslmode=disable');
   assert.equal(url('require'), 'jdbc:postgresql://localhost:10302/shop?sslmode=require');
   assert.equal(
     url('verify-full'),
-    'jdbc:postgresql://localhost:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory',
+    'jdbc:postgresql://localhost:10302/shop?sslmode=verify-full&sslrootcert=C%3A%2Fmy%20files%2Fa.pem',
   );
+});
+
+test("the PostgreSQL migrate warns about any other than: the one the framework's services run", () => {
+  assert.match(readFileSync(FRAMEWORK_COMPOSE, 'utf8'), new RegExp(`image: postgres:${TESTED_POSTGRES}$`, 'm'));
 });
 
 test("docker run's arguments: the folders read-only, the settings by name; on Linux the machine's network (localhost, a tunnel)", () => {
@@ -170,6 +175,8 @@ test("docker run's arguments: the folders read-only, the settings by name; on Li
   assert.deepEqual(imageArgs(settings, mounts, 'win32'), ['run', '--rm', ...common]);
   assert.deepEqual(imageArgs(settings, mounts, 'darwin'), ['run', '--rm', ...common]);
   assert.ok(!imageArgs(settings, mounts, 'linux').includes('secret'), 'no value on the command line');
+  // verify-full: the authorities too.
+  assert.ok(imageArgs(settings, { ...mounts, authorities: '/tmp/a.pem' }, 'linux').includes('/tmp/a.pem:/authorities.pem:ro'));
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
@@ -205,7 +212,7 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
       return { withoutFile: orphans, uncalled, stillPublic };
     },
     // On a real database: commands.it.ts.
-    ready: async () => {},
+    ready: async () => [],
     blocked: async () => null,
     log: () => {},
     warn: (line) => void done.push(`warn ${line}`),
@@ -235,10 +242,10 @@ test('migrate.runner: written, docker or download; docker, another environment: 
     // The production environment's runner and database, as the files write them (Linux arm64: no download, the image).
     const docker = migrating(undefined, {
       migrate: { runner: 'docker' },
-      db: { ...Object.fromEntries(Object.entries(ENV).map(([k, v]) => [k.slice(3), v])), host: 'db.example.com', ssl: 'verify-full' },
+      db: { ...Object.fromEntries(Object.entries(ENV).map(([k, v]) => [k.slice(3), v])), host: 'db.shop.com', ssl: 'verify-full' },
     });
     await docker.run();
-    const url = 'jdbc:postgresql://db.example.com:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory';
+    const url = 'jdbc:postgresql://db.shop.com:10302/shop?sslmode=verify-full&sslrootcert=%2Fauthorities.pem';
     const db = slash(join('/p', 'shop', 'unobase', 'db'));
     assert.deepEqual(docker.done, [
       `image migrate ub ${url} filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions /fw/sql ${db}`,
@@ -440,13 +447,17 @@ environments:
       '  storage.max-file-size-mb          10',
       '  storage.type                      local',
       '',
-      'Its deployment provides: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_DB_OWNER_PASSWORD, SHOP_AUTH_SECRET, SHOP_EMAIL_FROM (default Shop <no-reply@shop.com>).',
+      'Its backend starts with: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_AUTH_SECRET, SHOP_EMAIL_FROM (default Shop <no-reply@shop.com>).',
+      'unobase migrate runs with: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_DB_OWNER_PASSWORD.',
       '',
     ].join('\n'),
   );
   const json = JSON.parse(configReport(project, 'production', 'json'));
   assert.equal(json.settings['db.host'], 'db.shop.com');
-  assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
+  assert.deepEqual(json.variables.slice(0, 2), [
+    { name: 'SHOP_DB_PASSWORD', for: ['backend', 'migrate'] },
+    { name: 'SHOP_DB_OWNER_PASSWORD', for: ['migrate'] },
+  ]);
   assert.throws(
     () => configReport(project, 'staging'),
     /environments\.staging in unobase\/unobase\.yaml: backend.url, backend\.port, backend\.max-body-size-kb, backend\.function-timeout-seconds, db\.host, .* required, written or as \$\{NAME\}/,

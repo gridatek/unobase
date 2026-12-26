@@ -84,6 +84,25 @@ test("each endpoint's limit is a setting: auth.rate-limit.authorize, auth.rate-l
   assert.equal(await token(), 429);
 });
 
+test('behind a proxy without backend.client-address-header: said once in the log, with what to write', async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'log', (line: string) => void lines.push(line));
+  const server = await loginServer({});
+  const known = await loginServer({ 'backend.client-address-header': 'X-Real-IP' });
+  const said = () => lines.filter((line) => line.includes('backend.client-address-header'));
+  try {
+    await authorize(server);
+    await authorize(known, { 'X-Forwarded-For': '203.0.113.7', 'X-Real-IP': '203.0.113.7' });
+    assert.deepEqual(said(), []);
+    for (const address of ['203.0.113.7', '203.0.113.8']) await authorize(server, { 'CF-Connecting-IP': address });
+    assert.equal(said().length, 1, lines.join('\n'));
+    assert.match(said()[0]!, /warning: .*proxy.*cf-connecting-ip.*limits.*docs\/auth\/login-server\.md#limits-per-address/);
+  } finally {
+    await server.close();
+    await known.close();
+  }
+});
+
 test("without backend.client-address-header: the connection's address, whatever the browser sends", async () => {
   // Over the limit (the test above): a made-up X-Forwarded-For doesn't open a new count.
   assert.equal(await authorize(direct, { 'X-Forwarded-For': '203.0.113.7' }), 429);

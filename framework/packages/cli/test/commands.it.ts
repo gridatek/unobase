@@ -1,6 +1,6 @@
 /**
  * The unobase command on a builder's projects, with Docker (docs/get-started/cli.md, "Running a project"): up, migrate and
- * db-reset, and what they say when something is wrong. The migrations run in Flyway's image: nothing to download.
+ * db-reset, and what they say when something is wrong. The migrations run in Flyway's image, but for another server's, off Linux: its command line.
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,10 +11,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { ownAuthority } from '../../testing/src/tls.ts';
+
 const MAIN = resolve(import.meta.dirname, '../src/main.ts');
 /** On a developer's machine, no project of theirs has this name. */
 const SHOP = `ub-it-shop-${process.pid}`;
 const MARKET = `ub-it-market-${process.pid}`;
+const DEPLOYED = `ub-it-deployed-${process.pid}`;
 
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' }).stdout.trim();
 
@@ -67,6 +70,7 @@ describe('up, migrate and db-reset', () => {
 
   after(() => {
     for (const name of [SHOP, MARKET]) docker('compose', '-p', name, 'down', '-v');
+    docker('rm', '-f', '-v', DEPLOYED, `${DEPLOYED}-older`);
     docker('volume', 'rm', `${SHOP}_postgres-data`, `${MARKET}_postgres-data`);
     rmSync(root, { recursive: true, force: true });
   });
@@ -209,6 +213,107 @@ describe('up, migrate and db-reset', () => {
     edit(shop, 'unobase.yaml', (text) => text.replace('path: data/storage', 'path: ../../my-files'));
     assert.ok(succeeds(shop, ['db-reset']).includes(mine));
     assert.ok(existsSync(mine));
+  });
+
+  /**
+   * A project ready to deploy: its addresses its own. Flyway in its image where a container reaches the machine's
+   * localhost (Linux, CI); elsewhere its command line, as init writes it.
+   */
+  const deployed = (path: string): string => {
+    const folder = project(path, DEPLOYED);
+    edit(folder, 'unobase.yaml', (text) => text.replaceAll('.example.com', '.unobase.test'));
+    if (process.platform === 'linux') edit(folder, 'unobase.yaml', (text) => text.replace('runner: download', 'runner: docker'));
+    return folder;
+  };
+  const NAME = DEPLOYED.replaceAll('-', '_').toUpperCase();
+  const production = (more: NodeJS.ProcessEnv = {}) => ({
+    UB_ENV: 'production',
+    [`${NAME}_DB_APP_PASSWORD`]: 'app-secret',
+    [`${NAME}_DB_MIGRATION_PASSWORD`]: 'owner-secret',
+    ...more,
+  });
+
+  test("a deployment's files: beside this machine's, without the owner's account; who starts with which variable", () => {
+    const folder = deployed('deployed');
+    const file = (...path: string[]) => join(folder, '..', ...path);
+    const read = (...path: string[]) => readFileSync(file(...path), 'utf8');
+    succeeds(folder, ['backend-config']);
+    const local = read('backend', 'config.yaml');
+    assert.match(succeeds(folder, ['backend-config', '--env', 'production']), /config-production\.yaml/);
+    assert.equal(read('backend', 'config.yaml'), local);
+    const written = read('backend', 'config-production.yaml');
+    assert.match(written, new RegExp(`url: https://${DEPLOYED}\\.unobase\\.test`));
+    // The owner isn't bound by row-level security: the backend never needs its password, here neither.
+    for (const text of [local, written]) assert.doesNotMatch(text, /migration/i);
+    const said = succeeds(folder, ['config', '--env', 'production']);
+    const list = (what: string) => new RegExp(`^${what}.* with: UB_ENV=production, (.*)\\.$`, 'm').exec(said)?.[1];
+    assert.equal(list('Its backend starts'), `PORT (default 3000), ${NAME}_DB_APP_PASSWORD, ${NAME}_AUTH_SECRET`);
+    assert.equal(list('unobase migrate runs'), `${NAME}_DB_APP_PASSWORD, ${NAME}_DB_MIGRATION_PASSWORD`);
+
+    // The frontend reads one name, config.json: a deployment's goes in the build, not where this machine's is.
+    edit(folder, 'unobase.yaml', (text) => text.replace('# config-dir: ../frontend/dist', 'config-dir: ../frontend/dist'));
+    edit(folder, 'unobase-local.yaml', (text) => text.replace('# config-dir: ../frontend/public', 'config-dir: ../frontend/public'));
+    succeeds(folder, ['frontend-config']);
+    const mine = read('frontend', 'public', 'config.json');
+    succeeds(folder, ['frontend-config', '--env', 'production']);
+    assert.equal(JSON.parse(read('frontend', 'dist', 'config.json')).backendUrl, `https://${DEPLOYED}.unobase.test`);
+    edit(folder, 'unobase.yaml', (text) => text.replace('config-dir: ../frontend/dist', 'config-dir: ../frontend/public'));
+    assert.match(refusal(folder, ['frontend-config', '--env', 'production']), /frontend\.config-dir.*this machine's.*\.\.\/frontend\/dist/s);
+    assert.equal(read('frontend', 'public', 'config.json'), mine);
+  });
+
+  test("a deployment still with init's example.com addresses: refused, each named; this machine isn't concerned", () => {
+    const folder = project('examples', DEPLOYED);
+    for (const command of ['config', 'backend-config']) {
+      const said = refusal(folder, [command, '--env', 'production']);
+      for (const key of ['frontend.url', 'backend.url', 'db.host']) assert.match(said, new RegExp(`${key}: \\S*example\\.com`), command);
+      succeeds(folder, [command]);
+    }
+    assert.match(refusal(folder, ['migrate'], production()), /db\.host: db\.example\.com/);
+  });
+
+  test("migrate on another server: what is wrong in a line, not Flyway's thirty; its own authority with NODE_EXTRA_CA_CERTS", () => {
+    const id = DEPLOYED.replaceAll('-', '_');
+    const server = (name: string, image: string): string => {
+      docker('run', '-d', '--name', name, '-e', 'POSTGRES_PASSWORD=super', '-p', '5432', image);
+      const psql = (...args: string[]) => spawnSync('docker', ['exec', name, 'psql', '-h', 'localhost', '-U', 'postgres', ...args], { encoding: 'utf8' });
+      for (let i = 0; i < 60 && psql('-c', 'SELECT 1').status !== 0; i++) spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 500)']);
+      const made = psql('-c', `CREATE ROLE ${id}_owner LOGIN CREATEROLE PASSWORD 'owner-secret'`, '-c', `CREATE DATABASE ${id} OWNER ${id}_owner`);
+      assert.equal(made.status, 0, made.stderr);
+      return /:(\d+)$/m.exec(docker('port', name, '5432'))![1]!;
+    };
+    const folder = deployed('remote');
+    migration(folder, 'V1__notes.sql', 'CREATE TABLE public.notes (text text);\n');
+    const written = readFileSync(join(folder, 'unobase.yaml'), 'utf8');
+    const at = (port: string, change = (text: string) => text) =>
+      writeFileSync(join(folder, 'unobase.yaml'), change(written.replace('host: db.unobase.test', 'host: localhost').replace('port: 5432', `port: ${port}`)));
+    const says = (expected: RegExp, env = production()) => {
+      const { code, output } = unobase(folder, ['migrate'], env);
+      assert.equal(code, 1, output);
+      assert.match(output, expected);
+      assert.doesNotMatch(output, /SQL State|Caused by|unobase up/);
+    };
+
+    const port = server(DEPLOYED, 'postgres:19');
+    const authority = join(root, 'authority.pem');
+    writeFileSync(authority, ownAuthority(DEPLOYED, ['localhost']));
+    const trusted = production({ NODE_EXTRA_CA_CERTS: authority });
+    at(port); // As init writes it: ssl: verify-full.
+    says(/certificate.*NODE_EXTRA_CA_CERTS.*docs\/deploy\/hosted-postgres\.md/s);
+    at(port, (text) => text.replace(`migration-user: ${id}_owner`, 'migration-user: someone'));
+    says(/refuses.*"someone".*db\.migration-user.*unobase\.yaml/s, trusted);
+    at(port, (text) => text.replace(`  name: ${id}`, '  name: nothere'));
+    says(/refuses.*database "nothere" does not exist.*db\.name/s, trusted);
+    at('9');
+    says(/No database answers at \S+:9 .*db\.host.*db\.port/s, trusted);
+    at(port);
+    const output = succeeds(folder, ['migrate'], trusted);
+    assert.match(output, /Migrating schema "public" to version "1 - notes"/);
+    assert.doesNotMatch(output, /tested on/);
+
+    // An older PostgreSQL: it may work, but nothing checks it.
+    at(server(`${DEPLOYED}-older`, 'postgres:18-alpine'), (text) => text.replace('ssl: verify-full', 'ssl: disable'));
+    assert.match(unobase(folder, ['migrate'], production()).output, /warning: PostgreSQL 18\.\d+.*tested on 19/);
   });
 
   test("Docker isn't running: to start it", () => {

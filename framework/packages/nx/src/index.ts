@@ -3,7 +3,7 @@
  * `<project>-unobase`, with no project.json: its targets are the unobase commands, run in that folder. Registered in
  * nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import {
@@ -26,7 +26,7 @@ export interface UnobaseNxOptions {
   /** Only when unobase.yaml has its types settings: their files and name. */
   typesTargetName?: string;
   typesCheckTargetName?: string;
-  /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
+  /** Only with frontend.config-dir for this machine: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
 }
 
@@ -39,10 +39,10 @@ const TARGETS = {
   migrate: ['unobase migrate', "Applies the framework's SQL, then unobase/db/, to the database"],
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
-  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
+  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml in backend.config-dir, the settings it reads"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
-  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
+  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in frontend.config-dir"],
 } as const;
 
 type TargetKey = keyof typeof TARGETS;
@@ -80,8 +80,12 @@ export function unobaseProject(
   if ((typeof out === 'string' || (Array.isArray(out) && out.length > 0)) && typeof types?.name === 'string') {
     keys.push('types', 'typesCheck');
   }
-  const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
-  if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
+  // This machine's folder: unobase-local.yaml's, over unobase.yaml's.
+  const local = join(context.workspaceRoot, root, 'unobase-local.yaml');
+  const files = [data, existsSync(local) ? ((parse(readFileSync(local, 'utf8')) ?? {}) as Record<string, unknown>) : {}];
+  if (files.some((file) => typeof (file['frontend'] as { 'config-dir'?: unknown } | null | undefined)?.['config-dir'] === 'string')) {
+    keys.push('frontendConfig');
+  }
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
     const [command, description] = TARGETS[key];

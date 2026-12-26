@@ -68,10 +68,10 @@ function follow(file: string, from: string, to?: string): void {
 
 /** The one change the README asks for in a file, in words. */
 function uncommentConfigDir(): void {
-  const file = join(root, 'unobase', 'unobase.yaml');
+  const file = join(root, 'unobase', 'unobase-local.yaml');
   const text = readFileSync(file, 'utf8');
   const changed = text.replace('  # config-dir: ../frontend/public ', '  config-dir: ../frontend/public ');
-  assert.notEqual(changed, text, 'unobase.yaml: no "# config-dir: ../frontend/public" to uncomment');
+  assert.notEqual(changed, text, 'unobase-local.yaml: no "# config-dir: ../frontend/public" to uncomment');
   writeFileSync(file, changed);
 }
 

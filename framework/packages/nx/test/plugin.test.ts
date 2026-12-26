@@ -73,6 +73,12 @@ test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's 
   // Its name from the options, as the others'.
   const renamed = await projects(['apps/notes/unobase/unobase.yaml'], { frontendConfigTargetName: 'write-config' });
   assert.ok(renamed['apps/notes/unobase'].targets['write-config']);
+  // This machine's folder in its own file, as unobase init writes it.
+  write('apps/notes/unobase/unobase.yaml', 'project: notes\n');
+  write('apps/notes/unobase/unobase-local.yaml', 'frontend:\n  config-dir: ../frontend/public\n');
+  const local = await projects(['apps/notes/unobase/unobase.yaml']);
+  assert.ok(local['apps/notes/unobase']!.targets!['frontend-config']);
+  rmSync(join(root, 'apps/notes/unobase/unobase-local.yaml'));
   // Without config-dir: no target (unobase frontend-config would refuse).
   write('apps/plain/unobase/unobase.yaml', 'project: plain\nfrontend:\n  url: https://plain.example.com\n');
   const plain = (await projects(['apps/plain/unobase/unobase.yaml']))['apps/plain/unobase'];

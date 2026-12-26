@@ -117,9 +117,11 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // production run with unobase.yaml alone, their secrets from the deployment.
   assert.deepEqual(project.config.sources, { local: 'unobase-local.yaml' });
   assert.equal((project.config.settings['frontend'] as { url: string }).url, 'https://shop.example.com');
+  assert.throws(() => configReport(project, 'production'), /frontend\.url: https:\/\/shop\.example\.com/);
+  const ready: typeof project = JSON.parse(JSON.stringify(project).replaceAll('.example.com', '.shop.test'));
   assert.match(
-    configReport(project, 'production'),
-    /Its deployment provides: UB_ENV=production, PORT \(default 3000\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
+    configReport(ready, 'production'),
+    /Its backend starts with: UB_ENV=production, PORT \(default 3000\), SHOP_DB_APP_PASSWORD, SHOP_AUTH_SECRET\.\nunobase migrate runs with: UB_ENV=production, SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD\./,
   );
   assert.match(configReport(project, 'local'), /^  db\.pool-size +10$/m);
   assert.match(configReport(project, 'local'), /^  db\.ssl +disable$/m);

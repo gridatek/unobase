@@ -39,10 +39,10 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
-                        deployment provides; another environment is checked: what it requires must be there
+                        backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml (its settings, \${…} as written) in the environment's
-                        backend.config-dir (default local)
+                        Write the backend's settings, \${…} as written, in backend.config-dir: config.yaml for this
+                        machine (default), config-<name>.yaml for a deployment
   frontend-config [--env <name>]
                         Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
                         frontend.config-dir (default local)

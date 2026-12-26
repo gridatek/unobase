@@ -9,7 +9,6 @@ project: helpdesk
 
 frontend:
   url: https://helpdesk.company.com
-  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://helpdesk.company.com
   port: ${PORT:3000}
@@ -24,7 +23,7 @@ db:
   app-password: ${HELPDESK_DB_APP_PASSWORD}
   migration-user: helpdesk_owner
   migration-password: ${HELPDESK_DB_MIGRATION_PASSWORD}
-  ssl: require
+  ssl: verify-full
   pool-size: 10
 migrate:
   runner: download              # how unobase migrate runs Flyway: its command line, downloaded once (docs/database/migrations.md)

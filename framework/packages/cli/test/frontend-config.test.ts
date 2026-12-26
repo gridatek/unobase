@@ -43,16 +43,15 @@ function project(name: string): string {
 
 const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 
-test("init writes the frontend section: its URL; the config folder as a comment, in unobase.yaml", () => {
+test("init writes the frontend section: its URL; the config folders as a comment: a deployment's, the build; this machine's", () => {
   const folder = project('notes');
   for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
     const text = readFileSync(join(folder, file), 'utf8');
     assert.match(text, /^frontend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^app-url:/m, file);
   }
-  // The project's folder, every environment's (another one sets its own: unobase-production.yaml), not this machine's.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
-  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/dist/m);
+  assert.match(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
 });
 
 test("local: config.json in frontend.config-dir, from the Unobase folder; the frontend's values only", () => {
@@ -85,6 +84,7 @@ test("another environment: its own values, its ${…} from the variables (named 
   const folder = project('helpdesk');
   const file = join(folder, 'unobase.yaml');
   set(file, ['frontend', 'config-dir'], '../dist/production');
+  set(join(folder, 'unobase-local.yaml'), ['frontend', 'config-dir'], '../public');
   set(file, ['backend', 'url'], '${API_URL}');
   const missing = unobase(folder, ['frontend-config', '--env', 'production']);
   assert.equal(missing.status, 1);

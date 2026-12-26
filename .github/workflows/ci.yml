@@ -641,6 +641,10 @@ jobs:
           npx playwright install --with-deps chromium
           node tools/quick-start.ts "$RUNNER_TEMP/quick-start"
 
+      # This runner is the registry, the server and Cloudflare: the guides' files and their workflow's commands, as written.
+      - name: The deployment guides (docs/deploy), followed with the quick start's project, then a backup and its restore
+        run: node tools/deploy-guide.ts "$RUNNER_TEMP/quick-start" "$RUNNER_TEMP/deploy"
+
       - name: NestJS on native Node HTTP without Express or Fastify
         working-directory: ${{ runner.temp }}
         run: |

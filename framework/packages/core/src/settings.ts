@@ -113,7 +113,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'frontend.config-dir',
     'string',
-    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
+    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder: this machine's in unobase-local.yaml, e.g. ../frontend/public; a deployment's, the build, e.g. ../frontend/dist.",
   ),
   s(
     'frontend.auth-client-id',
@@ -147,12 +147,12 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.client-address-header',
     'string',
-    "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
+    "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
   ),
   s(
     'backend.config-dir',
     'string',
-    "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+    "Where unobase backend-config writes the backend's settings, from unobase.yaml's folder, e.g. ../backend: config.yaml for this machine, config-<environment>.yaml for a deployment.",
   ),
   s(
     'migrate.runner',
@@ -171,12 +171,12 @@ export const SETTINGS: readonly Setting[] = [
   s('db.name', 'string', 'The database.', ALWAYS),
   s('db.app-user', 'string', 'The account the backend runs as (never the owner).', ALWAYS),
   s('db.app-password', 'string', "The backend's account's password: ${…}.", ALWAYS),
-  s('db.migration-user', 'string', "The account migrations run as: the owner of the project's objects.", ALWAYS),
+  s('db.migration-user', 'string', "The account migrations run as: the owner of the project's objects. Not in the backend's settings.", ALWAYS),
   s('db.migration-password', 'string', "The migrations' account's password: ${…}.", ALWAYS),
   s(
     'db.ssl',
     'string',
-    'TLS to the database: disable, require (encrypted), verify-full (and the certificate checked).',
+    "TLS to the database: disable (this machine's), require (encrypted), verify-full (and the server's certificate checked, with Node's authorities and NODE_EXTRA_CA_CERTS's).",
     {
       ...ALWAYS,
       values: ['disable', 'require', 'verify-full'],
@@ -288,7 +288,7 @@ export const SETTINGS: readonly Setting[] = [
   }),
 
   s('email.from', 'string', 'The sender, e.g. My App <no-reply@example.com>.', SMTP),
-  s('email.smtp.host', 'string', 'The SMTP server. Not written: emails are written to the log instead.'),
+  s('email.smtp.host', 'string', 'The SMTP server. Not written: no email is sent; on this machine, they are written to the log.'),
   s('email.smtp.port', 'integer', "The SMTP server's port.", { ...SMTP, ...PORT }),
   s('email.smtp.username', 'string', 'The SMTP account. Not written: no login.'),
   s('email.smtp.password', 'string', "The SMTP account's password: ${…}."),
@@ -320,7 +320,7 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
   ),
-  s('storage.local.path', 'string', "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so).", {
+  s('storage.local.path', 'string', "The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so).", {
     required: is('storage.type', 'local'),
   }),
   s('storage.s3.endpoint', 'string', "s3: the service's URL. Not written: AWS S3."),
@@ -739,7 +739,11 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
 }
 
 /** The backend's own file, written by unobase backend-config: one environment's settings, without unobase.yaml's keys. */
-const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
+const BACKEND_CONFIG_FILE = /^config(-[a-z][a-z0-9-]*)?\.ya?ml$/;
+
+/** The backend's file for an environment, as `unobase backend-config` writes it: this machine's, or a deployment's own. */
+export const backendConfigFile = (environment: string): string =>
+  environment === 'local' ? 'config.yaml' : `config-${environment}.yaml`;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
 /**
@@ -783,7 +787,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
 }
 
 /**
- * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
+ * The settings of the backend's file, its config.yaml (or config-<environment>.yaml), written by unobase backend-config: one
  * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {

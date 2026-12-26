@@ -53,7 +53,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
 - **Angular:** `projects/angular`, the same way: its accounts, settings, notes, files and admin pages.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
-- **Standalone project:** the npm packages as published, from a local registry: the README's quick start and [Your first table](../get-started/first-table.md), typed word for word (`tools/quick-start.ts`: a change to these pages must still work), then a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
+- **Standalone project:** the npm packages as published, from a local registry: the README's quick start and [Your first table](../get-started/first-table.md), typed word for word (`tools/quick-start.ts`: a change to these pages must still work); that project deployed as [the guides](../deploy/README.md) say, then its backup restored (`tools/deploy-guide.ts`: the same, for them); then a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 
 ## Running locally (requires Docker, Node 26+)
 
@@ -64,7 +64,7 @@ npx nx run demo-backend:serve      # backend-config, then the backend on http://
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-The example frontends' `public/config.json` is written from their `unobase.yaml` (`frontend.config-dir`) by `<project>-unobase:frontend-config`, which their `serve` and `build` run first; it is git-ignored.
+The example frontends' `public/config.json` is written from their settings (`frontend.config-dir`, in `unobase-local.yaml`) by `<project>-unobase:frontend-config`, which their `serve` and `build` run first; it is git-ignored.
 
 After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](../get-started/cli.md) (`npx unobase help` in `projects/demo/unobase/`); the Nx targets just call it.
 
