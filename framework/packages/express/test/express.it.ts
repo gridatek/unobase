@@ -82,9 +82,6 @@ frameworkTests('Express', startDatabase, async (options) => {
     res.json(await nestedTransactions(req.unobase.db));
   });
   app.route('/custom/work/:seconds').get(work).post(work);
-  app.post('/custom/plain', (req, res) => {
-    res.json({ body: req.body });
-  });
   app.get('/custom/busy', () => {
     throw Object.assign(new Error('Back in 5 minutes'), { status: 503 });
   });

@@ -51,7 +51,6 @@ frameworkTests('Hono', startDatabase, async (options) => {
     await c.var.unobase.db.transaction((sql) => sql`SELECT fn.work(${Number(c.req.param('seconds'))})`);
     return c.json('done');
   });
-  app.post('/custom/plain', async (c) => c.json({ body: await c.req.json() }));
   app.get('/custom/busy', () => {
     throw new HTTPException(503, { message: 'Back in 5 minutes' });
   });

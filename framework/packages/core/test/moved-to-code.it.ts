@@ -4,16 +4,12 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase, type StartOptions } from '@unobase/testing';
-import { stringify } from 'yaml';
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { z } from 'zod';
 
 import { auth } from '../../auth/src/index.ts';
-import { openapi } from '../../openapi/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
 import { ApiError } from '../src/index.ts';
 
@@ -21,53 +17,25 @@ let db: Database;
 let sqlSide: RunningServer;
 let codeSide: RunningServer;
 let token: string;
-let folder: string;
 
-/** Step 2 of the guide. */
-const SPEC = `
-paths:
-  /api/rpc/create_project:
-    post:
-      tags: [functions]
-      operationId: create_project
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                project_name: { type: string }
-              required: [project_name]
-              additionalProperties: false
-      responses:
-        '200': { description: The project }
-`;
+/** The guide's step 1. */
+const Arguments = z.object({ project_name: z.string() });
 
 before(async () => {
   db = await startDatabase();
-  // A row or none, with two methods; an argument of a type of the project's.
-  await db.owner.unsafe(`
-    CREATE FUNCTION fn.find_project(wanted uuid) RETURNS public.projects STABLE LANGUAGE sql
-      AS $$ SELECT * FROM public.projects WHERE id = wanted AND owner_id = ub.user_id() $$;
-    COMMENT ON FUNCTION fn.find_project(uuid) IS '@method get, post';
-    CREATE TYPE public.order_line AS (product text, quantity integer);
-    CREATE FUNCTION fn.place(lines public.order_line[]) RETURNS integer LANGUAGE sql AS $$ SELECT cardinality(lines) $$;
-    CREATE TABLE public.only_in_code (id integer PRIMARY KEY, note text);`);
   sqlSide = await start({ env: db.env(), features: [auth(), rpc()] });
-  folder = mkdtempSync(join(tmpdir(), 'unobase-moved-'));
-  writeFileSync(join(folder, 'openapi.yaml'), SPEC);
   codeSide = await start({
-    env: { ...db.env(), 'openapi.file': join(folder, 'openapi.yaml') },
-    features: [auth(), rpc(), openapi()],
+    env: db.env(),
+    features: [auth(), rpc()],
     configure: (app, { db }) => {
       app.post('/api/rpc/create_project', async (c) => {
-        const { project_name } = await c.req.json<{ project_name: string }>();
+        const given = Arguments.safeParse(await c.req.json());
+        if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
 
         const [row] = await c.var.unobase.db.transaction(
           (sql) => sql`
             INSERT INTO public.projects (owner_id, name)
-            VALUES (ub.user_id(), ${project_name.trim()})
+            VALUES (ub.user_id(), ${given.data.project_name.trim()})
             RETURNING to_json(projects) AS project`,
         );
         return c.json(row!.project);
@@ -98,7 +66,6 @@ after(async () => {
   await sqlSide?.close();
   await codeSide?.close();
   await db?.stop();
-  if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
 async function call(server: RunningServer, path: string, body: unknown, auth?: string): Promise<{ status: number; body: any }> {
@@ -133,76 +100,13 @@ test('the moved function: the same project, the same errors', async () => {
   // No login; a name the table refuses (its constraint).
   assert.equal((await both({ project_name: 'x' })).status, 401);
   assert.equal((await both({ project_name: ' ' }, token)).body.constraint, 'projects_name_check');
-  // Its arguments, checked from openapi.yaml: the same answers.
-  assert.equal((await both({}, token)).body.error, 'missing_argument');
-  assert.equal((await both('', token)).body.error, 'missing_argument');
-  assert.equal((await both({ project_name: 'x', nope: 1 }, token)).body.error, 'unknown_argument');
-  assert.equal((await both([], token)).body.error, 'invalid_body');
-  assert.equal((await both('{"project_name":', token)).body.error, 'invalid_input');
-  // SQL would make a text of the number: the description says a text.
-  const number = await call(codeSide, '/api/rpc/create_project', { project_name: 5 }, token);
-  assert.deepEqual(number, { status: 400, body: { error: 'invalid_input', message: 'project_name must be string' } });
-});
-
-/** The backend in dev mode with this openapi.yaml: what it serves at /api/openapi.json, and its own calls. */
-async function dev<T>(spec: object | null, configure: StartOptions['configure'], work: (server: RunningServer, document: any) => Promise<T>): Promise<T> {
-  const file = join(folder, `${randomUUID()}.yaml`);
-  if (spec) writeFileSync(file, stringify(spec));
-  const server = await start({
-    env: { ...db.env(), UB_DEV_MODE: 'true', ...(spec ? { 'openapi.file': file } : {}) },
-    features: [auth(), rpc(), openapi()],
-    configure,
-  });
-  try {
-    return await work(server, await (await fetch(`http://localhost:${server.port}/api/openapi.json`)).json());
-  } finally {
-    await server.close();
+  // Its arguments, checked by the route: a 400 for the same calls, that says which one.
+  for (const args of [{}, [], null, { project_name: 5 }]) {
+    const { status, body } = await call(codeSide, '/api/rpc/create_project', args, token);
+    assert.deepEqual([status, body.error], [400, 'invalid_input'], JSON.stringify(args));
   }
-}
-
-test("step 2, the function's description copied from /api/openapi.json as it is: it starts, and its arguments are checked", async () => {
-  const copied = await dev(null, undefined, async (_server, document) => document.paths as Record<string, Record<string, unknown>>);
-  const names = ['create_project', 'find_project', 'place'];
-
-  // Whole; or one of its methods, the other staying in SQL.
-  for (const methods of [['get', 'post'], ['post'], ['get']]) {
-    const paths = Object.fromEntries(names.map((name) => [`/api/rpc/${name}`, copied[`/api/rpc/${name}`]!]));
-    paths['/api/rpc/find_project'] = Object.fromEntries(methods.map((method) => [method, paths['/api/rpc/find_project']![method]]));
-
-    const configure: StartOptions['configure'] = (app) => {
-      app.on(methods.map((method) => method.toUpperCase()), '/api/rpc/find_project', (c) => c.json('code'));
-      app.post('/api/rpc/create_project', (c) => c.json('code'));
-      app.post('/api/rpc/place', async (c) => c.json((await c.req.json<{ lines: unknown[] }>()).lines.length));
-    };
-    await dev({ paths }, configure, async (server, document) => {
-      const { get, post } = document.paths['/api/rpc/find_project'];
-      assert.deepEqual([get.operationId, post.operationId], ['find_project', 'find_project.post'], methods.join());
-      assert.ok(document.components.schemas['public.projects']);
-      // The arguments of the database's types are checked before the code.
-      assert.deepEqual(await call(server, '/api/rpc/place', { lines: [{ product: 'tea', quantity: 2 }] }, token), { status: 200, body: 1 });
-      const wrong = await call(server, '/api/rpc/place', { lines: [{ product: 'tea', quantity: 'two' }] }, token);
-      assert.deepEqual([wrong.status, wrong.body.error], [400, 'invalid_input']);
-      assert.match(wrong.body.message, /lines\.0\.quantity/);
-    });
-  }
-});
-
-test("openapi.yaml may name any table of the database, by its SQL name: one that isn't there stops the startup", async () => {
-  const answers = (name: string) => ({
-    paths: {
-      '/custom/notes': {
-        get: { operationId: 'notes', responses: { '200': { description: 'ok', content: { 'application/json': { schema: { type: 'array', items: { $ref: `#/components/schemas/${name}` } } } } } } },
-      },
-    },
-  });
-  // No function uses it: it is in the document because the project's spec does.
-  await dev(answers('public.only_in_code'), (app) => void app.get('/custom/notes', (c) => c.json([])), async (_server, document) => {
-    assert.deepEqual(Object.keys(document.components.schemas['public.only_in_code'].properties), ['id', 'note']);
-  });
-  await assert.rejects(
-    dev(answers('public.nope'), undefined, async () => {}),
-    /\$ref "#\/components\/schemas\/public\.nope" is no table, view, composite type or enum of the database/,
-  );
+  assert.match((await call(codeSide, '/api/rpc/create_project', {}, token)).body.message, /project_name/);
+  assert.equal((await call(codeSide, '/api/rpc/create_project', '{"project_name":', token)).status, 400);
 });
 
 test('events, jobs and emails from code: sent with the change, or not at all', async () => {

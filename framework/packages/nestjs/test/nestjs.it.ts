@@ -101,9 +101,6 @@ class ProjectController {
     return this.work(req, seconds);
   }
 
-  plain(req: Request) {
-    return { body: req.body };
-  }
 
   busy() {
     throw new ServiceUnavailableException('Back in 5 minutes');
@@ -141,10 +138,9 @@ on('who', Get('/custom/who'));
 on('nested', Get('/custom/nested'));
 on('work', Get('/custom/work/:seconds'));
 on('change', Post('/custom/work/:seconds'));
-on('plain', Post('/custom/plain'));
 on('busy', Get('/custom/busy'));
 on('shelf', Get('/api/rpc/shelf'), Header('Content-Type', 'application/json'));
-for (const method of ['who', 'nested', 'work', 'change', 'plain'] as const) Req()(ProjectController.prototype, method, 0);
+for (const method of ['who', 'nested', 'work', 'change'] as const) Req()(ProjectController.prototype, method, 0);
 for (const method of ['work', 'change'] as const) Param('seconds')(ProjectController.prototype, method, 1);
 Req()(ProjectController.prototype, 'me', 0);
 Req()(ProjectController.prototype, 'taken', 0);

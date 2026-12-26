@@ -90,7 +90,7 @@ export interface UnobaseConfig {
   environment: Environment;
   /** `backend.port`: HTTP port. */
   port: number;
-  /** `backend.max-body-size-kb`: the largest body of the framework's routes and of the described ones, from 1 to 102400 KB. */
+  /** `backend.max-body-size-kb`: the largest body of the framework's routes, from 1 to 102400 KB. */
   maxBodySizeKb: number;
   /** `backend.function-timeout-seconds`: how long a SQL function called at `/api/rpc` may run, from 1 to 3600 seconds. */
   functionTimeoutSeconds: number;
@@ -122,13 +122,6 @@ export interface UnobaseConfig {
     poolMax: number;
     /** `db.ssl`: TLS to the database. */
     ssl: DbSsl;
-  };
-  api: {
-    /**
-     * Absolute path of the backend's OpenAPI file, its custom endpoints (`openapi.file`, docs/database/openapi.md): the
-     * backend's own `openapi.yaml`. Optional: the file may not exist.
-     */
-    spec: string;
   };
   auth: {
     /**
@@ -614,10 +607,6 @@ export function loadConfig(
       location: dbLocation,
       poolMax: range('db.pool-size', undefined, 1, 1000, 'a number of connections'),
       ssl: dbSsl as DbSsl,
-    },
-    api: {
-      // The backend's own spec, its main.ts gives it; none: the framework's endpoints only.
-      spec: optional('openapi.file') ? resolve(optional('openapi.file')) : '',
     },
     auth: {
       mode: external ? 'external' : 'default',

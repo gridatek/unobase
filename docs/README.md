@@ -17,7 +17,7 @@ Unobase is the PostgreSQL-first backend framework for Node.js. Follow the [quick
 - [Database structure](database/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Migrations](database/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's
 - [Types](database/types.md) — one set of TypeScript types for the frontend and the backend, generated from the database by Supabase's generator (`unobase types`): what may be null, and what a date or a number is
-- [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode, and your own endpoints, checked and typed
+- [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode
 
 ## Authentication
 

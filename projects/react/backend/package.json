@@ -20,7 +20,6 @@
     "@better-auth/passkey": "*",
     "@hono/node-server": "*",
     "ajv": "*",
-    "ajv-formats": "*",
     "better-auth": "*",
     "hono": "*",
     "jose": "*",

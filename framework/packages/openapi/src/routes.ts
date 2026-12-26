@@ -4,8 +4,6 @@ import type { Db, FeatureContext } from '@unobase/core';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
-import { checkDatabaseTypes, databaseTypesOf, loadProjectSpec, mergeProjectSpec, type ProjectSpec } from './project.ts';
-
 /** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
 const SPEC_DIR = new URL('../spec/', import.meta.url);
 
@@ -28,18 +26,9 @@ export function fixedSpec(): Document {
 /** What a backend serves of the framework: its features, how its users log in, and Better Auth's endpoints. */
 type Served = Pick<FeatureContext, 'features' | 'config' | 'authEndpoints'>;
 
-/**
- * The API's document: the fixed spec (all of it, or what `served` has), a path per exposed function, and the project
- * spec's.
- */
-export async function openApiDocument(
-  db: Db,
-  functions: FunctionRegistry,
-  backendSpec?: string,
-  served?: Served,
-): Promise<Document> {
+/** The API's document: the fixed spec (all of it, or what `served` has), and a path per exposed function. */
+export async function openApiDocument(db: Db, functions: FunctionRegistry, served?: Served): Promise<Document> {
   const document = fixedSpec();
-  const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
   if (served) {
     leaveOut(document, served);
     await addAuthEndpoints(document, served);
@@ -57,39 +46,22 @@ export async function openApiDocument(
         },
       ]),
   );
-  const generated = await describe(db, exposed, project ? databaseTypesOf(project) : []);
-  if (project) checkDatabaseTypes(backendSpec!, project, generated.schemas);
-
-  document.paths = { ...document.paths, ...generated.paths };
-  document.components = { ...document.components, schemas: { ...document.components?.schemas, ...generated.schemas } };
-  if (project) mergeProjectSpec(document, project);
+  const { paths, schemas } = await describe(db, exposed);
+  document.paths = { ...document.paths, ...paths };
+  document.components = { ...document.components, schemas: { ...document.components?.schemas, ...schemas } };
   return document;
 }
 
-/** What openapi-functions.sql says of the exposed functions, and of the types they use, and of `types`. */
-async function describe(
-  db: Db,
-  exposed: object,
-  types: string[],
-): Promise<{ paths: Record<string, unknown>; schemas: Record<string, unknown> }> {
-  const parameters = [JSON.stringify(exposed), JSON.stringify(types)];
-  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), parameters)) as unknown as [{ document: string }];
+/** What openapi-functions.sql says of the exposed functions, and of the types they use. */
+async function describe(db: Db, exposed: object): Promise<{ paths: Record<string, unknown>; schemas: Record<string, unknown> }> {
+  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed)])) as unknown as [{ document: string }];
   return JSON.parse(row.document);
-}
-
-/** The schemas of the database's types that the project's spec refers to, or a {@link ProjectSpecError}. */
-export async function databaseSchemas(db: Db, file: string, project: ProjectSpec): Promise<Record<string, unknown>> {
-  const types = databaseTypesOf(project);
-  if (types.length === 0) return {};
-  const { schemas } = await describe(db, {}, types);
-  checkDatabaseTypes(file, project, schemas);
-  return schemas;
 }
 
 /** The tags of the fixed spec that aren't a feature's: always there. */
 const NOT_FEATURES = ['health', 'functions', 'docs'];
 
-/** Leaves out the endpoints this backend doesn't have. Not their schemas: the project's own spec may refer to them. */
+/** Leaves out the endpoints this backend doesn't have. */
 function leaveOut(document: Document, { features, config }: Served): void {
   const isOn = (tag: string) => NOT_FEATURES.includes(tag) || features.has(tag);
   document.tags = document.tags!.filter(({ name }) => isOn(name));
@@ -102,7 +74,7 @@ function leaveOut(document: Document, { features, config }: Served): void {
   );
 }
 
-/** Adds Better Auth's endpoints that the fixed spec doesn't have: its other ones, its plugins' and the project's. */
+/** Adds Better Auth's endpoints that the fixed spec doesn't have: its other ones, its plugins' and the project's own plugins'. */
 async function addAuthEndpoints(document: Document, { authEndpoints }: Served): Promise<void> {
   if (!authEndpoints) return;
   const { tags, paths, schemas } = await authEndpoints();
@@ -124,7 +96,7 @@ interface Operation {
  * Built on every request: it always matches the current functions.
  */
 export function openApiRoutes(served: FeatureContext): void {
-  const { app, db, functions, config } = served;
-  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, config.api.spec, served)));
+  const { app, db, functions } = served;
+  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, served)));
   app.get('/api/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

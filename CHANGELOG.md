@@ -4,13 +4,25 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### Your own routes: no `openapi.yaml` anymore
+
+Your routes are your framework's: you no longer describe them a second time in a YAML file. Unobase doesn't read it, check their calls with it, or write types from it. `/api/docs` still shows the SQL functions and the framework's routes in dev mode, with nothing to write.
+
+**What changes for a project:**
+
+- **Delete `openapi.yaml`,** the `defaults: { 'openapi.file': … }` of `mountUnobase` (the option `defaults` is gone: `settings` stays), and `endpoints` and `spec` under `types` in `unobase.yaml`. Until then, the backend and the commands stop and name them. `ajv-formats` can be uninstalled.
+- **Check what your routes receive:** the file did it, nothing does now. With zod, a JSON schema in Fastify, a `ValidationPipe` in NestJS ([backend.md](docs/get-started/backend.md#custom-endpoints)).
+- **`createClient<Database>()`** has one type. For a route of yours, give the call its answer's: `client.get<ProjectStats>('/api/project-stats')` ([client.md](docs/get-started/client.md#your-own-routes)).
+- **A function moved to code** keeps its types while the SQL function is in the database. After that, call it with `client.post<…>('/api/rpc/<name>', …)`.
+- **The size of a body** sent to your routes is limited by your framework only: `x-max-body-size-kb` and `backend.max-body-size-kb` no longer count there. Hono has no limit unless you add its `bodyLimit`.
+
 ### The types: written by Supabase's generator
 
-`unobase types` now runs [Supabase's generator](docs/database/types.md) on your database, instead of one of our own: `Database`, `Tables<'projects'>`, `Enums<'…'>`, as in a Supabase project. Your own endpoints' types still come from your `openapi.yaml`.
+`unobase types` now runs [Supabase's generator](docs/database/types.md) on your database, instead of one of our own: `Database`, `Tables<'projects'>`, `Enums<'…'>`, as in a Supabase project.
 
 **What changes for a project:** run `npx unobase types`, then follow your type check.
 
-- **`createClient<Database, MyEndpoints>()`,** without `values`. In `unobase.yaml`, take `name` and `names` out of `types`; the command has no `--name` anymore.
+- **`createClient<Database>()`,** without `values`. In `unobase.yaml`, take `name` and `names` out of `types`; the command has no `--name` anymore.
 - **`ProjectRow` is `Tables<'projects'>`,** for a view too; a composite type is `CompositeTypes<'…'>`.
 - **Dates are texts, in the frontend and the backend,** the same as in the API's JSON (`2026-12-18T14:32:40.038123+00:00`): `new Date(project.created_at)`. They were Temporal values. No polyfill is needed.
 - **`numeric` is a number.** It was a text in the backend's queries.
@@ -72,8 +84,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 **Moving a SQL function to code** ([guide](docs/get-started/sql-to-node.md)):
 
-- What `/api/openapi.json` says of the function can be copied as it is, and its types stay the same. `openapi.yaml` may name the database's tables and types: `$ref: '#/components/schemas/public.projects'`.
-- One method of a function can move alone: the others stay SQL's, in the types and the document too.
+- One method of a function can move alone: the others stay SQL's.
 - A route in an `express.Router` replaces its function, and `publicRoutes` knows its paths. The SQL function still answered.
 - The guide has Express, Fastify and NestJS examples.
 
@@ -123,7 +134,6 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 
 **Fixed:**
 
-- An endpoint under another (`/api/projects/{id}/members`) has its own types, not a mix of both; a wrong body doesn't compile, with a path built from an id too.
 - A page answered instead of the API's JSON is a `UnobaseError` with the code `not_json`, which names the call and what to check.
 - `unobase types` says in a line why it can't: no stack trace.
 

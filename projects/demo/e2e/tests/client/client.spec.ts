@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Database, DemoEndpoints, ProjectStats } from '../../../shared/types';
+import type { ProjectStats, ProjectSummary } from '../../../shared/routes';
+import type { Database } from '../../../shared/types';
 import { authClient, baseURL, loginWith, PASSWORD, signupWith } from '../helpers';
 
 /**
@@ -10,11 +11,11 @@ import { authClient, baseURL, loginWith, PASSWORD, signupWith } from '../helpers
  * The browser tests (tests/ui) cover cookie mode, through the Angular app.
  */
 
-function newClient(): UnobaseClient<Database, DemoEndpoints> {
-  return createClient<Database, DemoEndpoints>({ backendUrl: baseURL() });
+function newClient(): UnobaseClient<Database> {
+  return createClient<Database>({ backendUrl: baseURL() });
 }
 
-async function loggedIn(): Promise<UnobaseClient<Database, DemoEndpoints>> {
+async function loggedIn(): Promise<UnobaseClient<Database>> {
   const client = newClient();
   await signupWith(client);
   return client;
@@ -63,7 +64,7 @@ test('cookie mode: a session ended elsewhere: the next call is a 401 and onLogge
   const browser = browserFetch();
   /** The app's page, loaded: a new client on the browser's cookies. */
   const page = () => {
-    const client = createClient<Database, DemoEndpoints>({ backendUrl: baseURL(), auth: 'cookie', fetch: browser });
+    const client = createClient<Database>({ backendUrl: baseURL(), auth: 'cookie', fetch: browser });
     const seen = { client, loggedOut: 0 };
     client.onLoggedOut(() => seen.loggedOut++);
     return seen;
@@ -290,53 +291,23 @@ test('untyped client calls any function by name', async () => {
   expect((error as UnobaseError).status).toBe(404);
 });
 
-test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async () => {
+test("the backend's own routes, typed by what they share with it (shared/routes.ts)", async () => {
   const client = await loggedIn();
   const one = await client.rpc('create_project', { project_name: 'one' });
   await client.rpc('create_project', { project_name: 'two' });
 
-  // Typed: the result is ProjectStats, without a type argument.
-  const stats: ProjectStats = await client.get('/api/project-stats');
+  const stats = await client.get<ProjectStats>('/api/project-stats');
   expect(stats).toEqual({ projectCount: 2 });
 
-  // A path parameter: any string in its place.
-  const project = await client.get(`/api/projects/${one.id}`);
+  const project = await client.get<ProjectSummary>(`/api/projects/${one.id}`);
   expect(project).toEqual({ id: one.id, name: 'one' });
   const other = await (await loggedIn()).get(`/api/projects/${one.id}`).catch((e: unknown) => e);
   expect((other as UnobaseError).status).toBe(404);
   expect((other as UnobaseError).code).toBe('not_found');
 
-  // Paths not in the map: untyped, as before (a path the frontend's proxy forwards, as the tests may go through it).
+  // The framework's own, by its path.
   const untyped = await client.get<{ user: { email: string } }>('/api/auth/get-session');
   expect(untyped.user.email).toBe((await authClient(client).getSession()).data!.user.email);
-});
-
-test('typed endpoint calls are checked by the compiler', () => {
-  // Compile-time only (CI typecheck): never called.
-  type Extra = DemoEndpoints & {
-    'POST /api/notes': {
-      path: '/api/notes';
-      body: { text: string };
-      returns: { id: string };
-    };
-  };
-  const checks = async (client: UnobaseClient<Database, Extra>) => {
-    // @ts-expect-error projectCount is a number
-    const wrong: string = (await client.get('/api/project-stats')).projectCount;
-    // @ts-expect-error the body must be { text: string }
-    await client.post('/api/notes', { text: 1 });
-    // @ts-expect-error a body is required
-    await client.post('/api/notes');
-    const created: { id: string } = await client.post('/api/notes', {
-      text: 'hi',
-    });
-    // An explicit type still works for any path.
-    const free = await client.post<{ ok: boolean }>('/somewhere', {
-      anything: true,
-    });
-    return [wrong, created, free];
-  };
-  expect(typeof checks).toBe('function');
 });
 
 test('storage: upload, list, download, delete', async () => {

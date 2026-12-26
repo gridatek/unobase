@@ -32,16 +32,16 @@ export async function anonymousClient(): Promise<APIRequestContext> {
 }
 
 /** Better Auth's client on an Unobase client's session, as an app makes it (docs/get-started/client.md). */
-export const authClient = (client: UnobaseClient<any, any>) => createAuthClient(client.authOptions);
+export const authClient = (client: UnobaseClient<any>) => createAuthClient(client.authOptions);
 
 /** Signs up and stays logged in: the client keeps the session. */
-export async function signupWith(client: UnobaseClient<any, any>, email = uniqueEmail()): Promise<string> {
+export async function signupWith(client: UnobaseClient<any>, email = uniqueEmail()): Promise<string> {
   const { error } = await authClient(client).signUp.email({ email, password: PASSWORD, name: '' });
   expect(error).toBeNull();
   return email;
 }
 
-export async function loginWith(client: UnobaseClient<any, any>, email: string, password = PASSWORD): Promise<void> {
+export async function loginWith(client: UnobaseClient<any>, email: string, password = PASSWORD): Promise<void> {
   const { error } = await authClient(client).signIn.email({ email, password });
   expect(error).toBeNull();
 }

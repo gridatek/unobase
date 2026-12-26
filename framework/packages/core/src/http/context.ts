@@ -1,6 +1,5 @@
 import type { CurrentUser } from '../context.ts';
 import { ApiError } from '../errors.ts';
-import { peekNodeBody } from './node.ts';
 
 /**
  * What the backend knows of a request's caller, once the session is read: the user (or null), and what SQL needs to know
@@ -22,7 +21,7 @@ export type BodyInit = ConstructorParameters<typeof Response>[0];
 /** What response headers can be given as. */
 export type HeadersInit = ConstructorParameters<typeof Headers>[0];
 
-/** The request's body is larger than allowed: `backend.max-body-size-kb`, or a route's own limit. */
+/** The request's body is larger than allowed: `backend.max-body-size-kb`, or the limit of a function or of files. */
 export class BodyTooLargeError extends ApiError {
   constructor(maxBytes: number) {
     super(413, 'payload_too_large', `The request body is too large (at most ${Math.floor(maxBytes / 1024)} KB)`);
@@ -44,7 +43,6 @@ export class RequestReader {
   /** The largest body read, in bytes (`backend.max-body-size-kb`). */
   readonly maxBytes: number;
   #bytes: Promise<Uint8Array> | undefined;
-  #peeked: Promise<Uint8Array> | undefined;
 
   constructor(raw: Request, maxBytes: number, sent?: string) {
     this.raw = raw;
@@ -71,29 +69,12 @@ export class RequestReader {
   }
 
   /**
-   * The body, read once (later reads use it again). Past `maxBytes` (the request's limit, or the route's own): a
+   * The body, read once (later reads use it again). Past `maxBytes` (the request's limit, or the function's own): a
    * {@link BodyTooLargeError}, before reading it when its `Content-Length` says so.
    */
   bytes(maxBytes = this.maxBytes): Promise<Uint8Array> {
     this.#bytes ??= this.#announces(maxBytes) ?? readBody(this.raw.body, maxBytes);
     return this.#bytes;
-  }
-
-  /** The body, left whole for the project's app, which reads it as usual. The same limit as {@link bytes}. */
-  peek(maxBytes = this.maxBytes): Promise<Uint8Array> {
-    this.#peeked ??= this.#announces(maxBytes) ?? peekNodeBody(this.raw, maxBytes) ?? this.#peekCopy(maxBytes);
-    return this.#peeked;
-  }
-
-  async #peekCopy(maxBytes: number): Promise<Uint8Array> {
-    const copy = this.raw.clone();
-    try {
-      return await readBody(copy.body, maxBytes);
-    } catch (e) {
-      // Nobody reads the request itself: it would keep what is still read of its copy.
-      void this.raw.body?.cancel().catch(() => {});
-      throw e instanceof BodyTooLargeError ? e : ApiError.badRequest('invalid_body', 'The request body was not received whole');
-    }
   }
 
   /** A refusal when `Content-Length` is over the limit, else null. */

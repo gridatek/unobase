@@ -4,11 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
@@ -29,9 +25,6 @@ let db: Database;
 let token: string;
 let dev: RunningServer;
 let prod: RunningServer;
-
-/** The demo's own spec (docs/database/openapi.md, "Custom endpoints"). */
-const DEMO_SPEC = fileURLToPath(new URL('../../../../projects/demo/backend/openapi.yaml', import.meta.url));
 
 before(async () => {
   db = await startDatabase();
@@ -94,7 +87,7 @@ before(async () => {
     CREATE VIEW public.spec_totals AS SELECT id, upper(name) AS label, name FROM public.projects;
     COMMENT ON COLUMN public.spec_totals.label IS E'In capitals.\\n@notNull';
     CREATE FUNCTION fn.totals() RETURNS SETOF public.spec_totals STABLE LANGUAGE sql AS $$ SELECT * FROM public.spec_totals $$;`);
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC } });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' } });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' } });
   const signup = await fetch(url(dev, '/api/auth/sign-up/email'), {
     method: 'POST',
@@ -185,7 +178,7 @@ test('every feature on: the whole fixed spec, but what is for external mode', as
 });
 
 test("a feature that isn't on: none of its endpoints, nor its section", async () => {
-  const server = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, features: [auth(), rpc(), openapi()] });
+  const server = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' }, features: [auth(), rpc(), openapi()] });
   try {
     const doc = await document(server);
     const { paths, tags } = framework(doc);
@@ -197,7 +190,6 @@ test("a feature that isn't on: none of its endpoints, nor its section", async ()
       '/api/docs',
     ]);
     assert.deepEqual(tags, ['health', 'auth', 'rpc', 'functions', 'docs']);
-    assert.ok(doc.paths['/api/project-stats'], "the project's own");
   } finally {
     await server.close();
   }
@@ -241,7 +233,7 @@ describe("Better Auth's endpoints, as it describes them", () => {
 
   before(async () => {
     server = await start({
-      env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC },
+      env: { ...db.env(), UB_DEV_MODE: 'true' },
       features: [auth({ plugins: [magicLink({ sendMagicLink: () => {} }), house] }), rpc(), openapi()],
     });
     doc = await document(server);
@@ -498,7 +490,7 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual(remove.responses['504'], { $ref: '#/components/responses/FunctionTimeout' });
   assert.ok(doc.components.responses.FunctionTimeout);
   assert.ok(doc.components.responses.PayloadTooLarge);
-  // Its own limit (@max-body-size-kb), as openapi.yaml writes it; not in its description.
+  // Its own limit (@max-body-size-kb); not in its description.
   const change = doc.paths['/api/rpc/change_it'].put;
   assert.deepEqual([change['x-max-body-size-kb'], change.description], [2048, 'Changes it.']);
   const { get, post } = doc.paths['/api/rpc/read_tags'];
@@ -596,36 +588,6 @@ test('the generated schemas are valid and match what the functions return', asyn
     const check = resultSchema(name);
     const value = await call(name, args);
     assert.ok(check(value), `${name}: ${ajv.errorsText(check.errors)}`);
-  }
-});
-
-test("the project's own spec is merged: its paths, schemas, responses and tags", async () => {
-  const doc = await document();
-  assert.ok(doc.paths['/api/project-stats'].get);
-  assert.ok(doc.paths['/api/projects/{id}'].get);
-  assert.ok(doc.components.schemas.ProjectStats);
-  assert.ok(doc.components.responses.ProjectNotFound);
-  assert.ok(doc.components.responses.Unauthorized); // the framework's, still there
-  assert.equal(doc.tags.at(-1).name, 'custom');
-  // A valid OpenAPI 3.2 document for its JSON Schemas: every $ref resolves.
-  const ajv = new Ajv2020({ strict: false });
-  addFormats(ajv);
-  ajv.addSchema(doc, 'doc');
-  assert.ok(ajv.getSchema('doc#/components/schemas/ProjectStats'));
-});
-
-test('a project spec that breaks a rule stops the backend from starting', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
-  try {
-    writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /api/auth/get-session: { get: { responses: {} } }', ''].join('\n'));
-    await assert.rejects(
-      start({
-        env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
-      }),
-      /invalid project spec[\s\S]*path "\/api\/auth\/get-session" is the framework's/,
-    );
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
   }
 });
 

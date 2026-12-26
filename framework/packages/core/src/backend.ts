@@ -78,8 +78,6 @@ export interface Feature {
   guard?(backend: FeatureContext): void;
   /** The feature's routes. */
   routes?(backend: FeatureContext): void;
-  /** Middleware after every route of the framework and the access rule: what is left is for the project's routes. */
-  last?(backend: FeatureContext): void;
   /**
    * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
    * (throw).
@@ -138,8 +136,6 @@ export interface UnobaseOptions {
   settings?: Env;
   /** Where `${…}`, `UB_ENV` and `UB_DEV_MODE` are read: `process.env` by default. No other variable is read. */
   env?: Env;
-  /** Used when the file doesn't set it: the backend's own files (`openapi.file`). */
-  defaults?: Env;
   /** The backend's features, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   features?: readonly Feature[];
   /**
@@ -153,7 +149,6 @@ const OPTIONS: Record<keyof UnobaseOptions, true> = {
   config: true,
   settings: true,
   env: true,
-  defaults: true,
   features: true,
   publicRoutes: true,
 };
@@ -220,15 +215,11 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
   }
   // By key, as unobase.yaml writes them: a typo is refused, not ignored.
-  const named = [
-    ...codeSettingsProblems('settings', options.settings ?? {}),
-    ...codeSettingsProblems('defaults', options.defaults ?? {}),
-  ];
+  const named = codeSettingsProblems(options.settings ?? {});
   if (named.length > 0) throw new ConfigError(named);
   const config = loadConfig(
     runtimeVariables(env),
     {
-      ...options.defaults,
       ...(file !== undefined ? fileSettings(resolve(file), env) : {}),
       ...options.settings,
     },
@@ -460,7 +451,6 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
       await next();
     });
   }
-  for (const feature of features) feature.last?.(backend);
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the connection, or null for any other error. */

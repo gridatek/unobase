@@ -1,6 +1,6 @@
 # Types: the same in the frontend and the backend
 
-One file of TypeScript types for a project, written from its database by [Supabase's generator](https://www.npmjs.com/package/@supabase/typegen) (`@supabase/typegen`): its tables, views, composite types, enums and SQL functions. `unobase types` runs it on your local database, with nothing to configure but where the file goes, and adds your backend's own endpoints.
+One file of TypeScript types for a project, written from its database by [Supabase's generator](https://www.npmjs.com/package/@supabase/typegen) (`@supabase/typegen`): its tables, views, composite types, enums and SQL functions. `unobase types` runs it on your local database, with nothing to configure but where the file goes.
 
 It is the file a Supabase project has, so what you know or read about it applies here: `Database`, `Tables<'projects'>`, `Enums<'order_status'>`…
 
@@ -13,17 +13,15 @@ types:
   # out:                           # a standalone frontend and backend: the same file in each
   #   - ../frontend/src/app/types.ts
   #   - ../backend/src/types.ts
-  endpoints: DemoEndpoints          # optional: the type of your backend's endpoints (with spec)
-  spec: ../backend/openapi.yaml
 ```
 
 **After changing a table or a SQL function:** `unobase migrate`, then `unobase types` (with Nx: `nx run <project>-unobase:types`), and commit the file with the SQL change. `unobase types --check` fails when a file is out of date: CI runs it (`types-check`), so a SQL change without updated types can't be merged.
 
 ```ts
 // The frontend: the client knows your functions, their arguments and their results.
-import type { Database, DemoEndpoints, Tables } from '../../../shared/types';
+import type { Database, Tables } from '../../../shared/types';
 
-const client = createClient<Database, DemoEndpoints>();
+const client = createClient<Database>();
 const projects: Tables<'projects'>[] = await client.rpc('list_my_projects');
 projects[0].created_at; // '2026-12-18T14:32:40.038123+00:00'
 
@@ -47,6 +45,7 @@ A shorter name for your app is a line of TypeScript: `export type Project = Tabl
 
 - **Everything of your project's schemas,** used by a function or not; not the framework's (`ub`), nor Flyway's history.
 - **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`.
+- **What your own routes answer** is typed in your code ([client.md](../get-started/client.md#your-own-routes)).
 - **No backend has to be running,** only the local database (`unobase up`).
 - **A monorepo's shared folder** (the demo's `projects/demo/shared/`): a `package.json` with `"type": "module"`; the frontend's `tsconfig.app.json` includes it (`"include": ["src/**/*.ts", "../shared/**/*.ts"]`, `rootDir` the project's folder).
 

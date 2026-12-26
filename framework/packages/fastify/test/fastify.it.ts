@@ -55,7 +55,6 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   };
   app.get('/custom/work/:seconds', work);
   app.post('/custom/work/:seconds', work);
-  app.post('/custom/plain', async (request) => ({ body: request.body }));
   app.get('/custom/busy', async () => {
     throw Object.assign(new Error('Back in 5 minutes'), { statusCode: 503 });
   });

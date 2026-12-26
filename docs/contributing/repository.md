@@ -28,8 +28,8 @@ projects/demo/                   Example project built with Unobase (a folder; e
   │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)
-  ├── backend/                   The backend app (Hono), with @unobase/core and the features, its own OpenAPI spec
-  │                              (openapi.yaml: its custom endpoints) and config.yaml (written by backend-config)
+  ├── backend/                   The backend app (Hono), with @unobase/core and the features, and its
+  │                              config.yaml (written by backend-config)
   ├── frontend/                  Angular app
   └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/contributing/limits.md)

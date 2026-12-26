@@ -1,6 +1,6 @@
 # @unobase/openapi
 
-The API's OpenAPI document (`/api/openapi.json`, `/api/docs` in dev mode), built from the exposed SQL functions and the project's own spec. The calls to the project's own routes are checked against its spec before their code runs, and `unobase types` types them from it. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs. Needs the rpc feature.
+The API's OpenAPI document (`/api/openapi.json`, `/api/docs` in dev mode), built from the exposed SQL functions. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs. Needs the rpc feature.
 
 ```ts
 import { serve } from '@hono/node-server';

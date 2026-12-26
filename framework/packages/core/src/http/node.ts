@@ -6,21 +6,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TLSSocket } from 'node:tls';
 
 import { ApiError } from '../errors.ts';
-import { BodyTooLargeError } from './context.ts';
 
 /** The methods a standard `Request` refuses. */
 const UNSUPPORTED: ReadonlySet<string> = new Set(['CONNECT', 'TRACE', 'TRACK']);
-
-const alreadyRead = () => new Error('Unobase: the request body is already read: install Unobase before the body parser');
 
 /** Whether the request says that it has a body. */
 function hasBody(req: IncomingMessage): boolean {
   const { 'transfer-encoding': encoding, 'content-length': length } = req.headers;
   return length !== '0' && (req.httpVersionMajor >= 2 || !!encoding || !!length);
 }
-
-/** The Node request each standard one was made of. */
-const nodeRequests = new WeakMap<Request, IncomingMessage>();
 
 /**
  * The standard `Request` of a Node request. Its body is read only if a route of the framework reads it: otherwise the
@@ -47,66 +41,7 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
     init.body = lazyBody(req);
     init.duplex = 'half';
   }
-  const request = new Request(url, init);
-  nodeRequests.set(request, req);
-  return request;
-}
-
-/**
- * The whole body of a request made by {@link toRequest}, put back for the project's app to read as usual; null for
- * another request. Over `maxBytes`, a {@link BodyTooLargeError}.
- */
-export function peekNodeBody(request: Request, maxBytes: number): Promise<Uint8Array> | null {
-  const req = nodeRequests.get(request);
-  if (!req) return null;
-  if (req.readableEnded) return Promise.reject(alreadyRead());
-  if (!hasBody(req)) return Promise.resolve(new Uint8Array());
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    const stopListening = () => {
-      req.off('readable', read);
-      req.off('error', failed);
-      req.off('close', failed);
-    };
-    const failed = () => {
-      stopListening();
-      reject(ApiError.badRequest('invalid_body', 'The request body was not received whole'));
-    };
-    const read = () => {
-      // No read() of an empty stream: at its end, that announces the end, and the next reader waits for it for ever.
-      while (req.readableLength > 0) {
-        const chunk = req.read() as Buffer;
-        size += chunk.length;
-        chunks.push(chunk);
-      }
-      if (size > maxBytes) {
-        stopListening();
-        reject(new BodyTooLargeError(maxBytes));
-        // The rest is read and not kept, for the client to get its answer. Later, for the same reason as below.
-        setImmediate(() => req.resume());
-        return;
-      }
-      if (!req.complete) return;
-      stopListening();
-      const body = Buffer.concat(chunks);
-      if (body.length > 0) req.unshift(body);
-      // Once Node has seen that nobody listens to `readable` any more: else the next reader would wait for ever.
-      setImmediate(() => resolve(body));
-    };
-    if (req.destroyed) {
-      failed();
-      return;
-    }
-    // All there already: listening to `readable` would announce the end of an empty body, for the same reason.
-    if (req.complete) {
-      read();
-      return;
-    }
-    req.on('readable', read);
-    req.on('error', failed);
-    req.on('close', failed);
-  });
+  return new Request(url, init);
 }
 
 /** The Node request's body as a stream that starts reading only when it is read. */
@@ -116,7 +51,9 @@ function lazyBody(req: IncomingMessage): ReadableStream<Uint8Array> {
     {
       async pull(controller) {
         // Never an empty body for one that something else took: a function would run without its arguments.
-        if (!chunks && req.readableEnded && hasBody(req)) throw alreadyRead();
+        if (!chunks && req.readableEnded && hasBody(req)) {
+          throw new Error('Unobase: the request body is already read: install Unobase before the body parser');
+        }
         chunks ??= req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
         const { done, value } = await chunks.next();
         if (done) controller.close();

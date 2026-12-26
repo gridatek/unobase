@@ -22,13 +22,19 @@ $$;
 In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await unobase.start()` in [the Hono example](backend.md#your-backend), add the route below. [Express, Fastify and NestJS](#in-express-fastify-and-nestjs) follow.
 
 ```ts
+import { ApiError } from '@unobase/core';
+import { z } from 'zod';
+
+const Arguments = z.object({ project_name: z.string() });
+
 app.post('/api/rpc/create_project', async (c) => {
-  const { project_name } = await c.req.json<{ project_name: string }>();
+  const given = Arguments.safeParse(await c.req.json());
+  if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
 
   const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`
       INSERT INTO public.projects (owner_id, name)
-      VALUES (ub.user_id(), ${project_name.trim()})
+      VALUES (ub.user_id(), ${given.data.project_name.trim()})
       RETURNING to_json(projects) AS project`,
   );
   return c.json(row!.project);
@@ -38,30 +44,33 @@ app.post('/api/rpc/create_project', async (c) => {
 Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono) to map database errors and `ApiError` from `@unobase/core` to the same responses as `/api/rpc`. The route replaces the SQL function, which can stay while you compare.
 
 - **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes): `db.transaction` runs as whoever calls, and a visitor's `ub.user_id()` is `NULL`, as in SQL.
-- **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
+- **Check its arguments:** PostgreSQL did it for the SQL function, nothing does for a route. The type in `c.req.json<…>()` only helps your editor. The example uses [zod](https://zod.dev) (`npm install zod`); any library works.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` refuses it (a 400). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does. In the other frameworks, take `body ?? {}`.
 - **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/api/rpc` gave, whatever the columns' types. For texts, numbers, dates and JSON, `RETURNING *` and `c.json(row)` give the same ([values](../database/types.md#values-in-javascript)).
-- **A row or none:** `return c.json(row?.project ?? null)`, and say it in step 2.
+- **A row or none:** `return c.json(row?.project ?? null)`.
 - **A `bigint` over 9007199254740991** is rounded once JavaScript has read the row. To keep it exact, never read it: `to_json(…)::text AS project`, then `return c.body(row!.project, 200, { 'Content-Type': 'application/json' })`.
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
 ### In Express, Fastify and NestJS
 
-The query is the same. In Express, after `app.use(express.json())`:
+The query is the same, and so is `Arguments` in Express and NestJS. In Express, after `app.use(express.json())`:
 
 ```ts
 app.post('/api/rpc/create_project', async (req, res) => {
-  const { project_name } = req.body as { project_name: string };
+  const given = Arguments.safeParse(req.body);
+  if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
   const [row] = await req.unobase.db.transaction((sql) => sql`…`);
   res.json(row!.project);
 });
 ```
 
-In Fastify:
+In Fastify, a JSON schema on the route checks them, with nothing to install. Its 400 has the code `bad_request`, and Fastify converts what it can: a `5` sent for a text is `'5'`.
 
 ```ts
-app.post<{ Body: { project_name: string } }>('/api/rpc/create_project', async (request) => {
+const body = { type: 'object', properties: { project_name: { type: 'string' } }, required: ['project_name'] };
+
+app.post<{ Body: { project_name: string } }>('/api/rpc/create_project', { schema: { body } }, async (request) => {
   const { project_name } = request.body;
   const [row] = await request.unobase.db.transaction((sql) => sql`…`);
   return row!.project;
@@ -77,7 +86,9 @@ export class ProjectsController {
 
   @Post('create_project')
   @HttpCode(200) // Nest's own is 201
-  async createProject(@Body() { project_name }: { project_name: string }) {
+  async createProject(@Body() body: unknown) {
+    const given = Arguments.safeParse(body);
+    if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
     const [row] = await this.db.transaction((sql) => sql`…`);
     return row!.project;
   }
@@ -86,43 +97,9 @@ export class ProjectsController {
 
 **A text or a `null` as the result** isn't sent as JSON by NestJS, nor a text by Fastify, and the client can't read it. Send the JSON yourself: `return JSON.stringify(text)` with `@Header('Content-Type', 'application/json')` in NestJS, `reply.type('application/json').send(JSON.stringify(text))` in Fastify.
 
-## 2. Describe it
+## 2. Its types in the frontend
 
-With the `openapi` feature, add the function to your backend's `openapi.yaml`, so that its arguments are checked ([how](../database/openapi.md#arguments-checked)) and `client.rpc('create_project', …)` keeps its types:
-
-```yaml
-paths:
-  /api/rpc/create_project:
-    post:
-      tags: [functions]              # required
-      operationId: create_project    # required: the function's name
-      summary: Creates a project owned by the logged-in user.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                project_name: { type: string }
-              required: [project_name]
-              additionalProperties: false
-      responses:
-        '200':
-          description: The project
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/public.projects' }   # the table, by its SQL name: nothing to describe
-        '400': { $ref: '#/components/responses/FunctionBadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/InternalError' }
-```
-
-**The quickest way to get it right:** before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function, as it is. Then run `unobase types` ([types.md](../database/types.md)): the function's types say the same.
-
-- **A table, a view, a composite type or an enum of the database** is `#/components/schemas/<schema>.<name>`. The backend refuses to start with one the database doesn't have.
-- **A result that may be null** has `anyOf: [{ $ref: '#/components/schemas/public.projects' }, { type: 'null' }]` for its schema: its type is then the row or `null`.
-- **A function with several methods** (`@method get, post`) moves one at a time if you like: those you don't describe stay SQL's. The main one has the function's name as `operationId`, the others `<name>.<method>`.
+Nothing to do: `client.rpc('create_project', …)` keeps its types while the SQL function is in the database, where `unobase types` reads them ([types.md](../database/types.md)). Keep the same arguments and the same answer: nothing compares your route with the function's types.
 
 ## 3. Compare
 
@@ -135,6 +112,14 @@ Once the route is deployed, not before, or `/api/rpc/create_project` would answe
 ```sql
 DROP FUNCTION IF EXISTS fn.create_project(text);
 ```
+
+**Its types go with it:** after `unobase types`, `client.rpc` no longer knows the name. Call it as [any route of yours](client.md#your-own-routes), at the same address:
+
+```ts
+const project = await client.post<Tables<'projects'>>('/api/rpc/create_project', { project_name: 'Website' });
+```
+
+To keep `client.rpc` typed, leave the SQL function in place: your route answers, the function only gives its types.
 
 ## What becomes what
 
@@ -149,11 +134,11 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
-| The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing one, an unknown one, or one of another JSON type |
-| An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
+| The arguments' types | Your route's own check (step 1) |
+| An argument's `DEFAULT` | `z.number().default(1)`, or `const { quantity = 1 } = …` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
-| `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
+| `@max-body-size-kb 10240` | Your framework's limit ([one route with a larger body](backend.md#request-handling)) |
 | At most `backend.function-timeout-seconds` | The same, for each query of `c.var.unobase.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |

@@ -36,8 +36,7 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         at UB_ENV's database (default local), with Flyway as migrate.runner says: download (its
                         command line, downloaded once for this machine) or docker (its image: Linux on arm64)
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,
-                        views, enums, SQL functions and endpoints (unobase.yaml's types, or --out <file.ts>
-                        [--endpoints <Type> --spec <openapi.yaml>])
+                        views, enums and SQL functions (unobase.yaml's types.out, or --out <file.ts>)
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
@@ -70,7 +69,7 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   init: { options: ['name', 'base-port'], arguments: true },
   up: {},
   migrate: {},
-  types: { options: ['out', 'endpoints', 'spec', 'check'] },
+  types: { options: ['out', 'check'] },
   config: { options: ['env', 'format'] },
   'backend-config': { options: ['env'] },
   'frontend-config': { options: ['env'] },
@@ -123,9 +122,7 @@ async function main(argv: string[]): Promise<number> {
     options: {
       out: { type: 'string', multiple: true },
       name: { type: 'string' },
-      endpoints: { type: 'string' },
       check: { type: 'boolean' },
-      spec: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
       'base-port': { type: 'string' },

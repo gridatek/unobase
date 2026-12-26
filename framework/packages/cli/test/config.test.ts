@@ -128,9 +128,8 @@ test('unobase.yaml changed by commands: a new environment, its comments kept', (
     assert.match(text, /# Its environments\.\nenvironments:\n/);
     const updated = config(text);
     assert.deepEqual(Object.keys(updated.environments), ['local', 'qa']);
-    // backend: is a section (url, port, client-address-header, config-dir), not a value; types names the spec.
+    // backend: is a section (url, port, client-address-header, config-dir), not a value.
     assert.throws(() => config('project: shop\nbackend: api\n'), /backend: a section \(url, port, max-body-size-kb, function-timeout-seconds, client-address-header, config-dir\), not a value/);
-    assert.equal(config('project: shop\ntypes: { spec: api/openapi.yaml }\n').types?.spec, 'api/openapi.yaml');
     // The environments in their own files: a new one too, with the environment files' schema.
     writeFileSync(
       file,

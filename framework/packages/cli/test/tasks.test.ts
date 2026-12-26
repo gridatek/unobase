@@ -473,16 +473,14 @@ environments:
   );
 });
 
-test('types in unobase.yaml: out a file or a list of files, endpoints and spec', () => {
+test('types in unobase.yaml: out, a file or a list of files, and nothing else', () => {
   const check = (text: string) => () => checkProjectFile(parseProjectText(text), 'unobase.yaml');
-  assert.deepEqual(check('project: shop\ntypes:\n  out: ../shared/types.ts\n  endpoints: ShopEndpoints\n  spec: ../openapi.yaml\n')().types, {
+  assert.deepEqual(check('project: shop\ntypes:\n  out: ../shared/types.ts\n')().types, {
     out: ['../shared/types.ts'],
-    endpoints: 'ShopEndpoints',
-    spec: '../openapi.yaml',
   });
   assert.throws(check('project: shop\ntypes:\n  out: []\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n'), /types\.out must be a file or a list of files/);
-  assert.throws(check('project: shop\ntypes:\n  name: ShopFunctions\n'), /types: unknown key "name" \(out, endpoints, spec\)/);
+  assert.throws(check('project: shop\ntypes:\n  spec: ../openapi.yaml\n'), /types: unknown key "spec" \(out\)/);
 });
 
 test('no policies/ folder: policies are in migrations, everywhere Flyway runs (Compose, the tests)', () => {

@@ -5,7 +5,7 @@
  *
  * - `GET /custom/me`: `{ email }` of `requireUser`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
- * - `POST /custom/import`: `{ length }` of the body's `text`, whose framework's limit is raised to 200 KB;
+ * - `POST /custom/import`: `{ length }` of the body's `text`, the framework's own limit raised to 200 KB;
  * - `POST /api/rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
  * - `POST /api/rpc/closed`: `"closed"`, not in `publicRoutes`;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
@@ -21,7 +21,6 @@
  * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;
  * - `GET /custom/nested`: `{ same }`, whether a transaction in another one is the same (`nestedTransactions`);
  * - `GET` and `POST /custom/work/:seconds`: `fn.work(seconds)` in the caller's transaction;
- * - `POST /custom/plain`: `{ body }`, JSON read by the framework itself, that openapi.yaml doesn't describe;
  * - `GET /custom/busy`: a 503 as the framework writes it, with the message `Back in 5 minutes`;
  * - `GET /api/rpc/shelf`: `"shelf"`, a function only in code.
  *
@@ -30,16 +29,14 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { Agent, request as httpRequest, type RequestOptions } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { gzipSync } from 'node:zlib';
 
 import { auth } from '@unobase/auth';
-import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -48,44 +45,6 @@ import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
-
-/** The project's openapi.yaml: what `POST /custom/echo` and `GET /custom/open/:group/:item` accept; two limits of their own. */
-const SPEC = `
-paths:
-  /custom/echo:
-    post:
-      operationId: echo
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties: { a: { type: array, items: { type: integer } }, text: { type: string } }
-              additionalProperties: false
-      responses: { '200': { description: ok } }
-  /custom/import:
-    post:
-      operationId: import
-      x-max-body-size-kb: 200
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } }
-      responses: { '200': { description: ok } }
-  /api/rpc/closed:
-    post:
-      tags: [functions]
-      operationId: closed
-      x-max-body-size-kb: 1
-      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } }
-      responses: { '200': { description: ok } }
-  /custom/open/last/{item}:
-    get: { operationId: lastItem, responses: { '200': { description: ok } } }
-  /custom/open/{group}/{item}:
-    get:
-      operationId: item
-      parameters:
-        - { name: group, in: path, required: true, schema: { type: string, pattern: '^[a-z]+$' } }
-        - { name: n, in: query, schema: { type: integer } }
-      responses: { '200': { description: ok } }
-`;
 
 /** `GET /custom/nested`: a service that opens a transaction, called by another one from its own. */
 export function nestedTransactions(db: RequestDb): Promise<{ same: boolean }> {
@@ -131,7 +90,6 @@ export function frameworkTests(
       CREATE FUNCTION fn.taken() RETURNS void LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'Name taken' USING ERRCODE = 'unique_violation', CONSTRAINT = 'things_name_key'; END $$;`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
-    writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);
     server = await serveApp({
       settings: {
         ...db.env(),
@@ -141,9 +99,8 @@ export function frameworkTests(
         'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
         'cors-origins': ORIGIN,
-        'openapi.file': join(storageDir, 'openapi.yaml'),
       },
-      features: [auth(), rpc(), storage(), realtime(), openapi()],
+      features: [auth(), rpc(), storage(), realtime()],
       publicRoutes: ['/api/rpc/hello', '/custom/open/:name', '/custom/who'],
     });
   });
@@ -171,20 +128,6 @@ export function frameworkTests(
       req.on('error', reject);
       req.on('timeout', () => req.destroy(new Error(`no answer: ${path}`)));
       req.end(requestBody);
-    });
-
-  /** The status of a request sent in one packet: its body is there before anything reads it. */
-  const inOnePacket = (headers: string[], body: string) =>
-    new Promise<number>((resolve, reject) => {
-      const socket = connect(server.port, 'localhost', () => {
-        const lines = ['POST /custom/echo HTTP/1.1', 'Host: localhost', `Authorization: Bearer ${token}`];
-        socket.write([...lines, 'Content-Type: application/json', 'Connection: close', ...headers, '', body].join('\r\n'));
-      });
-      let answer = '';
-      socket.setTimeout(3000, () => socket.destroy(new Error(`no answer: ${headers.join(', ')} ${JSON.stringify(body)}`)));
-      socket.on('data', (chunk) => (answer += String(chunk)));
-      socket.on('end', () => resolve(Number(answer.split(' ')[1])));
-      socket.on('error', reject);
     });
 
   const jsonType = { 'Content-Type': 'application/json' };
@@ -256,31 +199,10 @@ export function frameworkTests(
     assert.deepEqual(await json(await call('/custom/me', { auth: false, headers: { Cookie: cookie } })), { email });
   });
 
-  test(`${framework}: the project's route reads its own body`, async () => {
-    const echo = await call('/custom/echo', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ a: [1, 2] }),
-    });
-    assert.equal(echo.status, 200);
-    assert.deepEqual((await json(echo)).body, { a: [1, 2] });
-  });
-
-  test(`${framework}: a body is checked against openapi.yaml, then the route reads it whole`, async () => {
+  test(`${framework}: the project's route reads its own body: Unobase neither takes, checks nor limits it`, async () => {
     const echo = (body: string | ReadableStream) =>
-      call('/custom/echo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        duplex: 'half',
-      } as RequestInit);
-    const refused = async (body: string, error: string, message: string) => {
-      const response = await echo(body);
-      assert.deepEqual([response.status, await json(response)], [400, { error, message }], body);
-    };
-    await refused('{"a":["x"]}', 'invalid_input', 'a.0 must be integer');
-    await refused('{"b":1}', 'unknown_argument', 'Unknown argument(s): b');
-    await refused('{"a":', 'invalid_input', 'invalid input syntax for type json');
+      call('/custom/echo', { method: 'POST', headers: jsonType, body, duplex: 'half' } as RequestInit);
+    assert.deepEqual((await json(await echo('{"a":["x"],"b":1}'))).body, { a: ['x'], b: 1 });
     // In several parts, sent one after the other.
     const text = 'é'.repeat(30_000);
     const bytes = new TextEncoder().encode(JSON.stringify({ a: [1], text }));
@@ -298,64 +220,14 @@ export function frameworkTests(
     const numbers = Array.from({ length: 50 }, (_, i) => i);
     const answers = await Promise.all(numbers.map(async (n) => (await json(await echo(`{"a":[${n}]}`))).body.a[0]));
     assert.deepEqual(answers, numbers);
-
-    // However the address is written: if the route answers there, its arguments are checked.
-    const post = { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
-    for (const path of ['/CUSTOM/Echo', '/custom/echo/', '/custom/%65cho', '/custom/./echo', '/custom/x/../echo', '/custom/echo?a=1', '/custom/echo#x', '/custom/echo#x?y', '/custom\\echo#x']) {
-      const answer = await sentAsIs(path, post, '{"a":["x"]}');
-      assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
-    }
-    // Cleaned, it is another route's address: `.` would be a group that nobody checked.
-    for (const path of ['/custom/open/./b', '/custom/open/B2/b', '/custom/open/x/../b']) {
-      assert.doesNotMatch((await sentAsIs(path, { headers: post.headers })).body, /private/, path);
-    }
-    assert.match((await sentAsIs('/custom/open/a/b?n=1', { headers: post.headers })).body, /private/);
-    // Another case, or an encoded letter: `last` for one framework, a group for another.
-    for (const path of ['/custom/open/LAST/b', '/custom/open/l%61st/b', '/CUSTOM/open/l%61st/b']) {
-      const answer = await sentAsIs(path, { headers: post.headers });
-      assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
-    }
-    // After a `#`, `n` is seen by some frameworks only (Hono: arguments.it.ts of the openapi feature).
-    if (framework !== 'Hono') {
-      assert.equal((await sentAsIs('/custom/open/a/b?a=1#&n=x', { headers: post.headers })).status, 400);
-    }
-    // A body the framework would read otherwise than the check: as a form, with another charset, compressed.
-    const utf7 = '{"a":[1],"text":"+ACIALAAi-b+ACIAOgAi-c"}';
-    const others: [Record<string, string | string[]>, string | Buffer][] = [
-      // Two headers: Node gives the framework the first one.
-      [{ 'Content-Type': ['application/x-www-form-urlencoded', 'x+json'] }, '{"text":"x&a=1&role=admin&z="}'],
-      [{ 'Content-Type': ['application/json', 'application/x-www-form-urlencoded'] }, '{"a":[1]}'],
-      [{ 'Content-Type': 'application/x-www-form-urlencoded' }, '{"text":"x&a=1&role=admin&z="}'],
-      [{ 'Content-Type': 'application/json; charset=utf-7' }, utf7],
-      [{ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, gzipSync('{"a":[1]}')],
-      [{ 'Content-Type': 'text/plain' }, '{"a":[1]}'],
-    ];
-    for (const [headers, body] of others) {
-      const answer = await sentAsIs('/custom/echo', { method: 'POST', headers: { ...post.headers, ...headers } }, body);
-      assert.equal(answer.status, 415, `${JSON.stringify(headers)}: ${answer.body}`);
-      assert.equal(JSON.parse(answer.body).error, 'unsupported_type');
-    }
-    for (const type of ['application/json; charset=utf-8', 'application/json;charset="UTF-8"']) {
-      const headers = { ...post.headers, 'Content-Type': type };
-      assert.equal((await sentAsIs('/custom/echo', { method: 'POST', headers }, '{"a":[1]}')).status, 200, type);
-    }
-    // A chunked body with nothing in it: the route still gets its end, and answers.
-    const chunked = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
-    assert.ok((await sentAsIs('/custom/echo', chunked)).status > 0);
-    assert.equal((await sentAsIs('/custom/echo', chunked, '{"a":[1]}')).status, 200);
-    // The same bodies, already there when the check looks at them.
-    const chunks = 'Transfer-Encoding: chunked';
-    // No body for the check, as it is optional. Then Express leaves it out, the others read it as JSON, which it isn't.
-    const empty = { Express: 200, NestJS: 200, Fastify: 400, Hono: 400 }[framework];
-    for (let i = 0; i < 10; i++) {
-      assert.equal(await inOnePacket([chunks], '9\r\n{"a":[1]}\r\n0\r\n\r\n'), 200);
-      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":[1]}'), 200);
-      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":"x"}'), 400);
-      assert.equal(await inOnePacket([chunks], '0\r\n\r\n'), empty);
+    // Over backend.max-body-size-kb: only the framework's own limit counts.
+    for (const chunked of [false, true]) {
+      const imported = await send('/custom/import', 'text', 200 * 1024, { chunked });
+      assert.deepEqual(imported, { status: 200, body: { length: 200 * 1024 - 11 } }, `chunked: ${chunked}`);
     }
     // A client gone before the end of its body, then another.
     await new Promise<void>((resolve) => {
-      const headers = { ...post.headers, 'Content-Length': 100 };
+      const headers = { Authorization: `Bearer ${token}`, ...jsonType, 'Content-Length': 100 };
       const req = httpRequest({ host: 'localhost', port: server.port, path: '/custom/echo', method: 'POST', headers });
       req.on('error', () => resolve());
       req.write('{"a":', () => setTimeout(() => req.destroy(new Error('gone')), 20));
@@ -363,26 +235,22 @@ export function frameworkTests(
     assert.equal((await echo('{"a":[1]}')).status, 200);
   });
 
-  test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, described routes, logins`, async () => {
+  test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, logins`, async () => {
     const max = 80 * 1024;
     const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
     for (const chunked of [false, true]) {
-      // The same in SQL (echo_filter) and in Node (echo).
-      const [node, sql] = [await send('/custom/echo', 'text', max, { chunked }), await send('/api/rpc/echo_filter', 'filter', max, { chunked })];
-      assert.deepEqual([node.status, node.body.body.text.length], [200, max - 11], `chunked: ${chunked}`);
+      const sql = await send('/api/rpc/echo_filter', 'filter', max, { chunked });
       assert.deepEqual([sql.status, sql.body.filter.length], [200, max - 13], `chunked: ${chunked}`);
-      for (const [path, field] of [['/custom/echo', 'text'], ['/api/rpc/echo_filter', 'filter']] as const) {
-        assert.deepEqual(await send(path, field, max + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
-        // A visitor: the login first.
-        assert.equal((await send(path, field, max + 1, { chunked, login: false })).status, 401, path);
-      }
+      assert.deepEqual(await send('/api/rpc/echo_filter', 'filter', max + 1, { chunked }), { status: 413, body: tooLarge }, `chunked: ${chunked}`);
+      // A visitor: the login first.
+      assert.equal((await send('/api/rpc/echo_filter', 'filter', max + 1, { chunked, login: false })).status, 401);
       // Open to everyone: the framework's own, and the login library's.
       for (const path of ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/sign-in/social']) {
         assert.deepEqual(await send(path, 'email', max + 1, { chunked, login: false }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
       }
     }
     // Answered without waiting for the end of the body.
-    for (const path of ['/custom/echo', '/api/rpc/echo_filter', '/api/auth/sign-in/email', '/api/auth/sign-in/social']) {
+    for (const path of ['/api/rpc/echo_filter', '/api/auth/sign-in/email', '/api/auth/sign-in/social']) {
       for (const headers of [['Content-Type: application/json'], ['Content-Type: application/json', 'Content-Length: 1000000000']]) {
         assert.deepEqual(await neverWhole(path, headers), { status: 413, body: tooLarge }, `${path} ${headers.join(', ')}`);
       }
@@ -395,7 +263,7 @@ export function frameworkTests(
     const agent = new Agent({ keepAlive: true, maxSockets: 1 });
     const post = { method: 'POST', agent, headers: { ...jsonType, Authorization: `Bearer ${token}` } };
     try {
-      for (const path of ['/custom/echo', '/api/rpc/echo_filter', '/api/auth/sign-in/email']) {
+      for (const path of ['/api/rpc/echo_filter', '/api/auth/sign-in/email']) {
         const chunkedPost = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
         assert.equal((await sentAsIs(path, post, 'x'.repeat(1_000_000))).status, 413, path);
         assert.equal((await sentAsIs(path, chunkedPost, 'x'.repeat(1_000_000))).status, 413, path);
@@ -472,22 +340,15 @@ export function frameworkTests(
     assert.match((await json(await call('/custom/who'))).id, /^[0-9a-f-]{36}$/);
   });
 
-  test(`${framework}: a limit of its own, larger or smaller: @max-body-size-kb in SQL, x-max-body-size-kb in openapi.yaml`, async () => {
-    const routes = [
-      ['/custom/import', 'text', 200],
-      ['/api/rpc/import_filter', 'filter', 200],
-      ['/api/rpc/closed', 'text', 1],
-      ['/api/rpc/small_filter', 'filter', 1],
-    ] as const;
-    for (const [path, field, kb] of routes) {
+  test(`${framework}: a function's own limit, larger or smaller: @max-body-size-kb`, async () => {
+    for (const [name, kb] of [['import_filter', 200], ['small_filter', 1]] as const) {
+      const path = `/api/rpc/${name}`;
       const tooLarge = { error: 'payload_too_large', message: `The request body is too large (at most ${kb} KB)` };
       for (const chunked of [false, true]) {
-        const { status, body } = await send(path, field, kb * 1024, { chunked });
-        assert.equal(status, 200, `${path}, chunked: ${chunked}: ${JSON.stringify(body)}`);
-        if (path !== '/api/rpc/closed') assert.deepEqual(body, { length: kb * 1024 - field.length - 7 }, path);
-        assert.deepEqual(await send(path, field, kb * 1024 + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
+        assert.deepEqual(await send(path, 'filter', kb * 1024, { chunked }), { status: 200, body: { length: kb * 1024 - 13 } }, `${path}, chunked: ${chunked}`);
+        assert.deepEqual(await send(path, 'filter', kb * 1024 + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
       }
-      assert.equal((await send(path, field, kb * 1024 + 1, { login: false })).status, 401, path);
+      assert.equal((await send(path, 'filter', kb * 1024 + 1, { login: false })).status, 401, path);
       assert.deepEqual(await neverWhole(path, ['Content-Type: application/json']), { status: 413, body: tooLarge }, path);
     }
   });
@@ -579,7 +440,7 @@ export function frameworkTests(
     assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
     const [status, refused] = await answer('/custom/admin');
     assert.deepEqual([status, refused.error], [403, 'forbidden']);
-    const malformed = await call('/custom/plain', { method: 'POST', headers: jsonType, body: '{"a":' });
+    const malformed = await call('/custom/echo', { method: 'POST', headers: jsonType, body: '{"a":' });
     assert.equal(malformed.status, 400);
     if (framework === 'NestJS') {
       assert.deepEqual(await answer('/custom/busy'), [503, { statusCode: 503, error: 'Service Unavailable', message: 'Back in 5 minutes' }]);

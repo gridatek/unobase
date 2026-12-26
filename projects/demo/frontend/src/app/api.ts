@@ -4,11 +4,10 @@ import { createClient, UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
-import type { CompositeTypes, Database, DemoEndpoints, Tables } from '../../../shared/types';
+import type { CompositeTypes, Database, Tables } from '../../../shared/types';
 
 export type { StoredFile, User } from '@unobase/client';
-// The project's types, shared with the backend (shared/types.ts): unobase types, from the database and the backend's
-// spec (backend/openapi.yaml).
+// The project's types, shared with the backend (shared/types.ts): unobase types, from the database.
 export type Project = Tables<'projects'>;
 export type Profile = CompositeTypes<'profile'>;
 
@@ -54,7 +53,7 @@ export async function answer<A extends { data: unknown; error: { message?: strin
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
-  readonly client: UnobaseClient<Database, DemoEndpoints> = createClient<Database, DemoEndpoints>({
+  readonly client: UnobaseClient<Database> = createClient<Database>({
     auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
     backendUrl: inject(BACKEND_URL),
     storageUrl: inject(STORAGE_URL),

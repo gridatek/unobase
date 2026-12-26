@@ -6,9 +6,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 /**
- * Checks HTTP responses against the OpenAPI document (docs/database/openapi.md): the framework's fixed spec
- * (framework/packages/openapi/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/backend/openapi.yaml, its custom
- * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
+ * Checks HTTP responses against the framework's fixed spec (framework/packages/openapi/spec/openapi.yaml,
+ * docs/database/openapi.md). The status code must be documented for the path and method, and a JSON body must match its schema.
  *
  * The API tests' clients (helpers.ts) check every response, so each test also proves the backend follows the spec.
  * Paths described nowhere must answer a JSON error (401 or 404), but Better Auth's under /api/auth: its own documentation
@@ -16,7 +15,6 @@ import { parse } from 'yaml';
  */
 
 const SPEC_FILE = join(__dirname, '../../../../framework/packages/openapi/spec/openapi.yaml');
-const PROJECT_SPEC_FILE = join(__dirname, '../../backend/openapi.yaml');
 const SPEC_ID = 'openapi';
 const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete', 'head'] as const;
 
@@ -35,12 +33,6 @@ interface Spec {
 }
 
 const spec = parse(readFileSync(SPEC_FILE, 'utf8')) as Spec;
-// Merged like the backend does (framework/packages/openapi/src/project.ts), which also checks its rules at startup.
-const project = parse(readFileSync(PROJECT_SPEC_FILE, 'utf8')) as Partial<Spec>;
-Object.assign(spec.paths, project.paths);
-for (const [kind, entries] of Object.entries(project.components ?? {})) {
-  spec.components[kind] = { ...spec.components[kind], ...entries };
-}
 // OpenAPI 3.2 schemas, like 3.1's, are JSON Schema 2020-12. The whole document is registered so `$ref`s resolve; strict mode is
 // off because the document also has OpenAPI keywords (paths, responses…).
 const ajv = new Ajv2020({ strict: false, allErrors: true });
