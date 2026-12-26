@@ -13,10 +13,13 @@ import { type Db, dbFor } from '../../core/src/db.ts';
 
 let database: Database;
 let db: Db;
+/** Another backend's: what it runs is never a part of the test's transactions. */
+let worker: Db;
 
 before(async () => {
   database = await startDatabase();
   db = dbFor(database.app);
+  worker = dbFor(database.app);
 });
 
 after(async () => {
@@ -60,7 +63,7 @@ const enqueueAs = (user: string | null, kind: string, payload: object = {}) =>
   );
 
 const claim = (kinds: string[], howMany = 10, lease = 300) =>
-  db.asSystem(async (sql) => [
+  worker.asSystem(async (sql) => [
     ...(await sql<JobRow[]>`SELECT * FROM ub.claim_jobs(${kinds}, ${howMany}, ${lease}) ORDER BY id`),
   ]);
 
