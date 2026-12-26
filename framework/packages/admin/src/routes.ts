@@ -33,7 +33,7 @@ export interface AdminOptions {
 export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSeconds }: AdminOptions): void {
   /** What a page shows: stopped once nobody waits for it. */
   const read = <T>(c: Context, work: (sql: TransactionSql) => Promise<T>) =>
-    db.asSystem(work, { timeoutSeconds, signal: c.req.raw.signal });
+    db.asSystem(work, { timeoutSeconds, signal: c.req.raw.signal, name: `GET ${c.req.path}` });
   const change = <T>(work: (sql: TransactionSql) => Promise<T>) => db.asSystem(work, { timeoutSeconds });
 
   app.use('/api/admin/*', async (c, next) => {

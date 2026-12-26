@@ -1,3 +1,4 @@
+import { logError } from '../log.ts';
 import type { Context } from './context.ts';
 
 interface SSEMessage {
@@ -82,7 +83,7 @@ export function streamSSE(c: Context, run: (stream: SSEStream) => Promise<void>)
 
   queueMicrotask(() => {
     run(stream)
-      .catch((e: unknown) => console.error('Unobase: stream failed', e))
+      .catch((e: unknown) => logError('stream', e))
       .finally(() => void stream.close());
   });
   return new Response(body, {

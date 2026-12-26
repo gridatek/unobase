@@ -141,7 +141,7 @@ The backend's behavior is written down, not only coded, so the backend could be 
 2. **A black-box test suite:** API and E2E tests are HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they don't depend on its code.
 3. **Migrations outside the app:** Flyway runs **before** the app starts: `unobase migrate`, locally, in CI, and in a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `fn` check) lives in Flyway SQL callbacks. See [migrations.md](../database/migrations.md).
 
-Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub.user_id()`), the HTTP API, the frontend and the client, Docker, ports and settings are SQL, HTTP or configuration.
+Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (the role `ub_caller`, `app.user_id`, `ub.user_id()`), the HTTP API, the frontend and the client, Docker, ports and settings are SQL, HTTP or configuration.
 
 ### `demo` — the example project (dogfooding)
 

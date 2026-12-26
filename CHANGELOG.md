@@ -4,6 +4,25 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### Under load: who waits, what they are told, and what the log says
+
+([guide](docs/deploy/README.md#under-load), with how many connections to plan)
+
+**What changes for a project:**
+
+- **A call waits 10 seconds at most for a connection to the database,** then answers a 503 `unavailable`. It waited as long as the slow calls before it: 47 seconds for one, in our test.
+- **Without a database, calls answer a 503 `unavailable`,** not a 500, Better Auth's endpoints included. The backend connects again within about 2 seconds.
+- **`/api/health` stays `UP` when the backend is only busy.** Ten slow calls made it `DOWN`, and a host may restart the backend for that. It has its own connection: one more for each backend.
+- **The log's lines are new,** if you search them: `Unobase: POST /api/rpc/buy failed: …`, a few lines with the cause, instead of `Unobase: request failed` and forty.
+
+**Fixed:**
+
+- People logging in no longer slow everyone else: with 20 at once, the others' calls went from 440 to 23 a second.
+- A database that refuses connections, or has none left, is said once a minute. It wasn't said at all, or in 23 lines a second.
+- A call that holds a connection for more than 2 seconds is named in the log.
+- One trip less to the database for each call of a logged-in user.
+- The sockets' sessions are checked one round at a time, however many there are.
+
 ### The admin: many rows, and mistakes that are said
 
 **What changes for your admin pages:**

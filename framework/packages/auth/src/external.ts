@@ -8,7 +8,7 @@
  * (`sid`) is kept in `ub.ended_sessions`, every instance hears of it (NOTIFY), and its tokens are refused at once.
  */
 import { ApiError, type CurrentUser, type Db, type Sql, type TransactionSql } from '@unobase/core';
-import type { ExternalAuthSettings, FoundSession, Sessions } from '@unobase/core/internal';
+import { type ExternalAuthSettings, type FoundSession, logError as log, type Sessions } from '@unobase/core/internal';
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
 
 import { rolesIn } from './better-auth.ts';
@@ -345,6 +345,4 @@ function rolesOf(payload: JWTPayload, claim: string): string[] {
   return [...new Set(value.filter((role): role is string => typeof role === 'string' && role !== ''))].sort();
 }
 
-function logError(e: unknown): void {
-  console.error('Unobase: back-channel logout:', e);
-}
+const logError = (e: unknown): void => log('back-channel logout', e);

@@ -42,7 +42,7 @@ export function unobaseErrorHandler(backend: Unobase): ErrorHandler {
   return async (error, c) => {
     if ('getResponse' in error && (error as { res?: Response }).res) return error.getResponse();
     const cause = (await isMalformedBody(error, c)) ? core.ApiError.badRequest('bad_request', 'Malformed JSON in the request body') : error;
-    const { status, body } = core.errorJson(cause, backend.config.devMode);
+    const { status, body } = core.errorJson(cause, backend.config.devMode, { method: c.req.method, url: c.req.path });
     return c.json(body, status as ContentfulStatusCode);
   };
 }

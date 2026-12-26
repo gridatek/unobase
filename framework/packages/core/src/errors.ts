@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http';
 
 import { DOCS } from './docs.ts';
 import type { Context } from './http/context.ts';
+import { errorText, isBusy, saysUnavailable, unavailable } from './log.ts';
 
 /** An error returned to the client as `{"error": code, "message": message}`. */
 export class ApiError extends Error {
@@ -66,6 +67,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`; not `22012` (a division by zero):
  *   the SQL's mistake, not the caller's
  * - a code of the project's own (`USING ERRCODE = 'SH001'`, in a class PostgreSQL doesn't use): 400, the code itself
+ * - no database (it doesn't answer, refuses, or no connection was free in time): 503 `unavailable`, logged once a minute
  * - `57014` from PostgreSQL's own check (statement_timeout): 504 `timeout`, logged with its query
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
@@ -74,7 +76,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  */
 export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) => Response {
   return (e, c) => {
-    const { status, body } = errorJson(e, devMode);
+    const { status, body } = errorJson(e, devMode, { method: c.req.method, url: c.req.path });
     return c.json(body, status);
   };
 }
@@ -83,13 +85,18 @@ export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) =
  * The status and body of an error, as {@link createErrorHandler} answers it: for the adapters' error handlers too. The
  * errors of a framework and its packages keep their `status` (or `statusCode`): 4xx, the caller's mistake (a body that
  * isn't JSON, too large), with their message; 5xx, logged, with their message only when they say that it is for the
- * caller (`expose`, Hono's HTTPException). `log`: the app's own logger, if it has one.
+ * caller (`expose`, Hono's HTTPException). `request`: named in the log. `log`: the app's own logger, if it has one.
  */
-export function errorJson(error: unknown, devMode: boolean, log: ErrorLog = console): { status: number; body: ErrorBody } {
+export function errorJson(error: unknown, devMode: boolean, request: LoggedRequest, log: ErrorLog = CONSOLE): { status: number; body: ErrorBody } {
   const e = error instanceof Error ? error : new Error(String(error));
   const json = (status: number, code: string, message: string) => ({ status, body: { error: code, message } });
   if (e instanceof ApiError) {
     return json(e.status, e.code, e.message);
+  }
+  const gone = unavailable(e);
+  if (gone) {
+    saysUnavailable(gone, requestName(request));
+    return json(503, 'unavailable', `${isBusy(gone) ? 'Too many calls at once' : "The database doesn't answer"}: try again in a moment`);
   }
   const state = postgresState(e);
   if (state === '42501') {
@@ -117,7 +124,7 @@ export function errorJson(error: unknown, devMode: boolean, log: ErrorLog = cons
   const { routine, query, expose, syscall } = e as { routine?: unknown; query?: unknown; expose?: unknown; syscall?: unknown };
   if (state === '57014' && routine === 'ProcessInterrupts') {
     log.warn(
-      `Unobase: a query took too long and was stopped: ${String(query)}\n` +
+      `Unobase: ${requestName(request)}: a query took too long and was stopped: ${String(query)}\n` +
         `  (backend.function-timeout-seconds, or its own statement_timeout): make it faster, or a background job (${DOCS}/features/jobs.md)`,
     );
     return json(504, 'timeout', 'The query took too long: it was stopped, and changed nothing');
@@ -129,7 +136,7 @@ export function errorJson(error: unknown, devMode: boolean, log: ErrorLog = cons
     const internal = typeof syscall === 'string' || expose === false;
     return json(status, CODES[status] ?? 'http_error', (internal && !devMode ? '' : e.message) || text);
   }
-  log.error('Unobase: request failed', e);
+  log.error(`Unobase: ${requestName(request)} failed`, e);
   // Dev mode shows the cause to help debugging; otherwise internals are never sent to the client.
   if (status === 500) return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
   const exposed = devMode || expose === true || 'getResponse' in e;
@@ -138,6 +145,19 @@ export function errorJson(error: unknown, devMode: boolean, log: ErrorLog = cons
 
 /** Where errors are written. */
 export type ErrorLog = { error(message: string, error: Error): void; warn(message: string): void };
+
+const CONSOLE: ErrorLog = {
+  error: (message, error) => console.error(`${message}: ${errorText(error)}`),
+  warn: (message) => console.warn(message),
+};
+
+/** A request, as Node and its frameworks have it: `originalUrl` in an app mounted in another. */
+export type LoggedRequest = { method?: string | undefined; url?: string | undefined; originalUrl?: string | undefined };
+
+/** For the log: `GET /api/orders`. Without the query, which may have what isn't for a log (a token, an address). */
+export function requestName({ method, url, originalUrl }: LoggedRequest): string {
+  return `${method} ${(originalUrl ?? url ?? '').split('?')[0]}`;
+}
 
 /** The codes of the frameworks' own errors, by status. */
 const CODES: Record<number, string> = {

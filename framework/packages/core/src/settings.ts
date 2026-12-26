@@ -182,7 +182,7 @@ export const SETTINGS: readonly Setting[] = [
       values: ['disable', 'require', 'verify-full'],
     },
   ),
-  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all.", { ...ALWAYS, minimum: 1, maximum: 1000 }),
+  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's. Up to twice this many in all, and two: how many to plan is in docs/deploy/README.md (Under load).", { ...ALWAYS, minimum: 1, maximum: 1000 }),
 
   s('auth.mode', 'string', 'default: the app has its accounts. external: a login server has them (auth.external).', {
     ...ALWAYS,
@@ -824,7 +824,7 @@ export function settingsTable(): string {
 }
 
 /** A page of the documentation, as the descriptions name it. */
-const DOCS_PAGE = /\bdocs\/([a-z-]+)\/([a-z-]+\.md)/g;
+const DOCS_PAGE = /\bdocs\/([a-z-]+)\/([A-Za-z-]+\.md)/g;
 
 /** A schema whose descriptions link to the documentation's pages: editors show them to builders. */
 const withLinks = (schema: Record<string, unknown>): Record<string, unknown> =>

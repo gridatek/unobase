@@ -1,4 +1,5 @@
 import type { Db } from '@unobase/core';
+import { logError } from '@unobase/core/internal';
 
 import type { FileStore } from './store.ts';
 
@@ -49,7 +50,7 @@ export class DeletedFiles {
     }
     this.#again = false;
     this.#removing = this.#removeAll()
-      .catch((e: unknown) => console.error('Unobase: storage:', e))
+      .catch((e: unknown) => logError('storage', e))
       .finally(() => {
         this.#removing = undefined;
         if (this.#again && !this.#stopped) this.#remove();

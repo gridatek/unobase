@@ -9,7 +9,7 @@ import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
 import { requestContext } from '../src/context.ts';
 
-const request = { timeoutSeconds: 30 };
+const request = { timeoutSeconds: 30, name: 'GET /' };
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
   const calls: string[] = [];

@@ -43,3 +43,40 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
     server.close();
   }
 });
+
+test('a round of checks at a time, when one lasts longer than the time between them (many sockets, a slow database)', async () => {
+  const found: FoundSession = { user: { id: '1' } as CurrentUser, twoFactor: false, twoFactorMissing: false, tokenRoles: null };
+  let slow = false;
+  let checking = 0;
+  let most = 0;
+  let checks = 0;
+  const session = async () => {
+    if (!slow) return found;
+    most = Math.max(most, ++checking);
+    await wait(100);
+    checking--;
+    checks++;
+    return found;
+  };
+  // None of PostgreSQL's part: no relay, no presence.
+  const db = { sql: Object.assign(async () => [], { listen: async () => ({ unlisten: async () => {} }) }) } as unknown as Db;
+  const hub = new LiveHub(db, { session }, { auth: { cookieName: 'session' } } as UnobaseConfig, { checkMs: 20 });
+  const server = createServer().listen(0);
+  hub.attach(server);
+  await once(server, 'listening');
+  const ws = new WebSocket(`ws://localhost:${(server.address() as AddressInfo).port}/api/realtime/socket`);
+  try {
+    await once(ws, 'open');
+    ws.send(JSON.stringify({ type: 'auth', token: 'token' }));
+    await once(ws, 'message');
+    slow = true;
+    await hub.start();
+    await wait(600);
+    assert.ok(checks >= 3, `${checks} checks`);
+    assert.equal(most, 1);
+  } finally {
+    ws.terminate();
+    await hub.stop();
+    server.close();
+  }
+});

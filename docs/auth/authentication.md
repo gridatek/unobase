@@ -62,7 +62,7 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 2. **Database role** — limits what the request may do:
 
    ```sql
-   SET LOCAL ROLE ub_caller;
+   set_config('role', 'ub_caller', true)   -- as SET LOCAL ROLE ub_caller, in one query with the settings above
    ```
 
    The same role for every caller, a visitor or a logged-in user, set by the framework: you never write it. It reaches your project's tables, not the framework's: a function that reads password hashes or session tokens by mistake gets an error. The tables' policies always apply to it, while the account that **owns** the tables bypasses them.
@@ -97,13 +97,13 @@ POST /api/rpc/list_my_projects
   1. Check the session: 401 without one      ← framework (but for @public)
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
-  4. SET LOCAL ROLE ub_caller                ← framework
-  5. set_config('app.user_id', ..., true)    ← framework
-  6. Run fn.list_my_projects()           ← developer's SQL
+  4. The role ub_caller and app.user_id,     ← framework
+     for this transaction only
+  5. Run fn.list_my_projects()           ← developer's SQL
      WHERE owner_id = ub.user_id()
      → the table's policy checks it again    ← developer's policy, the second lock
-  7. COMMIT — role and user id wiped         ← framework
-  8. Return JSON, connection back to pool    ← framework
+  6. COMMIT — role and user id wiped         ← framework
+  7. Return JSON, connection back to pool    ← framework
 ```
 
 Settings are **transaction-only** on purpose: connections are reused, and a setting that outlived the transaction could leak one user's identity into another user's request.

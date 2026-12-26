@@ -1,13 +1,14 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
-import type { DriverSql } from '@unobase/core/internal';
+import { type DriverSql, logError, warnSeldom } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { named, withNames } from './names.ts';
+import { passwords } from './passwords.ts';
 import { OIDC_PROVIDER, socialProviders } from './providers.ts';
 import { type AuthEvents, authRules, PASSWORD_LOCK, PASSWORD_LOGINS, RESET_PASSWORD_SECONDS } from './rules.ts';
 import { unobasePlugin } from './unobase-plugin.ts';
@@ -79,9 +80,17 @@ export function createBetterAuth(
       ...(providers.apple ? ['https://appleid.apple.com'] : []),
     ],
     // Errors of a provider login without an errorCallbackURL: the frontend's login page, ?error=<code>.
-    onAPIError: { errorURL: `${config.appUrl}/login` },
+    // Those that aren't Better Auth's (no database, a bug): thrown, and answered as the backend's others.
+    onAPIError: { errorURL: `${config.appUrl}/login`, throw: true },
     telemetry: { enabled: false },
-    logger: { level: 'error' },
+    logger: {
+      level: 'error',
+      log: (_level, message, ...more) => {
+        const error = more.find((e) => e instanceof Error);
+        if (error) logError('auth', error);
+        else warnSeldom(`auth ${message}`, `auth: ${message}`);
+      },
+    },
     // A sign-up that fails halfway leaves nothing: Better Auth's own choice when it opens the PostgreSQL connection itself.
     database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub', transaction: true },
     advanced: {
@@ -142,6 +151,7 @@ export function createBetterAuth(
       autoSignIn: !auth.requireVerifiedEmail,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      password: passwords,
       ...rules.emailAndPassword,
     },
     emailVerification: rules.emailVerification,

@@ -1,4 +1,5 @@
 import type { Db } from '@unobase/core';
+import { logError as log } from '@unobase/core/internal';
 import { comparePositions, type Position } from './position.ts';
 
 /** The notification `ub.publish()` sends at commit to wake the backends (it carries no data). */
@@ -310,6 +311,4 @@ export class RealtimeHub {
   }
 }
 
-function logError(e: unknown): void {
-  console.error('Unobase: realtime:', e);
-}
+const logError = (e: unknown): void => log('realtime', e);
