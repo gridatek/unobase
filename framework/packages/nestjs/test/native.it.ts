@@ -273,8 +273,8 @@ test('NestJS leaves signup bodies to Unobase and injects the authenticated user 
       body: JSON.stringify({ email: randomUUID() + '@example.com', password: 'correct-horse-battery', name: '' }),
     });
     assert.equal(signup.status, 200);
-    const { token, user } = (await signup.json()) as { token: string; user: CurrentUser };
-    const response = await fetch(base + '/orders/me', { headers: { Authorization: 'Bearer ' + token } });
+    const { user } = (await signup.json()) as { user: CurrentUser };
+    const response = await fetch(base + '/orders/me', { headers: { Authorization: 'Bearer ' + signup.headers.get('set-auth-token') } });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { id: user.id, admin: false, verified: false, caller: 'ub_caller' });
   } finally {

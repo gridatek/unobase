@@ -51,7 +51,7 @@ export async function signup(): Promise<TestUser> {
   const anon = await anonymousClient();
   const response = await anon.post('/api/auth/sign-up/email', { data: { email, password: PASSWORD, name: '' } });
   expect(response.status()).toBe(200);
-  const { token } = (await response.json()) as { token: string };
+  const token = response.headers()['set-auth-token']!;
   await anon.dispose();
   const api = checked(
     await playwrightRequest.newContext({

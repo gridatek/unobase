@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { createDb, loadConfig } from '@unobase/core/internal';
+import { connectionProblem, createDb, loadConfig } from '@unobase/core/internal';
 import { fileSettings } from '@unobase/core/settings';
 import { FunctionRegistry } from '@unobase/rpc';
 
@@ -43,33 +43,51 @@ if (!values.config || !values.out?.length || !values.name) {
   process.exit(2);
 }
 
-// The project's settings, as its backend reads them (unobase types writes its local ones): the database's.
-const config = loadConfig({
-  ...fileSettings(resolve(values.config), process.env),
-  ...(values.spec ? { 'openapi.file': values.spec } : {}),
-});
-const db = createDb(config.db);
+/** The file: the types of the local database, and of the spec's endpoints. */
+async function generate(functionMap: string, configFile: string): Promise<string> {
+  // The project's settings, as its backend reads them (unobase types writes its local ones): the database's.
+  const config = loadConfig({
+    ...fileSettings(resolve(configFile), process.env),
+    ...(values.spec ? { 'openapi.file': values.spec } : {}),
+  });
+  const db = createDb(config.db);
+  try {
+    const spec = values.endpoints ? loadProjectSpec(config.api.spec, fixedSpec()) : null;
+    if (values.endpoints && !spec) {
+      throw new Error(`--endpoints: no spec at ${config.api.spec || '(none: --spec <openapi.yaml>)'}`);
+    }
+    const functions = new FunctionRegistry(db, { checkIntervalMs: null });
+    const document = (await openApiDocument(
+      db,
+      functions,
+      values.endpoints ? config.api.spec : undefined,
+      { allTypes: true },
+    )) as ApiDocument;
+    return generateTypes(document, {
+      name: functionMap,
+      command: values.command ?? 'types.ts',
+      names: Object.fromEntries(values.rename.map((r) => [r.slice(0, r.lastIndexOf('=')), r.slice(r.lastIndexOf('=') + 1)])),
+      ...(spec ? { endpoints: { name: values.endpoints!, spec } } : {}),
+    });
+  } catch (e) {
+    const problem = connectionProblem(e);
+    if (!problem && (e as Error).name !== 'PostgresError') throw e;
+    const reason = problem === 'unreachable' ? 'nothing answers there' : (e as Error).message;
+    throw new Error(`The local database, at ${config.db.host}:${config.db.port}: ${reason}. unobase up starts and migrates it`, { cause: e });
+  } finally {
+    await db.close();
+  }
+}
+
 let source: string;
 try {
-  const spec = values.endpoints ? loadProjectSpec(config.api.spec, fixedSpec()) : null;
-  if (values.endpoints && !spec) {
-    throw new Error(`--endpoints: no spec at ${config.api.spec || '(none: --spec <openapi.yaml>)'}`);
-  }
-  const functions = new FunctionRegistry(db, { checkIntervalMs: null });
-  const document = (await openApiDocument(
-    db,
-    functions,
-    values.endpoints ? config.api.spec : undefined,
-    { allTypes: true },
-  )) as ApiDocument;
-  source = generateTypes(document, {
-    name: values.name,
-    command: values.command ?? 'types.ts',
-    names: Object.fromEntries(values.rename.map((r) => [r.slice(0, r.lastIndexOf('=')), r.slice(r.lastIndexOf('=') + 1)])),
-    ...(spec ? { endpoints: { name: values.endpoints!, spec } } : {}),
-  });
-} finally {
-  await db.close();
+  source = await generate(values.name, values.config);
+} catch (e) {
+  // What the project has to change: the message says it. Anything else is a bug, with its stack.
+  const { name, message } = e as Error;
+  if (!['Error', 'ConfigError', 'ProjectSpecError'].includes(name)) throw e;
+  console.error(message);
+  process.exit(1);
 }
 
 let stale = false;

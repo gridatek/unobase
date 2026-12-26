@@ -1,12 +1,12 @@
 import { passkeyClient } from '@better-auth/passkey/client';
-import { createClient } from '@unobase/client';
+import { createClient, loadConfig } from '@unobase/client';
 import { adminClient, organizationClient, twoFactorClient, usernameClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 
 import { type ReactFunctions, values } from './types';
 
 /** Where the backend is (unobase frontend-config writes it). */
-const { backendUrl } = (await (await fetch('/config.json')).json()) as { backendUrl: string };
+const { backendUrl } = await loadConfig();
 
 /** The SQL functions, files and events of the project, as the logged-in user. */
 export const unobase = createClient<ReactFunctions>({ backendUrl, values });

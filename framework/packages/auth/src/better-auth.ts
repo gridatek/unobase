@@ -148,12 +148,14 @@ export function createBetterAuth(
     hooks: rules.hooks,
     plugins: [
       withNames(unobasePlugin(config)),
-      bearer(),
+      // The signed token only, in the header of the answers that set the cookie. A page's scripts can read the one of
+      // get-session and list-sessions: accepted too, it would give them what the HttpOnly cookie keeps from them.
+      bearer({ requireSignature: true }),
       adminPlugin,
       // The roles as a list (docs/auth/authentication.md, "Roles"), in `/api/auth/get-session` and for each request.
       customSession(async ({ user, session }) => ({ user: { ...user, roles: rolesIn((user as { role?: string | null }).role) }, session })),
       // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
-      oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
+      oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true }),
       // Email login (docs/auth/passwordless.md): a 6-digit code, stored hashed, replaced by each new email, with a
       // link to the frontend's /email-login page.
       ...(auth.emailLogin

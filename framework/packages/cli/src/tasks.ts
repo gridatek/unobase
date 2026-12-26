@@ -700,9 +700,8 @@ export function types(project: Project, options: TypesOptions): void {
   const { args, cwd, env } = typesCommand(project, options);
   typesConfig(project);
   const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
-  if (result.status !== 0) {
-    throw new CliError(`unobase types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
-  }
+  // It said why.
+  if (result.status !== 0) throw new CliError('unobase types failed');
 }
 
 /**

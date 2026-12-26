@@ -5,8 +5,9 @@
 // The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
 // TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
-// do. Columns without NOT NULL are typed `| null`.
+// do; one that may says it: @nullable in its comment. Columns without NOT NULL are typed `| null`.
 
+// Temporal's types: TypeScript 6.0 or later.
 /// <reference lib="esnext.temporal" />
 
 export interface NoteRow {

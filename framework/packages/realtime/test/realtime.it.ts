@@ -126,11 +126,8 @@ class User {
       }),
     });
     assert.equal(response.status, 200);
-    const body = (await response.json()) as {
-      user: { id: string };
-      token: string;
-    };
-    return new User(body.user.id, body.token);
+    const { user } = (await response.json()) as { user: { id: string } };
+    return new User(user.id, response.headers.get('set-auth-token')!);
   }
 
   async rpc(name: string, args: object, on: RunningServer = server): Promise<any> {

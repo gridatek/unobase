@@ -164,7 +164,8 @@ async function signup(): Promise<{ id: string; email: string; token: string; api
   const email = uniqueEmail();
   const response = await new Client().post('/api/auth/sign-up/email', { email, password: PASSWORD, name: '' });
   assert.equal(response.status, 200);
-  const { user, token } = (await response.json()) as { user: { id: string }; token: string };
+  const { user } = (await response.json()) as { user: { id: string } };
+  const token = response.headers.get('set-auth-token')!;
   return { id: user.id, email, token, api: new Client(token) };
 }
 
@@ -174,7 +175,7 @@ describe('auth', () => {
     const email = uniqueEmail();
     const response = await anon.post('/api/auth/sign-up/email', { email, password: PASSWORD, name: 'Ada' });
     assert.equal(response.status, 200);
-    const { user, token } = await response.json();
+    const { user } = await response.json();
     assert.equal(user.email, email);
     assert.match(user.id, /^[0-9a-f-]{36}$/);
     const cookie = response.headers.get('set-cookie')!;
@@ -183,7 +184,7 @@ describe('auth', () => {
       assert.match(cookie, part);
     }
     assert.deepEqual(await (await anon.get('/custom/whoami')).json(), { id: user.id });
-    assert.deepEqual(await (await new Client(token).get('/custom/whoami')).json(), { id: user.id });
+    assert.deepEqual(await (await new Client(response.headers.get('set-auth-token')!).get('/custom/whoami')).json(), { id: user.id });
   });
 
   test('the password is a credential account (scrypt), the session in ub.sessions', async () => {
@@ -198,7 +199,7 @@ describe('auth', () => {
     const sessions = await db.owner`SELECT token FROM ub.sessions WHERE user_id = ${user!.id}`;
     assert.deepEqual(
       sessions.map((s) => s.token),
-      [token],
+      [token.split('.')[0]],
     );
   });
 
@@ -746,7 +747,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
 
   test('the session cookie counts from the app\'s own origins only: another page is a visitor, even of a subdomain', async () => {
     const signedUp = await new Client().post('/api/auth/sign-up/email', { email: uniqueEmail(), password: PASSWORD, name: '' });
-    const { token } = (await signedUp.json()) as { token: string };
+    const token = signedUp.headers.get('set-auth-token')!;
     const Cookie = signedUp.headers.getSetCookie()[0]!.split(';')[0]!;
     const projects = async () => (await (await new Client(token).post('/api/rpc/list_my_projects', {})).json()).length;
     /** A page's POST, as a browser sends it: without a preflight, as a form's. */
@@ -942,7 +943,7 @@ describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: uniqueEmail(), password: PASSWORD, name: '' }),
       });
-      const { token } = (await response.json()) as { token: string };
+      const token = response.headers.get('set-auth-token')!;
       const upload = (size: number, type: string) => {
         const form = new FormData();
         form.append('file', new Blob(['x'.repeat(size)], { type }), 'file');

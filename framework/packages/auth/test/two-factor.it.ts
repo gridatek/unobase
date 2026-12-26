@@ -141,12 +141,13 @@ describe('requiring it: auth.two-factor.required-roles', () => {
   };
 
   test('live channels too: the socket is refused, by cookie or by token, until the second step', { timeout: 10_000 }, async () => {
-    const { browser } = await newAdmin();
+    const { browser, email } = await newAdmin();
     const byCookie = await openSocket(browser);
     assert.equal(await byCookie.closed, 4403);
 
     const byToken = await openSocket(new Device(browser.base, APP));
-    byToken.send({ type: 'auth', token: (await browser.auth.getSession()).data!.session.token });
+    const login = await new Device(browser.base, APP).post('/api/auth/sign-in/email', { email, password: PASSWORD });
+    byToken.send({ type: 'auth', token: login.headers.get('set-auth-token')! });
     assert.equal(await byToken.closed, 4403);
     assert.deepEqual([byCookie.messages, byToken.messages], [[], []], 'never ready');
 

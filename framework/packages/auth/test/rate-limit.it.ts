@@ -243,7 +243,7 @@ test('many at once: 10 passwords are tried, no more', async () => {
 
 test('only the password is locked: who is logged in stays so, a code by email works, a new password unlocks', async () => {
   const email = await signUp();
-  const { token } = (await (await logIn(email)).json()) as { token: string };
+  const token = (await logIn(email)).headers.get('set-auth-token')!;
   await wrongPasswords(10, email);
   assert.equal(await logInStatus(email), 429);
 

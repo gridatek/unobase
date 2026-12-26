@@ -24,6 +24,30 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 
 **Certificates:** `unobase init` writes `db.ssl: verify-full`. The migration trusts the same authorities as the backend, Node's, with `NODE_EXTRA_CA_CERTS` for [a provider that has its own](docs/deploy/hosted-postgres.md#a-provider-with-its-own-certificate-authority).
 
+### The generated types and `@unobase/client`
+
+**What changes for a project:** run `npx unobase types` after upgrading.
+
+- **The token for `Authorization: Bearer` is the login's `set-auth-token` header only.** Unobase's client reads it for you. The one in the JSON answers (`session.token` of `get-session`, `list-sessions`, a login) is refused: any script in the page could read it, and use the session without the cookie. A mobile app that logs in with a provider exchanges its code [as the guide now says](docs/auth/social-login.md#without-cookies-a-mobile-app).
+- **`client.rpc` takes the methods the function answers** (`@method`), others don't compile.
+- **A web worker uses the page's cookie,** as the page does.
+- **`loadConfig()` reads `/config.json`** from any page of the app: opened on `/notes/1`, it read `/notes/config.json` and took the defaults. An app in a folder without `<base>` gives its address: `loadConfig('/shop/config.json')`.
+- **TypeScript 6.0 or later,** which the generated file already needed.
+
+**New:**
+
+- **`signal` on every call** cancels it: `client.rpc('search', { query }, { signal })` ([client.md](docs/get-started/client.md#cancelling-a-call-signal)).
+- **`@nullable`** in a function's comment: one that finds a row or none is typed `ProjectRow | null` ([openapi.md](docs/database/openapi.md#hints)).
+- **`client.onLoggedOut` in cookie mode too:** the user's session ended on another device, or expired.
+- **`client.token = …`** opens and closes realtime, as a login and a logout do.
+
+**Fixed:**
+
+- An endpoint under another (`/api/projects/{id}/members`) has its own types, not a mix of both; a wrong body doesn't compile, with a path built from an id too.
+- A page answered instead of the API's JSON is a `UnobaseError` with the code `not_json`, which names the call and what to check.
+- `unobase types` says in a line why it can't: no stack trace.
+- `movies` is `MovieRow`, `news` is `NewsRow`, `caches` is `CacheRow`.
+
 ## 0.14.0 (2026-12-25)
 
 ### Breaking: Better Auth's own endpoints

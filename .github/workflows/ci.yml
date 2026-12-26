@@ -520,10 +520,8 @@ jobs:
           # The next free ports (the example projects have the first ones): backend.port in its unobase-local.yaml.
           base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
           echo "backend: $base"
-          signup=$(curl -fsS -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
+          token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
-          echo "$signup"
-          token=$(echo "$signup" | jq -r .token)
           curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.user.email == "first@example.com" and .user.roles == ["user"]'
           curl -fsS -X POST $base/api/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
@@ -716,8 +714,8 @@ jobs:
         run: |
           set -euo pipefail
           base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
-          token=$(curl -fsS -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
-            -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}' | jq -r .token)
+          token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
           curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | jq -e '.user.email == "first@example.com"'
           curl -fsS -X POST $base/api/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'

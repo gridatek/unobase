@@ -134,7 +134,7 @@ describe('the cookie', () => {
     // Two days later.
     await db.owner`
       UPDATE ub.sessions SET expires_at = expires_at - interval '2 days', updated_at = updated_at - interval '2 days'
-      WHERE token = ${token}`;
+      WHERE token = ${token.split('.')[0]!}`;
     const [cookie] = (await browser.post('/api/rpc/hello')).headers.getSetCookie();
     assert.match(cookie ?? '', /^unobase_session=/);
     assert.match(cookie!, /Max-Age=2592000/);
@@ -147,7 +147,7 @@ describe('the cookie', () => {
   test('is not set for a client that sends a Bearer token', async () => {
     const email = `user-${randomUUID()}@example.com`;
     const { token } = await new Browser(base).signUp(email, PASSWORD);
-    await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE token = ${token}`;
+    await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE token = ${token.split('.')[0]!}`;
     const me = await new Browser(base).request('POST', '/api/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
     assert.equal(me.status, 200);
     assert.deepEqual(me.headers.getSetCookie(), []);
@@ -162,7 +162,7 @@ describe('another site', () => {
     // A form of another site: the browser sends its text as it is.
     const form = { 'Content-Type': 'text/plain', Origin: 'https://evil.example' };
     const credentials = JSON.stringify({ email, password: PASSWORD });
-    for (const path of ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/sign-out']) {
+    for (const path of ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/one-time-token/verify', '/api/auth/sign-out']) {
       const answer = await browser.request('POST', path, credentials, form);
       assert.ok(answer.status === 403 || answer.status === 415, `${path}: ${answer.status}`);
       assert.deepEqual(answer.headers.getSetCookie(), []);

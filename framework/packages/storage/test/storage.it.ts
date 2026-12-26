@@ -48,7 +48,8 @@ async function signup() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `${randomUUID()}@example.com`, password: 'correct horse battery', name: '' }),
   });
-  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
+  const { user } = (await response.json()) as { user: { id: string } };
+  const token = response.headers.get('set-auth-token')!;
   const call = (method: string, path: string, body?: FormData) =>
     fetch(url(path), { method, headers: { Authorization: `Bearer ${token}` }, ...(body && { body }) });
   const send = (isPublic = false) => {

@@ -87,7 +87,7 @@ test('with auth: the access rule, and only the chosen features', async () => {
     body: JSON.stringify({ email: `features-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
   assert.equal(signup.status, 200);
-  const { token } = (await signup.json()) as { token: string };
+  const token = signup.headers.get('set-auth-token')!;
   const headers = { Authorization: `Bearer ${token}` };
   assert.equal(await (await call(withAuth, '/api/ping', { headers })).json(), 'pong');
   assert.equal((await call(withAuth, '/api/storage/files', { headers })).status, 404);

@@ -37,7 +37,7 @@ export interface ProjectRow {
 export interface DemoFunctions {
   /** Creates a project owned by the logged-in user. */
   create_project: { args: { project_name: string }; returns: ProjectRow };
-  list_my_projects: { args: {}; returns: ProjectRow[] };
+  list_my_projects: { args: {}; returns: ProjectRow[]; method: 'GET' | 'QUERY' | 'POST' }; // @method: what client.rpc may use
   // …
 }
 
@@ -73,7 +73,7 @@ const [row] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, '
   | view `tickets` | `TicketViewRow` |
   | composite type `ticket`, what a function answers | `TicketTypeRow` |
 
-  So name a view or a type as its things, with no `_view` or `_type`: `CREATE TYPE public.ticket`. Singular is by simple English rules (`statuses` → `Status`). The same name in two schemas gets each its schema in front (`PrivateStatusRow`, `OtherStatusRow`). Two that still give the same name stop the command, naming both: a table `ticket_types` and a type `ticket` are both `TicketTypeRow`.
+  So name a view or a type as its things, with no `_view` or `_type`: `CREATE TYPE public.ticket`. Singular is by simple English rules (`statuses` → `Status`), which know the common exceptions (`movies` → `Movie`); one they get wrong takes a name of yours, below. The same name in two schemas gets each its schema in front (`PrivateStatusRow`, `OtherStatusRow`). Two that still give the same name stop the command, naming both: a table `ticket_types` and a type `ticket` are both `TicketTypeRow`.
 - **Your own names: `types.names`.** For a clash, or a name you don't like, without renaming anything in the database. The others don't change:
 
   ```yaml
@@ -84,12 +84,12 @@ const [row] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, '
 
   By SQL name with its schema: a table, a view, a composite type or an enum. One that isn't in the database, or a name already taken, stops the command. For a shorter name in one app only, TypeScript is enough: `export type { TicketTypeRow as Ticket } from './types'`.
 - **Enums:** a named type, written once: `CREATE TYPE public.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`); the same name in two schemas gets each its schema in front; no values: `never`.
-- **`NULL`:** a column without `NOT NULL` is `| null`. A view's columns are all `| null` (PostgreSQL marks none `NOT NULL`), and so are a composite type's: say which never are with the `@not-null` hint ([openapi.md](openapi.md#hints)), e.g. `COMMENT ON VIEW public.totals IS E'Totals.\n@not-null day, amount';`. Function results are typed without `null`: SQL can't declare a function that never returns null, and most never do (the OpenAPI document keeps it).
+- **`NULL`:** a column without `NOT NULL` is `| null`. A view's columns are all `| null` (PostgreSQL marks none `NOT NULL`), and so are a composite type's: say which never are with the `@not-null` hint ([openapi.md](openapi.md#hints)), e.g. `COMMENT ON VIEW public.totals IS E'Totals.\n@not-null day, amount';`. Function results are typed without `null`: SQL can't declare a function that never returns null, and most never do (the OpenAPI document keeps it). **A function that finds one row or none** says it, or the types hide the `null` it answers: `COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';` → `returns: ProjectRow | null`.
 - **An argument that may be null:** write `DEFAULT NULL`, which says that the function takes it: `due date DEFAULT NULL` is `due?: Temporal.PlainDate | null`. The others are typed without `null`, though PostgreSQL would take it. A query string has no null: for a function whose main method is `GET`, leave the argument out.
 - **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`, imported when a function uses them; a project's own `users` table is `UserRow`, so they don't clash.
 - **The values map** (`values`): per function and endpoint, where its result holds a date, a `bigint` or a `numeric`. A typed client is given it (`createClient<DemoFunctions>({ values })`; without it, it doesn't compile): the types promise what only the map delivers. An untyped client's results are what JSON gives (ISO strings, numbers). The framework's own results (files) are read so without it. Realtime messages are not: their payload is your JSON, with no schema.
 - **How:** `framework/packages/openapi/src/cli/types.ts` connects to the local database (after `unobase up`), builds the document with the framework's code (the same as `/api/openapi.json`, with every type and the formats that tell their values apart), and writes the file. No backend has to be running. A small generator of our own (`framework/packages/openapi/src/types.ts`): the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
-- **A monorepo's shared folder** (the demo's `projects/demo/shared/`): a `package.json` with `"type": "module"`; the frontend's `tsconfig.app.json` includes it (`"include": ["src/**/*.ts", "../shared/**/*.ts"]`, `rootDir` the project's folder). Temporal's types come with the generated file.
+- **A monorepo's shared folder** (the demo's `projects/demo/shared/`): a `package.json` with `"type": "module"`; the frontend's `tsconfig.app.json` includes it (`"include": ["src/**/*.ts", "../shared/**/*.ts"]`, `rootDir` the project's folder). Temporal's types come with the generated file, from TypeScript itself: 6.0 or later.
 
 ## Values in JavaScript
 

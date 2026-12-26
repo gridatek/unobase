@@ -103,7 +103,7 @@ async function signup(at: RunningServer): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `${crypto.randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
-  return ((await response.json()) as { token: string }).token;
+  return response.headers.get('set-auth-token')!;
 }
 
 const request = (path: string, init: RequestInit = {}, at = server) =>

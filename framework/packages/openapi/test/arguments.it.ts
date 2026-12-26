@@ -98,7 +98,7 @@ before(async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `arguments-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
-  token = ((await signup.json()) as { token: string }).token;
+  token = signup.headers.get('set-auth-token')!;
 });
 
 after(async () => {

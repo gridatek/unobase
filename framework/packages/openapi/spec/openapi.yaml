@@ -981,7 +981,7 @@ components:
           required: [id, email, emailVerified, name]
         token:
           type: ['string', 'null']
-          description: The session's token. Null when `auth.require-verified-email` is true
+          description: The session's name, which opens nothing (the `set-auth-token` header does). Null when `auth.require-verified-email` is true
       required: [user, token]
 
     StoredFile:

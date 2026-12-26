@@ -225,7 +225,7 @@ export function frameworkTests(
     });
     assert.equal(signup.status, 200);
     assert.match(signup.headers.get('Set-Cookie') ?? '', /HttpOnly/);
-    token = (await json(signup)).token;
+    token = signup.headers.get('set-auth-token')!;
     assert.deepEqual(await json(await call('/custom/me')), { email });
     // The cookie works as well as the token.
     const cookie = signup.headers.get('Set-Cookie')!.split(';')[0]!;

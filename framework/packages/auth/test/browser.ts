@@ -57,8 +57,7 @@ export class Browser {
   async signUp(email: string, password: string): Promise<{ id: string; token: string }> {
     const answer = await this.post('/api/auth/sign-up/email', { email, password, name: '' });
     if (answer.status !== 200) throw new Error(`signup: ${answer.status} ${await answer.text()}`);
-    const { user, token } = await answer.json();
-    return { id: user.id, token };
+    return { id: (await answer.json()).user.id, token: answer.headers.get('set-auth-token')! };
   }
 
   /** A login with the test provider, as a page starts it (Better Auth's signIn.social). Answers where it comes back. */

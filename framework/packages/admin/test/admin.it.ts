@@ -91,8 +91,8 @@ async function signup(): Promise<{ id: string; email: string; token: string }> {
   const body = JSON.stringify({ email, password: 'correct-horse-battery', name: '' });
   const response = await call('/api/auth/sign-up/email', { method: 'POST', body }, null);
   assert.equal(response.status, 200);
-  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
-  return { id: user.id, email, token };
+  const { user } = (await response.json()) as { user: { id: string } };
+  return { id: user.id, email, token: response.headers.get('set-auth-token')! };
 }
 
 test('for a logged-in user with the admin role: in dev mode, from this machine, too', async () => {

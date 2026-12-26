@@ -44,8 +44,8 @@ async function signup(): Promise<User> {
     body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' }),
   });
   assert.equal(response.status, 200);
-  const body = (await response.json()) as { user: { id: string }; token: string };
-  return { id: body.user.id, token: body.token, cookie: response.headers.get('set-cookie')!.split(';')[0]! };
+  const { user } = (await response.json()) as { user: { id: string } };
+  return { id: user.id, token: response.headers.get('set-auth-token')!, cookie: response.headers.get('set-cookie')!.split(';')[0]! };
 }
 
 const sockets: Socket[] = [];

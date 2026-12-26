@@ -5,8 +5,9 @@
 // The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
 // TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
-// do. Columns without NOT NULL are typed `| null`.
+// do; one that may says it: @nullable in its comment. Columns without NOT NULL are typed `| null`.
 
+// Temporal's types: TypeScript 6.0 or later.
 /// <reference lib="esnext.temporal" />
 
 export interface ProfileTypeRow {
@@ -63,7 +64,7 @@ export interface DemoFunctions {
   /** Says hello. Callable without logging in. */
   hello: { args: { name?: string }; returns: string };
   /** The projects of the logged-in user, oldest first. */
-  list_my_projects: { args: {}; returns: ProjectRow[] };
+  list_my_projects: { args: {}; returns: ProjectRow[]; method: 'GET' | 'QUERY' | 'POST' };
   /** The logged-in user's profile (no picture until they set one). */
   my_profile: { args: {}; returns: ProfileTypeRow };
   /** Sets my profile picture: a public file I uploaded (file_id), or none (null). */

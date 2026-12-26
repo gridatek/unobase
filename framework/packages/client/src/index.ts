@@ -44,7 +44,7 @@ export interface StoredFile {
   createdAt: Temporal.Instant;
 }
 
-export interface UploadOptions {
+export interface UploadOptions extends CallOptions {
   /** The file name; required for a Blob that is not a File. */
   name?: string;
   /** Anyone can read it, without logging in (e.g. a profile picture). Default `false`. */
@@ -57,17 +57,22 @@ export interface UploadOptions {
  * ```ts
  * interface Functions {
  *   create_project: { args: { project_name: string }; returns: ProjectRow };
- *   list_my_projects: { args: {}; returns: ProjectRow[] };
+ *   list_my_projects: { args: {}; returns: ProjectRow[]; method: 'POST' | 'GET' };
  * }
- * const client = createClient<Functions>();
+ * const client = createClient<Functions>({ values });
  * ```
+ *
+ * `method`: those the function answers (`@method` in its SQL comment); none: POST.
  */
 export type RpcFunctions<F = Record<string, unknown>> = {
-  [K in keyof F]: { args: object; returns: unknown };
+  [K in keyof F]: { args: object; returns: unknown; method?: RpcMethod };
 };
 
+/** The methods a SQL function can answer. */
+export type RpcMethod = 'GET' | 'QUERY' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 /** Used when no function map is given: any name, any arguments, `unknown` result. */
-export type AnyRpcFunctions = Record<string, { args: object; returns: unknown }>;
+export type AnyRpcFunctions = Record<string, { args: object; returns: unknown; method: RpcMethod }>;
 
 /**
  * Describes the project's own endpoints (its backend's openapi.yaml, docs/database/openapi.md), to type `client.get/post/put/patch/
@@ -95,10 +100,22 @@ export type EndpointPath<E extends Endpoints<E>, M extends HttpMethod> = {
   [K in keyof E]: K extends `${M} ${string}` ? E[K]['path'] : never;
 }[keyof E];
 
-/** The endpoint with this method whose path type matches the path. */
-type EndpointFor<E extends Endpoints<E>, M extends HttpMethod, P extends string> = {
-  [K in keyof E]: K extends `${M} ${string}` ? (P extends E[K]['path'] ? E[K] : never) : never;
+/** The endpoints with this method whose path type matches the path. */
+type EndpointsFor<E extends Endpoints<E>, M extends HttpMethod, P extends string> = {
+  [K in keyof E]: K extends `${M} ${string}` ? (P extends E[K]['path'] ? K : never) : never;
 }[keyof E];
+
+/** The one of them whose path says the most: `/projects/{id}/members` matches `/projects/{id}` too, whose id is any text. */
+type EndpointFor<
+  E extends Endpoints<E>,
+  M extends HttpMethod,
+  P extends string,
+  K extends keyof E = EndpointsFor<E, M, P>,
+> = {
+  [One in K]: { [Other in K]: Other extends One ? never : E[Other]['path'] extends E[One]['path'] ? Other : never }[K] extends never
+    ? E[One]
+    : never;
+}[K];
 
 /** The result of an endpoint. */
 export type EndpointResult<E extends Endpoints<E>, M extends HttpMethod, P extends string> = EndpointFor<
@@ -111,12 +128,12 @@ export type EndpointResult<E extends Endpoints<E>, M extends HttpMethod, P exten
 type Unlisted<E extends Endpoints<E>, M extends HttpMethod, P extends string> =
   P extends EndpointPath<E, M> ? never : unknown;
 
-/** The body argument of an endpoint: none when it takes no body. */
+/** The body argument of an endpoint, none when it takes no body, and the call's options. */
 type EndpointBody<E extends Endpoints<E>, M extends HttpMethod, P extends string> = [
   EndpointFor<E, M, P>['body'],
 ] extends [never]
-  ? []
-  : [body: EndpointFor<E, M, P>['body']];
+  ? [body?: undefined, options?: CallOptions]
+  : [body: EndpointFor<E, M, P>['body'], options?: CallOptions];
 
 /**
  * - `cookie`, `token`: the backend's own sessions (default mode, docs/auth/authentication.md).
@@ -160,7 +177,7 @@ export interface ClientOptions {
    * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<backendUrl>/api/storage/public`.
    */
   storageUrl?: string;
-  /** Default: `cookie` in a browser, `token` elsewhere. `external` for a backend in external mode. */
+  /** Default: `cookie` in a browser (its workers too), `token` elsewhere. `external` for a backend in external mode. */
   auth?: AuthMode;
   /**
    * Initial session token (token mode), e.g. one saved from an earlier login. External mode: an access token got
@@ -197,7 +214,8 @@ const FRAMEWORK_VALUES: Values = {
 
 /**
  * An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. `constraint`: the name of the
- * SQL constraint that refused a value (a unique one: the value is taken), if one did.
+ * SQL constraint that refused a value (a unique one: the value is taken), if one did. Without an answer (no network, the
+ * backend is down), `fetch`'s own error: a TypeError.
  */
 export class UnobaseError extends Error {
   constructor(
@@ -211,17 +229,29 @@ export class UnobaseError extends Error {
   }
 }
 
-type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = object extends F[K]['args']
-  ? [args?: F[K]['args'], options?: RpcOptions]
-  : [args: F[K]['args'], options?: RpcOptions];
+/** The methods a function answers, as its map says. */
+type MethodsOf<F extends RpcFunctions<F>, K extends keyof F> = F[K] extends { method: infer M extends RpcMethod } ? M : 'POST';
+
+/** A function that doesn't answer POST, the default, is called with one of its methods. */
+type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = 'POST' extends MethodsOf<F, K>
+  ? object extends F[K]['args']
+    ? [args?: F[K]['args'], options?: RpcOptions<MethodsOf<F, K>>]
+    : [args: F[K]['args'], options?: RpcOptions<MethodsOf<F, K>>]
+  : [args: F[K]['args'], options: RpcOptions<MethodsOf<F, K>> & { method: MethodsOf<F, K> }];
+
+/** What any call takes. */
+export interface CallOptions {
+  /** Cancels the call, which then fails with an `AbortError`; a SQL function still running is stopped. */
+  signal?: AbortSignal | undefined;
+}
 
 /** How a function is called: its method, one the function answers (`@method` in its SQL comment; none: POST). */
-export interface RpcOptions {
+export interface RpcOptions<M extends RpcMethod = RpcMethod> extends CallOptions {
   /**
    * POST by default. GET sends the arguments in the query string (an array: its name repeated; an empty one, its name
    * with no value); the others, a JSON body.
    */
-  method?: 'GET' | 'QUERY' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  method?: M;
 }
 
 export type RequestBody = object | FormData | Blob | undefined;
@@ -230,8 +260,8 @@ export type RequestBody = object | FormData | Blob | undefined;
 interface Transport {
   /** Where public files are read from (ClientOptions.storageUrl). */
   readonly storageUrl: string;
-  request<T>(method: string, path: string, body?: RequestBody, shape?: ValueShape): Promise<T>;
-  send(method: string, path: string, body?: RequestBody): Promise<Response>;
+  request<T>(method: string, path: string, body?: RequestBody, options?: CallOptions): Promise<T>;
+  send(method: string, path: string, body?: RequestBody, options?: CallOptions): Promise<Response>;
 }
 
 /** External mode's login (docs/auth/external-auth.md): the backend's login server has the accounts. */
@@ -273,7 +303,7 @@ export class UnobaseClient<
   constructor(options: ClientOptions = {}) {
     this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
     this.storageUrl = (options.storageUrl || `${this.backendUrl}/api/storage/public`).replace(/\/+$/, '');
-    this.mode = options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
+    this.mode = options.auth ?? (inBrowser() ? 'cookie' : 'token');
     this.sessionToken = options.token ?? null;
     this.values = options.values;
     const f = options.fetch ?? globalThis.fetch;
@@ -311,14 +341,15 @@ export class UnobaseClient<
   }
 
   /**
-   * The current session token (token mode; always `null` in cookie mode), or external mode's access token.
+   * The current session token (token mode; always `null` in cookie mode), or external mode's access token. Token mode: one
+   * given here is as a login with it, `null` as a logout, for the realtime connections too; the other modes keep theirs.
    */
   get token(): string | null {
     return this.#external ? this.#external.token : this.sessionToken;
   }
 
   set token(value: string | null) {
-    this.sessionToken = value;
+    if (this.mode === 'token') this.setSession(value);
   }
 
   /** External mode's login (docs/auth/external-auth.md); null in the other modes, whose login is Better Auth's client's. */
@@ -331,7 +362,7 @@ export class UnobaseClient<
     return this.request<AuthConfig>('GET', '/api/auth/config');
   }
 
-  /** The session Better Auth's client last got: another one is another login. */
+  /** The session Better Auth's client last got or read: another one is another login. */
   #session: string | null = null;
 
   /**
@@ -354,8 +385,10 @@ export class UnobaseClient<
         customFetchImpl: this.fetchFn,
         credentials: this.#credentials,
         auth: { type: 'Bearer' as const, token: async () => (await this.bearer()) ?? undefined },
-        onSuccess: ({ request, response }: { request: { url: URL | string }; response: Response }): void => {
+        onSuccess: ({ request, response, data }: { request: { url: URL | string }; response: Response; data?: any }): void => {
           const path = new URL(request.url, 'http://localhost').pathname;
+          // Logged in before this page was loaded.
+          if (path.endsWith('/api/auth/get-session')) this.#session ??= sessionOf(data?.session?.token);
           if (path.endsWith('/api/auth/sign-out') || path.endsWith('/api/auth/delete-user')) this.setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
@@ -381,7 +414,8 @@ export class UnobaseClient<
     const method = options?.method ?? 'POST';
     // Its result's dates, bigint and numeric, as the generated map says.
     const shape = this.values?.functions[name];
-    if (method !== 'GET') return this.request<F[K]['returns']>(method, path, args ?? {}, shape);
+    const signal = options?.signal;
+    if (method !== 'GET') return this.request<F[K]['returns']>(method, path, args ?? {}, { signal, shape });
     // GET: the arguments in the query string, an array as its name repeated.
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(args ?? {})) {
@@ -391,17 +425,17 @@ export class UnobaseClient<
       for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(writeValue(item)));
     }
     const search = query.toString();
-    return this.request<F[K]['returns']>('GET', search ? `${path}?${search}` : path, undefined, shape);
+    return this.request<F[K]['returns']>('GET', search ? `${path}?${search}` : path, undefined, { signal, shape });
   }
 
   /**
    * GET on a backend path, e.g. a custom endpoint: `client.get('/api/project-stats')`. Typed by the endpoint map
    * (createClient<Functions, Endpoints>); any other path: `client.get<T>(path)`.
    */
-  get<P extends EndpointPath<E, 'GET'>>(path: P): Promise<EndpointResult<E, 'GET', P>>;
-  get<T = unknown, P extends string = string>(path: P & Unlisted<E, 'GET', P>): Promise<T>;
-  get(path: string): Promise<unknown> {
-    return this.request('GET', path);
+  get<P extends EndpointPath<E, 'GET'>>(path: P, options?: CallOptions): Promise<EndpointResult<E, 'GET', P>>;
+  get<T = unknown, const P extends string = string>(path: P & Unlisted<E, 'GET', P>, options?: CallOptions): Promise<T>;
+  get(path: string, options?: CallOptions): Promise<unknown> {
+    return this.request('GET', path, undefined, options);
   }
 
   /** POST on a backend path, e.g. a custom endpoint; typed like {@link get}. */
@@ -409,9 +443,13 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'POST', P>
   ): Promise<EndpointResult<E, 'POST', P>>;
-  post<T = unknown, P extends string = string>(path: P & Unlisted<E, 'POST', P>, body?: RequestBody): Promise<T>;
-  post(path: string, body?: unknown): Promise<unknown> {
-    return this.request('POST', path, body as RequestBody);
+  post<T = unknown, const P extends string = string>(
+    path: P & Unlisted<E, 'POST', P>,
+    body?: RequestBody,
+    options?: CallOptions,
+  ): Promise<T>;
+  post(path: string, body?: unknown, options?: CallOptions): Promise<unknown> {
+    return this.request('POST', path, body as RequestBody, options);
   }
 
   /** PUT on a backend path; typed like {@link get}. */
@@ -419,9 +457,13 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'PUT', P>
   ): Promise<EndpointResult<E, 'PUT', P>>;
-  put<T = unknown, P extends string = string>(path: P & Unlisted<E, 'PUT', P>, body?: RequestBody): Promise<T>;
-  put(path: string, body?: unknown): Promise<unknown> {
-    return this.request('PUT', path, body as RequestBody);
+  put<T = unknown, const P extends string = string>(
+    path: P & Unlisted<E, 'PUT', P>,
+    body?: RequestBody,
+    options?: CallOptions,
+  ): Promise<T>;
+  put(path: string, body?: unknown, options?: CallOptions): Promise<unknown> {
+    return this.request('PUT', path, body as RequestBody, options);
   }
 
   /** PATCH on a backend path; typed like {@link get}. */
@@ -429,9 +471,13 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'PATCH', P>
   ): Promise<EndpointResult<E, 'PATCH', P>>;
-  patch<T = unknown, P extends string = string>(path: P & Unlisted<E, 'PATCH', P>, body?: RequestBody): Promise<T>;
-  patch(path: string, body?: unknown): Promise<unknown> {
-    return this.request('PATCH', path, body as RequestBody);
+  patch<T = unknown, const P extends string = string>(
+    path: P & Unlisted<E, 'PATCH', P>,
+    body?: RequestBody,
+    options?: CallOptions,
+  ): Promise<T>;
+  patch(path: string, body?: unknown, options?: CallOptions): Promise<unknown> {
+    return this.request('PATCH', path, body as RequestBody, options);
   }
 
   /** DELETE on a backend path; typed like {@link get}. */
@@ -439,24 +485,49 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'DELETE', P>
   ): Promise<EndpointResult<E, 'DELETE', P>>;
-  delete<T = unknown, P extends string = string>(path: P & Unlisted<E, 'DELETE', P>, body?: RequestBody): Promise<T>;
-  delete(path: string, body?: unknown): Promise<unknown> {
-    return this.request('DELETE', path, body as RequestBody);
+  delete<T = unknown, const P extends string = string>(
+    path: P & Unlisted<E, 'DELETE', P>,
+    body?: RequestBody,
+    options?: CallOptions,
+  ): Promise<T>;
+  delete(path: string, body?: unknown, options?: CallOptions): Promise<unknown> {
+    return this.request('DELETE', path, body as RequestBody, options);
   }
 
   /**
    * Sends a request and parses the JSON answer (`undefined` for an empty answer, e.g. 204), its dates, bigint and
    * numeric read as `shape` says: by default the framework's endpoints', else the generated map's for this path.
    */
-  async request<T>(method: string, path: string, body?: RequestBody, shape?: ValueShape): Promise<T> {
-    const response = await this.send(method, path, body);
+  async request<T>(
+    method: string,
+    path: string,
+    body?: RequestBody,
+    { signal, shape }: CallOptions & { shape?: ValueShape | undefined } = {},
+  ): Promise<T> {
+    const response = await this.send(method, path, body, { signal });
     const text = await response.text();
     const found = shape ?? endpointShape(FRAMEWORK_VALUES, method, path) ?? endpointShape(this.values, method, path);
-    return readJson(text, found) as T;
+    try {
+      return readJson(text, found) as T;
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
+      const type = response.headers.get('Content-Type')?.split(';')[0] || 'something';
+      throw new UnobaseError(
+        response.status,
+        'not_json',
+        `${method} ${path} answered ${type}, not JSON: is it the backend that answers there (backendUrl, or the proxy of /api)? An answer that isn't JSON: client.send()`,
+      );
+    }
   }
 
   /** Sends a request and returns the raw response; throws {@link UnobaseError} if it is not 2xx. */
-  async send(method: string, path: string, body?: RequestBody, retried = false): Promise<Response> {
+  async send(
+    method: string,
+    path: string,
+    body?: RequestBody,
+    { signal }: CallOptions = {},
+    retried = false,
+  ): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     let payload: BodyInit | undefined;
     if (body instanceof FormData || body instanceof Blob) {
@@ -468,19 +539,21 @@ export class UnobaseClient<
     }
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
+    const session = this.#session;
 
     const response = await this.fetchFn(this.backendUrl + path, {
       method,
       headers,
       body: payload,
       credentials: this.#credentials,
+      signal: signal ?? null,
     });
-    // The backend refused the token (expired, or its session ended: docs/auth/authentication.md). /api/auth/* answers 401 for
-    // other reasons: not a refused token.
-    if (response.status === 401 && bearer && !path.startsWith('/api/auth/')) {
+    // The backend refused the token (expired, or its session ended: docs/auth/authentication.md), or answered as to a visitor
+    // who was logged in (cookie mode). /api/auth/* answers 401 for other reasons.
+    if (response.status === 401 && !path.startsWith('/api/auth/')) {
       if (this.#external) {
-        if (!retried && (await this.#external.refused(bearer))) return this.send(method, path, body, true);
-      } else if (this.sessionToken === bearer) {
+        if (bearer && !retried && (await this.#external.refused(bearer))) return this.send(method, path, body, { signal }, true);
+      } else if (this.mode === 'cookie' ? session && session === this.#session : bearer && bearer === this.sessionToken) {
         this.setSession(null);
         this.#ended();
       }
@@ -496,8 +569,8 @@ export class UnobaseClient<
    * device or, in external mode, on the login server or in another tab: docs/auth/external-auth.md), or the refresh was
    * refused. Show the login. Returns a remover.
    *
-   * Token and external modes; in cookie mode the backend can't tell a stale cookie from no login, so calls just
-   * answer as for a visitor.
+   * Cookie mode: for a user this client knows of, who logged in here or whose session Better Auth's client read
+   * (`getSession()`, `useSession()`). A `@public` function answers as to a visitor: no 401, nothing to tell.
    */
   onLoggedOut(handler: () => void): () => void {
     this.#loggedOutHandlers.add(handler);
@@ -518,8 +591,9 @@ export class UnobaseClient<
   private setSession(token: string | null): void {
     if (this.mode === 'token') this.sessionToken = token;
     // The same session given again (renewed, the name changed): the connections stay.
-    if (token !== null && token === this.#session) return;
-    this.#session = token;
+    const session = sessionOf(token);
+    if (session !== null && session === this.#session) return;
+    this.#session = session;
     this.realtime.sessionChanged(token !== null);
   }
 
@@ -564,12 +638,12 @@ export class StorageApi {
    * argument may be the name alone (required for a Blob that is not a File).
    */
   upload(file: Blob, options?: string | UploadOptions): Promise<StoredFile> {
-    const { name, public: isPublic } = typeof options === 'string' ? { name: options } : (options ?? {});
+    const { name, public: isPublic, signal }: UploadOptions = typeof options === 'string' ? { name: options } : (options ?? {});
     const form = new FormData();
     const fileName = name ?? (isNamed(file) ? file.name : 'file');
     form.append('file', file, fileName);
     if (isPublic) form.append('public', 'true');
-    return this.client.request<StoredFile>('POST', '/api/storage/files', form);
+    return this.client.request<StoredFile>('POST', '/api/storage/files', form, { signal });
   }
 
   /**
@@ -581,17 +655,17 @@ export class StorageApi {
   }
 
   /** My files, newest first. */
-  list(): Promise<StoredFile[]> {
-    return this.client.request<StoredFile[]>('GET', '/api/storage/files');
+  list(options?: CallOptions): Promise<StoredFile[]> {
+    return this.client.request<StoredFile[]>('GET', '/api/storage/files', undefined, options);
   }
 
   /** Downloads one of my files (public or not). */
-  async download(id: string): Promise<Blob> {
-    return (await this.client.send('GET', `/api/storage/files/${encodeURIComponent(id)}`)).blob();
+  async download(id: string, options?: CallOptions): Promise<Blob> {
+    return (await this.client.send('GET', `/api/storage/files/${encodeURIComponent(id)}`, undefined, options)).blob();
   }
 
-  delete(id: string): Promise<void> {
-    return this.client.request<void>('DELETE', `/api/storage/files/${encodeURIComponent(id)}`);
+  delete(id: string, options?: CallOptions): Promise<void> {
+    return this.client.request<void>('DELETE', `/api/storage/files/${encodeURIComponent(id)}`, undefined, options);
   }
 }
 
@@ -1273,17 +1347,18 @@ export interface FrontendConfig {
 }
 
 /**
- * Reads the frontend's `config.json` before the app starts, relative to the page's base URL:
- * `createClient({ backendUrl: (await loadConfig()).backendUrl })`. Each deployment writes its own file (a CI step, the
- * Docker image at startup, or by hand), so the same build works everywhere. No file (404, or the HTML page a static
- * host returns instead) means the defaults: the backend on the same origin.
+ * Reads the frontend's `config.json` before the app starts, at the site's root, or where the page's `<base href>` says the
+ * app is, whichever of its pages is opened: `createClient({ backendUrl: (await loadConfig()).backendUrl })`. An app in a
+ * folder without `<base>` gives its address: `loadConfig('/shop/config.json')`. Each deployment writes its own file (a CI
+ * step, the Docker image at startup, or by hand), so the same build works everywhere. No file (404, or the HTML page a
+ * static host returns instead) means the defaults: the backend on the same origin.
  */
 export async function loadConfig(
   url = 'config.json',
   fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
 ): Promise<FrontendConfig> {
-  const target = typeof document === 'undefined' ? url : new URL(url, document.baseURI).toString();
-  const response = await fetchFn(target, { cache: 'no-store' });
+  const base = globalThis.document?.querySelector('base[href]') ? document.baseURI : globalThis.location?.origin;
+  const response = await fetchFn(base ? new URL(url, base).toString() : url, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
     return { backendUrl: '', storageUrl: '', authClientId: '', devMode: false };
@@ -1331,6 +1406,12 @@ export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E exte
 ): UnobaseClient<F, E> {
   return new UnobaseClient<F, E>(options);
 }
+
+/** A page, or a web worker (which has no document): the browser keeps the cookies. */
+const inBrowser = (): boolean => typeof document !== 'undefined' || 'WorkerLocation' in globalThis;
+
+/** The session a token is for: it is `<session's name>.<signature>`, and `getSession()` gives the name alone. */
+const sessionOf = (token: string | null | undefined): string | null => token?.split('.')[0] ?? null;
 
 /** `ws(s)://<host>/api/realtime/socket` from the backend URL (same origin when it is empty). */
 function socketUrl(backendUrl: string): string {
