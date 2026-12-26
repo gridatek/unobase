@@ -19,14 +19,14 @@ RETURNS public.order_lines
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    order_id uuid;
+    placed public.orders;
     line public.order_lines;
 BEGIN
     INSERT INTO public.orders (user_id, product_id, quantity)
     VALUES (ub.user_id(), place_order.product_id, place_order.quantity)
-    RETURNING id INTO order_id;
-    SELECT * INTO line FROM public.order_lines l WHERE l.id = order_id;
-    PERFORM ub.send_email_to_user(ub.user_id(), 'Your order: ' || line.product_name,
+    RETURNING * INTO placed;
+    SELECT * INTO line FROM public.order_lines l WHERE l.id = placed.id;
+    PERFORM ub.send_email_to_user(placed.user_id, 'Your order: ' || line.product_name,
         format('Thank you! %s × %s, %s.%s €. We will tell you when it ships.', line.quantity, line.product_name,
                line.total_cents / 100, lpad((line.total_cents % 100)::text, 2, '0')));
     RETURN line;
