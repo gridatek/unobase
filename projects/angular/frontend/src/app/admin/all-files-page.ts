@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, resource } from '@angular/core';
+import { Component, linkedSignal, resource, signal } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -12,13 +12,15 @@ import {
 
 import { Problem } from '../layout/problem';
 import { size } from '../sizes';
-import { adminApi } from './admin-api';
+import { adminApi, latest } from './admin-api';
+import { Older, Search } from './list-parts';
 
-/** Everyone's newest 100 files: what the database knows of them, not what is in them. */
+/** Everyone's files: what the database knows of them, not what is in them. */
 @Component({
   selector: 'app-all-files-page',
   imports: [
     DatePipe,
+    Older,
     Problem,
     ScTable,
     ScTableBody,
@@ -27,11 +29,13 @@ import { adminApi } from './admin-api';
     ScTableHeader,
     ScTableHeaderCell,
     ScTableRow,
+    Search,
   ],
   template: `
     <h1 class="text-2xl font-semibold tracking-tight">All files</h1>
-    <app-problem [text]="files.error()?.message" />
-    @if (files.hasValue()) {
+    <app-search label="Search by owner's address" [(text)]="owner" />
+    <app-problem [text]="list.error()?.message" />
+    @if (found(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -44,7 +48,7 @@ import { adminApi } from './admin-api';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (file of files.value(); track file.id) {
+            @for (file of found.files; track file.id) {
               <tr scTableRow>
                 <td scTableCell>{{ file.name }}</td>
                 <td scTableCell>{{ file.contentType }}</td>
@@ -60,11 +64,19 @@ import { adminApi } from './admin-api';
           </tbody>
         </table>
       </div>
+      <app-older [(before)]="before" [older]="found.older" />
     }
   `,
   host: { class: 'contents' },
 })
 export class AllFilesPage {
-  protected readonly files = resource({ loader: () => adminApi.files() });
+  protected readonly owner = signal('');
+  /** The newest again with another search. */
+  protected readonly before = linkedSignal<string, string>({ source: this.owner, computation: () => '' });
+  protected readonly list = resource({
+    params: () => ({ owner: this.owner(), before: this.before() }),
+    loader: ({ params, abortSignal }) => adminApi.files(params, abortSignal),
+  });
+  protected readonly found = latest(this.list);
   protected readonly size = size;
 }

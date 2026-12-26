@@ -87,6 +87,20 @@ BEGIN
 END;
 $$;
 
+-- Whether this user is the only admin left: without them, nobody could give the role but from SQL. A banned admin doesn't
+-- count. The backend then refuses to take the role away, or to delete the account.
+CREATE OR REPLACE FUNCTION ub.is_last_admin(user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (SELECT 1 FROM ub.users u
+                   WHERE u.id = is_last_admin.user_id AND 'admin' = ANY (string_to_array(u.role, ',')))
+       AND NOT EXISTS (SELECT 1 FROM ub.users u
+                       WHERE u.id <> is_last_admin.user_id AND 'admin' = ANY (string_to_array(u.role, ','))
+                         AND NOT coalesce(u.banned AND coalesce(u.ban_expires > now(), true), false))
+$$;
+
 -- Takes a role away from a user (nothing if they don't have it). Like ub.grant_role, from SQL only.
 CREATE OR REPLACE FUNCTION ub.revoke_role(user_id uuid, role_name text)
 RETURNS void

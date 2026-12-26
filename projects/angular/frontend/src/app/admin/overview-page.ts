@@ -67,6 +67,6 @@ import { adminApi } from './admin-api';
   host: { class: 'contents' },
 })
 export class OverviewPage {
-  protected readonly overview = resource({ loader: () => adminApi.overview() });
+  protected readonly overview = resource({ loader: ({ abortSignal }) => adminApi.overview(abortSignal) });
   protected readonly size = size;
 }

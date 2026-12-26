@@ -64,17 +64,7 @@ export function requestContext(
     requireUser: () => requireUser(state),
     requireRole: (role) => requireRole(state, role),
     db: {
-      async transaction(work) {
-        try {
-          return await db.asUser(state.user?.id ?? null, work, { ...sqlOptions(state), ...limits });
-        } catch (error) {
-          // Stopped because nobody waits for the answer: not an error to look into.
-          if (limits.signal?.aborted && (error as { code?: unknown }).code === '57014') {
-            throw new ApiError(499, 'http_error', 'The caller left before the answer');
-          }
-          throw error;
-        }
-      },
+      transaction: (work) => db.asUser(state.user?.id ?? null, work, { ...sqlOptions(state), ...limits }),
     },
   };
 }

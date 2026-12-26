@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 
 import type { UnobaseConfig } from './config.ts';
+import { ApiError } from './errors.ts';
 
 /** The values a query takes and gives besides postgres.js' own (`TYPES`, docs/database/types.md). */
 type Types = {
@@ -56,7 +57,7 @@ export interface Db {
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
-  asSystem<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
+  asSystem<T>(work: (sql: TransactionSql) => Promise<T>, options?: Pick<AsUserOptions, 'signal' | 'timeoutSeconds'>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
   close(): Promise<void>;
 }
@@ -222,7 +223,14 @@ export function dbFor(sql: Sql): Db {
           await first?.(tx);
           return run(signal ? stoppedBy(signal, tx) : tx, caller, work);
         })
-        .signal(signal) as Promise<T>;
+        .signal(signal)
+        .catch((error: unknown) => {
+          // Stopped because nobody waits for the answer: not an error to look into.
+          if (signal?.aborted && (error as { code?: unknown }).code === '57014') {
+            throw new ApiError(499, 'http_error', 'The caller left before the answer');
+          }
+          throw error;
+        }) as Promise<T>;
     }
     if (open.caller !== caller) {
       const name = caller === SYSTEM ? 'asSystem' : 'a transaction as a user';
@@ -243,12 +251,14 @@ export function dbFor(sql: Sql): Db {
     return result;
   };
 
+  const limit = (seconds: number) => `SET LOCAL statement_timeout = '${Number(seconds)}s'`;
+
   return {
     sql,
     asUser: (userId, work, options = {}) => {
       const { twoFactor = false, roles = null, timeoutSeconds, signal } = options;
       const first = async (tx: TransactionSql) => {
-        await tx.unsafe(`SET LOCAL ROLE ub_caller${timeoutSeconds ? `; SET LOCAL statement_timeout = '${Number(timeoutSeconds)}s'` : ''}`);
+        await tx.unsafe(`SET LOCAL ROLE ub_caller${timeoutSeconds ? `; ${limit(timeoutSeconds)}` : ''}`);
         if (userId === null) return;
         await tx`SELECT set_config('app.user_id', ${userId}, true)`;
         if (twoFactor) await tx`SELECT set_config('app.two_factor', 'true', true)`;
@@ -256,7 +266,8 @@ export function dbFor(sql: Sql): Db {
       };
       return transaction(JSON.stringify([userId, twoFactor, roles]), work, first, signal);
     },
-    asSystem: (work) => transaction(SYSTEM, work),
+    asSystem: (work, { timeoutSeconds, signal } = {}) =>
+      transaction(SYSTEM, work, timeoutSeconds ? (tx) => tx.unsafe(limit(timeoutSeconds)) : undefined, signal),
     close: () => sql.end({ timeout: 5 }),
   };
 }

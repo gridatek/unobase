@@ -4,6 +4,28 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### The admin: many rows, and mistakes that are said
+
+**What changes for your admin pages:**
+
+- **`GET /api/admin/jobs` and `/api/admin/files` answer `{ jobs, older }` and `{ files, older }`,** 100 at a time: pass `older` as `before` for the next ones. `to` searches the emails of an address, `owner` the files of one.
+- **A job comes without its `payload`,** which may be large, or private. An email's recipient and subject are in `email`.
+- **`POST /api/admin/jobs/retry`** runs all the failed jobs, or emails, again.
+- **`POST /api/admin/users/{id}/roles`** answers the user's roles, `{ roles }`, not a 204. When they come from the login server's tokens, it is refused (409): it did nothing.
+- **The last admin stays one:** taking the role away or deleting the account is refused, from the app. SQL still does it.
+- **Sort the users by `email`,** not `createdAt`: users imported together were on two pages, or on none.
+
+**Fixed:**
+
+- The admin's queries stop when the page is left, or after `backend.function-timeout-seconds`: a dozen that waited blocked the whole app.
+- A list of users that can't be read is an error. It said that there are none.
+- Banning someone logged in more than 100 times closes all their open pages at once.
+- Logging out while acting as a user ends the admin's own session too.
+- Acting as a banned user, and running again a job whose unique key already waits, say why they are refused.
+- `projects/angular`: a refusal or a lost connection is always shown, a session that ended leads to the login, one's own admin role is asked first, and a user's panel stays open while the list moves.
+
+`unobase.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
+
 ### Your own routes: Hono, Express, Fastify and NestJS
 
 **What changes for a project:**

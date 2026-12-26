@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, resource, signal } from '@angular/core';
+import { Component, linkedSignal, resource, signal } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -12,15 +12,18 @@ import {
 
 import { Problem } from '../layout/problem';
 import { adminApi, latest } from './admin-api';
-import { JobState, StatusFilter } from './job-parts';
+import { JobState, RetryAll, StatusFilter } from './job-parts';
+import { Older } from './list-parts';
 
-/** The newest 100 background jobs, and those that run by themselves (docs/features/jobs.md). */
+/** The background jobs, and those that run by themselves (docs/features/jobs.md). */
 @Component({
   selector: 'app-jobs-page',
   imports: [
     DatePipe,
     JobState,
+    Older,
     Problem,
+    RetryAll,
     ScTable,
     ScTableBody,
     ScTableCell,
@@ -31,12 +34,15 @@ import { JobState, StatusFilter } from './job-parts';
     StatusFilter,
   ],
   template: `
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold tracking-tight">Jobs</h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="me-auto text-2xl font-semibold tracking-tight">Jobs</h1>
+      @if (status() === 'failed' && list.hasValue() && list.value().jobs.length) {
+        <app-retry-all description="Each starts again, now, with all its tries." [action]="retryAll" (done)="list.reload()" />
+      }
       <app-status-filter [(status)]="status" />
     </div>
     <app-problem [text]="list.error()?.message" />
-    @if (jobs(); as jobs) {
+    @if (found(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -47,7 +53,7 @@ import { JobState, StatusFilter } from './job-parts';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (job of jobs; track job.id) {
+            @for (job of found.jobs; track job.id) {
               <tr scTableRow>
                 <td scTableCell>
                   <code>{{ job.kind }}</code>
@@ -63,6 +69,7 @@ import { JobState, StatusFilter } from './job-parts';
           </tbody>
         </table>
       </div>
+      <app-older [(before)]="before" [older]="found.older" />
     }
     <h2 class="text-lg font-semibold">Schedules</h2>
     <app-problem [text]="schedules.error()?.message" />
@@ -103,7 +110,13 @@ import { JobState, StatusFilter } from './job-parts';
 })
 export class JobsPage {
   protected readonly status = signal('');
-  protected readonly list = resource({ params: () => this.status(), loader: ({ params }) => adminApi.jobs(params) });
-  protected readonly jobs = latest(this.list);
-  protected readonly schedules = resource({ loader: () => adminApi.schedules() });
+  /** The newest again with another filter. */
+  protected readonly before = linkedSignal<string, string>({ source: this.status, computation: () => '' });
+  protected readonly list = resource({
+    params: () => ({ status: this.status(), before: this.before() }),
+    loader: ({ params, abortSignal }) => adminApi.jobs(params, abortSignal),
+  });
+  protected readonly found = latest(this.list);
+  protected readonly retryAll = adminApi.retryJobs;
+  protected readonly schedules = resource({ loader: ({ abortSignal }) => adminApi.schedules(abortSignal) });
 }

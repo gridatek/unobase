@@ -7,7 +7,12 @@ export function admin(): Feature {
   return {
     name: 'admin',
     routes({ app, config, db }) {
-      adminRoutes(app, { db, project: config.db.name, tokenRoles: Boolean(config.auth.external?.rolesClaim) });
+      adminRoutes(app, {
+        db,
+        project: config.db.name,
+        tokenRoles: Boolean(config.auth.external?.rolesClaim),
+        timeoutSeconds: config.functionTimeoutSeconds,
+      });
     },
   };
 }

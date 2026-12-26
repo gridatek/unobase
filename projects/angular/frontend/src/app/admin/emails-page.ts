@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, resource, signal } from '@angular/core';
+import { Component, linkedSignal, resource, signal } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -12,15 +12,18 @@ import {
 
 import { Problem } from '../layout/problem';
 import { adminApi, latest } from './admin-api';
-import { JobState, StatusFilter } from './job-parts';
+import { JobState, RetryAll, StatusFilter } from './job-parts';
+import { Older, Search } from './list-parts';
 
-/** The newest 100 emails: each is a job (docs/features/email.md). */
+/** The emails: each is a job (docs/features/email.md). */
 @Component({
   selector: 'app-emails-page',
   imports: [
     DatePipe,
     JobState,
+    Older,
     Problem,
+    RetryAll,
     ScTable,
     ScTableBody,
     ScTableCell,
@@ -28,15 +31,24 @@ import { JobState, StatusFilter } from './job-parts';
     ScTableHeader,
     ScTableHeaderCell,
     ScTableRow,
+    Search,
     StatusFilter,
   ],
   template: `
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold tracking-tight">Emails</h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="me-auto text-2xl font-semibold tracking-tight">Emails</h1>
+      @if (status() === 'failed' && list.hasValue() && list.value().jobs.length) {
+        <app-retry-all
+          description="{{ to() ? 'Those to ' + to() : 'All of them' }}, but those whose link or code is over."
+          [action]="retryAll"
+          (done)="list.reload()"
+        />
+      }
       <app-status-filter [(status)]="status" />
     </div>
+    <app-search label="Search by address" [(text)]="to" />
     <app-problem [text]="list.error()?.message" />
-    @if (emails(); as emails) {
+    @if (found(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -48,12 +60,12 @@ import { JobState, StatusFilter } from './job-parts';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (email of emails; track email.id) {
+            @for (job of found.jobs; track job.id) {
               <tr scTableRow>
-                <td scTableCell>{{ email.payload.to }}</td>
-                <td scTableCell>{{ email.payload.subject }}</td>
-                <td scTableCell><app-job-state [job]="email" (retried)="list.reload()" /></td>
-                <td scTableCell>{{ email.createdAt | date: 'medium' }}</td>
+                <td scTableCell>{{ job.email.to }}</td>
+                <td scTableCell>{{ job.email.subject }}</td>
+                <td scTableCell><app-job-state [job]="job" (retried)="list.reload()" /></td>
+                <td scTableCell>{{ job.createdAt | date: 'medium' }}</td>
               </tr>
             } @empty {
               <tr scTableRow>
@@ -63,12 +75,23 @@ import { JobState, StatusFilter } from './job-parts';
           </tbody>
         </table>
       </div>
+      <app-older [(before)]="before" [older]="found.older" />
     }
   `,
   host: { class: 'contents' },
 })
 export class EmailsPage {
   protected readonly status = signal('');
-  protected readonly list = resource({ params: () => this.status(), loader: ({ params }) => adminApi.emails(params) });
-  protected readonly emails = latest(this.list);
+  protected readonly to = signal('');
+  /** The newest again with another filter. */
+  protected readonly before = linkedSignal<unknown, string>({
+    source: () => [this.status(), this.to()],
+    computation: () => '',
+  });
+  protected readonly list = resource({
+    params: () => ({ status: this.status(), to: this.to(), before: this.before() }),
+    loader: ({ params, abortSignal }) => adminApi.emails(params, abortSignal),
+  });
+  protected readonly found = latest(this.list);
+  protected readonly retryAll = () => adminApi.retryEmails(this.to());
 }

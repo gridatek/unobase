@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { type CanActivateFn, Router } from '@angular/router';
 
-import { authClient } from './clients';
+import { authClient, onRefused } from './clients';
 
 /** Who is logged in. Read before the app's first page (app.config.ts), then after each login and logout. */
 @Injectable({ providedIn: 'root' })
@@ -14,9 +14,26 @@ export class Session {
   readonly isAdmin = computed(() => (this.user()?.role ?? '').split(',').includes('admin'));
   /** An admin acts as this user (docs/features/admin.md). */
   readonly impersonated = computed(() => !!this.current()?.session.impersonatedBy);
+  private readonly router = inject(Router);
+  private checking = false;
+
+  constructor() {
+    onRefused(() => void this.check());
+  }
 
   async load(): Promise<void> {
-    this.current.set((await authClient.getSession()).data);
+    const { data, error } = await authClient.getSession();
+    // Not reached: nobody is logged out for that.
+    if (!error) this.current.set(data);
+  }
+
+  /** A call was refused: a wrong code, or the session ended elsewhere (logged out, banned, too old). Then the login, and back. */
+  private async check(): Promise<void> {
+    if (!this.user() || this.checking) return;
+    this.checking = true;
+    await this.load();
+    this.checking = false;
+    if (!this.user()) await this.router.navigate(['/login'], { queryParams: { returnTo: this.router.url } });
   }
 
   async logOut(): Promise<void> {
