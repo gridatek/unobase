@@ -141,7 +141,7 @@ export class HomePage {
     },
     {
       title: 'Realtime',
-      text: 'Notify a customer when an order ships. Send from SQL or from your backend, and open rooms for a chat, a game or shared cursors.',
+      text: 'Notify a customer when an order ships. Send from SQL or from your backend, and open channels for a chat, a game or shared cursors.',
       icon: 'activity',
       link: { label: 'Send live updates', href: docs('features/realtime') },
     },

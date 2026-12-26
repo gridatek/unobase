@@ -118,7 +118,7 @@ test('the second step passed on the same session: the connection refused until t
     },
   });
   const errors: string[] = [];
-  client.room('room:lobby').onError((error) => errors.push(error.code));
+  client.channel('room:lobby').onError((error) => errors.push(error.code));
   await wait(20);
   assert.deepEqual([client.realtime.connected, sockets], [false, 1]);
   // None that says "logged out".

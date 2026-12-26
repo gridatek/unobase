@@ -1,5 +1,5 @@
 /**
- * Rooms (docs/features/realtime.md) on real servers, PostgreSQL migrated by Flyway with the demo's db/ folder: login (token
+ * Channels (docs/features/realtime.md) on real servers, PostgreSQL migrated by Flyway with the demo's db/ folder: login (token
  * message, cookie from the app's own origin), who may join, what an app or the backend sends to the others, on two
  * instances, errors, limits, logout, who is there. What is saved: saved.it.ts. Needs Docker.
  */
@@ -37,7 +37,7 @@ after(async () => {
 const signup = () => signupOn(server);
 const connect = (user: User, channels: string[] = [], on: RunningServer = server) => connectTo(user, channels, on);
 
-test('what an app sends reaches the others in the room, not the sender', async () => {
+test('what an app sends reaches the others in the channel, not the sender', async () => {
   const alice = await signup();
   const bob = await signup();
   const a = await connect(alice, ['room:lobby']);
@@ -285,7 +285,7 @@ test('ub.broadcast: to everyone in the channel, on every instance, once each, an
   assert.deepEqual(await mine.next(), { type: 'message', channel: 'user', event: 'hello', payload: {}, from: null });
 });
 
-test('onMessage: what an app sends goes to the project, as the user, and the room gets what it broadcasts', async () => {
+test('onMessage: what an app sends goes to the project, as the user, and the channel gets what it broadcasts', async () => {
   const alice = await signup();
   const channel = 'room:game';
   const seen: unknown[] = [];
@@ -461,7 +461,7 @@ test('logout closes the sockets of that session with 4401', async () => {
   assert.equal((await a.closed).code, 4401);
 });
 
-test('more than 30 messages in a second: the rest is dropped, with rate_limited and its room', async () => {
+test('more than 30 messages in a second: the rest is dropped, with rate_limited and its channel', async () => {
   const a = await connect(await signup(), ['room:lobby']);
   await new Promise((r) => setTimeout(r, 1100)); // a new one-second window: the auth message counted in the last
   for (let i = 0; i < 35; i++) a.send({ type: 'ping' });
@@ -475,7 +475,7 @@ test('more than 30 messages in a second: the rest is dropped, with rate_limited 
   assert.deepEqual(limited, { type: 'error', code: 'rate_limited', channel: 'room:lobby', ref: '30' });
 });
 
-test('an app back in 20 rooms at once, with its state in each: none is dropped, they take their turn', async () => {
+test('an app back in 20 channels at once, with its state in each: none is dropped, they take their turn', async () => {
   await allowRooms();
   const a = await connect(await signup());
   const rooms = Array.from({ length: 20 }, room);
@@ -653,7 +653,7 @@ test('presence: members not refreshed for a while are removed and announced; liv
 
 test("presence: ub.realtime_presence_state, run as the user, checks the state: it may change or refuse it", async () => {
   await allowRooms();
-  // A hook for these rooms only: `agent` is the user's role, not what the app says; `refuse` is refused (null).
+  // A hook for these channels only: `agent` is the user's role, not what the app says; `refuse` is refused (null).
   await database.owner.unsafe(`
     CREATE FUNCTION ub.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
     LANGUAGE sql STABLE AS $$

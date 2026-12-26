@@ -1,5 +1,5 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
-import type { Room } from '@unobase/client';
+import type { Channel } from '@unobase/client';
 import { toDataURL } from 'qrcode';
 
 import {
@@ -129,7 +129,7 @@ export class App implements OnInit {
   protected readonly lobbyHere = signal<string[]>([]);
 
   private listening = false;
-  private lobbyRoom: Room | null = null;
+  private lobbyChannel: Channel | null = null;
 
   async ngOnInit(): Promise<void> {
     // Back from a provider with an error (/login?error=…): shown once loaded, the address bar goes back to /.
@@ -466,7 +466,7 @@ export class App implements OnInit {
   protected deleteAccount(): Promise<void> {
     if (!confirm('Delete your account and everything in it? This cannot be undone.')) return Promise.resolve();
     return this.run(async () => {
-      this.lobbyRoom?.untrack();
+      this.lobbyChannel?.untrack();
       await answer(this.auth.deleteUser(this.currentPassword()));
       this.forget();
       this.notice.set('Your account is deleted.');
@@ -476,7 +476,7 @@ export class App implements OnInit {
   protected logout(): Promise<void> {
     return this.run(async () => {
       // Out of the lobby's members (the next login may be someone else).
-      this.lobbyRoom?.untrack();
+      this.lobbyChannel?.untrack();
       if (this.client.external) await this.client.external.logout();
       // Of this app only: without it, the browser goes on to log out of the login provider too, when it has a page for it.
       else await answer(this.auth.signOut({ disableRedirect: true }));
@@ -561,7 +561,7 @@ export class App implements OnInit {
     this.password.set('');
     this.listen();
     const user = this.user();
-    if (user) this.lobbyRoom?.track({ name: user.email });
+    if (user) this.lobbyChannel?.track({ name: user.email });
     await this.loadData();
   }
 
@@ -575,7 +575,7 @@ export class App implements OnInit {
     const reload = () => {
       if (this.user()) void this.run(() => this.loadProjects());
     };
-    const mine = this.client.room('user');
+    const mine = this.client.channel('user');
     mine.on('project_created', reload);
     mine.on('project_deleted', reload);
     // Something was possibly missed (away too long): reload everything.
@@ -583,13 +583,13 @@ export class App implements OnInit {
       if (this.user()) void this.run(() => this.loadData());
     });
 
-    // The lobby: a room for every logged-in user. Messages are not saved: you see those sent while you are here.
-    this.lobbyRoom = this.client.room('room:lobby');
-    this.lobbyRoom.on<LobbyMessage>('message', (message) => {
+    // The lobby: a channel for every logged-in user. Messages are not saved: you see those sent while you are here.
+    this.lobbyChannel = this.client.channel('room:lobby');
+    this.lobbyChannel.on<LobbyMessage>('message', (message) => {
       this.lobby.update((messages) => [...messages, message].slice(-50));
     });
     // Each tab shows its user's email; a user with two tabs is shown once.
-    this.lobbyRoom.onMembers<{ name: string }>((members) => {
+    this.lobbyChannel.onMembers<{ name: string }>((members) => {
       this.lobbyHere.set([...new Set(members.map((m) => m.state.name))].sort());
     });
   }
@@ -597,10 +597,10 @@ export class App implements OnInit {
   protected sendToLobby(): void {
     const text = this.lobbyMessage().trim();
     const user = this.user();
-    if (!text || !user || !this.lobbyRoom) return;
+    if (!text || !user || !this.lobbyChannel) return;
     const message: LobbyMessage = { name: user.email, text };
     // The others receive it; the sender doesn't get its own message back, so it is shown here.
-    if (this.lobbyRoom.send('message', message)) {
+    if (this.lobbyChannel.send('message', message)) {
       this.lobby.update((messages) => [...messages, message].slice(-50));
       this.lobbyMessage.set('');
     } else {

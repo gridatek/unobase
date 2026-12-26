@@ -215,7 +215,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
 ```
 
 - **`--wait`** waits for the image's health check: a backend that refuses to start, for example because a secret its settings name isn't set, fails the job, and its log says why. The version before it is stopped by then: go back to it (below), or correct and deploy again.
-- **A few seconds without a backend** while the container restarts: apps reconnect by themselves, and get what was saved for their rooms meanwhile ([realtime.md](../features/realtime.md)).
+- **A few seconds without a backend** while the container restarts: apps reconnect by themselves, and get what was saved for their channels meanwhile ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 
 ## 6. Check

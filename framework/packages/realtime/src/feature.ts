@@ -1,14 +1,14 @@
 import type { Feature } from '@unobase/core';
 import { checkOptions } from '@unobase/core/internal';
 
-import { Rooms } from './rooms.ts';
+import { Connections } from './connections.ts';
 import { ChannelRules, type RealtimeOptions } from './rules.ts';
 import { SavedMessages } from './saved.ts';
 
 declare module '@unobase/core' {
   interface FeatureContext {
-    /** The rooms of this instance (the realtime feature). */
-    realtime?: Rooms;
+    /** The apps' connections to this instance (the realtime feature). */
+    realtime?: Connections;
   }
 }
 
@@ -16,7 +16,7 @@ declare module '@unobase/core' {
 const RECHECK_CHANNEL = 'unobase_realtime_recheck';
 
 /**
- * The realtime feature (docs/features/realtime.md): rooms, over one WebSocket for each app, with the project's rules for
+ * The realtime feature (docs/features/realtime.md): channels, over one WebSocket for each app, with the project's rules for
  * them.
  */
 export function realtime(options: RealtimeOptions = {}): Feature {
@@ -30,10 +30,10 @@ export function realtime(options: RealtimeOptions = {}): Feature {
       // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       saved = new SavedMessages(db, { retentionHours: config.realtime.retentionHours });
-      const rooms = new Rooms(db, sessions, config, new ChannelRules(backend, options), saved);
-      sessionEvents.onLogout((key) => rooms.closeSession(key));
-      sessionEvents.onEnded(() => void rooms.recheckAll());
-      backend.realtime = rooms;
+      const connections = new Connections(db, sessions, config, new ChannelRules(backend, options), saved);
+      sessionEvents.onLogout((key) => connections.closeSession(key));
+      sessionEvents.onEnded(() => void connections.recheckAll());
+      backend.realtime = connections;
     },
     async start({ db, realtime }) {
       await saved.start();

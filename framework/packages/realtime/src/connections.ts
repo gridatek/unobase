@@ -42,7 +42,7 @@ const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 /** Time to say goodbye, when the backend stops: an app that is asleep would hold it up. */
 const GOODBYE_MS = 1000;
 
-export interface RoomsTiming {
+export interface ConnectionsTiming {
   /** Time to log in with an `auth` message. */
   authMs?: number;
   /** A connection that sent nothing for this long is closed (clients ping every 25 seconds). */
@@ -132,11 +132,11 @@ class Connection {
 }
 
 /**
- * The rooms of this backend instance, docs/features/realtime.md: each app's one connection, a WebSocket, and the channels
+ * The connections of this backend instance, docs/features/realtime.md: each app's one connection, a WebSocket, and the channels
  * it joined. What an app or `ub.broadcast()` sends isn't saved: it goes right away to this instance's connections, and to
  * the other instances through NOTIFY. What `ub.publish()` saved comes from {@link SavedMessages}.
  */
-export class Rooms {
+export class Connections {
   readonly #db: Db;
   readonly #sessions: Sessions;
   readonly #config: UnobaseConfig;
@@ -160,7 +160,7 @@ export class Rooms {
     config: UnobaseConfig,
     rules: ChannelRules,
     saved: SavedMessages,
-    timing: RoomsTiming = {},
+    timing: ConnectionsTiming = {},
   ) {
     this.#db = db;
     this.#sessions = sessions;

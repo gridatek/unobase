@@ -1,6 +1,6 @@
 # @unobase/realtime
 
-Rooms: an app gets what your backend and the others send, and sees who is there, over one WebSocket. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+Channels: an app gets what your backend and the others send, and sees who is there, over one WebSocket. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createServer } from 'node:http';
@@ -14,7 +14,7 @@ const app = new Hono();
 const ub = await mountUnobase(app, {
   features: [
     auth(),
-    // Who may enter a room. Or in SQL: the function ub.realtime_authorize.
+    // Who may join a channel. Or in SQL: the function ub.realtime_authorize.
     realtime({ authorize: (channel, ub) => channel === 'agents' && ub.hasRole('agent') }),
   ],
 });

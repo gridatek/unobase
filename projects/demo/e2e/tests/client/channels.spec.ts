@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
-import { createClient, type MembersChange, type Room, type RoomMessage, UnobaseClient, type UnobaseError, type WebSocketFactory } from '@unobase/client';
+import { createClient, type MembersChange, type Channel, type ChannelMessage, UnobaseClient, type UnobaseError, type WebSocketFactory } from '@unobase/client';
 
 import type { Database } from '../../../shared/types';
 import { authClient, baseURL, loginWith, signupWith } from '../helpers';
 
 /**
- * Rooms with the TypeScript client (client.room, docs/features/realtime.md) against the real backend, in Node (token mode):
- * one connection for every room, what is saved and what isn't, coming back after a drop, who is there, errors, logout.
+ * Channels with the TypeScript client (client.channel, docs/features/realtime.md) against the real backend, in Node (token mode):
+ * one connection for every channel, what is saved and what isn't, coming back after a drop, who is there, errors, logout.
  */
 
 const clients: UnobaseClient<Database>[] = [];
@@ -40,21 +40,21 @@ const userId = async (client: UnobaseClient<Database>): Promise<string> =>
 /** An event name of this test only: room:lobby is shared by the tests running in parallel. */
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
-const joined = (room: Room) => new Promise<void>((resolve) => room.onJoined(resolve));
+const joined = (channel: Channel) => new Promise<void>((resolve) => channel.onJoined(resolve));
 
-/** The names of what a room gets from now on. */
-function eventsOf(room: Room): string[] {
+/** The names of what a channel gets from now on. */
+function eventsOf(channel: Channel): string[] {
   const events: string[] = [];
-  room.on('*', (_payload, { event }) => events.push(event));
+  channel.on('*', (_payload, { event }) => events.push(event));
   return events;
 }
 
-test('one connection for every room, with what is saved and what is not', async () => {
+test('one connection for every channel, with what is saved and what is not', async () => {
   const client = await loggedIn();
   const project = await client.rpc('create_project', { project_name: 'Watched' });
-  const mine = client.room('user');
-  const watched = client.room(`project:${project.id}`);
-  const lobby = client.room('room:lobby');
+  const mine = client.channel('user');
+  const watched = client.channel(`project:${project.id}`);
+  const lobby = client.channel('room:lobby');
   const received: unknown[] = [];
   mine.on<{ id: string }>('project_deleted', ({ id }, { from }) => received.push([id, from]));
   mine.on('project_created', () => received.push('not this one'));
@@ -63,25 +63,25 @@ test('one connection for every room, with what is saved and what is not', async 
   expect([client.sockets.length, client.realtime.connected, mine.joined]).toEqual([1, true, true]);
 
   await client.rpc('delete_project', { project_id: project.id });
-  // From the backend, to the rooms it named.
+  // From the backend, to the channels it named.
   await expect.poll(() => received).toEqual([[project.id, null]]);
   await expect.poll(() => events).toEqual(['project_deleted']);
 
   // From another app, not saved, on the same connection.
   const theme = unique('theme');
-  const message = new Promise<RoomMessage>((resolve) => mine.on(theme, (_payload, m) => resolve(m)));
+  const message = new Promise<ChannelMessage>((resolve) => mine.on(theme, (_payload, m) => resolve(m)));
   const phone = await loggedIn((await authClient(client).getSession()).data!.user.email);
-  const onPhone = phone.room('user');
+  const onPhone = phone.channel('user');
   await joined(onPhone);
   expect(onPhone.send(theme, { dark: true })).toBe(true);
   expect(await message).toEqual({ event: theme, payload: { dark: true }, from: await userId(client) });
   expect(client.sockets.length).toBe(1);
 });
 
-test('what an app sends reaches the others in the room, not itself', async () => {
+test('what an app sends reaches the others in the channel, not itself', async () => {
   const event = unique('message');
   const [alice, bob] = [await loggedIn(), await loggedIn()];
-  const [a, b] = [alice.room('room:lobby'), bob.room('room:lobby')];
+  const [a, b] = [alice.channel('room:lobby'), bob.channel('room:lobby')];
   const received: unknown[] = [];
   a.on(event, () => received.push('its own'));
   b.on(event, (payload, { from }) => received.push([payload, from]));
@@ -96,26 +96,26 @@ test('what an app sends reaches the others in the room, not itself', async () =>
 
 test('after a drop, it comes back by itself: what was saved meanwhile arrives, once', async () => {
   const client = await loggedIn();
-  const room = client.room('user');
+  const channel = client.channel('user');
   const payloads: unknown[] = [];
-  room.on('project_created', (payload) => payloads.push(payload));
+  channel.on('project_created', (payload) => payloads.push(payload));
   let missed = false;
-  room.onResync(() => (missed = true));
-  await joined(room);
+  channel.onResync(() => (missed = true));
+  await joined(channel);
   const first = await client.rpc('create_project', { project_name: 'Before' });
   await expect.poll(() => payloads.length).toBe(1);
 
   client.sockets[0]!.close(4000, 'test: dropped');
   const second = await client.rpc('create_project', { project_name: 'While away' });
   await expect.poll(() => payloads, { timeout: 8000 }).toEqual([{ id: first.id }, { id: second.id }]);
-  await expect.poll(() => room.joined).toBe(true);
+  await expect.poll(() => channel.joined).toBe(true);
   expect([client.sockets.length, missed]).toEqual([2, false]);
 });
 
-test('a room refused: channel_forbidden (403), for this room only', async () => {
+test('a channel refused: channel_forbidden (403), for this channel only', async () => {
   const client = await loggedIn();
-  const refused = client.room('room:general');
-  const lobby = client.room('room:lobby');
+  const refused = client.channel('room:general');
+  const lobby = client.channel('room:lobby');
   const errors: UnobaseError[] = [];
   refused.onError((e) => errors.push(e));
   lobby.onError((e) => errors.push(e));
@@ -124,9 +124,9 @@ test('a room refused: channel_forbidden (403), for this room only', async () => 
   expect([refused.joined, refused.send('x')]).toEqual([false, false]);
 });
 
-test('two parts of an app in the same room: one leaves, the other stays; the last one closes the connection', async () => {
+test('two parts of an app in the same channel: one leaves, the other stays; the last one closes the connection', async () => {
   const client = await loggedIn();
-  const [list, badge] = [client.room('user'), client.room('user')];
+  const [list, badge] = [client.channel('user'), client.channel('user')];
   const [inList, inBadge] = [eventsOf(list), eventsOf(badge)];
   await Promise.all([joined(list), joined(badge)]);
 
@@ -135,8 +135,8 @@ test('two parts of an app in the same room: one leaves, the other stays; the las
   await client.rpc('create_project', { project_name: 'Live' });
   await expect.poll(() => inBadge).toEqual(['project_created']);
   expect(inList).toEqual([]);
-  // One that comes later is told too that the room is joined.
-  const late = client.room('user');
+  // One that comes later is told too that the channel is joined.
+  const late = client.channel('user');
   await joined(late);
 
   badge.leave();
@@ -149,9 +149,9 @@ test('members: who is there, with what they show; me; and who left', async () =>
   // room:lobby is shared with tests running in parallel: look only at this test's members.
   const [alice, bob] = [await loggedIn(), await loggedIn()];
   const ids = [await userId(alice), await userId(bob)];
-  const [a, b] = [alice.room('room:lobby'), bob.room('room:lobby')];
-  const seen = (room: Room) =>
-    room.members
+  const [a, b] = [alice.channel('room:lobby'), bob.channel('room:lobby')];
+  const seen = (channel: Channel) =>
+    channel.members
       .filter((m) => ids.includes(m.user))
       .map((m) => [m.user === ids[0] ? 'alice' : 'bob', m.me, m.state])
       .sort();
@@ -170,27 +170,27 @@ test('members: who is there, with what they show; me; and who left', async () =>
   expect(b.members).toEqual([]);
 
   // Shown again after a drop, once.
-  const viewer = bob.room('room:lobby');
+  const viewer = bob.channel('room:lobby');
   await expect.poll(() => seen(viewer)).toEqual([['alice', false, { name: 'Alice' }]]);
   alice.sockets.at(-1)!.close(4000, 'test: dropped');
   await expect.poll(() => seen(viewer)).toEqual([]);
   await expect.poll(() => seen(viewer), { timeout: 8000 }).toEqual([['alice', false, { name: 'Alice' }]]);
 });
 
-test('logout closes the connection; logging in again opens it, for the same rooms', async () => {
+test('logout closes the connection; logging in again opens it, for the same channels', async () => {
   const client = await loggedIn();
   const { email } = (await authClient(client).getSession()).data!.user;
-  const room = client.room('user');
-  const events = eventsOf(room);
-  await joined(room);
+  const channel = client.channel('user');
+  const events = eventsOf(channel);
+  await joined(channel);
 
   await authClient(client).signOut();
-  expect([client.realtime.connected, room.joined]).toEqual([false, false]);
+  expect([client.realtime.connected, channel.joined]).toEqual([false, false]);
 
   const other = await loggedIn(email);
   await other.rpc('create_project', { project_name: 'Logged out' });
   await loginWith(client, email);
-  await expect.poll(() => room.joined).toBe(true);
+  await expect.poll(() => channel.joined).toBe(true);
   // From this login on: not what came before it.
   await other.rpc('delete_project', { project_id: (await other.rpc('list_my_projects', {}))[0]!.id });
   await expect.poll(() => events).toEqual(['project_deleted']);

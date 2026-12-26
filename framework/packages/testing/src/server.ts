@@ -15,7 +15,7 @@ import { email, type Mailer } from '@unobase/email';
 import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { type JobWorker, jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
-import { realtime, type Rooms } from '@unobase/realtime';
+import { realtime, type Connections } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
 import type { Feature, FeatureContext, Unobase, UnobaseOptions } from '@unobase/core';
@@ -56,7 +56,7 @@ export async function listenHttp(
 
 export interface RunningServer extends FeatureContext, TestServer {
   storage: FileStore;
-  realtime: Rooms;
+  realtime: Connections;
   jobs: JobWorker;
   email: Mailer;
 }

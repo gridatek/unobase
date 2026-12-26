@@ -38,7 +38,7 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/api/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/api/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
-| `@unobase/realtime` | Rooms: messages and who is there, over a WebSocket ([realtime.md](../features/realtime.md)) | `ws` |
+| `@unobase/realtime` | Channels: messages and who is there, over a WebSocket ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/api/openapi.json`, `/api/docs` ([openapi.md](../database/openapi.md)) | `yaml`, `ajv` |

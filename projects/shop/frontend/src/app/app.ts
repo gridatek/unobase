@@ -1,5 +1,5 @@
 import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { type Room, UnobaseError } from '@unobase/client';
+import { type Channel, UnobaseError } from '@unobase/client';
 
 import { Api, OrderLine, Product, User } from './api';
 
@@ -16,7 +16,7 @@ const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 })
 export class App implements OnInit, OnDestroy {
   private readonly client = inject(Api).client;
-  private mine: Room | null = null;
+  private mine: Channel | null = null;
 
   protected readonly statuses = STATUSES;
   protected readonly user = signal<User | null>(null);
@@ -126,7 +126,7 @@ export class App implements OnInit, OnDestroy {
     await this.loadOrders();
     // An admin changed an order's status: shown at once (docs/features/realtime.md).
     this.mine?.leave();
-    this.mine = this.client.room('user');
+    this.mine = this.client.channel('user');
     this.mine.on('order_status', () => void this.run(() => this.loadOrders()));
   }
 

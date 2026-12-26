@@ -9,7 +9,7 @@ import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import type { FoundSession } from '@unobase/core/internal';
 import WebSocket from 'ws';
 
-import { Rooms } from '../src/rooms.ts';
+import { Connections } from '../src/connections.ts';
 import type { ChannelRules } from '../src/rules.ts';
 import type { SavedMessages } from '../src/saved.ts';
 
@@ -25,9 +25,9 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
   const COUNT = 4000;
   let found!: (session: FoundSession) => void;
   const session = new Promise<FoundSession>((resolve) => (found = resolve));
-  const hub = new Rooms({} as Db, { session: () => session }, CONFIG, NO_RULES, NO_MESSAGES);
+  const connections = new Connections({} as Db, { session: () => session }, CONFIG, NO_RULES, NO_MESSAGES);
   const server = createServer().listen(0);
-  hub.attach(server);
+  connections.attach(server);
   let connection!: Socket;
   server.on('connection', (socket) => (connection = socket));
   await once(server, 'listening');
@@ -49,7 +49,7 @@ test("a socket whose messages wait (a slow database) isn't read further: the res
     assert.deepEqual([answers, ws.readyState], [COUNT + 1, WebSocket.OPEN]);
   } finally {
     ws.terminate();
-    await hub.stop();
+    await connections.stop();
     server.close();
   }
 });
@@ -67,9 +67,9 @@ test('a round of checks at a time, when one lasts longer than the time between t
     checks++;
     return FOUND;
   };
-  const hub = new Rooms(NO_DB, { session }, CONFIG, NO_RULES, NO_MESSAGES, { checkMs: 20 });
+  const connections = new Connections(NO_DB, { session }, CONFIG, NO_RULES, NO_MESSAGES, { checkMs: 20 });
   const server = createServer().listen(0);
-  hub.attach(server);
+  connections.attach(server);
   await once(server, 'listening');
   const ws = new WebSocket(`ws://localhost:${(server.address() as AddressInfo).port}/api/realtime/socket`);
   try {
@@ -77,28 +77,28 @@ test('a round of checks at a time, when one lasts longer than the time between t
     ws.send(JSON.stringify({ type: 'auth', token: 'token' }));
     await once(ws, 'message');
     slow = true;
-    await hub.start();
+    await connections.start();
     await wait(600);
     assert.ok(checks >= 3, `${checks} checks`);
     assert.equal(most, 1);
   } finally {
     ws.terminate();
-    await hub.stop();
+    await connections.stop();
     server.close();
   }
 });
 
 test("an app that doesn't answer (a phone asleep) doesn't hold up the backend's stop", { timeout: 10_000 }, async () => {
-  const rooms = new Rooms(NO_DB, { session: async () => FOUND }, CONFIG, NO_RULES, NO_MESSAGES);
+  const connections = new Connections(NO_DB, { session: async () => FOUND }, CONFIG, NO_RULES, NO_MESSAGES);
   const server = createServer().listen(0);
-  rooms.attach(server);
+  connections.attach(server);
   await once(server, 'listening');
   const ws = new WebSocket(`ws://localhost:${(server.address() as AddressInfo).port}/api/realtime/socket`);
   try {
     await once(ws, 'open');
     ws.pause();
     const start = Date.now();
-    await rooms.stop();
+    await connections.stop();
     assert.ok(Date.now() - start < 5000, `${Date.now() - start} ms`);
   } finally {
     ws.terminate();

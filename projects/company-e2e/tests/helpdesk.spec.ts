@@ -28,7 +28,7 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await listed.getByRole('button').click();
   await expect(agent.getByTestId('message-body')).toHaveText(['My order never arrived.']);
 
-  // The ticket's room: each sees the other, and the agent typing.
+  // The ticket's channel: each sees the other, and the agent typing.
   await expect(agent.getByTestId('here')).toHaveText('Here now: the customer');
   await expect(customer.getByTestId('here')).toHaveText('Here now: an agent');
   await agent.getByTestId('reply-body').pressSequentially('Sorry');
@@ -36,7 +36,7 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await agent.getByTestId('reply-body').fill('Sorry about that: it ships today.');
   await agent.getByTestId('send-reply').click();
 
-  // The message, at once on the customer's page (sent to the ticket's room).
+  // The message, at once on the customer's page (sent to the ticket's channel).
   await expect(customer.getByTestId('message-body')).toHaveText([
     'My order never arrived.',
     'Sorry about that: it ships today.',

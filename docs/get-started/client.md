@@ -211,29 +211,29 @@ The type is your word: nothing checks that the route answers it. In a monorepo, 
 
 ## Realtime
 
-The app enters a room: it receives what your backend sends there, sends to the others, and sees who is there ([realtime.md](../features/realtime.md)):
+The app joins a channel: it receives what your backend sends there, sends to the others, and sees who is there ([realtime.md](../features/realtime.md)):
 
 ```ts
-const room = client.room('room:lobby');
+const channel = client.channel('room:lobby');
 
-room.on('message', ({ text }: { text: string }, { from }) => show(text, from));
-room.send('message', { text: 'Hello' }); // to the others, or to your backend's onMessage
+channel.on('message', ({ text }: { text: string }, { from }) => show(text, from));
+channel.send('message', { text: 'Hello' }); // to the others, or to your backend's onMessage
 
-room.track({ name: 'Ada' });             // show me to the others
-room.onMembers((members) => showOnline(members.map((m) => m.state)));
+channel.track({ name: 'Ada' });             // show me to the others
+channel.onMembers((members) => showOnline(members.map((m) => m.state)));
 
-room.leave();
+channel.leave();
 ```
 
-`user` is the logged-in user's own room, on all their devices. Every other one needs [your rule](../features/realtime.md#channels).
+`user` is the logged-in user's own channel, on all their devices. Every other one needs [your rule](../features/realtime.md#channels).
 
 ```ts
-const mine = client.room('user');
+const mine = client.channel('user');
 mine.on('project_created', () => reload());
 mine.onResync(() => reload()); // away too long: something may be missing
 ```
 
-One connection for all the rooms. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login.
+One connection for all the channels. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login.
 
 ## In the workspace
 

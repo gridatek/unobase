@@ -126,7 +126,7 @@ export interface ClientOptions {
   redirectUri?: string;
   /** Custom `fetch` implementation. Default: the global `fetch`. */
   fetch?: typeof fetch;
-  /** WebSocket implementation for the rooms. Default: the global `WebSocket` (browsers, Node 22+). */
+  /** WebSocket implementation for the channels. Default: the global `WebSocket` (browsers, Node 22+). */
   WebSocket?: WebSocketFactory;
 }
 
@@ -193,7 +193,7 @@ export interface ExternalLogin {
 
 export class UnobaseClient<D = AnyDatabase> implements Transport {
   readonly storage: StorageApi;
-  /** The connection of the rooms ({@link UnobaseClient.room}): whether it is open, and closing it. */
+  /** The connection of the channels ({@link UnobaseClient.channel}): whether it is open, and closing it. */
   readonly realtime: Realtime;
 
   readonly backendUrl: string;
@@ -239,18 +239,18 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
   }
 
   /**
-   * Enters a room (docs/features/realtime.md): it gets what your backend and the other apps in it send, with
-   * `room.on(event, handler)`. Every room of a client is on one connection, opened with the first one.
+   * Joins a channel (docs/features/realtime.md): it gets what your backend and the other apps in it send, with
+   * `channel.on(event, handler)`. Every channel of a client is on one connection, opened with the first one.
    *
    * ```ts
-   * const room = client.room('room:42');
-   * room.on('move', ({ x, y }, { from }) => draw(from, x, y));
-   * room.send('move', { x: 3, y: 5 });
-   * room.leave();
+   * const channel = client.channel('room:42');
+   * channel.on('move', ({ x, y }, { from }) => draw(from, x, y));
+   * channel.send('move', { x: 3, y: 5 });
+   * channel.leave();
    * ```
    */
-  room(name: string): Room {
-    return this.realtime.room(name);
+  channel(name: string): Channel {
+    return this.realtime.channel(name);
   }
 
   /**
@@ -512,18 +512,18 @@ export class StorageApi {
   }
 }
 
-/** What a room gets, from your backend or from another app. */
-export interface RoomMessage<P = unknown> {
+/** What a channel gets, from your backend or from another app. */
+export interface ChannelMessage<P = unknown> {
   event: string;
   payload: P;
   /** The user whose app sent it. Null: your backend (`ub.publish()`, `ub.broadcast()`), which no app can pretend to be. */
   from: string | null;
 }
 
-export type RoomHandler<P = unknown> = (payload: P, message: RoomMessage<P>) => void;
+export type ChannelHandler<P = unknown> = (payload: P, message: ChannelMessage<P>) => void;
 
-/** Someone in a room (docs/features/realtime.md, "Who is there"): an app that showed itself with {@link Room.track}. */
-export interface RoomMember<S = unknown> {
+/** Who is in a channel (docs/features/realtime.md, "Who is there"): an app that showed itself with {@link Channel.track}. */
+export interface ChannelMember<S = unknown> {
   /** Its connection's id: a user with two devices is two members. */
   key: string;
   /** The user's id. */
@@ -535,11 +535,11 @@ export interface RoomMember<S = unknown> {
 
 /** Who came or has a new state (`joins`), and who left, with their last state. */
 export interface MembersChange<S = unknown> {
-  joins: RoomMember<S>[];
-  leaves: RoomMember<S>[];
+  joins: ChannelMember<S>[];
+  leaves: ChannelMember<S>[];
 }
 
-export type MembersHandler<S = unknown> = (members: RoomMember<S>[], change: MembersChange<S>) => void;
+export type MembersHandler<S = unknown> = (members: ChannelMember<S>[], change: MembersChange<S>) => void;
 
 /** The minimal WebSocket the client needs: the browser's, Node's global one, or any compatible implementation. */
 export interface WebSocketLike {
@@ -554,7 +554,7 @@ export interface WebSocketLike {
 
 export type WebSocketFactory = new (url: string) => WebSocketLike;
 
-/** What the rooms need from the client. */
+/** What the channels need from the client. */
 interface SocketTransport {
   /** Opens `/api/realtime/socket`. */
   createSocket(): WebSocketLike;
@@ -562,7 +562,7 @@ interface SocketTransport {
   token(): Promise<string | null>;
 }
 
-/** A room the backend failed to open is asked again after this. */
+/** A channel the backend failed to open is asked again after this. */
 const JOIN_RETRY_MS = 5_000;
 
 const ERROR_STATUS: Record<string, number> = {
@@ -574,9 +574,9 @@ const ERROR_STATUS: Record<string, number> = {
   internal_error: 500,
 };
 
-/** What a room's handlers are called for. */
-interface RoomHandlers {
-  message: Set<{ event: string; handler: RoomHandler<any> }>;
+/** What a channel's handlers are called for. */
+interface ChannelHandlers {
+  message: Set<{ event: string; handler: ChannelHandler<any> }>;
   joined: Set<() => void>;
   resync: Set<() => void>;
   members: Set<MembersHandler<any>>;
@@ -590,60 +590,60 @@ function add<H>(handlers: Set<H>, handler: H): () => void {
 }
 
 /**
- * A room (docs/features/realtime.md), from {@link UnobaseClient.room}. It is joined as soon as the backend answers, and
- * again after a lost connection: what your backend saved for the room meanwhile (`ub.publish()`) then arrives.
+ * A channel (docs/features/realtime.md), from {@link UnobaseClient.channel}. It is joined as soon as the backend answers, and
+ * again after a lost connection: what your backend saved for the channel meanwhile (`ub.publish()`) then arrives.
  *
- * Each part of an app that needs a room asks for its own: they share it, and leave it one by one.
+ * Each part of an app that needs a channel asks for its own: they share it, and leave it one by one.
  */
-export class Room {
+export class Channel {
   readonly name: string;
-  readonly #channel: Channel;
+  readonly #shared: Shared;
   readonly #realtime: Realtime;
   #left = false;
   /** @internal */
-  readonly handlers: RoomHandlers = { message: new Set(), joined: new Set(), resync: new Set(), members: new Set(), error: new Set() };
+  readonly handlers: ChannelHandlers = { message: new Set(), joined: new Set(), resync: new Set(), members: new Set(), error: new Set() };
 
   /** @internal */
-  constructor(channel: Channel, realtime: Realtime) {
-    this.name = channel.name;
-    this.#channel = channel;
+  constructor(shared: Shared, realtime: Realtime) {
+    this.name = shared.name;
+    this.#shared = shared;
     this.#realtime = realtime;
   }
 
-  /** In the room now: false until the backend answers, and while the connection is lost. */
+  /** In the channel now: false until the backend answers, and while the connection is lost. */
   get joined(): boolean {
-    return !this.#left && this.#channel.state === 'joined';
+    return !this.#left && this.#shared.state === 'joined';
   }
 
-  /** Calls `handler` with what is sent to the room as `event` (`'*'`: everything). Returns a function that removes it. */
-  on<P = unknown>(event: string, handler: RoomHandler<P>): () => void {
+  /** Calls `handler` with what is sent to the channel as `event` (`'*'`: everything). Returns a function that removes it. */
+  on<P = unknown>(event: string, handler: ChannelHandler<P>): () => void {
     return add(this.handlers.message, { event, handler });
   }
 
   /**
-   * Sends to everyone else in the room (also the user's other devices), or to your backend's `onMessage` if it has one. It
+   * Sends to everyone else in the channel (also the user's other devices), or to your backend's `onMessage` if it has one. It
    * isn't saved. Returns false when it couldn't be sent: not joined yet, or the connection is lost.
    */
   send(event: string, payload: unknown = {}): boolean {
     return this.joined && this.#realtime.send({ type: 'send', channel: this.name, event, payload });
   }
 
-  /** Shows this app to the others in the room, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave}. */
+  /** Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave}. */
   track(state: unknown = {}): void {
     if (this.#left) return;
-    this.#channel.states.delete(this);
-    this.#channel.states.set(this, state);
-    this.#realtime.show(this.#channel);
+    this.#shared.states.delete(this);
+    this.#shared.states.set(this, state);
+    this.#realtime.show(this.#shared);
   }
 
   /** Doesn't show this app anymore. */
   untrack(): void {
-    if (this.#channel.states.delete(this)) this.#realtime.show(this.#channel);
+    if (this.#shared.states.delete(this)) this.#realtime.show(this.#shared);
   }
 
-  /** Who is in the room now: the apps that showed themselves ({@link track}). Empty while not joined. */
-  get members(): RoomMember[] {
-    return this.joined ? [...this.#channel.members.values()] : [];
+  /** Who is in the channel now: the apps that showed themselves ({@link track}). Empty while not joined. */
+  get members(): ChannelMember[] {
+    return this.joined ? [...this.#shared.members.values()] : [];
   }
 
   /** Calls `handler` with the members, after each change. */
@@ -651,7 +651,7 @@ export class Room {
     return add(this.handlers.members, handler);
   }
 
-  /** Calls `handler` once in the room (now, if it is already), and again each time after a lost connection. */
+  /** Calls `handler` once in the channel (now, if it is already), and again each time after a lost connection. */
   onJoined(handler: () => void): () => void {
     if (this.joined) queueMicrotask(() => this.joined && this.handlers.joined.has(handler) && callHandlers([handler]));
     return add(this.handlers.joined, handler);
@@ -663,61 +663,61 @@ export class Room {
   }
 
   /**
-   * The room's errors. It isn't joined, and won't be by itself: `channel_forbidden` (403), `unauthorized` (401, until the
+   * The channel's errors. It isn't joined, and won't be by itself: `channel_forbidden` (403), `unauthorized` (401, until the
    * next login). Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), and those of your `onMessage`.
    */
   onError(handler: (error: UnobaseError) => void): () => void {
     return add(this.handlers.error, handler);
   }
 
-  /** Leaves the room. The connection closes with the last one. */
+  /** Leaves the channel. The connection closes with the last one. */
   leave(): void {
     if (this.#left) return;
     this.untrack();
     this.#left = true;
-    this.#realtime.leave(this, this.#channel);
+    this.#realtime.leave(this, this.#shared);
   }
 }
 
-/** A room as the connection has it: joined once, whatever the number of {@link Room}s the app asked for. */
-class Channel {
+/** A channel as the connection has it: joined once, whatever the number of {@link Channel}s the app asked for. */
+class Shared {
   readonly name: string;
-  readonly rooms = new Set<Room>();
-  /** `away`: not asked on this connection. `refused`: not asked again until `room()` is called again, or a login. */
+  readonly channels = new Set<Channel>();
+  /** `away`: not asked on this connection. `refused`: not asked again until `channel()` is called again, or a login. */
   state: 'away' | 'joining' | 'joined' | 'refused' = 'away';
-  /** Its last join's `ref`: the answer to one before (left, then entered again) isn't its answer. */
+  /** Its last join's `ref`: the answer to one before (left, then joined again) isn't its answer. */
   ref = '';
   /** Of the last saved message received: what came after it arrives when it is joined again. */
   position: string | undefined;
-  readonly members = new Map<string, RoomMember>();
-  /** What each room gave to `track()`: the last one is shown. */
-  readonly states = new Map<Room, unknown>();
+  readonly members = new Map<string, ChannelMember>();
+  /** What each channel gave to `track()`: the last one is shown. */
+  readonly states = new Map<Channel, unknown>();
 
   constructor(name: string) {
     this.name = name;
   }
 
-  receive(message: RoomMessage): void {
-    for (const { handlers } of [...this.rooms]) {
+  receive(message: ChannelMessage): void {
+    for (const { handlers } of [...this.channels]) {
       const listening = [...handlers.message].filter(({ event }) => event === '*' || event === message.event);
       callHandlers(listening.map(({ handler }) => handler), message.payload, message);
     }
   }
 
   tell(what: 'joined' | 'resync'): void {
-    for (const { handlers } of [...this.rooms]) callHandlers(handlers[what]);
+    for (const { handlers } of [...this.channels]) callHandlers(handlers[what]);
   }
 
   fail(error: UnobaseError): void {
-    for (const { handlers } of [...this.rooms]) callHandlers(handlers.error, error);
+    for (const { handlers } of [...this.channels]) callHandlers(handlers.error, error);
   }
 
   /** Applies who left (by key), then who came or has a new state. */
-  change(joins: RoomMember[], leaves: string[]): void {
+  change(joins: ChannelMember[], leaves: string[]): void {
     const left = leaves.flatMap((key) => this.members.get(key) ?? []);
     for (const { key } of left) this.members.delete(key);
     for (const member of joins) this.members.set(member.key, member);
-    for (const room of [...this.rooms]) callHandlers(room.handlers.members, room.members, { joins, leaves: left });
+    for (const channel of [...this.channels]) callHandlers(channel.handlers.members, channel.members, { joins, leaves: left });
   }
 
   /** Not in it anymore: nobody to see. */
@@ -728,12 +728,12 @@ class Channel {
 }
 
 /**
- * The one connection of a client, a WebSocket, for all its rooms: opened with the first one, closed with the last. It
+ * The one connection of a client, a WebSocket, for all its channels: opened with the first one, closed with the last. It
  * follows the login, and comes back by itself after a drop.
  */
 export class Realtime {
   readonly #transport: SocketTransport;
-  readonly #channels = new Map<string, Channel>();
+  readonly #channels = new Map<string, Shared>();
   #ws: WebSocketLike | null = null;
   #ready = false;
   /** This connection's id: its key among the members. */
@@ -756,38 +756,38 @@ export class Realtime {
     return this.#ready;
   }
 
-  /** Leaves every room, and closes the connection: a program in Node can end. */
+  /** Leaves every channel, and closes the connection: a program in Node can end. */
   close(): void {
-    for (const channel of this.#channels.values()) for (const room of [...channel.rooms]) room.leave();
+    for (const shared of this.#channels.values()) for (const channel of [...shared.channels]) channel.leave();
     this.#channels.clear();
     this.#disconnect();
   }
 
   /** @internal */
-  room(name: string): Room {
-    let channel = this.#channels.get(name);
-    if (!channel) this.#channels.set(name, (channel = new Channel(name)));
-    const room = new Room(channel, this);
-    channel.rooms.add(room);
-    if (channel.state === 'refused') channel.state = 'away';
+  channel(name: string): Channel {
+    let shared = this.#channels.get(name);
+    if (!shared) this.#channels.set(name, (shared = new Shared(name)));
+    const channel = new Channel(shared, this);
+    shared.channels.add(channel);
+    if (shared.state === 'refused') shared.state = 'away';
     if (this.#ready) {
-      if (channel.state === 'away') this.#join(channel);
+      if (shared.state === 'away') this.#join(shared);
     } else if (!this.#ws && !this.#retryTimer) {
       this.#refused = false;
       this.#connect();
     }
-    return room;
+    return channel;
   }
 
   /** @internal */
-  leave(room: Room, channel: Channel): void {
-    channel.rooms.delete(room);
-    // Once the app has done its work: a part of it that leaves, and another that enters, keep the room and the connection.
+  leave(channel: Channel, shared: Shared): void {
+    shared.channels.delete(channel);
+    // Once the app has done its work: a part of it that leaves, and another that joins, keep the channel and the connection.
     queueMicrotask(() => {
-      if (channel.rooms.size > 0 || this.#channels.get(channel.name) !== channel) return;
-      this.#channels.delete(channel.name);
+      if (shared.channels.size > 0 || this.#channels.get(shared.name) !== shared) return;
+      this.#channels.delete(shared.name);
       if (this.#channels.size === 0) this.#disconnect();
-      else if (channel.state !== 'away') this.send({ type: 'leave', channel: channel.name });
+      else if (shared.state !== 'away') this.send({ type: 'leave', channel: shared.name });
     });
   }
 
@@ -799,12 +799,12 @@ export class Realtime {
   }
 
   /** @internal Shows the others the last state given to `track()`, or nothing anymore. */
-  show({ name, state, states }: Channel): void {
+  show({ name, state, states }: Shared): void {
     if (state !== 'joined') return;
     this.send(states.size > 0 ? { type: 'track', channel: name, state: [...states.values()].at(-1) } : { type: 'untrack', channel: name });
   }
 
-  /** @internal The same user's new access token (external mode): the connection stays open, with its rooms. */
+  /** @internal The same user's new access token (external mode): the connection stays open, with its channels. */
   tokenChanged(token: string): void {
     if (this.#refused) this.reopen();
     else this.send({ type: 'auth', token });
@@ -820,18 +820,18 @@ export class Realtime {
   /** @internal After a login or a logout. */
   sessionChanged(loggedIn: boolean): void {
     this.#disconnect();
-    for (const channel of this.#channels.values()) {
-      channel.state = 'away'; // maybe another user, whom the backend lets in
-      channel.position = undefined; // and from now, not from where the other one was
+    for (const shared of this.#channels.values()) {
+      shared.state = 'away'; // maybe another user, whom the backend lets in
+      shared.position = undefined; // and from now, not from where the other one was
     }
     this.#refused = true;
     if (loggedIn) this.reopen();
   }
 
-  #join(channel: Channel): void {
-    channel.state = 'joining';
-    channel.ref = String(++this.#refs);
-    this.send({ type: 'join', channel: channel.name, position: channel.position, ref: channel.ref });
+  #join(shared: Shared): void {
+    shared.state = 'joining';
+    shared.ref = String(++this.#refs);
+    this.send({ type: 'join', channel: shared.name, position: shared.position, ref: shared.ref });
   }
 
   #connect(): void {
@@ -867,7 +867,7 @@ export class Realtime {
         event.code === 4401
           ? new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in')
           : new UnobaseError(403, 'two_factor_required', event.reason);
-      for (const channel of [...this.#channels.values()]) channel.fail(error);
+      for (const shared of [...this.#channels.values()]) shared.fail(error);
     };
     ws.onerror = () => undefined; // followed by onclose
   }
@@ -877,41 +877,41 @@ export class Realtime {
       this.#ready = true;
       this.#connection = message['connection'];
       this.#retryMs = 1000;
-      for (const channel of this.#channels.values()) if (channel.state === 'away') this.#join(channel);
+      for (const shared of this.#channels.values()) if (shared.state === 'away') this.#join(shared);
       return;
     }
     if (message['type'] === 'error') {
       this.#failed(message);
       return;
     }
-    const channel = this.#channels.get(message['channel']);
-    if (!channel) return;
-    const members = (list: Omit<RoomMember, 'me'>[]) => list.map((m) => ({ ...m, me: m.key === this.#connection }));
+    const shared = this.#channels.get(message['channel']);
+    if (!shared) return;
+    const members = (list: Omit<ChannelMember, 'me'>[]) => list.map((m) => ({ ...m, me: m.key === this.#connection }));
     switch (message['type']) {
       case 'message': {
         const { event, payload, from, position } = message;
-        if (position) channel.position = position;
-        channel.receive({ event, payload, from });
+        if (position) shared.position = position;
+        shared.receive({ event, payload, from });
         break;
       }
       case 'joined': {
-        const answer = channel.state === 'joining' && message['ref'] === channel.ref;
+        const answer = shared.state === 'joining' && message['ref'] === shared.ref;
         // Without having asked: the backend had missed changes, and sends the members anew.
-        if (!answer && channel.state !== 'joined') return;
-        channel.state = 'joined';
+        if (!answer && shared.state !== 'joined') return;
+        shared.state = 'joined';
         const joins = members(message['presence']);
         const here = new Set(joins.map(({ key }) => key));
-        channel.change(joins, [...channel.members.keys()].filter((key) => !here.has(key)));
+        shared.change(joins, [...shared.members.keys()].filter((key) => !here.has(key)));
         if (!answer) return;
-        channel.position = message['position'];
-        if (channel.states.size > 0) this.show(channel);
-        if (message['resync']) channel.tell('resync');
-        channel.tell('joined');
+        shared.position = message['position'];
+        if (shared.states.size > 0) this.show(shared);
+        if (message['resync']) shared.tell('resync');
+        shared.tell('joined');
         break;
       }
       case 'presence':
         // Before `joined`, which brings the members: nothing.
-        if (channel.state === 'joined') channel.change(members(message['joins']), message['leaves'].map((m: { key: string }) => m.key));
+        if (shared.state === 'joined') shared.change(members(message['joins']), message['leaves'].map((m: { key: string }) => m.key));
         break;
     }
   }
@@ -920,21 +920,21 @@ export class Realtime {
     if (code === 'unauthorized') return; // the connection closes, and says so
     const error = new UnobaseError(ERROR_STATUS[code] ?? 400, code, message);
     if (ref === undefined) {
-      const channel = this.#channels.get(name);
-      if (code === 'channel_forbidden') channel?.out('refused'); // not anymore
-      channel?.fail(error);
+      const shared = this.#channels.get(name);
+      if (code === 'channel_forbidden') shared?.out('refused'); // not anymore
+      shared?.fail(error);
       return;
     }
-    // The answer to a join: of a room since left, there is nobody to tell.
-    const channel = [...this.#channels.values()].find((c) => c.state === 'joining' && c.ref === ref);
-    if (!channel) return;
-    channel.state = code === 'internal_error' ? 'away' : 'refused';
-    if (channel.state === 'away') {
+    // The answer to a join: of a channel since left, there is nobody to tell.
+    const shared = [...this.#channels.values()].find((c) => c.state === 'joining' && c.ref === ref);
+    if (!shared) return;
+    shared.state = code === 'internal_error' ? 'away' : 'refused';
+    if (shared.state === 'away') {
       setTimeout(() => {
-        if (this.#ready && channel.state === 'away' && channel.rooms.size > 0) this.#join(channel);
+        if (this.#ready && shared.state === 'away' && shared.channels.size > 0) this.#join(shared);
       }, JOIN_RETRY_MS);
     }
-    channel.fail(error);
+    shared.fail(error);
   }
 
   /** A ping every 25 seconds; nothing received within 10 seconds means the connection is dead: reconnect. */
@@ -955,7 +955,7 @@ export class Realtime {
     clearInterval(this.#pingTimer);
     clearTimeout(this.#silenceTimer);
     this.#silenceTimer = undefined;
-    for (const channel of this.#channels.values()) if (channel.state !== 'refused') channel.out('away');
+    for (const shared of this.#channels.values()) if (shared.state !== 'refused') shared.out('away');
   }
 
   #reconnect(): void {
@@ -1055,7 +1055,7 @@ const sessionOf = (token: string | null | undefined): string | null => token?.sp
 /** `ws(s)://<host>/api/realtime/socket` from the backend URL (same origin when it is empty). */
 function socketUrl(backendUrl: string): string {
   const base = backendUrl || (typeof location === 'undefined' ? '' : location.origin);
-  if (!base) throw new Error('Unobase client: backendUrl is required for rooms outside a browser');
+  if (!base) throw new Error('Unobase client: backendUrl is required for realtime outside a browser');
   return base.replace(/^http/, 'ws') + '/api/realtime/socket';
 }
 

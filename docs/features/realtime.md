@@ -2,15 +2,15 @@
 
 > Status: built.
 
-Your app enters a room. It receives what your backend sends there, sends to the others, and sees who is there. A game:
+Your app joins a channel. It receives what your backend sends there, sends to the others, and sees who is there. A game:
 
 ```ts
 // The app: a website, a phone app, a game
-const room = client.room('room:42');
+const channel = client.channel('room:42');
 
-room.on('moved', ({ player, x, y }: Moved) => move(player, x, y)); // from your backend, or from the others
-room.send('move', { x: 3, y: 5 });
-room.members; // who is here
+channel.on('moved', ({ player, x, y }: Moved) => move(player, x, y)); // from your backend, or from the others
+channel.send('move', { x: 3, y: 5 });
+channel.members; // who is here
 ```
 
 ```ts
@@ -23,30 +23,30 @@ await ub.publish('room:42', 'started', { round: 1 });
 PERFORM ub.publish('room:42', 'started', jsonb_build_object('round', 1));
 ```
 
-An app has **one connection** (a WebSocket), whatever the number of its rooms. Calls stay plain HTTP (`/api/rpc`, `/api/auth`, `/api/storage`).
+An app has **one connection** (a WebSocket), whatever the number of its channels. Calls stay plain HTTP (`/api/rpc`, `/api/auth`, `/api/storage`).
 
 See also: [client.md](../get-started/client.md) · [backend.md](../get-started/backend.md) · [authentication.md](../auth/authentication.md) · [architecture.md](../contributing/architecture.md)
 
 ## Saved, or not
 
-Your backend chooses for each message. The app does nothing different: both arrive in `room.on`.
+Your backend chooses for each message. The app does nothing different: both arrive in `channel.on`.
 
 | | `ub.publish` | `ub.broadcast` |
 |---|---|---|
-| Who gets it | Everyone in the room, and who was away, when they come back | Who is in the room now |
+| Who gets it | Everyone in the channel, and who was away, when they come back | Who is in the channel now |
 | Saved | Yes, with the change it announces | No |
 | For | What nobody may miss: a new comment, "your export is ready", a game that started | What only matters now: a move, someone typing, a cursor |
 
-What an app sends with `room.send` isn't saved.
+What an app sends with `channel.send` isn't saved.
 
 ## Channels
 
-A room has a name, its **channel**: that is the word in SQL, in Node and in the messages.
+A channel is a name. There is nothing to create: it is there as soon as an app joins it, or your backend sends to it.
 
-- **`user`**: the logged-in user's own room, on all their devices. Always allowed. Your backend sends to it with `ub.notifyUser(userId, …)`, or names it `user:<user id>`.
+- **`user`**: the logged-in user's own, on all their devices. Always allowed. Your backend sends to it with `ub.notifyUser(userId, …)`, or names it `user:<user id>`.
 - **Your own**, named as you want: `project:42`, `room:general`. Letters, digits, `_` and `-`, in parts separated by `:`.
 
-**Who may enter** is decided by a rule the project writes, in SQL or in Node, run as the user. In SQL, a function:
+**Who may join** is decided by a rule the project writes, in SQL or in Node, run as the user. In SQL, a function:
 
 ```sql
 -- unobase/db/functions/R__…_realtime_authorize.sql
@@ -77,10 +77,10 @@ realtime({
 ```
 
 - **`ub` answers for the user who asks,** as in your routes: `ub.getCurrentUser()`, `ub.hasRole('admin')`, `ub.db.transaction(…)` ([`ub` in Node](../get-started/backend.md#ub-in-node)).
-- **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`, `PERFORM ub.has_role_or_throw('admin')` in SQL. The other rooms keep working.
+- **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`, `PERFORM ub.has_role_or_throw('admin')` in SQL. The other channels keep working.
 - **Without a rule, only `user` is allowed.** `unobase init` doesn't write one: add it when the project has channels of its own.
 - **One rule:** with `authorize`, the SQL function is no longer asked. [Remove it](../database/database-structure.md#removing-a-function).
-- **It is asked again every 30 seconds** for each room someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
+- **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
 
 ## Sending from the backend
@@ -99,17 +99,17 @@ await ub.publish(`project:${project.id}`, 'project_renamed', { name: project.nam
 await ub.broadcast(`room:${roomId}`, 'moved', { x, y });
 ```
 
-- **`ub.notifyUser`** is `ub.publish` to a user's own room.
+- **`ub.notifyUser`** is `ub.publish` to a user's own channel.
 - **In a transaction, it leaves once the change is saved,** and never if it is undone. A saved message is saved with the change, or not at all.
 - **On every backend instance,** and from anywhere in Node, a timer too: nobody has to be calling.
-- **Small, and safe for everyone in the room.** Usually an id: the app reads the rest with its own `rpc` call, which answers only what it may see. At most 4 KB.
+- **Small, and safe for everyone in the channel.** Usually an id: the app reads the rest with its own `rpc` call, which answers only what it may see. At most 4 KB.
 - **`from` is null:** an app's message always has its user's id there, so none can pretend to be the backend.
 
 ### Checking what the app sends: `onMessage`
 
-An app can send anything to a room it is in, and the others receive it as it is. When it matters (a game, a score), your backend checks it first.
+An app can send anything to a channel it is in, and the others receive it as it is. When it matters (a game, a score), your backend checks it first.
 
-With `onMessage`, what an app sends goes to your code, and to nobody else. The room gets what your code sends it. A game, where a player can't cheat:
+With `onMessage`, what an app sends goes to your code, and to nobody else. The channel gets what your code sends it. A game, where a player can't cheat:
 
 ```ts
 realtime({
@@ -132,15 +132,15 @@ realtime({
 }),
 ```
 
-- **The player who sent it gets the answer too,** as everyone in the room.
-- **An error is a route's** (an `ApiError`, `ub.hasRoleOrThrow`, a `RAISE` in SQL): only the app that sent the message receives it, in `room.onError`, with its code and message. Any other error is `internal_error`, in the backend's log.
+- **The player who sent it gets the answer too,** as everyone in the channel.
+- **An error is a route's** (an `ApiError`, `ub.hasRoleOrThrow`, a `RAISE` in SQL): only the app that sent the message receives it, in `channel.onError`, with its code and message. Any other error is `internal_error`, in the backend's log.
 - **One after the other,** for each connection: an app's messages keep their order, when you `await`. Keep it short: past `backend.function-timeout-seconds`, it is an error.
 - **`ub` answers for the user who sent it.** The session isn't read again for each message, to stay fast: a logout elsewhere, or a role taken away, counts within 30 seconds in `ub.hasRole`, and at once in SQL.
 - **Several backend instances:** the players of a room may be on different ones. Keep what they share in the database, not in a variable.
 - **Not for the `user` channel,** between a user's own devices.
 - **In SQL,** there is no such function: the app calls `client.rpc`, and the function calls `ub.broadcast`.
 
-### Removing someone from a room
+### Removing someone from a channel
 
 [The rule](#channels) is asked again every 30 seconds. To have it asked now, with the change that removes them:
 
@@ -151,15 +151,15 @@ await ub.db.transaction(async (sql) => {
 });
 ```
 
-In SQL, `PERFORM ub.recheck_channel('room:' || room_id, user_id)`. Without a user, everyone in the channel is checked. Whoever the rule refuses is out: their app hears it in `room.onError` (`channel_forbidden`).
+In SQL, `PERFORM ub.recheck_channel('room:' || room_id, user_id)`. Without a user, everyone in the channel is checked. Whoever the rule refuses is out: their app hears it in `channel.onError` (`channel_forbidden`).
 
 ## Who is there
 
-Who is in a room right now ("online", "viewing this document"), with a small state each: a name, a color, a cursor.
+Who is in a channel right now ("online", "viewing this document"), with a small state each: a name, a color, a cursor.
 
 ```ts
-room.track({ name: 'Ada' });                       // show me to the others
-room.onMembers((members) => showOnline(members));  // [{ key, user, me, state }], after each change
+channel.track({ name: 'Ada' });                      // show me to the others
+channel.onMembers((members) => showOnline(members));  // [{ key, user, me, state }], after each change
 ```
 
 - **A member is an app that called `track`,** not a user: with two devices, a user is two members, with the same `user`. `me` is this app itself.
@@ -188,32 +188,32 @@ realtime({
 ## The app
 
 ```ts
-const room = client.room('room:42');  // connects on first use
+const channel = client.channel('room:42'); // connects on first use
 
-room.on('moved', (payload: Moved, { event, from }) => …); // '*': everything. from: the sender's user id, null for your backend
-room.send('move', { x: 3, y: 5 });    // false when it couldn't be sent: not in the room yet, or the connection is lost
-room.joined;                          // in the room now
+channel.on('moved', (payload: Moved, { event, from }) => …); // '*': everything. from: the sender's user id, null for your backend
+channel.send('move', { x: 3, y: 5 }); // false when it couldn't be sent: not in the channel yet, or the connection is lost
+channel.joined;                       // in the channel now
 
-room.track({ name: 'Ada' });          // show me; room.untrack() to stop
-room.members;                         // who is there now
-room.onMembers((members, { joins, leaves }) => …);
+channel.track({ name: 'Ada' });       // show me; channel.untrack() to stop
+channel.members;                      // who is there now
+channel.onMembers((members, { joins, leaves }) => …);
 
-room.onJoined(() => …);               // in the room: the first time, and after a lost connection
-room.onResync(() => reload());        // away too long: something saved may be missing
-room.onError((e) => console.warn(e.code));
-room.leave();                         // the connection closes with the last room
+channel.onJoined(() => …);            // in the channel: the first time, and after a lost connection
+channel.onResync(() => reload());     // away too long: something saved may be missing
+channel.onError((e) => console.warn(e.code));
+channel.leave();                      // the connection closes with the last channel
 ```
 
 Each `on…` returns a function that removes the handler. `Moved` is a type of yours: nothing checks that what arrives has it.
 
-- **Several parts of an app may ask for the same room:** each has its own object, and leaves on its own. The room is entered once.
-- **A lost connection comes back by itself** (after 1 second, then twice as long each time, up to 30), with its rooms. What was saved meanwhile arrives, in order; what wasn't saved is missed, and so is what the app sent: `send` said `false`.
+- **Several parts of an app may ask for the same channel:** each has its own object, and leaves on its own. The channel is joined once.
+- **A lost connection comes back by itself** (after 1 second, then twice as long each time, up to 30), with its channels. What was saved meanwhile arrives, in order; what wasn't saved is missed, and so is what the app sent: `send` said `false`.
 - **To load data and miss nothing,** load it in `onJoined`: what comes after is sent.
-- **`onError`:** refused (`channel_forbidden`, 403) or logged out (`unauthorized`, 401), the app isn't in the room and won't be by itself, until `client.room()` is called again or someone logs in. Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), and the errors of your `onMessage`.
+- **`onError`:** refused (`channel_forbidden`, 403) or logged out (`unauthorized`, 401), the app isn't in the channel and won't be by itself, until `client.channel()` is called again or someone logs in. Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), and the errors of your `onMessage`.
 - **A handler that throws** stops neither the others nor the connection: its error is in the console.
-- **Logging out closes the connection, logging in opens it again,** for the rooms still there. Another user doesn't get what was saved for the one before.
+- **Logging out closes the connection, logging in opens it again,** for the channels still there. Another user doesn't get what was saved for the one before.
 - **A token** (token mode, external mode) is sent in the first message, never in the address, and each new one as it comes. One about to expire is refreshed first.
-- **The second step:** once passed with Better Auth's client ([`client.authOptions`](../get-started/client.md#logging-in-better-auths-client)), the rooms refused for it open.
+- **The second step:** once passed with Better Auth's client ([`client.authOptions`](../get-started/client.md#logging-in-better-auths-client)), the channels refused for it open.
 - **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `backendUrl` is required there.
 
 ## The socket
@@ -256,9 +256,9 @@ server → client
 
 | | |
 |---|---|
-| Rooms of an app | 20 |
+| Channels of an app | 20 |
 | A payload, a member's state | 4 KB |
-| Messages an app sends | 30 a second. Over it, a `send` is dropped; entering, leaving and `track` wait their turn |
+| Messages an app sends | 30 a second. Over it, a `send` is dropped; joining, leaving and `track` wait their turn |
 | An app that reads too slowly | Disconnected with 1000 saved messages or 4 MB waiting. It comes back, and gets what was saved at its own pace |
 | Connections of a user | No limit |
 
@@ -279,10 +279,10 @@ Realtime's part of the `ub` schema:
 
 | Object | Purpose |
 |---|---|
-| `ub.publish()`, `ub.notify_user()` | Send to a room, or to a user: saved |
-| `ub.broadcast()` | Send to a room: not saved |
+| `ub.publish()`, `ub.notify_user()` | Send to a channel, or to a user: saved |
+| `ub.broadcast()` | Send to a channel: not saved |
 | `ub.recheck_channel()` | Ask the rule of a channel again now |
-| `ub.realtime_authorize()` | Written by the project, unless its rule is in Node: who may enter |
+| `ub.realtime_authorize()` | Written by the project, unless its rule is in Node: who may join |
 | `ub.realtime_presence_state()` | Written by the project, if it wants, unless its rule is in Node: the state to show, from what the app sent |
 | `ub.events` | The saved messages: id, transaction id, channel, event, payload, created at |
 | `ub.presence` | Who is there: channel, connection id, user, state, last seen |
@@ -300,12 +300,12 @@ These functions are `SECURITY DEFINER`, so a trigger fired by a request can send
 
 ## Code and tests
 
-The code is in `framework/packages/realtime/src/`: `rooms.ts` (connections, messages, who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's rules, in Node or SQL) and `channels.ts`. The app's side is `Room` in `framework/packages/client/src/index.ts`.
+The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's rules, in Node or SQL) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
 
 | | Where |
 |---|---|
 | **SQL** | `framework/packages/realtime/test/realtime-sql.it.ts` |
 | **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, an app that stops reading, order with a slow transaction, rollback, retention |
-| **Rooms** | `rooms.it.ts`: messages between apps and from the backend, on two backends, `onMessage`, someone removed, rules in SQL and in Node, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
-| **The client** | `framework/packages/client/test/rooms.test.ts`, and with a real backend `projects/demo/e2e/tests/client/rooms.spec.ts` |
+| **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, `onMessage`, someone removed, rules in SQL and in Node, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
+| **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |
 | **In the demo** | `projects/demo/e2e/tests/ui/demo.spec.ts`: the project list updates at once, two users in the lobby |

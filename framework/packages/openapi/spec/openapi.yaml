@@ -35,7 +35,7 @@ tags:
   - name: storage
     description: Files, private to the user who uploaded them, or public for anyone (docs/features/storage.md)
   - name: realtime
-    description: What the backend and the apps send to a room, as it happens (docs/features/realtime.md)
+    description: What the backend and the apps send to a channel, as it happens (docs/features/realtime.md)
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
   - name: admin
@@ -465,7 +465,7 @@ paths:
       operationId: realtimeSocket
       summary: Realtime (WebSocket)
       description: |
-        A WebSocket upgrade (`Upgrade: websocket`): an app's one connection, for all its rooms. Logs in with the session
+        A WebSocket upgrade (`Upgrade: websocket`): an app's one connection, for all its channels. Logs in with the session
         cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first message. Its JSON
         messages: RealtimeClientMessage from the client, RealtimeServerMessage from the backend, whose `error` messages
         have a RealtimeErrorCode (components.schemas). See docs/features/realtime.md, "The socket".

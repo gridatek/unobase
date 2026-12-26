@@ -1,6 +1,6 @@
 /**
  * Saved messages (docs/features/realtime.md, "Saved, or not") on real servers, PostgreSQL migrated by Flyway with the
- * demo's db/ folder: a room gets what `ub.publish` sent to it, resumes from its last position after a disconnect, on any
+ * demo's db/ folder: a channel gets what `ub.publish` sent to it, resumes from its last position after a disconnect, on any
  * instance, or is told to reload; order with a slow transaction, a client that stops reading, retention. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -44,7 +44,7 @@ async function joined(user: User, on = server): Promise<{ socket: Joined; positi
   return { socket, position: answer.position };
 }
 
-test('one connection: a room gets what is saved and what is not, and the position to come back to', async () => {
+test('one connection: a channel gets what is saved and what is not, and the position to come back to', async () => {
   const alice = await signup(server);
   const { socket, position } = await joined(alice);
   assert.match(position, /^\d+-0-\d+$/, 'from now');
@@ -65,7 +65,7 @@ test("other users' messages never arrive", async () => {
   await quiet(socket);
 });
 
-test('several rooms: each its messages, in order, by the name the app used; none once left', async () => {
+test('several channels: each its messages, in order, by the name the app used; none once left', async () => {
   const alice = await signup(server);
   const project = await createProject(alice, 'Shared');
   const channel = `project:${project.id}`;
@@ -140,7 +140,7 @@ test('back after a disconnect: what was missed, then joined, then live; nothing 
   assert.deepEqual((await back(alice, last.position)).missed, []);
 });
 
-test('each room comes back from its own position', async () => {
+test('each channel comes back from its own position', async () => {
   const alice = await signup(server);
   const project = await createProject(alice, 'Shared');
   const channel = `project:${project.id}`;

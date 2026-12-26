@@ -1,5 +1,5 @@
 /**
- * The client's rooms when something goes wrong (docs/features/realtime.md, "The app"): a dead connection, a handler that
+ * The client's channels when something goes wrong (docs/features/realtime.md, "The app"): a dead connection, a handler that
  * throws, a token that expired, an answer that comes late. With a made-up backend and login server, and a made-up time.
  */
 import assert from 'node:assert/strict';
@@ -92,9 +92,9 @@ test('a connection gone silent is replaced, from its last position; one that ans
     if (message.type === 'ping' && pongs) socket.say({ type: 'pong' });
     answer(socket, message);
   };
-  const room = connect({ auth: 'cookie' }).room('user');
+  const channel = connect({ auth: 'cookie' }).channel('user');
   const received: string[] = [];
-  room.on('*', (_payload, { event }) => received.push(event));
+  channel.on('*', (_payload, { event }) => received.push(event));
   await settle();
   Socket.all[0]!.say(saved('one', '1-7-1'));
   for (let i = 0; i < 5; i++) await pass(25_000);
@@ -111,18 +111,18 @@ test('a connection gone silent is replaced, from its last position; one that ans
   // Nothing anymore, not even an error: the connection is dead.
   await pass(15_000);
   await pass(10_000);
-  assert.equal(room.joined, false);
+  assert.equal(channel.joined, false);
   await pass(1_000);
   assert.equal(Socket.all.length, 2);
   assert.equal(Socket.all[1]!.received.find((message) => message.type === 'join').position, '1-8-1');
-  assert.deepEqual([room.joined, received], [true, ['one', 'two']]);
+  assert.deepEqual([channel.joined, received], [true, ['one', 'two']]);
 });
 
-test('away too long: onResync, for the rooms that may have missed something', async () => {
+test('away too long: onResync, for the channels that may have missed something', async () => {
   const client = connect({ auth: 'token', token: 'token' });
   const calls: string[] = [];
   for (const name of ['user', 'room:lobby']) {
-    const entered = client.room(name);
+    const entered = client.channel(name);
     entered.onResync(() => calls.push(`${name} reloads`));
     entered.onJoined(() => calls.push(`${name} joined`));
   }
@@ -156,12 +156,12 @@ test('a handler that throws: its error is logged, the other handlers get the mes
       });
       add(() => void calls.push(name));
     };
-    const room = client.room('room:lobby');
-    both((handler) => room.onJoined(handler), 'joined');
-    both((handler) => room.onResync(handler), 'resync');
-    both((handler) => room.onMembers(handler), 'members');
-    both((handler) => room.on('typing', handler), 'message');
-    both((handler) => room.onError(handler), 'error');
+    const channel = client.channel('room:lobby');
+    both((handler) => channel.onJoined(handler), 'joined');
+    both((handler) => channel.onResync(handler), 'resync');
+    both((handler) => channel.onMembers(handler), 'members');
+    both((handler) => channel.on('typing', handler), 'message');
+    both((handler) => channel.onError(handler), 'error');
     await settle();
     const [socket] = Socket.all;
     socket!.say({ type: 'message', channel: 'room:lobby', event: 'typing', payload: null, from: '2' });
@@ -180,16 +180,16 @@ test('a handler that throws: its error is logged, the other handlers get the mes
 
 test("left and entered again before the backend's answer: only the last one counts", async () => {
   const client = connect({ auth: 'token', token: 'token' });
-  client.room('user');
+  client.channel('user');
   await settle();
   const [socket] = Socket.all;
   const asked: { ref: string }[] = [];
   Socket.answer = (_socket, message) => void (message.type === 'join' && asked.push(message));
 
-  const first = client.room('room:42');
+  const first = client.channel('room:42');
   first.leave();
   await settle();
-  const second = client.room('room:42');
+  const second = client.channel('room:42');
   let joined = 0;
   second.onJoined(() => joined++);
   await settle();
@@ -205,12 +205,12 @@ test("left and entered again before the backend's answer: only the last one coun
   // Left and entered again at once (React's strict mode, another page of the app): nothing to tell the backend.
   const before = typesOf(socket!).length;
   second.leave();
-  assert.equal(client.room('room:42').joined, true);
+  assert.equal(client.channel('room:42').joined, true);
   await settle();
   assert.deepEqual([typesOf(socket!).length, Socket.all.length], [before, 1]);
 });
 
-test('a room the backend failed to open (its database was away): asked again', async () => {
+test('a channel the backend failed to open (its database was away): asked again', async () => {
   const client = connect({ auth: 'token', token: 'token' });
   let fails = true;
   Socket.answer = (socket, { type, channel, ref }) => {
@@ -219,19 +219,19 @@ test('a room the backend failed to open (its database was away): asked again', a
     if (fails) socket.say({ type: 'error', code: 'internal_error', message: '', channel, ref });
     else socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
   };
-  const room = client.room('user');
+  const channel = client.channel('user');
   const errors: string[] = [];
-  room.onError((error) => errors.push(error.code));
+  channel.onError((error) => errors.push(error.code));
   await settle();
-  assert.deepEqual([room.joined, errors], [false, ['internal_error']]);
+  assert.deepEqual([channel.joined, errors], [false, ['internal_error']]);
   fails = false;
   await pass(5_000);
-  assert.deepEqual([room.joined, errors.length, Socket.all.length], [true, 1, 1]);
+  assert.deepEqual([channel.joined, errors.length, Socket.all.length], [true, 1, 1]);
 });
 
-test('two parts of an app that show themselves in the same room: the last state, then the other one', async () => {
+test('two parts of an app that show themselves in the same channel: the last state, then the other one', async () => {
   const client = connect({ auth: 'token', token: 'token' });
-  const [a, b] = [client.room('room:42'), client.room('room:42')];
+  const [a, b] = [client.channel('room:42'), client.channel('room:42')];
   await settle();
   const [socket] = Socket.all;
   const shown = () => socket!.received.filter(({ type }) => type.endsWith('track')).map(({ type, state }) => state ?? type);
@@ -243,18 +243,18 @@ test('two parts of an app that show themselves in the same room: the last state,
 });
 
 test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
-  const room = connect({ auth: 'token', token: 'token' }).room('room:lobby');
+  const channel = connect({ auth: 'token', token: 'token' }).channel('room:lobby');
   let joined = 0;
-  room.onJoined(() => joined++);
-  room.track({ name: 'Ada' });
+  channel.onJoined(() => joined++);
+  channel.track({ name: 'Ada' });
   await settle();
   const [socket] = Socket.all;
   const ada = { key: '1', user: 'ada', state: { name: 'Ada' } };
   socket!.say({ type: 'presence', channel: 'room:lobby', joins: [ada, { key: '2', user: 'bob', state: {} }], leaves: [] });
   await settle();
-  assert.equal(room.members.length, 2);
+  assert.equal(channel.members.length, 2);
   const changes: unknown[] = [];
-  room.onMembers((members) => changes.push(members));
+  channel.onMembers((members) => changes.push(members));
   socket!.say({ type: 'joined', channel: 'room:lobby', presence: [ada] });
   await settle();
   assert.deepEqual(changes, [[{ ...ada, me: true }]]);
@@ -293,35 +293,35 @@ async function external() {
     },
   );
   await client.external!.loginError(); // the page's login is settled
-  const room = client.room('room:lobby');
+  const channel = client.channel('room:lobby');
   const errors: string[] = [];
-  room.onError((error) => errors.push(error.code));
+  channel.onError((error) => errors.push(error.code));
   await settle();
-  assert.deepEqual([room.joined, errors], [true, []]);
-  return { login, errors, room };
+  assert.deepEqual([channel.joined, errors], [true, []]);
+  return { login, errors, channel };
 }
 
 test('external mode, after a sleep longer than the token: the socket logs in with a new one', async () => {
-  const { errors, room } = await external();
+  const { errors, channel } = await external();
   const sockets = Socket.all.length;
   sleep(3_600_000);
   Socket.all.at(-1)!.drop(1006);
   await settle();
-  assert.equal(room.joined, false);
+  assert.equal(channel.joined, false);
   await pass(1_000);
-  assert.deepEqual([Socket.all.length, room.joined, errors], [sockets + 1, true, []]);
+  assert.deepEqual([Socket.all.length, channel.joined, errors], [sockets + 1, true, []]);
 });
 
 test('external mode, the login server away when the token expires: the connection opens again with the next one, where it was', async () => {
-  const { login, errors, room } = await external();
+  const { login, errors, channel } = await external();
   login.up = false;
   sleep(3_600_000);
   Socket.all.at(-1)!.drop(4401); // as the backend does at the token's expiry
   await pass(2_000);
-  assert.deepEqual([room.joined, errors], [false, ['unauthorized']]);
+  assert.deepEqual([channel.joined, errors], [false, ['unauthorized']]);
 
   login.up = true;
   await pass(10_000);
-  assert.deepEqual([room.joined, errors.length], [true, 1]);
+  assert.deepEqual([channel.joined, errors.length], [true, 1]);
   assert.equal(Socket.all.at(-1)!.received.find((message) => message.type === 'join').position, '1-0-1');
 });

@@ -49,7 +49,7 @@ function sources(): { file: string; text: string }[] {
 }
 
 const SOURCES = sources();
-const SOCKET_FILE = join('realtime', 'src', 'rooms.ts');
+const SOCKET_FILE = join('realtime', 'src', 'connections.ts');
 const SOCKET = SOURCES.find((s) => s.file.endsWith(SOCKET_FILE))!.text;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
@@ -79,7 +79,7 @@ test('an operation with a request body lists its 413 payload_too_large', () => {
 });
 
 test("the HTTP error codes: what the features send is ErrorCode's list, no more, no less", () => {
-  // rooms.ts's codes are the socket's (RealtimeErrorCode, below).
+  // connections.ts's codes are the socket's (RealtimeErrorCode, below).
   // Better Auth's APIError is the answer of its own endpoints (OAuth's invalid_grant), not of ours.
   const http = SOURCES.filter(({ file }) => !file.endsWith(SOCKET_FILE)).map(({ file, text }) => ({
     file,
@@ -102,7 +102,7 @@ test("the HTTP error codes: what the features send is ErrorCode's list, no more,
 test("realtime's protocol: the client's messages, the backend's, and the socket's error codes", () => {
   const types = (schema: string) =>
     sorted((spec.components.schemas[schema]?.oneOf ?? []).map((message) => message.properties.type.const));
-  // The client's: those rooms.ts answers.
+  // The client's: those connections.ts answers.
   assert.deepEqual(
     types('RealtimeClientMessage'),
     sorted([...all(SOCKET, /type === '([a-z_]+)'/g), ...all(SOCKET, /case '([a-z_]+)'/g)]),

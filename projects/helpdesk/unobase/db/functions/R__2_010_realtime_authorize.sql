@@ -1,9 +1,9 @@
 -- Who may subscribe to which realtime channel (docs/features/realtime.md, "Channels"). Run by the backend as the
 -- user. The `user` channel (the user's own) is handled by the backend and always allowed; anything this
 -- function doesn't accept is refused.
---   ticket:<id>  a ticket's room (a new message, closed, typing, who is there): the ticket's customer and the agents, as
+--   ticket:<id>  a ticket's channel (a new message, closed, typing, who is there): the ticket's customer and the agents, as
 --                for the ticket itself.
---   agents       the agents' room: a ticket opened or updated.
+--   agents       the agents' channel: a ticket opened or updated.
 CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
