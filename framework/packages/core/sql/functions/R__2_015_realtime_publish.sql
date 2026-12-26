@@ -5,8 +5,18 @@
 -- Saved, for what nobody may miss: who was away gets it when they come back.
 --   PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
 --   PERFORM ub.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
+-- The changes of a table, without a trigger to write: ub.publish_changes (R__2_020_realtime_changes.sql).
 -- Not saved, for who is there now:
 --   PERFORM ub.broadcast('room:' || NEW.room_id, 'moved', jsonb_build_object('x', NEW.x));
+
+CREATE OR REPLACE FUNCTION ub.is_channel(channel text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+    SELECT length(channel) <= 200 AND channel ~ '^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$'
+$$;
 
 -- Refuses a wrong channel, event name or payload.
 CREATE OR REPLACE FUNCTION ub.check_message(channel text, event text, payload jsonb)
@@ -16,7 +26,7 @@ IMMUTABLE
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    IF channel IS NULL OR length(channel) > 200 OR channel !~ '^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$' THEN
+    IF ub.is_channel(channel) IS NOT TRUE THEN
         RAISE EXCEPTION 'Invalid realtime channel: %', channel USING ERRCODE = '22023';
     END IF;
     IF event IS NULL OR event !~ '^[A-Za-z][A-Za-z0-9_.-]{0,99}$' THEN

@@ -116,8 +116,8 @@ export class App implements OnInit, OnDestroy {
       // A new message, the ticket closed. Read again through rpc, which answers only what I may see; and once in the
       // channel, for what came meanwhile.
       const loadMessages = () => void this.run(() => this.loadMessages());
-      channel.on('message', loadMessages);
-      channel.on('closed', () => void this.run(() => this.reloadTicket()));
+      channel.on('messages', loadMessages);
+      channel.on('tickets', () => void this.run(() => this.reloadTicket()));
       channel.onJoined(loadMessages);
       // Not saved: who is here, who is typing.
       channel.track({ agent: this.isAgent() } satisfies HereState);

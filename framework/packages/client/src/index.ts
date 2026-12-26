@@ -522,6 +522,15 @@ export interface ChannelMessage<P = unknown> {
 
 export type ChannelHandler<P = unknown> = (payload: P, message: ChannelMessage<P>) => void;
 
+/** What `ub.publish_changes()` sends when a row of a table changes (docs/features/realtime.md, "Following a table"). */
+export interface TableChange<Row = unknown> {
+  change: 'insert' | 'update' | 'delete';
+  /** The columns the project chose to send. */
+  row: Row;
+  /** Too big for a message: `row` is only its primary key. */
+  partial?: true;
+}
+
 /** Who is in a channel (docs/features/realtime.md, "Who is there"): an app that showed itself with {@link Channel.track}. */
 export interface ChannelMember<S = unknown> {
   /** Its connection's id: a user with two devices is two members. */

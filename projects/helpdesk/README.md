@@ -7,7 +7,7 @@ accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built t
 
 - **Its SQL**: tickets and their messages, with their row-level security, a customer's own tickets or any for an agent
   (`unobase/db/migrations`); each new message is sent to the ticket's channel, and each new or updated ticket to the
-  agents' channel (`unobase/db/functions`). Who may join which channel: `ub.realtime_authorize`; "an agent is here" from the role, not the page: `ub.realtime_presence_state`. The customer's address,
+  agents' channel (`ub.publish_changes`, in `unobase/db/functions`). Who may join which channel: `ub.realtime_authorize`; "an agent is here" from the role, not the page: `ub.realtime_presence_state`. The customer's address,
   for the agents: `ub.user_email`.
 - **Its page** (`frontend/`): log in, open a ticket, my tickets, and for its agents every ticket. On a ticket, the
   messages arrive at once, and the page shows who else is there and who is typing (docs/features/realtime.md), with no

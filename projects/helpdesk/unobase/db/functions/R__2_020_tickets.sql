@@ -1,6 +1,10 @@
--- Tickets: a customer opens one, the agents answer. Each new message is sent to the ticket's channel (the
--- open pages read it again, docs/features/realtime.md); typing and who is there go through the same channel, from the
--- browsers, without SQL.
+-- Tickets: a customer opens one, the agents answer. Typing and who is there go through the ticket's channel, from the
+-- browsers, without SQL (docs/features/realtime.md).
+
+-- A new message, and the ticket closed, to its open pages; every ticket, to the agents' list. They read them again.
+SELECT ub.publish_changes('public.messages', 'ticket:{ticket_id}');
+SELECT ub.publish_changes('public.tickets', 'ticket:{id}', columns => ARRAY['id', 'status']);
+SELECT ub.publish_changes('public.tickets', 'agents');
 
 -- What the functions answer: views, whose columns give the frontend its types (docs/database/types.md). With the caller's
 -- rights (security_invoker): the tables' policies apply to them. The customer's address is for the customer, or an agent
@@ -30,7 +34,6 @@ BEGIN
     INSERT INTO public.tickets (user_id, subject) VALUES (ub.user_id(), open_ticket.subject)
     RETURNING id INTO ticket_id;
     INSERT INTO public.messages (ticket_id, user_id, body) VALUES (ticket_id, ub.user_id(), open_ticket.body);
-    PERFORM ub.publish('agents', 'ticket_opened', jsonb_build_object('ticket_id', ticket_id));
     SELECT * INTO opened FROM public.ticket_details t WHERE t.id = ticket_id;
     RETURN opened;
 END;
@@ -114,8 +117,6 @@ BEGIN
     VALUES (ticket.id, ub.user_id(), ticket.user_id <> ub.user_id() AND ub.has_role('agent'), reply.body)
     RETURNING id INTO message_id;
     UPDATE public.tickets t SET updated_at = now() WHERE t.id = ticket.id;
-    PERFORM ub.publish('ticket:' || ticket.id, 'message', jsonb_build_object('message_id', message_id));
-    PERFORM ub.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', ticket.id));
     SELECT * INTO written FROM public.conversation m WHERE m.id = message_id;
     RETURN written;
 END;
@@ -138,8 +139,6 @@ BEGIN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
     SELECT * INTO closed FROM public.ticket_details t WHERE t.id = close_ticket.ticket_id;
-    PERFORM ub.publish('ticket:' || closed.id, 'closed', '{}');
-    PERFORM ub.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', closed.id));
     RETURN closed;
 END;
 $$;

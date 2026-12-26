@@ -105,6 +105,33 @@ await ub.broadcast(`room:${roomId}`, 'moved', { x, y });
 - **Small, and safe for everyone in the channel.** Usually an id: the app reads the rest with its own `rpc` call, which answers only what it may see. At most 4 KB.
 - **`from` is null:** an app's message always has its user's id there, so none can pretend to be the backend.
 
+### Following a table
+
+A table's changes can go to a channel by themselves, whoever writes in it: a SQL function, Node, a job. One line in a migration:
+
+```sql
+SELECT ub.publish_changes('public.moves', 'room:{room_id}', columns => ARRAY['id', 'player_id', 'x', 'y']);
+```
+
+```ts
+type Move = Pick<Tables<'moves'>, 'id' | 'player_id' | 'x' | 'y'>;
+
+channel.on('moves', ({ change, row }: TableChange<Move>) => {
+  if (change === 'delete') moves.delete(row.id);
+  else moves.set(row.id, row); // 'insert' or 'update'
+});
+channel.onJoined(() => loadMoves()); // what was there before
+```
+
+- **`{room_id}` is the row's column.** `'user:{owner_id}'` is a user's own channel, and a name without a column gets every row of the table: `'agents'`.
+- **The event is the table's name.** Your [rule](#channels) decides who is in the channel, as for any message.
+- **Name the columns to send:** everyone in the channel sees them, whatever the table's [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way). In a card game, not the player's hand. Without `columns`, only the primary key is sent, and the app reads the rest with its own `rpc` call.
+- **An update that changes none of them isn't sent.** A row that goes to another channel is a `delete` in the first and an `insert` in the other.
+- **Saved,** like `ub.publish`: an app that comes back gets the changes it missed. For what moves many times a second, a cursor, `ub.broadcast` costs less: nothing is written.
+- **It never refuses a write.** A row over 4 KB is sent as its primary key, with `partial: true`. One whose column is empty, or can't be in a channel's name (a space, an accent), isn't sent.
+- **One line for each channel.** The same line with other columns replaces the first; after a column is renamed, write it again. A `TRUNCATE` isn't sent.
+- **To stop,** it is a trigger with the channel in its name: `DROP TRIGGER "publish_changes room:{room_id}" ON public.moves;`
+
 ### Checking what the app sends: `onMessage`
 
 An app can send anything to a channel it is in, and the others receive it as it is. When it matters (a game, a score), your backend checks it first.
@@ -281,13 +308,14 @@ Realtime's part of the `ub` schema:
 |---|---|
 | `ub.publish()`, `ub.notify_user()` | Send to a channel, or to a user: saved |
 | `ub.broadcast()` | Send to a channel: not saved |
+| `ub.publish_changes()` | Send the changes of a table to a channel: saved |
 | `ub.recheck_channel()` | Ask the rule of a channel again now |
 | `ub.realtime_authorize()` | Written by the project, unless its rule is in Node: who may join |
 | `ub.realtime_presence_state()` | Written by the project, if it wants, unless its rule is in Node: the state to show, from what the app sent |
 | `ub.events` | The saved messages: id, transaction id, channel, event, payload, created at |
 | `ub.presence` | Who is there: channel, connection id, user, state, last seen |
 
-These functions are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__2_015_realtime_publish.sql`. In the demo's `unobase/db/functions/`: `R__2_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a chat for every logged-in user) and `R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner).
+`ub.publish()` and `ub.notify_user()` are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `R__2_015_realtime_publish.sql` and `R__2_020_realtime_changes.sql` in `framework/packages/core/sql/functions/`. In the demo's `unobase/db/functions/`: `R__2_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a chat for every logged-in user) and `R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner). The helpdesk follows its tables with `ub.publish_changes`.
 
 **Order:** each saved message records its transaction (`tx`, a `xid8`); the backends read them in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 
