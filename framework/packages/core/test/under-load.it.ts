@@ -81,8 +81,8 @@ test('every connection held by slow calls: the others wait 10 seconds at most, t
     assert.ok(waited > 9000 && waited < 11_000, `${waited} ms`);
     for (const response of await Promise.all(held)) assert.equal(response.status, 200);
   });
-  // Once each: who waited, then who held the connections.
-  assert.equal(matching(lines, /^Unobase: POST \/api\/rpc\/hello waited 10 s for a connection to the database/), 1, lines.join('\n'));
+  // Once each: who waited first (a call, or the background jobs), then who held the connections.
+  assert.equal(matching(lines, /^Unobase: (POST \/api\/rpc\/hello|jobs) waited 10 s for a connection to the database/), 1, lines.join('\n'));
   assert.equal(matching(lines, /^Unobase: fn\.slow held a connection to the database for 11\.\d s/), 1, lines.join('\n'));
   assert.ok(lines.length <= 3, lines.join('\n'));
 });

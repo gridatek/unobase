@@ -125,7 +125,7 @@ A larger pool isn't faster by itself: most calls take a few milliseconds of a co
 | Line | What to do |
 |---|---|
 | `fn.report held a connection to the database for 6.2 s`, or `GET /api/report held…` | The slow calls, over 2 seconds. Make them faster (an index, fewer rows), or a [background job](../features/jobs.md) |
-| `POST /api/rpc/hello waited 10 s for a connection` | Every connection was held: look for the slow calls above |
+| `POST /api/rpc/hello waited 10 s for a connection`, or `jobs waited…` | Every connection was held: look for the slow calls above. The first that waited is named, a call or background work |
 | `PostgreSQL at … has no connection left for this backend` | The database takes fewer than your backends ask for. The backend works with those it has: lower `db.pool-size`, or allow more |
 | `cannot reach PostgreSQL at …`, `… refused the connection` | The database is down, or its settings changed |
 | `POST /api/rpc/buy failed: PostgresError: …` | A bug, with its place in the SQL or the code, and its cause |
