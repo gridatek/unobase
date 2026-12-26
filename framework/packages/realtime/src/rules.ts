@@ -8,13 +8,13 @@ export interface RealtimeOptions {
   /** Who may subscribe to a channel, or join it: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
   authorize?: (channel: string, ub: FeatureContext) => Promise<boolean> | boolean;
   /**
-   * What a member of a live channel shows the others, from the state their page sent, which nothing has checked; null
+   * What a member of a live channel shows the others, from the state their app sent, which nothing has checked; null
    * refuses it. In place of `ub.realtime_presence_state(channel, state)`.
    */
   presenceState?: (channel: string, state: unknown, ub: FeatureContext) => unknown;
   /**
-   * Gets what a page sends to a live channel, which nothing has checked: the others get only what it sends them, with
-   * `ub.broadcast()`. Its errors are a route's, for the page that sent the message. Without it, a page's message goes to
+   * Gets what an app sends to a live channel, which nothing has checked: the others get only what it sends them, with
+   * `ub.broadcast()`. Its errors are a route's, for the app that sent the message. Without it, an app's message goes to
    * the others as it is. Not for `user`, between a user's own devices.
    */
   onMessage?: (channel: string, event: string, payload: unknown, ub: FeatureContext) => Promise<void> | void;
@@ -50,7 +50,7 @@ export class ChannelRules {
     return answer ?? null;
   }
 
-  /** Gives a page's message to the project. False: it doesn't take it, and the message goes to the channel. */
+  /** Gives an app's message to the project. False: it doesn't take it, and the message goes to the channel. */
   async onMessage(caller: RequestState, name: string, event: string, payload: unknown): Promise<boolean> {
     const { onMessage } = this.#options;
     if (!onMessage || name === 'user') return false;

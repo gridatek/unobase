@@ -10,7 +10,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 - **New:** `sendEmail`, `sendEmailToUser`, `enqueueJob`, `publish`, `notifyUser`, `scheduleJob`, `unscheduleJob`, `grantRole`, `revokeRole`. Inside `ub.db.transaction`, they are kept with the change, or not at all. They were SQL to write in a string.
 - **New: who may join a realtime channel, and what a member shows the others, in Node:** `realtime({ authorize: (channel, ub) => ub.hasRole('agent') })` and `realtime({ presenceState: (channel, state, ub) => … })`, in place of `ub.realtime_authorize` and `ub.realtime_presence_state` ([guide](docs/features/realtime.md#channels)).
-- **New: your backend in the live channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the room now, without storing it. `realtime({ onMessage })` gets what pages send, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-pages-send-onmessage)).
+- **New: your backend in the live channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the room now, without storing it. `realtime({ onMessage })` gets what the app sends, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-the-app-sends-onmessage)).
 - **New: `ub.recheckChannel('room:42', userId)`,** in SQL too: someone you removed from a room is out at once, not within 30 seconds.
 - **`from` may be null** in a live channel's message: the backend sent it.
 - **Fixed: `ub.has_role_or_throw` in `ub.realtime_authorize` refuses the channel.** It was an error in the log, and someone who lost the role stayed in the live channels they had joined.

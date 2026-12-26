@@ -415,7 +415,7 @@ export class LiveHub {
           return;
         }
         if (!(await this.#isLoggedIn(connection))) return;
-        // The project's rule may replace what the page says with checked facts, or refuse it.
+        // The project's rule may replace what the app says with checked facts, or refuse it.
         const checked = await this.#rules.presenceState(connection.caller, name, sent);
         if (checked === null) {
           error('presence_forbidden', 'Not allowed to track this presence state in this channel', name);

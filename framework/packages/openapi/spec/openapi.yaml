@@ -1234,7 +1234,7 @@ components:
             channel: { $ref: '#/components/schemas/LiveChannel' }
             event: { type: string }
             payload: {}
-            from: { type: [string, 'null'], format: uuid, description: 'The user whose page sent it, or null: the backend (`ub.broadcast`)' }
+            from: { type: [string, 'null'], format: uuid, description: 'The user whose app sent it, or null: the backend (`ub.broadcast`)' }
           required: [type, channel, event, payload, from]
         - type: object
           description: Members who came, and who left (by key)

@@ -785,7 +785,7 @@ export interface LiveMessage<P = unknown> {
   channel: string;
   event: string;
   payload: P;
-  /** The user whose page sent it. Null: your backend (`ub.broadcast()`), which no page can pretend to be. */
+  /** The user whose app sent it. Null: your backend (`ub.broadcast()`), which no app can pretend to be. */
   from: string | null;
 }
 

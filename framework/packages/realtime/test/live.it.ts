@@ -396,7 +396,7 @@ test('ub.broadcast: to everyone in the channel, on every instance, once each, an
   assert.deepEqual(await mine.next(), { type: 'broadcast', channel: 'user', event: 'hello', payload: {}, from: null });
 });
 
-test('onMessage: what a page sends goes to the project, as the user, and the room gets what it broadcasts', async () => {
+test('onMessage: what an app sends goes to the project, as the user, and the room gets what it broadcasts', async () => {
   const alice = await signup();
   const channel = 'room:game';
   const seen: unknown[] = [];
@@ -725,7 +725,7 @@ test('presence: members not refreshed for a while are removed and announced; liv
 
 test("presence: ub.realtime_presence_state, run as the user, checks the state: it may change or refuse it", async () => {
   await allowRooms();
-  // A hook for these rooms only: `agent` is the user's role, not what the page says; `refuse` is refused (null).
+  // A hook for these rooms only: `agent` is the user's role, not what the app says; `refuse` is refused (null).
   await database.owner.unsafe(`
     CREATE FUNCTION ub.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
     LANGUAGE sql STABLE AS $$
@@ -742,7 +742,7 @@ test("presence: ub.realtime_presence_state, run as the user, checks the state: i
     const a = await connect(alice, [channel]);
     const b = await connect(bob, [channel], other);
 
-    // The page says it's an agent: the backend stores and announces what the hook returned.
+    // The app says it's an agent: the backend stores and announces what the hook returned.
     a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
     const checked = { name: 'Alice', agent: false, user: alice.id };
     assert.deepEqual((await a.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
@@ -756,7 +756,7 @@ test("presence: ub.realtime_presence_state, run as the user, checks the state: i
     const [row] = await database.owner`SELECT state FROM ub.presence WHERE connection_id = ${a.key}`;
     assert.deepEqual(row!.state, checked);
 
-    // Added back by the refresh: with the checked state, not the page's.
+    // Added back by the refresh: with the checked state, not the app's.
     await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
     await server.live.refreshPresence();
     assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
@@ -788,7 +788,7 @@ test('presenceState in Node: what a member shows, asked as the user, in place of
       return code ?? joins[0].state;
     };
 
-    // The page says it's an agent.
+    // The app says it's an agent.
     const checked = { on: channel, name: 'Alice', agent: false, user: alice.id };
     assert.deepEqual(await tracks({ name: 'Alice', agent: true }), checked);
     assert.deepEqual((await b.next()).joins[0].state, checked);
@@ -806,7 +806,7 @@ test('presenceState in Node: what a member shows, asked as the user, in place of
   });
 });
 
-test('presence: a hook that fails refuses the state, never lets the page say what it wants', async () => {
+test('presence: a hook that fails refuses the state, never lets the app say what it wants', async () => {
   await allowRooms();
   const channel = room();
   const alice = await signup();
