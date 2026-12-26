@@ -101,7 +101,7 @@ export function watchConnections(config: UnobaseConfig): () => void {
     if (!(error instanceof Error)) return;
     Object.defineProperty(error, NOT_CONNECTED, { value: true });
     const { code } = error as { code?: unknown };
-    warnSeldom(`not connected: ${String(code)}`, connectionMessage(error, config) ?? `${place(config)} refused the connection: ${error.message}`);
+    warnSeldom(`${place(config)}: ${String(code)}`, connectionMessage(error, config) ?? `${place(config)} refused the connection: ${error.message}`);
   };
   subscribe(ATTEMPT_FAILED, listener);
   return () => void unsubscribe(ATTEMPT_FAILED, listener);

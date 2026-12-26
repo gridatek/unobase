@@ -168,6 +168,8 @@ function connection(config: UnobaseConfig['db']) {
     max: config.poolMax,
     // Seconds: a call waits so long for a connection when every one is held, and a lost database is tried again so often.
     queue_timeout: CONNECTION_WAIT_SECONDS,
+    // Sooner than the wait ends: a call without a database is told so, not that every connection is held.
+    connect_timeout: CONNECTION_WAIT_SECONDS / 2,
     backoff: (failures: number) => Math.min(3 ** failures / 100, 2),
     // db.ssl: verify-full checks the server's certificate against the system's authorities; require only encrypts.
     ...(config.ssl === 'disable' ? {} : { ssl: config.ssl === 'verify-full' ? ('verify-full' as const) : ('require' as const) }),
