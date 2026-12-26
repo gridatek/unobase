@@ -5,6 +5,7 @@ import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 
 import { absolute, messageOf, pathOf, schemas } from './arguments.ts';
 import { openApiDocument } from './routes.ts';
+import { type Schema, withoutNull } from './types.ts';
 
 type Say = (name: string, json: string) => void;
 
@@ -41,7 +42,9 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
   const compile = (name: string): ValidateFunction => {
     const [operation] = Object.values(paths![`/api/rpc/${name}`] as Record<string, Operation>);
     try {
-      return ajv.compile(absolute(operation!.responses['200'].content['application/json'].schema) as object);
+      const { schema } = operation!.responses['200'].content['application/json'];
+      // As the types: null only when @nullable says it.
+      return ajv.compile(absolute(operation!['x-nullable'] ? schema : withoutNull(schema)) as object);
     } catch (e) {
       sayOnce(name, `fn.${name}'s result can't be checked, its @schema isn't a JSON Schema: ${(e as Error).message}`);
       return ajv.compile({});
@@ -54,16 +57,18 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
     if (check(JSON.parse(json))) return;
     const error = check.errors![0]!;
     const what = messageOf(error) + (error.keyword === 'type' ? `, got ${typeOf(error)}` : '');
+    const path = pathOf(error).join('.');
     sayOnce(
       `${name} ${error.schemaPath} ${what}`,
-      `fn.${name} doesn't answer what its types say: ${pathOf(error).join('.') || 'the result'} ${what}. ` +
-        `Fix the function, or its hints (${DOCS}/database/openapi.md)`,
+      `fn.${name} doesn't answer what its types say: ${path || 'the result'} ${what}. ` +
+        `Fix the function, or ${!path && error.data === null ? 'say @nullable in its comment' : 'its hints'} (${DOCS}/database/openapi.md)`,
     );
   };
 }
 
 interface Operation {
-  responses: { '200': { content: { 'application/json': { schema: unknown } } } };
+  'x-nullable'?: boolean;
+  responses: { '200': { content: { 'application/json': { schema: Schema } } } };
 }
 
 const typeOf = ({ data }: ErrorObject): string => (data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data);

@@ -43,6 +43,15 @@ before(async () => {
     CREATE FUNCTION fn.place() RETURNS public.places LANGUAGE sql AS $$ SELECT 1, CAST(NULL AS text) $$;
     COMMENT ON FUNCTION fn.place IS '@public';
 
+    CREATE FUNCTION fn.find_place(wanted integer) RETURNS public.places LANGUAGE sql AS $$ SELECT 1, 'Here' WHERE wanted = 1 $$;
+    COMMENT ON FUNCTION fn.find_place IS '@public';
+    CREATE FUNCTION fn.place_or_none(wanted integer) RETURNS public.places LANGUAGE sql AS $$ SELECT 1, 'Here' WHERE wanted = 1 $$;
+    COMMENT ON FUNCTION fn.place_or_none IS E'@public\\n@nullable';
+    CREATE FUNCTION fn.label(value text) RETURNS text LANGUAGE sql AS $$ SELECT value $$;
+    COMMENT ON FUNCTION fn.label IS '@public';
+    CREATE FUNCTION fn.anything(value jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT value $$;
+    COMMENT ON FUNCTION fn.anything IS '@public';
+
     CREATE FUNCTION fn.mistyped() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('"a"' AS jsonb) $$;
     COMMENT ON FUNCTION fn.mistyped IS E'@public\\n@schema {"type": "strnig"}';
 
@@ -125,11 +134,25 @@ test('what the types say without a hint: no null in an array, nor in a NOT NULL 
   assert.deepEqual(said, [line('names', '1 must be string, got null'), line('place', 'name must be string, got null')]);
 });
 
+test('a row or none, a value that is null, without @nullable: said once, with what to write', async () => {
+  const none = (name: string, type: string) =>
+    `Unobase: fn.${name} doesn't answer what its types say: the result must be ${type}, got null. Fix the function, or say @nullable in its comment (https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md)`;
+  assert.equal(await call('find_place', { wanted: 7 }), null);
+  await call('find_place', { wanted: 8 });
+  assert.equal(await call('label', { value: null }), null);
+  assert.equal(await call('settings', { value: null }), null);
+  assert.deepEqual(said.splice(0), [none('find_place', 'object'), none('label', 'string'), none('settings', 'object')]);
+
+  // Its type says it; a json without a @schema is `unknown`.
+  assert.equal(await call('place_or_none', { wanted: 7 }), null);
+  assert.equal(await call('anything', { value: null }), null);
+  assert.deepEqual(said, []);
+});
+
 test('nothing is said of what keeps its types, dates and numbers of every kind included', async () => {
   await call('tickets', { subject: 'a', tags: ['x'] });
   await call('counts', { label: 'a', by: { open: 2 } });
   await call('settings', { value: { theme: 'dark', more: 1 } });
-  await call('settings', { value: null });
   await call('many');
   await call('nothing');
   assert.deepEqual(said, []);

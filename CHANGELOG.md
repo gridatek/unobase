@@ -26,6 +26,10 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 `unobase.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
 
+### A function that answers `null` without saying so
+
+In dev mode, the backend's log names a function that answers `null` without `@nullable` in its comment ([openapi.md](docs/database/openapi.md#hints)). Its type leaves the `null` out, so the frontend wasn't warned.
+
 ### Your own routes: Hono, Express, Fastify and NestJS
 
 **What changes for a project:**

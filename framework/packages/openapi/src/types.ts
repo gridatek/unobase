@@ -11,7 +11,7 @@
 
 import { type ProjectSpec, rpcOverrideName } from './project.ts';
 
-type Schema = {
+export type Schema = {
   type?: string | string[];
   format?: string;
   enum?: unknown[];
@@ -309,7 +309,7 @@ class Types {
 }
 
 /** Without the `null` that SQL results always allow (see the file header in the output). */
-function withoutNull(schema: Schema): Schema {
+export function withoutNull(schema: Schema): Schema {
   if (schema.anyOf) {
     const rest = schema.anyOf.filter((s) => !isNull(s));
     return rest.length === 1 ? withoutNull(rest[0]!) : { anyOf: rest };

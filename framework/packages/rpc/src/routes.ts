@@ -121,7 +121,7 @@ export function rpcRoutes(
       }
       throw e;
     }
-    if (result !== null) await checkResult?.(name, result);
+    if (!isVoid(fn)) await checkResult?.(name, result ?? 'null');
 
     if (isVoid(fn)) {
       return c.body(null, 204);
