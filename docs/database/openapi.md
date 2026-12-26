@@ -126,6 +126,7 @@ COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';
 
   ```
   Unobase: fn.all_orders doesn't answer what its types say: 0.status must be string, got null. Fix the function, or its hints (docs/database/openapi.md)
+  Unobase: fn.find_project doesn't answer what its types say: the result must be object, got null. Fix the function, or say @nullable in its comment (docs/database/openapi.md)
   ```
 
   `0.status` is the column `status` of the first row. What the types say without a hint is checked too: a null in an array (`array_agg` over a `LEFT JOIN`), or in a row's `NOT NULL` column. A `"format"` in a `@schema` isn't.
