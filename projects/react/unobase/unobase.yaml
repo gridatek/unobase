@@ -9,7 +9,6 @@ project: react
 # Where unobase types writes the project's TypeScript types (docs/database/types.md).
 types:
   out: ../frontend/src/types.ts
-  name: ReactFunctions
 
 frontend:
   url: https://react.example.com

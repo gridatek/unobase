@@ -4,8 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -15,12 +14,10 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { auth } from '@unobase/auth';
-import { CODE_KEYS } from '@unobase/core/settings';
 import { rpc } from '@unobase/rpc';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { createAuthEndpoint } from 'better-auth/api';
 import { magicLink } from 'better-auth/plugins';
-import { stringify } from 'yaml';
 import { z } from 'zod';
 
 import { FakeOidcProvider } from '../../auth/test/fake-oidc.ts';
@@ -41,32 +38,30 @@ before(async () => {
   // RETURNS TABLE: several columns (rows), and one column (values, as SETOF integer). OUT arguments: not exposed.
   await db.owner`CREATE FUNCTION fn.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
     LANGUAGE sql AS $$ SELECT g, 'n' || g FROM generate_series(1, n) AS g $$`;
-  // Another app's Flyway history, in its own schema: not for unobase types.
-  await db.owner.unsafe('CREATE SCHEMA other_app; CREATE TABLE other_app.flyway_schema_history (installed_rank int)');
   await db.owner`CREATE FUNCTION fn.numbers() RETURNS TABLE (num integer)
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
   await db.owner`CREATE FUNCTION fn.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
-  // Hints in comments (docs/database/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
+  // Hints in comments (docs/database/openapi.md): @notNull and @schema, on a composite type, its columns, and functions.
   await db.owner`CREATE TYPE public.hinted AS (id uuid, label text, tags jsonb, note text)`;
-  await db.owner`COMMENT ON TYPE public.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
+  await db.owner`COMMENT ON TYPE public.hinted IS E'A hinted row.\\n@notNull id, label, tags'`;
   await db.owner`COMMENT ON COLUMN public.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
   await db.owner`CREATE FUNCTION fn.hinted() RETURNS public.hinted LANGUAGE sql
     AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::public.hinted $$`;
   await db.owner`CREATE FUNCTION fn.tagged() RETURNS TABLE (name text, tags jsonb, note text) LANGUAGE sql
     AS $$ SELECT 'b', CAST('["y"]' AS jsonb), NULL $$`;
   await db.owner`COMMENT ON FUNCTION fn.tagged() IS
-    E'Tagged rows.\\n@not-null name, tags\\n@schema tags {"type": "array", "items": {"type": "string"}}'`;
+    E'Tagged rows.\\n@notNull name, tags\\n@schema tags {"type": "array", "items": {"type": "string"}}'`;
   await db.owner`CREATE FUNCTION fn.settings() RETURNS jsonb LANGUAGE sql
     AS $$ SELECT CAST('{"theme": "dark"}' AS jsonb) $$`;
   const settings = '{"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
   await db.owner.unsafe(
     `COMMENT ON FUNCTION fn.settings() IS E'The settings.\\n\\nOne object.\\n@schema ${settings}'`,
   );
-  // One row, or none; @not-null has no part in it.
+  // For visitors too.
   await db.owner.unsafe(`
     CREATE FUNCTION fn.find_hinted(label text) RETURNS public.hinted STABLE LANGUAGE sql
       AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::public.hinted WHERE find_hinted.label = 'a' $$;
-    COMMENT ON FUNCTION fn.find_hinted(text) IS E'The one with this label.\\n@nullable\\n@public';`);
+    COMMENT ON FUNCTION fn.find_hinted(text) IS E'The one with this label.\\n@public';`);
   await db.owner`CREATE FUNCTION fn.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION fn.broken() IS E'Broken.\\n@schema {not json'`;
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
@@ -80,7 +75,7 @@ before(async () => {
   // An enum: one named schema, referred to by the arguments and results that use it.
   await db.owner.unsafe(`
     CREATE TYPE public.spec_mood AS ENUM ('happy', 'sad');
-    COMMENT ON TYPE public.spec_mood IS E'How it feels.\\n@not-null';
+    COMMENT ON TYPE public.spec_mood IS E'How it feels.\\n@notNull';
     CREATE FUNCTION fn.mood_of(m public.spec_mood) RETURNS public.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
     CREATE TYPE public.spec_nothing AS ENUM ();
     CREATE FUNCTION fn.nothing_of() RETURNS public.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::public.spec_nothing $$;`);
@@ -92,15 +87,13 @@ before(async () => {
       RETURNS public.spec_stock STABLE LANGUAGE sql AS $$ SELECT stock $$;
     COMMENT ON FUNCTION fn.set_due IS E'Sets it.\\r\\n@method post, get\\r\\n@public\\r\\n';
     CREATE FUNCTION fn.windows(meta jsonb DEFAULT NULL) RETURNS TABLE (a integer, b jsonb) STABLE LANGUAGE sql AS $$ SELECT 1, '{}'::jsonb $$;
-    COMMENT ON FUNCTION fn.windows IS E'Reads.\\r\\nTwo lines.\\r\\n@not-null a, b\\r\\n@schema b {"type": "object"}\\r\\n@public';`);
-  // numeric, in a function (the public document) and a partitioned table (unobase types: one interface, not one a partition).
+    COMMENT ON FUNCTION fn.windows IS E'Reads.\\r\\nTwo lines.\\r\\n@notNull a, b\\r\\n@schema b {"type": "object"}\\r\\n@public';`);
+  // numeric. A view: PostgreSQL has no NOT NULL for its columns, the comment of one says it.
   await db.owner.unsafe(`
     CREATE FUNCTION fn.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
-    CREATE TABLE public.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint, local timestamp,
-      clock time, span interval) PARTITION BY RANGE (at);
-    CREATE TABLE public.spec_events_2026 PARTITION OF public.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
-    CREATE VIEW public.spec_totals AS SELECT at, amount FROM public.spec_events;
-    COMMENT ON VIEW public.spec_totals IS E'Totals.\\n@not-null at';`);
+    CREATE VIEW public.spec_totals AS SELECT id, upper(name) AS label, name FROM public.projects;
+    COMMENT ON COLUMN public.spec_totals.label IS E'In capitals.\\n@notNull';
+    CREATE FUNCTION fn.totals() RETURNS SETOF public.spec_totals STABLE LANGUAGE sql AS $$ SELECT * FROM public.spec_totals $$;`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC } });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' } });
   const signup = await fetch(url(dev, '/api/auth/sign-up/email'), {
@@ -174,6 +167,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/api/rpc/set_due',
     '/api/rpc/settings',
     '/api/rpc/tagged',
+    '/api/rpc/totals',
     '/api/rpc/windows',
   ]);
 });
@@ -307,14 +301,14 @@ describe("Better Auth's endpoints, as it describes them", () => {
   });
 });
 
-test('hints in comments: @not-null and @schema, removed from the descriptions', async () => {
+test('hints in comments: @notNull and @schema, removed from the descriptions', async () => {
   const doc = await document();
   const operation = (name: string) => doc.paths[`/api/rpc/${name}`].post;
   const result = (name: string) => operation(name).responses['200'].content['application/json'].schema;
   const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
   const tags = { type: 'array', items: { type: 'string' } };
 
-  // A composite type: @not-null on the type, @schema on a jsonb field.
+  // A composite type: @notNull on the type, @schema on a jsonb field.
   assert.deepEqual(doc.components.schemas['public.hinted'], {
     type: 'object',
     description: 'A hinted row.',
@@ -327,7 +321,7 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
     required: ['id', 'label', 'tags', 'note'],
     additionalProperties: false,
   });
-  // RETURNS TABLE: @not-null and @schema col on the function.
+  // RETURNS TABLE: @notNull and @schema col on the function.
   assert.deepEqual(result('tagged'), {
     type: 'array',
     items: {
@@ -338,21 +332,18 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
     },
   });
   assert.equal(operation('tagged').description, 'Tagged rows.');
-  // @nullable: for unobase types, and for who copies the description (a function moved to code). Every function may
-  // answer null for the document.
+  // A function's result is never null here, as in its types.
   assert.equal(operation('find_hinted').description, 'The one with this label.');
-  assert.deepEqual(result('find_hinted'), nullable({ $ref: '#/components/schemas/public.hinted' }));
-  assert.equal(operation('find_hinted')['x-nullable'], true);
-  assert.equal(operation('hinted')['x-nullable'], undefined);
+  assert.deepEqual(result('find_hinted'), { $ref: '#/components/schemas/public.hinted' });
+  // A view: @notNull on its column, as Supabase's generator reads it.
+  assert.deepEqual(doc.components.schemas['public.spec_totals'].properties.label, { type: 'string', description: 'In capitals.' });
+  assert.deepEqual(doc.components.schemas['public.spec_totals'].properties.name, nullable({ type: 'string' }));
   // A jsonb result: @schema on the function.
-  assert.deepEqual(
-    result('settings'),
-    nullable({ type: 'object', properties: { theme: { type: 'string' } }, required: ['theme'] }),
-  );
+  assert.deepEqual(result('settings'), { type: 'object', properties: { theme: { type: 'string' } }, required: ['theme'] });
   assert.equal(operation('settings').summary, 'The settings.');
   assert.equal(operation('settings').description, 'The settings.\n\nOne object.');
   // Not JSON: said, without breaking the document.
-  assert.deepEqual(result('broken'), nullable({ description: 'Not JSON: the @schema in this comment' }));
+  assert.deepEqual(result('broken'), { description: 'Not JSON: the @schema in this comment' });
 });
 
 test('RETURNS TABLE: an array of rows of its columns (each may be null), or of values for one column', async () => {
@@ -373,7 +364,7 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
     Object.keys(doc.paths['/api/rpc/numbered'].post.requestBody.content['application/json'].schema.properties),
     ['n'],
   );
-  assert.deepEqual(result('numbers'), { type: 'array', items: nullable({ type: 'integer' }) });
+  assert.deepEqual(result('numbers'), { type: 'array', items: { type: 'integer' } });
 
   const call = async (name: string, args: object) =>
     (
@@ -442,7 +433,7 @@ test('an enum: a named schema, with its values in order and its comment, referre
   const ref = { $ref: '#/components/schemas/public.spec_mood' };
   const op = doc.paths['/api/rpc/mood_of'].post;
   assert.deepEqual(op.requestBody.content['application/json'].schema.properties.m, ref);
-  assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
+  assert.deepEqual(op.responses['200'].content['application/json'].schema, ref);
   // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
   assert.deepEqual(doc.components.schemas['public.spec_nothing'], { type: 'string', enum: [] });
 });
@@ -547,8 +538,8 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
   // hello is answered by code in the demo (docs/contributing/architecture.md, "Moving an RPC function to code"): its path is the
   // project spec's, which replaces the generated one (a SQL function could return null; the code never does).
   assert.deepEqual(result('hello'), { type: 'string' });
-  assert.deepEqual(result('delete_project'), { anyOf: [{ type: 'boolean' }, { type: 'null' }] });
-  assert.deepEqual(result('create_project'), { anyOf: [projectRef, { type: 'null' }] });
+  assert.deepEqual(result('delete_project'), { type: 'boolean' });
+  assert.deepEqual(result('create_project'), projectRef);
   assert.deepEqual(result('list_my_projects'), { type: 'array', items: projectRef });
 
   assert.deepEqual(doc.components.schemas['public.projects'], {
@@ -638,90 +629,3 @@ test('a project spec that breaks a rule stops the backend from starting', async 
   }
 });
 
-/** Runs unobase types' script as the command does, its settings in a config.yaml: by key, nested as in unobase.yaml. */
-function runTypes(folder: string, args: string[], changed: Record<string, string> = {}) {
-  const settings: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries({ ...db.env(), ...changed })) {
-    if (CODE_KEYS.includes(key)) continue;
-    const parts = key.split('.');
-    let node = settings;
-    for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
-    node[parts.at(-1)!] = value;
-  }
-  const config = join(folder, 'config.yaml');
-  writeFileSync(config, stringify(settings));
-  const script = fileURLToPath(new URL('../src/cli/types.ts', import.meta.url));
-  return spawnSync(process.execPath, [script, '--config', config, '--name', 'Functions', ...args], { encoding: 'utf8' });
-}
-
-test('unobase types that can\'t: why, in a few lines, and no file', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
-  try {
-    const out = join(folder, 'types.ts');
-    const refused = (args: string[], changed: Record<string, string>, message: RegExp) => {
-      const { status, stderr } = runTypes(folder, ['--out', out, ...args], changed);
-      assert.equal(status, 1);
-      assert.match(stderr, message);
-      assert.doesNotMatch(stderr, /\n\s+at |node:internal/, stderr);
-      assert.equal(existsSync(out), false);
-    };
-    refused([], { 'db.port': '1' }, /^The local database, at \S+:1: nothing answers there\. unobase up starts and migrates it\n$/);
-    refused([], { 'db.app-password': 'other' }, /^The local database, at \S+:\d+: password authentication failed for user "[^"]+"\. unobase up starts and migrates it\n$/);
-    refused([], { 'db.port': 'none' }, /^Unobase: invalid configuration:\n  - .*db\.port.*\n$/);
-    const spec = join(folder, 'openapi.yaml');
-    writeFileSync(spec, 'openapi: 3.1.0\npaths: {}\n');
-    refused(['--endpoints', 'Endpoints', '--spec', spec], {}, /^Unobase: invalid project spec .*openapi\.yaml:\n  - unknown key "openapi" \(allowed: paths, components, tags\)\n$/);
-    refused(['--rename', 'public.nothing=Nothing'], {}, /\ntypes\.names: public\.nothing is no table, view, composite type or enum of the project's schemas\n$/);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-test("unobase types: the same file in each --out (folders made); every table, view, type and enum of the project's schemas, none of the framework's", () => {
-  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
-  try {
-    const out = join(folder, 'frontend', 'src', 'app', 'types.ts');
-    const backend = join(folder, 'backend', 'src', 'types.ts');
-    const result = runTypes(folder, ['--out', out, '--out', backend, '--spec', DEMO_SPEC, '--rename', 'public.hinted=HintedThing']);
-    assert.equal(result.status, 0, result.stderr);
-    const source = readFileSync(out, 'utf8');
-    assert.equal(readFileSync(backend, 'utf8'), source, 'the same file in each');
-    assert.match(source, /export interface Functions \{/);
-    // A table's name, singular, and Row.
-    assert.match(source, /export interface ProjectRow \{\n  id: string;/);
-    // As core's pool and the client give them (docs/database/types.md): a timestamptz is a Temporal.Instant.
-    assert.match(source, /export interface ProjectRow \{[^}]*\n  created_at: Temporal\.Instant;/);
-    // A composite type, TypeRow: the demo's profile (with the picture's path) next to its table profiles.
-    assert.match(source, /export interface ProfileTypeRow \{[^}]*\n  avatar_path: string \| null;/);
-    assert.match(source, /export interface ProfileRow \{\n  user_id: string;/);
-    // By the name chosen (--rename: unobase.yaml's types.names), where it's used too.
-    assert.match(source, /export interface HintedThing \{/);
-    assert.match(source, /\n  hinted: \{ args: \{\}; returns: HintedThing \};/);
-    // One row or none, said by @nullable.
-    assert.match(source, /\n  find_hinted: \{ args: \{ label: string \}; returns: HintedThing \| null \};/);
-    // The methods it answers, for client.rpc.
-    assert.match(source, /\n  change_it: \{ args: \{ id: number \}; returns: number; method: 'PUT' \| 'DELETE' \};/);
-    assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
-    // null where the default is NULL; a domain over a domain is a number.
-    assert.match(source, /\n  set_due: \{ args: \{ due\?: Temporal\.PlainDate \| null; id: number; label\?: string; stock\?: number \}; returns: number; method: 'GET' \| 'POST' \};/);
-    // Not the framework's (ub), nor Flyway's history table.
-    assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
-    assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
-    // A partitioned table: one interface, its partitions none.
-    assert.match(
-      source,
-      /export interface SpecEventRow \{\n  at: Temporal\.PlainDate;\n  amount: string;\n  big: number \| null;\n  local: Temporal\.PlainDateTime \| null;\n  clock: Temporal\.PlainTime \| null;\n  span: Temporal\.Duration \| null;\n\}/,
-    );
-    assert.doesNotMatch(source, /SpecEvent2026/);
-    // A view, ViewRow: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
-    assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotalViewRow \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
-    // The values map: the client reads list_my_projects' dates as Temporal values.
-    assert.match(source, /export const values = \{\n  functions: \{\n[^]*\n    list_my_projects: \[\{ created_at: 'instant' \}\],\n/);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-test('x-kind (a view or a composite type, not a table) is for unobase types: not in the public document', async () => {
-  assert.doesNotMatch(JSON.stringify(await document()), /x-kind/);
-});

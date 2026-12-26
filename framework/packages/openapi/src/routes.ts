@@ -30,20 +30,19 @@ type Served = Pick<FeatureContext, 'features' | 'config' | 'authEndpoints'>;
 
 /**
  * The API's document: the fixed spec (all of it, or what `served` has), a path per exposed function, and the project
- * spec's. With `allTypes` (unobase types, docs/database/types.md), every table, view, composite type and enum of the
- * project's schemas too, with the formats that tell their values apart (openapi-functions.sql's $2).
+ * spec's.
  */
 export async function openApiDocument(
   db: Db,
   functions: FunctionRegistry,
   backendSpec?: string,
-  options: { allTypes?: boolean; served?: Served } = {},
+  served?: Served,
 ): Promise<Document> {
   const document = fixedSpec();
   const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
-  if (options.served) {
-    leaveOut(document, options.served);
-    await addAuthEndpoints(document, options.served);
+  if (served) {
+    leaveOut(document, served);
+    await addAuthEndpoints(document, served);
   }
   // Each exposed function with its methods (@method), the main one first, and whether it is @public, its @max-body-size-kb.
   const exposed = Object.fromEntries(
@@ -58,7 +57,7 @@ export async function openApiDocument(
         },
       ]),
   );
-  const generated = await describe(db, exposed, options.allTypes ?? false, project ? databaseTypesOf(project) : []);
+  const generated = await describe(db, exposed, project ? databaseTypesOf(project) : []);
   if (project) checkDatabaseTypes(backendSpec!, project, generated.schemas);
 
   document.paths = { ...document.paths, ...generated.paths };
@@ -67,14 +66,13 @@ export async function openApiDocument(
   return document;
 }
 
-/** What openapi-functions.sql says of the exposed functions, and of the types they use (and `types`, or all of them). */
+/** What openapi-functions.sql says of the exposed functions, and of the types they use, and of `types`. */
 async function describe(
   db: Db,
   exposed: object,
-  allTypes: boolean,
   types: string[],
 ): Promise<{ paths: Record<string, unknown>; schemas: Record<string, unknown> }> {
-  const parameters = [JSON.stringify(exposed), allTypes, JSON.stringify(types)];
+  const parameters = [JSON.stringify(exposed), JSON.stringify(types)];
   const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), parameters)) as unknown as [{ document: string }];
   return JSON.parse(row.document);
 }
@@ -83,7 +81,7 @@ async function describe(
 export async function databaseSchemas(db: Db, file: string, project: ProjectSpec): Promise<Record<string, unknown>> {
   const types = databaseTypesOf(project);
   if (types.length === 0) return {};
-  const { schemas } = await describe(db, {}, false, types);
+  const { schemas } = await describe(db, {}, types);
   checkDatabaseTypes(file, project, schemas);
   return schemas;
 }
@@ -127,6 +125,6 @@ interface Operation {
  */
 export function openApiRoutes(served: FeatureContext): void {
   const { app, db, functions, config } = served;
-  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, config.api.spec, { served })));
+  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, config.api.spec, served)));
   app.get('/api/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

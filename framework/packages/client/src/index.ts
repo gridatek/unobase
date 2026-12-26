@@ -1,4 +1,3 @@
-/// <reference lib="esnext.temporal" preserve="true" />
 /**
  * Unobase TypeScript client: talks to a Unobase backend over HTTP (/api/rpc, /api/storage, /api/realtime, the project's own endpoints). Accounts and
  * logins are Better Auth's own client's, on the same session ({@link UnobaseClient.authOptions}).
@@ -9,12 +8,8 @@
  *   `Authorization: Bearer <token>`.
  *
  * It has no dependencies and knows nothing about a specific project: SQL functions are called by name,
- * optionally typed with a {@link RpcFunctions} map.
+ * typed by the project's database when it is given ({@link createClient}).
  */
-
-import { endpointShape, readJson, type Values, type ValueShape, writeJson, writeValue } from './values.js';
-
-export type { Values, ValueShape } from './values.js';
 
 /** The user of a session: what Better Auth's `getSession()` answers here, with their roles. */
 export interface User {
@@ -41,7 +36,8 @@ export interface StoredFile {
   path: string;
   /** Anyone can read it, without logging in, at {@link StorageApi.publicUrl}. */
   public: boolean;
-  createdAt: Temporal.Instant;
+  /** When it was sent, in ISO 8601: `new Date(createdAt)`. */
+  createdAt: string;
 }
 
 export interface UploadOptions extends CallOptions {
@@ -51,28 +47,40 @@ export interface UploadOptions extends CallOptions {
   public?: boolean;
 }
 
-/**
- * Describes the exposed SQL functions of a project, to type `client.rpc`:
- *
- * ```ts
- * interface Functions {
- *   create_project: { args: { project_name: string }; returns: ProjectRow };
- *   list_my_projects: { args: {}; returns: ProjectRow[]; method: 'POST' | 'GET' };
- * }
- * const client = createClient<Functions>({ values });
- * ```
- *
- * `method`: those the function answers (`@method` in its SQL comment); none: POST.
- */
-export type RpcFunctions<F = Record<string, unknown>> = {
-  [K in keyof F]: { args: object; returns: unknown; method?: RpcMethod };
-};
-
 /** The methods a SQL function can answer. */
 export type RpcMethod = 'GET' | 'QUERY' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-/** Used when no function map is given: any name, any arguments, `unknown` result. */
-export type AnyRpcFunctions = Record<string, { args: object; returns: unknown; method: RpcMethod }>;
+/** Used when no database is given: any function, any arguments, `unknown` result. */
+export interface AnyDatabase {
+  fn: { Functions: Record<string, { Args: object; Returns: unknown }> };
+}
+
+/** The exposed SQL functions of the project's database, as `unobase types` writes them (docs/database/types.md). */
+type DatabaseFunctions<D> = D extends { fn: { Functions: infer F } } ? F : never;
+
+/** Those moved to the backend's code: endpoints of its openapi.yaml, called as before. */
+type MovedFunctions<E extends Endpoints<E>> = {
+  [K in keyof E as K extends `${string} /api/rpc/${infer Name}` ? Name : never]: { Args: E[K]['body']; Returns: E[K]['returns'] };
+};
+
+type FunctionName<D, E extends Endpoints<E>> = (keyof DatabaseFunctions<D> | keyof MovedFunctions<E>) & string;
+
+/** A function's arguments and result: its code's when it moved there, else its SQL's. */
+type FunctionOf<D, E extends Endpoints<E>, K> = K extends keyof MovedFunctions<E>
+  ? MovedFunctions<E>[K]
+  : K extends keyof DatabaseFunctions<D>
+    ? DatabaseFunctions<D>[K]
+    : never;
+
+type ArgsOf<F> = F extends { Args: infer A } ? A : never;
+type ReturnsOf<F> = F extends { Returns: infer R } ? R : never;
+
+/** What a call of a function takes: its arguments, left out when none is required, and the call's options. */
+type RpcArgs<A> = [A] extends [never]
+  ? [args?: Record<PropertyKey, never>, options?: RpcOptions]
+  : Record<PropertyKey, never> extends A
+    ? [args?: A, options?: RpcOptions]
+    : [args: A, options?: RpcOptions];
 
 /**
  * Describes the project's own endpoints (its backend's openapi.yaml, docs/database/openapi.md), to type `client.get/post/put/patch/
@@ -82,7 +90,7 @@ export type AnyRpcFunctions = Record<string, { args: object; returns: unknown; m
  * interface Endpoints {
  *   'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
  * }
- * const client = createClient<Functions, Endpoints>();
+ * const client = createClient<Database, Endpoints>();
  * ```
  */
 export type Endpoints<E = Record<string, unknown>> = {
@@ -195,22 +203,7 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   /** WebSocket implementation for live channels. Default: the global `WebSocket` (browsers, Node 22+). */
   WebSocket?: WebSocketFactory;
-  /**
-   * Where the results hold values JSON can't carry: the `values` map `unobase types` writes next to the types
-   * (docs/database/types.md). With it, dates and times are Temporal values, bigint a number, numeric its exact text,
-   * as the types say. The framework's own results (files…) are read so without it.
-   */
-  values?: Values;
 }
-
-/** The framework's results that hold dates: read as Temporal values, as the client's types say. */
-const FRAMEWORK_VALUES: Values = {
-  functions: {},
-  endpoints: {
-    'GET /api/storage/files': [{ createdAt: 'instant' }],
-    'POST /api/storage/files': { createdAt: 'instant' },
-  },
-};
 
 /**
  * An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. `constraint`: the name of the
@@ -229,16 +222,6 @@ export class UnobaseError extends Error {
   }
 }
 
-/** The methods a function answers, as its map says. */
-type MethodsOf<F extends RpcFunctions<F>, K extends keyof F> = F[K] extends { method: infer M extends RpcMethod } ? M : 'POST';
-
-/** A function that doesn't answer POST, the default, is called with one of its methods. */
-type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = 'POST' extends MethodsOf<F, K>
-  ? object extends F[K]['args']
-    ? [args?: F[K]['args'], options?: RpcOptions<MethodsOf<F, K>>]
-    : [args: F[K]['args'], options?: RpcOptions<MethodsOf<F, K>>]
-  : [args: F[K]['args'], options: RpcOptions<MethodsOf<F, K>> & { method: MethodsOf<F, K> }];
-
 /** What any call takes. */
 export interface CallOptions {
   /** Cancels the call, which then fails with an `AbortError`; a SQL function still running is stopped. */
@@ -246,12 +229,12 @@ export interface CallOptions {
 }
 
 /** How a function is called: its method, one the function answers (`@method` in its SQL comment; none: POST). */
-export interface RpcOptions<M extends RpcMethod = RpcMethod> extends CallOptions {
+export interface RpcOptions extends CallOptions {
   /**
    * POST by default. GET sends the arguments in the query string (an array: its name repeated; an empty one, its name
    * with no value); the others, a JSON body.
    */
-  method?: M;
+  method?: RpcMethod;
 }
 
 export type RequestBody = object | FormData | Blob | undefined;
@@ -283,10 +266,7 @@ export interface ExternalLogin {
   user(): Promise<User | null>;
 }
 
-export class UnobaseClient<
-  F extends RpcFunctions<F> = AnyRpcFunctions,
-  E extends Endpoints<E> = NoEndpoints,
-> implements Transport {
+export class UnobaseClient<D = AnyDatabase, E extends Endpoints<E> = NoEndpoints> implements Transport {
   readonly storage: StorageApi;
   /** Realtime events (SSE): `client.realtime.on('user', 'project_created', handler)`. */
   readonly realtime: RealtimeApi;
@@ -294,8 +274,6 @@ export class UnobaseClient<
   readonly backendUrl: string;
   readonly storageUrl: string;
   private readonly fetchFn: typeof fetch;
-  /** The generated values map (ClientOptions.values). */
-  private readonly values: Values | undefined;
   readonly mode: AuthMode;
   private sessionToken: string | null;
   readonly #external: ExternalSession | null;
@@ -305,7 +283,6 @@ export class UnobaseClient<
     this.storageUrl = (options.storageUrl || `${this.backendUrl}/api/storage/public`).replace(/\/+$/, '');
     this.mode = options.auth ?? (inBrowser() ? 'cookie' : 'token');
     this.sessionToken = options.token ?? null;
-    this.values = options.values;
     const f = options.fetch ?? globalThis.fetch;
     if (!f) throw new Error('Unobase client: no fetch implementation available');
     this.fetchFn = f.bind(globalThis);
@@ -409,28 +386,29 @@ export class UnobaseClient<
    * Calls an exposed SQL function (a function in the `fn` schema): `POST /api/rpc/<name>`, or another of the methods it
    * answers (`{ method: 'GET' }`, the function's `@method`).
    */
-  rpc<K extends keyof F & string>(name: K, ...[args, options]: RpcArgs<F, K>): Promise<F[K]['returns']> {
+  rpc<K extends FunctionName<D, E>>(
+    name: K,
+    ...[args, options]: RpcArgs<ArgsOf<FunctionOf<D, E, K>>>
+  ): Promise<ReturnsOf<FunctionOf<D, E, K>>> {
     const path = `/api/rpc/${encodeURIComponent(name)}`;
     const method = options?.method ?? 'POST';
-    // Its result's dates, bigint and numeric, as the generated map says.
-    const shape = this.values?.functions[name];
     const signal = options?.signal;
-    if (method !== 'GET') return this.request<F[K]['returns']>(method, path, args ?? {}, { signal, shape });
+    if (method !== 'GET') return this.request(method, path, args ?? {}, { signal });
     // GET: the arguments in the query string, an array as its name repeated.
     const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(args ?? {})) {
+    for (const [key, value] of Object.entries((args ?? {}) as Record<string, unknown>)) {
       if (value === undefined || value === null) continue;
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
       if (Array.isArray(value) && value.length === 0) query.append(key, '');
-      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(writeValue(item)));
+      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
     }
     const search = query.toString();
-    return this.request<F[K]['returns']>('GET', search ? `${path}?${search}` : path, undefined, { signal, shape });
+    return this.request('GET', search ? `${path}?${search}` : path, undefined, { signal });
   }
 
   /**
    * GET on a backend path, e.g. a custom endpoint: `client.get('/api/project-stats')`. Typed by the endpoint map
-   * (createClient<Functions, Endpoints>); any other path: `client.get<T>(path)`.
+   * (createClient<Database, Endpoints>); any other path: `client.get<T>(path)`.
    */
   get<P extends EndpointPath<E, 'GET'>>(path: P, options?: CallOptions): Promise<EndpointResult<E, 'GET', P>>;
   get<T = unknown, const P extends string = string>(path: P & Unlisted<E, 'GET', P>, options?: CallOptions): Promise<T>;
@@ -494,21 +472,12 @@ export class UnobaseClient<
     return this.request('DELETE', path, body as RequestBody, options);
   }
 
-  /**
-   * Sends a request and parses the JSON answer (`undefined` for an empty answer, e.g. 204), its dates, bigint and
-   * numeric read as `shape` says: by default the framework's endpoints', else the generated map's for this path.
-   */
-  async request<T>(
-    method: string,
-    path: string,
-    body?: RequestBody,
-    { signal, shape }: CallOptions & { shape?: ValueShape | undefined } = {},
-  ): Promise<T> {
-    const response = await this.send(method, path, body, { signal });
+  /** Sends a request and parses the JSON answer (`undefined` for an empty answer, e.g. 204). */
+  async request<T>(method: string, path: string, body?: RequestBody, options?: CallOptions): Promise<T> {
+    const response = await this.send(method, path, body, options);
     const text = await response.text();
-    const found = shape ?? endpointShape(FRAMEWORK_VALUES, method, path) ?? endpointShape(this.values, method, path);
     try {
-      return readJson(text, found) as T;
+      return (text ? JSON.parse(text) : undefined) as T;
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
       const type = response.headers.get('Content-Type')?.split(';')[0] || 'something';
@@ -534,8 +503,7 @@ export class UnobaseClient<
       payload = body;
     } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
-      // Temporal values as PostgreSQL reads them (BC years, negative durations).
-      payload = writeJson(body);
+      payload = JSON.stringify(body);
     }
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
@@ -1392,19 +1360,11 @@ export async function loadConfig(
 }
 
 /**
- * Creates a client. See {@link ClientOptions}. Untyped, its results are what JSON gives. Typed (`createClient<Fns,
- * Endpoints>`, the maps `unobase types` writes), it is given the values map written with them, `values`: the types
- * say Temporal values, bigint numbers and numeric strings, which only the map delivers (docs/database/types.md). A map
- * written by hand, without such values, passes `values: { functions: {}, endpoints: {} }`.
+ * Creates a client. See {@link ClientOptions}. `createClient<Database, Endpoints>`, with the types `unobase types` writes
+ * (docs/database/types.md), knows the project's SQL functions and its own endpoints; without them, results are `unknown`.
  */
-export function createClient(options?: ClientOptions): UnobaseClient;
-export function createClient<F extends RpcFunctions<F>, E extends Endpoints<E> = NoEndpoints>(
-  options: ClientOptions & { values: Values },
-): UnobaseClient<F, E>;
-export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E extends Endpoints<E> = NoEndpoints>(
-  options: ClientOptions = {},
-): UnobaseClient<F, E> {
-  return new UnobaseClient<F, E>(options);
+export function createClient<D = AnyDatabase, E extends Endpoints<E> = NoEndpoints>(options: ClientOptions = {}): UnobaseClient<D, E> {
+  return new UnobaseClient<D, E>(options);
 }
 
 /** A page, or a web worker (which has no document): the browser keeps the cookies. */

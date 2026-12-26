@@ -8,8 +8,8 @@ import {
   EXTERNAL_AUTH,
   LoginMethod,
   Passkey,
-  ProfileTypeRow,
-  ProjectRow,
+  Profile,
+  Project,
   StoredFile,
   User,
   UserSession,
@@ -119,7 +119,7 @@ export class App implements OnInit {
   /** Admins only: figures about the whole app (the admin_overview SQL function). */
   protected readonly adminOverview = signal<AdminOverview | null>(null);
 
-  protected readonly projects = signal<ProjectRow[]>([]);
+  protected readonly projects = signal<Project[]>([]);
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
 
@@ -529,7 +529,7 @@ export class App implements OnInit {
     });
   }
 
-  protected deleteProject(project: ProjectRow): Promise<void> {
+  protected deleteProject(project: Project): Promise<void> {
     return this.run(async () => {
       await this.client.rpc('delete_project', { project_id: project.id });
       await this.loadProjects();
@@ -640,7 +640,7 @@ export class App implements OnInit {
   private async loadAdminOverview(): Promise<void> {
     if (!this.user()?.roles.includes('admin')) return;
     this.adminOverview.set(
-      (await this.client.rpc('admin_overview')) as AdminOverview,
+      (await this.client.rpc('admin_overview')) as unknown as AdminOverview,
     );
   }
 
@@ -648,7 +648,7 @@ export class App implements OnInit {
     this.showAvatar(await this.client.rpc('my_profile'));
   }
 
-  private showAvatar(profile: ProfileTypeRow): void {
+  private showAvatar(profile: Profile): void {
     const path = profile.avatar_path;
     this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
   }

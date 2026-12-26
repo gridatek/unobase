@@ -1,7 +1,7 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
-import { type DriverSql, logError, warnSeldom } from '@unobase/core/internal';
+import { logError, type Sql, warnSeldom } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
@@ -54,7 +54,7 @@ export interface BetterAuthParts {
  * as they are, for its own clients; what Unobase adds to them is in rules.ts.
  */
 export function createBetterAuth(
-  sql: DriverSql,
+  sql: Sql,
   config: UnobaseConfig,
   db: Db,
   events: AuthEvents,

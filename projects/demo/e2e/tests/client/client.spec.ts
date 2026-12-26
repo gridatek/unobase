@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { type DemoEndpoints, type DemoFunctions, type ProjectStats, values } from '../../../shared/types';
+import type { Database, DemoEndpoints, ProjectStats } from '../../../shared/types';
 import { authClient, baseURL, loginWith, PASSWORD, signupWith } from '../helpers';
 
 /**
@@ -10,11 +10,11 @@ import { authClient, baseURL, loginWith, PASSWORD, signupWith } from '../helpers
  * The browser tests (tests/ui) cover cookie mode, through the Angular app.
  */
 
-function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
-  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
+function newClient(): UnobaseClient<Database, DemoEndpoints> {
+  return createClient<Database, DemoEndpoints>({ backendUrl: baseURL() });
 }
 
-async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
+async function loggedIn(): Promise<UnobaseClient<Database, DemoEndpoints>> {
   const client = newClient();
   await signupWith(client);
   return client;
@@ -63,7 +63,7 @@ test('cookie mode: a session ended elsewhere: the next call is a 401 and onLogge
   const browser = browserFetch();
   /** The app's page, loaded: a new client on the browser's cookies. */
   const page = () => {
-    const client = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values, auth: 'cookie', fetch: browser });
+    const client = createClient<Database, DemoEndpoints>({ backendUrl: baseURL(), auth: 'cookie', fetch: browser });
     const seen = { client, loggedOut: 0 };
     client.onLoggedOut(() => seen.loggedOut++);
     return seen;
@@ -237,7 +237,6 @@ test("rpc with another method (@method): GET's arguments in the query string, QU
   expect(ids(await client.rpc('list_my_projects', {}, { method: 'GET' }))).toEqual(posted);
   expect(ids(await client.rpc('list_my_projects', {}, { method: 'QUERY' }))).toEqual(posted);
   // A function that answers POST only: 405, which names its methods.
-  // @ts-expect-error nor does it compile
   const refused = await client.rpc('delete_project', { project_id: project.id }, { method: 'GET' }).catch((e: unknown) => e);
   expect(refused).toBeInstanceOf(UnobaseError);
   expect((refused as UnobaseError).status).toBe(405);
@@ -268,20 +267,14 @@ test('rpc calls typed SQL functions', async () => {
   await client.rpc('create_project').catch(() => undefined);
 });
 
-test('values as the types say (docs/database/types.md): dates are Temporal values, with the generated map and in the framework\'s results', async () => {
-  const client = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
-  await signupWith(client);
+test('dates are the text PostgreSQL gives in JSON (docs/database/types.md), the framework\'s too', async () => {
+  const client = await loggedIn();
   const created = await client.rpc('create_project', { project_name: 'Dated' });
-  expect(created.created_at).toBeInstanceOf(Temporal.Instant);
-  const [listed] = await client.rpc('list_my_projects', {});
-  expect(listed!.created_at.equals(created.created_at)).toBe(true);
-  // The framework's own results, without the map: a file's createdAt.
+  expect(Date.now() - new Date(created.created_at).getTime()).toBeLessThan(60_000);
+  const [listed] = await client.rpc('list_my_projects');
+  expect(listed!.created_at).toBe(created.created_at);
   const stored = await client.storage.upload(new Blob(['dated'], { type: 'text/plain' }), 'dated.txt');
-  expect(stored.createdAt).toBeInstanceOf(Temporal.Instant);
-  // An untyped client has no map: a function's dates are the ISO strings JSON gives.
-  const plain = createClient({ backendUrl: baseURL(), token: client.token! });
-  const [raw] = (await plain.rpc('list_my_projects', {})) as { created_at: unknown }[];
-  expect(typeof raw!.created_at).toBe('string');
+  expect(Date.now() - new Date(stored.createdAt).getTime()).toBeLessThan(60_000);
 });
 
 test("the backend's URL: backendUrl, kept without its trailing slash", async () => {
@@ -327,7 +320,7 @@ test('typed endpoint calls are checked by the compiler', () => {
       returns: { id: string };
     };
   };
-  const checks = async (client: UnobaseClient<DemoFunctions, Extra>) => {
+  const checks = async (client: UnobaseClient<Database, Extra>) => {
     // @ts-expect-error projectCount is a number
     const wrong: string = (await client.get('/api/project-stats')).projectCount;
     // @ts-expect-error the body must be { text: string }

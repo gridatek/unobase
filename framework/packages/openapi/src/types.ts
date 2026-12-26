@@ -1,19 +1,14 @@
 /**
- * TypeScript types for the client (docs/database/openapi.md, "TypeScript types for the client"), from the OpenAPI document:
- * one interface per row type, and the function map that types `client.rpc` (`{ args, returns }` per function); with a
- * project spec (docs/database/openapi.md, "Custom endpoints"), also one type per schema of the spec, and the endpoint map that
- * types `client.get/post/put/patch/delete` (`{ path, body, returns }` per operation).
- *
- * The JSON Schema produced by framework/packages/openapi/spec/openapi-functions.sql is handled, plus what a hand-written spec usually
- * has: `type` (also a list with 'null'), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
- * `anyOf`, `oneOf`, `allOf`, `$ref`.
+ * TypeScript types of the project's own endpoints (docs/database/openapi.md, "Custom endpoints"), from its spec: one per
+ * schema, and the endpoint map that types the client's `get/post/put/patch/delete` (`{ path, body, returns }` per
+ * operation) and its `rpc`, for a function moved to code. `unobase types` writes them after the database's types,
+ * which are Supabase's generator's (docs/database/types.md).
  */
+import { loadProjectSpec, rpcOverrideName } from './project.ts';
+import { fixedSpec } from './routes.ts';
 
-import { type ProjectSpec, rpcOverrideName } from './project.ts';
-
-export type Schema = {
+type Schema = {
   type?: string | string[];
-  format?: string;
   enum?: unknown[];
   const?: unknown;
   items?: Schema;
@@ -25,8 +20,6 @@ export type Schema = {
   required?: string[];
   additionalProperties?: boolean | Schema;
   description?: string;
-  /** A view or a composite type (CREATE TYPE); a table: none (openapi-functions.sql, for unobase types). */
-  'x-kind'?: 'view' | 'type';
 };
 
 type Content = Record<string, { schema?: Schema }>;
@@ -44,204 +37,107 @@ interface Parameter {
 }
 
 interface Operation {
-  operationId: string;
   summary?: string;
   description?: string;
-  tags?: string[];
   parameters?: Parameter[];
   requestBody?: { content: Content };
-  responses: Record<string, Response>;
-  /** The function's result may be null (`@nullable`; openapi-functions.sql, for unobase types). */
-  'x-nullable'?: boolean;
-}
-
-export interface ApiDocument {
-  paths: Record<string, Partial<Record<(typeof METHODS)[number], Operation>>>;
-  components?: { schemas?: Record<string, Schema>; responses?: Record<string, Response> };
-}
-
-export interface TypesOptions {
-  /** The name of the function map, for example `DemoFunctions`. */
-  name: string;
-  /** How to regenerate the file, written in its header. */
-  command: string;
-  /** The names chosen for some tables, views, composite types and enums, by SQL name (unobase.yaml's types.names). */
-  names?: Record<string, string>;
-  /** The project's spec and the name of its endpoint map, for example `DemoEndpoints`. */
-  endpoints?: { name: string; spec: ProjectSpec };
+  responses?: Record<string, Response>;
 }
 
 const REF = '#/components/schemas/';
 const RESPONSE_REF = '#/components/responses/';
 const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete'] as const;
 
-/**
- * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When a project's type
- * has the name (its enum `user` gives `User`, or types.names chose it), the client's is imported as `UnobaseUser`.
- */
-const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
+/** Framework schemas the client exports a type for. */
+const CLIENT_TYPES = ['User', 'StoredFile'];
 
 /**
- * The singular of a table name, by simple English rules (best effort): `projects` → `project`, `categories` →
- * `category`, `addresses` → `address`, `boxes` → `box`, `statuses` → `status`, `warehouses` → `warehouse`.
+ * The types of the endpoints of `file`, the project's openapi.yaml, whose map is named `map`. `databaseType`: how the
+ * file they go to names a table, a view, a composite type or an enum (`public.projects`), or null when there is none.
  */
-export function singular(word: string): string {
-  if (/(^|_)(news|series|species)$/.test(word)) return word;
-  if (KEEPS_ITS_E.test(word)) return word.slice(0, -1);
-  if (HAS_NO_E.test(word)) return word.slice(0, -2);
-  if (/quizzes$/.test(word)) return word.slice(0, -3);
-  if (/(analy|diagno|hypothe)ses$/.test(word)) return word.slice(0, -2) + 'is';
-  if (/ies$/.test(word)) return word.slice(0, -3) + 'y';
-  if (/(ss|x|tz|ch|sh)es$/.test(word)) return word.slice(0, -2);
-  if (/[tbrnp]uses$/.test(word)) return word.slice(0, -2); // statuses, buses, viruses, bonuses, campuses
-  if (/[^su]s$/.test(word)) return word.slice(0, -1);
-  if (/[^s]ses$/.test(word) || /uses$/.test(word)) return word.slice(0, -1); // cases, responses, houses
-  return word;
-}
+export function endpointTypes(file: string, map: string, databaseType: (name: string) => string | null): string {
+  const framework = fixedSpec();
+  const spec = loadProjectSpec(file, framework);
+  if (!spec) throw new Error(`no spec at ${file}`);
+  const own = spec.components.schemas as Record<string, Schema>;
+  const schemas = { ...(framework.components!.schemas as Record<string, Schema>), ...own };
+  const responses = { ...framework.components!['responses'], ...spec.components.responses } as Record<string, Response>;
+  const named = (name: string): string | null => {
+    if (Object.hasOwn(own, name)) return name;
+    if (CLIENT_TYPES.includes(name)) return `import('@unobase/client').${name}`;
+    if (!name.includes('.')) return null;
+    const type = databaseType(name);
+    if (!type) throw new Error(`${file}: ${REF}${name}: no table, view, composite type or enum of the project's database`);
+    return type;
+  };
 
-/** What the rules get wrong: a movie isn't a movy, a cache isn't a cach (a match is), a tie isn't a ty. */
-const KEEPS_ITS_E = /((^|_)[a-z]|mov|cook|calor|zomb|self|brown|rook|hood|smooth|gen)ies$|((^|_)ca|ni|heada)ches$/;
-/** And the reverse: a hero isn't a heroe (a shoe is), an alias isn't an aliase (a database is). */
-const HAS_NO_E = /(hero|potato|tomato|echo|veto|cargo|ias|canvas|atlas|(^|_)lens)es$/;
-
-function pascal(words: string): string {
-  return words
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
-    .join('');
-}
-
-/**
- * The TypeScript names of the database's types. Each says what it is: a table tickets gives TicketRow, a view
- * TicketViewRow, a composite type ticket TicketTypeRow (by rowNames); an enum its name as written (not made singular:
- * analysis is Analysis). Then the names chosen (`options.names`), which change no other. Two that still share one stop
- * the generator: the file wouldn't compile.
- */
-function typeNames(names: string[], schemas: Record<string, Schema>, options: TypesOptions): Map<string, string> {
-  const enums = names.filter((name) => schemas[name]?.enum);
-  const rows = names.filter((name) => !enums.includes(name));
-  const result = new Map<string, string>();
-  for (const [kind, suffix] of [['type', 'TypeRow'], ['view', 'ViewRow'], [undefined, 'Row']] as const) {
-    const ofKind = rowNames(rows.filter((name) => schemas[name]?.['x-kind'] === kind));
-    for (const [name, type] of ofKind) result.set(name, type + suffix);
-  }
-  const taken = new Set(result.values());
-  const short = (name: string) => pascal(name.slice(name.indexOf('.') + 1));
-  const counts = new Map<string, number>();
-  for (const name of enums) counts.set(short(name), (counts.get(short(name)) ?? 0) + 1);
-  for (const name of enums) {
-    const own = short(name);
-    result.set(name, taken.has(own) || counts.get(own)! > 1 ? pascal(name.slice(0, name.indexOf('.'))) + own : own);
-  }
-  for (const [name, type] of Object.entries(options.names ?? {})) {
-    if (!result.has(name)) {
-      throw new Error(`types.names: ${name} is no table, view, composite type or enum of the project's schemas`);
+  const out: string[] = [];
+  const types = new Types(named, schemas);
+  for (const [name, schema] of Object.entries(own).sort(([a], [b]) => a.localeCompare(b))) {
+    out.push(...comment(schema.description, ''));
+    if ((schema.type === 'object' || !schema.type) && schema.properties && typeof schema.additionalProperties !== 'object') {
+      out.push(`export interface ${name} {`);
+      for (const [property, s] of Object.entries(schema.properties)) {
+        const optional = schema.required?.includes(property) ? '' : '?';
+        out.push(...comment(s.description, '  '), `  ${key(property)}${optional}: ${types.of(s)};`);
+      }
+      out.push('}', '');
+    } else {
+      out.push(`export type ${name} = ${types.of(schema)};`, '');
     }
-    if (type === options.name) throw new Error(`types.names: ${name} can't be ${type}, the name of the SQL functions' type`);
-    if (type === options.endpoints?.name) throw new Error(`types.names: ${name} can't be ${type}, the name of the endpoints' type`);
-    result.set(name, type);
   }
-  const byName = new Map<string, string>();
-  for (const [schema, type] of result) {
-    const other = byName.get(type);
-    if (other) {
-      throw new Error(
-        `${other} and ${schema} have the same TypeScript name, ${type}: rename one, or name it in unobase.yaml's types.names`,
+
+  out.push("/** The project's own endpoints (the backend's openapi.yaml), to type the client: createClient<Database, …>. */", `export interface ${map} {`);
+  for (const path of Object.keys(spec.paths).sort()) {
+    const item = spec.paths[path] as Partial<Record<(typeof METHODS)[number], Operation>> & { parameters?: Parameter[] };
+    for (const method of METHODS) {
+      const operation = item[method];
+      if (!operation) continue;
+      const parameters = [...(item.parameters ?? []), ...(operation.parameters ?? [])];
+      const withIds = path.replace(/\{[^}]+\}/g, '${string}');
+      const exact = path.includes('{') ? `\`${withIds}\`` : quote(path);
+      const address = parameters.some((p) => p.in === 'query') ? `${exact} | \`${withIds}?\${string}\`` : exact;
+      const status = Object.keys(operation.responses ?? {}).filter((s) => /^2\d\d$/.test(s)).sort()[0];
+      const success = status ? operation.responses![status]! : {};
+      const result = json((success.$ref ? responses[success.$ref.slice(RESPONSE_REF.length)] : success)?.content);
+      out.push(
+        ...comment(operation.summary ?? operation.description, '  '),
+        `  ${quote(`${method.toUpperCase()} ${path}`)}: { path: ${address}; body: ${bodyType(path, operation, parameters, types)}; returns: ${result ? types.of(result) : 'void'} };`,
       );
     }
-    byName.set(type, schema);
   }
-  return result;
+  out.push('}', '');
+  return out.join('\n');
 }
 
-/** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
-function rowNames(schemas: string[]): Map<string, string> {
-  const short = (name: string) => pascal(singular(name.slice(name.indexOf('.') + 1)));
-  const counts = new Map<string, number>();
-  for (const name of schemas) counts.set(short(name), (counts.get(short(name)) ?? 0) + 1);
-  return new Map(
-    schemas.map((name) => [
-      name,
-      counts.get(short(name))! > 1 ? pascal(name.slice(0, name.indexOf('.'))) + short(name) : short(name),
-    ]),
-  );
-}
-
-function isNull(schema: Schema): boolean {
-  return schema.type === 'null';
-}
-
-function literal(value: unknown): string {
-  return typeof value === 'string' ? quote(value) : JSON.stringify(value);
-}
-
-/** Each date and time format's Temporal type, and its name in the values map (docs/database/types.md). */
-const TEMPORAL: Record<string, { type: string; value: string }> = {
-  'date-time': { type: 'Temporal.Instant', value: 'instant' },
-  'local-date-time': { type: 'Temporal.PlainDateTime', value: 'dateTime' },
-  date: { type: 'Temporal.PlainDate', value: 'date' },
-  time: { type: 'Temporal.PlainTime', value: 'time' },
-  duration: { type: 'Temporal.Duration', value: 'duration' },
-};
-
-/**
- * Where a value holds what JSON can't carry, for the client (`createClient({ values })`): a date or time's kind,
- * `bigint`, `decimal`; an array's item's (`[…]`); an object's fields' (`{ … }`, only those that hold one). None: undefined.
- */
-type Shape = string | Shape[] | { [field: string]: Shape };
-
-function shapeOf(schema: Schema | undefined, schemas: Record<string, Schema>): Shape | undefined {
-  if (!schema) return undefined;
-  if (schema.$ref) return shapeOf(schemas[schema.$ref.slice(REF.length)], schemas);
-  const members = schema.anyOf ?? schema.oneOf;
-  if (members) {
-    // A nullable value: its other member's; a union of several: none (which one it is, JSON doesn't say).
-    const values = members.filter((member) => !isNull(member));
-    return values.length === 1 ? shapeOf(values[0], schemas) : undefined;
-  }
-  if (Array.isArray(schema.type)) {
-    const types = schema.type.filter((type) => type !== 'null');
-    return types.length === 1 ? shapeOf({ ...schema, type: types[0] }, schemas) : undefined;
-  }
-  if (schema.type === 'string') return TEMPORAL[schema.format ?? '']?.value;
-  if (schema.type === 'integer' && schema.format === 'int64') return 'bigint';
-  if (schema.type === 'number' && schema.format === 'decimal') return 'decimal';
-  if (schema.type === 'array') {
-    const item = shapeOf(schema.items, schemas);
-    return item === undefined ? undefined : [item];
-  }
-  if (schema.properties && !schema.enum) {
-    const fields = Object.entries(schema.properties).flatMap(([name, field]) => {
-      const shape = shapeOf(field, schemas);
-      return shape === undefined ? [] : [[name, shape] as const];
-    });
-    return fields.length > 0 ? Object.fromEntries(fields) : undefined;
-  }
-  return undefined;
-}
-
-function shapeSource(shape: Shape): string {
-  if (typeof shape === 'string') return quote(shape);
-  if (Array.isArray(shape)) return `[${shapeSource(shape[0]!)}]`;
-  return `{ ${Object.entries(shape)
-    .map(([name, field]) => `${key(name)}: ${shapeSource(field)}`)
-    .join(', ')} }`;
+/** What a call sends; for a function moved to code, its arguments, in the query string too (`client.rpc`). */
+function bodyType(path: string, operation: Operation, parameters: Parameter[], types: Types): string {
+  const content = operation.requestBody?.content;
+  const body = json(content);
+  if (body) return types.of(body);
+  if (content) return content['multipart/form-data'] ? 'FormData' : 'Blob';
+  const query = parameters.filter((p) => p.in === 'query');
+  if (!rpcOverrideName(path) || query.length === 0) return 'never';
+  return types.of({
+    type: 'object',
+    properties: Object.fromEntries(query.map((p) => [p.name!, p.schema ?? {}])),
+    required: query.filter((p) => p.required).map((p) => p.name!),
+  });
 }
 
 /** Turns schemas into TypeScript types; `$ref`s to schemas without a name are written inline. */
 class Types {
-  private readonly names: Map<string, string>;
+  private readonly named: (schema: string) => string | null;
   private readonly schemas: Record<string, Schema>;
-  constructor(names: Map<string, string>, schemas: Record<string, Schema>) {
-    this.names = names;
+  constructor(named: (schema: string) => string | null, schemas: Record<string, Schema>) {
+    this.named = named;
     this.schemas = schemas;
   }
 
   of(schema: Schema): string {
     if (schema.$ref) {
       const target = schema.$ref.slice(REF.length);
-      const name = this.names.get(target);
+      const name = this.named(target);
       if (name) return name;
       const inline = this.schemas[target];
       if (!inline || !schema.$ref.startsWith(REF)) throw new Error(`Unknown schema: ${schema.$ref}`);
@@ -266,11 +162,10 @@ class Types {
     }
     switch (schema.type) {
       case 'string':
-        // The project's values (docs/database/types.md): as core's pool and the client give them.
-        return TEMPORAL[schema.format ?? '']?.type ?? 'string';
+        return 'string';
       case 'integer':
       case 'number':
-        return schema.format === 'decimal' ? 'string' : 'number';
+        return 'number';
       case 'boolean':
         return 'boolean';
       case 'null':
@@ -308,16 +203,12 @@ class Types {
   }
 }
 
-/** Without the `null` that SQL results always allow (see the file header in the output). */
-export function withoutNull(schema: Schema): Schema {
-  if (schema.anyOf) {
-    const rest = schema.anyOf.filter((s) => !isNull(s));
-    return rest.length === 1 ? withoutNull(rest[0]!) : { anyOf: rest };
-  }
-  if (schema.type === 'array' && schema.items) {
-    return { ...schema, items: withoutNull(schema.items) };
-  }
-  return schema;
+function isNull(schema: Schema): boolean {
+  return schema.type === 'null';
+}
+
+function literal(value: unknown): string {
+  return typeof value === 'string' ? quote(value) : JSON.stringify(value);
 }
 
 /** A single-quoted string literal (the workspace's style). */
@@ -337,281 +228,7 @@ function comment(text: string | undefined, indent: string): string[] {
     : [`${indent}/**`, ...lines.map((line) => `${indent} * ${line}`.trimEnd()), `${indent} */`];
 }
 
-/** Every schema name a schema refers to, through the components. */
-function collectRefs(schema: Schema | undefined, schemas: Record<string, Schema>, used: Set<string>): void {
-  if (!schema) return;
-  if (schema.$ref?.startsWith(REF)) {
-    const name = schema.$ref.slice(REF.length);
-    if (!used.has(name)) {
-      used.add(name);
-      collectRefs(schemas[name], schemas, used);
-    }
-  }
-  for (const s of [...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])]) {
-    collectRefs(s, schemas, used);
-  }
-  collectRefs(schema.items, schemas, used);
-  if (typeof schema.additionalProperties === 'object') collectRefs(schema.additionalProperties, schemas, used);
-  Object.values(schema.properties ?? {}).forEach((s) => collectRefs(s, schemas, used));
-}
-
-/** An operation of the project's spec. */
-interface Endpoint {
-  method: (typeof METHODS)[number];
-  path: string;
-  operation: Operation;
-  pathParameters: Parameter[];
-}
-
-function endpointsOf(spec: ProjectSpec | undefined): Endpoint[] {
-  const out: Endpoint[] = [];
-  for (const path of Object.keys(spec?.paths ?? {}).sort()) {
-    // RPC functions moved to code are typed with the functions (client.rpc), not as endpoints.
-    if (rpcOverrideName(path)) continue;
-    const item = spec!.paths[path] as Record<string, unknown>;
-    for (const method of METHODS) {
-      if (item[method]) {
-        out.push({
-          method,
-          path,
-          operation: item[method] as Operation,
-          pathParameters: (item['parameters'] as Parameter[] | undefined) ?? [],
-        });
-      }
-    }
-  }
-  return out;
-}
-
 /** The JSON schema of a response or request content, if any. */
 function json(content: Content | undefined): Schema | undefined {
   return content?.['application/json']?.schema;
-}
-
-/**
- * The project's TypeScript types (`unobase types`, docs/database/types.md), the same in its frontend and its backend:
- * every table, view, composite type and enum of `document` (openapi-functions.sql with all of them), the exposed
- * functions, the project spec's endpoints, and the values map the client reads its results with.
- */
-export function generateTypes(document: ApiDocument, options: TypesOptions): string {
-  // A function (`/api/rpc/<name>`) answers one or more methods (@method): its main operation (operationId: its name) types
-  // it, else its first one; GET's arguments are query parameters, the others' a JSON body.
-  const operations = Object.entries(document.paths)
-    .flatMap(([path, item]) => {
-      const found = METHODS.map((method) => item[method]).filter((op): op is Operation => !!op?.tags?.includes('functions'));
-      if (found.length === 0) return [];
-      const name = path.startsWith('/api/rpc/') ? path.slice('/api/rpc/'.length) : found[0]!.operationId;
-      const main = found.find((op) => op.operationId === name) ?? found[0]!;
-      const methods = METHODS.filter((method) => item[method]);
-      return [{ ...main, operationId: name, requestBody: main.requestBody ?? queryArguments(main), methods }];
-    })
-    .sort((a, b) => a.operationId.localeCompare(b.operationId));
-
-  const schemas = document.components?.schemas ?? {};
-  const responses = document.components?.responses ?? {};
-  const resolve = (response: Response): Response =>
-    response.$ref?.startsWith(RESPONSE_REF) ? (responses[response.$ref.slice(RESPONSE_REF.length)] ?? {}) : response;
-  const success = (op: Operation): Response | undefined => {
-    const status = Object.keys(op.responses ?? {})
-      .filter((s) => /^2\d\d$/.test(s))
-      .sort()[0];
-    return status ? resolve(op.responses[status]!) : undefined;
-  };
-
-  // Only the row schemas the functions (and the endpoints) use: not the framework's own, like StoredFile.
-  const used = new Set<string>();
-  for (const op of operations) {
-    collectRefs(json(op.requestBody?.content), schemas, used);
-    collectRefs(json(op.responses['200']?.content), schemas, used);
-  }
-  const endpoints = endpointsOf(options.endpoints?.spec);
-  const projectSchemas = Object.keys(options.endpoints?.spec.components.schemas ?? {}).sort();
-  for (const name of projectSchemas) collectRefs({ $ref: REF + name }, schemas, used);
-  for (const { operation } of endpoints) {
-    collectRefs(json(operation.requestBody?.content), schemas, used);
-    collectRefs(json(success(operation)?.content), schemas, used);
-  }
-  // Every row type, used by a function or not: the backend queries them.
-  const rows = Object.keys(schemas).filter((name) => name.includes('.')).sort();
-  const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
-  const names = typeNames(rows, schemas, options);
-  const imports = clientTypes.map((name) => {
-    if (![...names.values()].includes(name)) {
-      names.set(name, name);
-      return name;
-    }
-    names.set(name, `Unobase${name}`);
-    return `${name} as Unobase${name}`;
-  });
-  for (const name of projectSchemas) {
-    const taken = [...names].find(([, value]) => value === name);
-    if (taken) {
-      throw new Error(`Schema "${name}" of the project spec has the same TypeScript name as the row type ${taken[0]}`);
-    }
-    names.set(name, name);
-  }
-  const types = new Types(names, schemas);
-
-  const out: string[] = [
-    `// Generated by \`${options.command}\` from the project's database: its tables, views, types and exposed SQL functions`,
-    ...(options.endpoints
-      ? ["// and the backend's spec (openapi.yaml), https://github.com/gridatek/unobase/blob/main/docs/database/types.md. Do not edit."]
-      : ['// (https://github.com/gridatek/unobase/blob/main/docs/database/types.md). Do not edit.']),
-    '//',
-    '// The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.',
-    '// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type',
-    '// TypeRow (TicketTypeRow).',
-    '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
-    '// do; one that may says it: @nullable in its comment. Columns without NOT NULL are typed `| null`.',
-    '',
-    // Whatever the app's tsconfig has.
-    "// Temporal's types: TypeScript 6.0 or later.",
-    '/// <reference lib="esnext.temporal" />',
-    '',
-  ];
-  if (clientTypes.length > 0) {
-    out.push(`import type { ${imports.join(', ')} } from '@unobase/client';`, '');
-  }
-
-  out.push(...rowSource(rows, schemas, names, types));
-
-  for (const name of projectSchemas) {
-    const schema = schemas[name]!;
-    out.push(...comment(schema.description, ''));
-    const isInterface = (schema.type === 'object' || (!schema.type && schema.properties)) && schema.properties;
-    if (isInterface && typeof schema.additionalProperties !== 'object') {
-      out.push(`export interface ${name} {`);
-      for (const [property, s] of Object.entries(schema.properties!)) {
-        const optional = schema.required?.includes(property) ? '' : '?';
-        out.push(...comment(s.description, '  '), `  ${key(property)}${optional}: ${types.of(s)};`);
-      }
-      out.push('}', '');
-    } else {
-      // Not a plain object: a type alias (written without its own name, which would refer to itself).
-      out.push(
-        `export type ${name} = ${new Types(new Map([...names].filter(([n]) => n !== name)), schemas).of(schema)};`,
-        '',
-      );
-    }
-  }
-
-  collapseEmpty(out);
-
-  out.push(`/** The exposed SQL functions, to type \`client.rpc\` (createClient<${options.name}>). */`);
-  out.push(`export interface ${options.name} {`);
-  for (const op of operations) {
-    const args = json(op.requestBody?.content) ?? {};
-    const argList = Object.entries(args.properties ?? {})
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, schema]) => `${key(name)}${args.required?.includes(name) ? '' : '?'}: ${types.of(schema)}`);
-    const result = json(op.responses['200']?.content);
-    const returns = (result ? types.of(withoutNull(result)) : 'void') + (op['x-nullable'] ? ' | null' : '');
-    const answers = op.methods.map((method) => quote(method.toUpperCase())).join(' | ');
-    out.push(
-      ...comment(op.description, '  '),
-      `  ${key(op.operationId)}: { args: { ${argList.join('; ')} }; returns: ${returns}${answers === "'POST'" ? '' : `; method: ${answers}`} };`.replace('{  }', '{}'),
-    );
-  }
-  out.push('}', '');
-
-  if (options.endpoints) {
-    const { name } = options.endpoints;
-    out.push(
-      `/** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */`,
-      `export interface ${name} {`,
-    );
-    for (const { method, path, operation, pathParameters } of endpoints) {
-      const parameters = [...pathParameters, ...(operation.parameters ?? [])];
-      const template = path.includes('{');
-      const base = template ? `\`${path.replace(/\{[^}]+\}/g, '${string}')}\`` : quote(path);
-      const withQuery = template
-        ? `\`${path.replace(/\{[^}]+\}/g, '${string}')}?\${string}\``
-        : `\`${path}?\${string}\``;
-      const pathType = parameters.some((p) => p.in === 'query') ? `${base} | ${withQuery}` : base;
-      const content = operation.requestBody?.content;
-      const bodySchema = json(content);
-      const body = bodySchema
-        ? types.of(bodySchema)
-        : content?.['multipart/form-data']
-          ? 'FormData'
-          : content
-            ? 'Blob'
-            : 'never';
-      const result = json(success(operation)?.content);
-      const returns = result ? types.of(result) : 'void';
-      out.push(
-        ...comment(operation.summary ?? operation.description, '  '),
-        `  ${quote(`${method.toUpperCase()} ${path}`)}: { path: ${pathType}; body: ${body}; returns: ${returns} };`,
-      );
-    }
-    out.push('}', '');
-  }
-
-  collapseEmpty(out);
-
-  // The values map: per function and endpoint, where its result holds values JSON can't carry.
-  const entries = (list: [string, Shape | undefined][]) =>
-    list.flatMap(([name, shape]) => (shape === undefined ? [] : [`${name}: ${shapeSource(shape)}`]));
-  const functionValues = entries(operations.map((op) => [key(op.operationId), shapeOf(json(op.responses['200']?.content), schemas)]));
-  const endpointValues = entries(
-    endpoints.map(({ method, path, operation }) => [
-      quote(`${method.toUpperCase()} ${path}`),
-      shapeOf(json(success(operation)?.content), schemas),
-    ]),
-  );
-  const section = (name: string, list: string[]) =>
-    list.length > 0 ? [`  ${name}: {`, ...list.map((entry) => `    ${entry},`), '  },'] : [`  ${name}: {},`];
-  out.push("/** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */");
-  if (functionValues.length === 0 && endpointValues.length === 0) {
-    out.push('export const values = { functions: {}, endpoints: {} } as const;', '');
-  } else {
-    out.push('export const values = {', ...section('functions', functionValues), ...section('endpoints', endpointValues), '} as const;', '');
-  }
-  return out.join('\n');
-}
-
-/** GET's arguments, its query parameters, as the JSON body the other methods take: one object of them. */
-function queryArguments(op: Operation): Operation['requestBody'] {
-  const query = (op.parameters ?? []).filter((p): p is Parameter & { name: string } => p.in === 'query' && !!p.name);
-  if (query.length === 0) return undefined;
-  const schema: Schema = {
-    type: 'object',
-    properties: Object.fromEntries(query.map((p) => [p.name, p.schema ?? {}])),
-    required: query.filter((p) => p.required).map((p) => p.name),
-  };
-  return { content: { 'application/json': { schema } } };
-}
-
-/**
- * The database's types, in order: an interface per row type (table, view, composite type),
- * its columns in table order; a named union per enum (none: never).
- */
-function rowSource(rows: string[], schemas: Record<string, Schema>, names: Map<string, string>, types: Types): string[] {
-  const out: string[] = [];
-  for (const row of rows) {
-    const schema = schemas[row]!;
-    // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
-    if (schema.enum) {
-      const values = schema.enum.length > 0 ? schema.enum.map(literal).join(' | ') : 'never';
-      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${values};`, '');
-      continue;
-    }
-    out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
-    const properties = schema.properties ?? {};
-    // Column order: `required` lists every column, in table order.
-    const order = [...(schema.required ?? []), ...Object.keys(properties).filter((p) => !schema.required?.includes(p))];
-    for (const property of order) {
-      const column = properties[property]!;
-      out.push(...comment(column.description, '  '), `  ${key(property)}: ${types.of(column)};`);
-    }
-    out.push('}', '');
-  }
-  return out;
-}
-
-/** An empty interface on one line. */
-function collapseEmpty(out: string[]): void {
-  for (let i = 1; i < out.length; i++) {
-    if (out[i] === '}' && out[i - 1]!.endsWith(' {')) out.splice(i - 1, 2, out[i - 1]! + '}');
-  }
 }

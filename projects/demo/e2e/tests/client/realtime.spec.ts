@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createClient, type RealtimeEvent, UnobaseClient, UnobaseError } from '@unobase/client';
-import { type DemoFunctions, values } from '../../../shared/types';
+import type { Database } from '../../../shared/types';
 import { authClient, baseURL, loginWith, signupWith } from '../helpers';
 
 /**
@@ -8,14 +8,13 @@ import { authClient, baseURL, loginWith, signupWith } from '../helpers';
  * mode): one stream for all channels, events as they happen, reconnect and resume, errors, logout.
  */
 
-const clients: UnobaseClient<DemoFunctions>[] = [];
+const clients: UnobaseClient<Database>[] = [];
 test.afterEach(() => {
   clients.splice(0).forEach((c) => c.realtime.close());
 });
 
-async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunctions>> {
-  const client = createClient<DemoFunctions>({
-    values,
+async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<Database>> {
+  const client = createClient<Database>({
     backendUrl: baseURL(),
     fetch: fetchFn,
   });
@@ -25,7 +24,7 @@ async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunct
 }
 
 /** Collects the events received, and waits for some. */
-function collect(client: UnobaseClient<DemoFunctions>, channel: string, event = '*') {
+function collect(client: UnobaseClient<Database>, channel: string, event = '*') {
   const received: RealtimeEvent<any>[] = [];
   client.realtime.on(channel, event, (e) => received.push(e));
   return {
@@ -37,7 +36,7 @@ function collect(client: UnobaseClient<DemoFunctions>, channel: string, event = 
   };
 }
 
-const ready = (client: UnobaseClient<DemoFunctions>) =>
+const ready = (client: UnobaseClient<Database>) =>
   new Promise<void>((resolve) => {
     const remove = client.realtime.onReady(() => {
       remove();
@@ -71,8 +70,7 @@ test('several channels share one stream', async () => {
     project_name: 'Watched',
   });
   const requests: string[] = [];
-  const counting = createClient<DemoFunctions>({
-    values,
+  const counting = createClient<Database>({
     backendUrl: baseURL(),
     token: client.token,
     fetch: (input, init) => {
@@ -156,7 +154,7 @@ test('a refused channel stops the stream with an error, without retrying', async
 });
 
 test('logout closes the stream; logging in again reopens it', async () => {
-  const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
+  const client = createClient<Database>({ backendUrl: baseURL() });
   clients.push(client);
   const email = await signupWith(client);
   const events = collect(client, 'user');

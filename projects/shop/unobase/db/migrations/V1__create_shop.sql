@@ -20,27 +20,6 @@ CREATE TABLE public.orders (
 CREATE INDEX orders_user_id_idx ON public.orders (user_id);
 CREATE INDEX orders_product_id_idx ON public.orders (product_id);
 
-CREATE TYPE public.product AS (
-    id          uuid,
-    name        text,
-    description text,
-    price_cents integer,
-    image_path  text,
-    created_at  timestamptz
-);
-
-CREATE TYPE public.order_line AS (
-    id           uuid,
-    product_id   uuid,
-    product_name text,
-    quantity     integer,
-    total_cents  integer,
-    status       text,
-    buyer_email  text,
-    created_at   timestamptz,
-    updated_at   timestamptz
-);
-
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY products_read ON public.products FOR SELECT USING (ub.is_authenticated());

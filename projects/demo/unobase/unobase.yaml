@@ -9,7 +9,6 @@ project: demo
 # The project's TypeScript types, one file the frontend and the backend share (docs/database/types.md): unobase types.
 types:
   out: ../shared/types.ts
-  name: DemoFunctions
   endpoints: DemoEndpoints
   spec: ../backend/openapi.yaml
 

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
-import { createDb, createHealthPool, type Db, type DriverSql } from './db.ts';
+import { createDb, createHealthPool, type Db, type Sql } from './db.ts';
 import { DOCS } from './docs.ts';
 import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
@@ -392,7 +392,7 @@ const HEALTH = '/api/health';
 const HEALTH_TIMEOUT_MS = 3000;
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
-function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[], healthPool: DriverSql): void {
+function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[], healthPool: Sql): void {
   const { app, config, db } = backend;
 
   for (const feature of features) feature.first?.(backend);

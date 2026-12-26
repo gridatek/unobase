@@ -7,7 +7,7 @@ import {
   UnobaseError,
   type WebSocketFactory,
 } from '@unobase/client';
-import { type DemoFunctions, values } from '../../../shared/types';
+import type { Database } from '../../../shared/types';
 import { randomUUID } from 'node:crypto';
 import { authClient, baseURL, loginWith, signupWith } from '../helpers';
 
@@ -17,16 +17,15 @@ import { authClient, baseURL, loginWith, signupWith } from '../helpers';
  * channel, refused channels, reconnect, logout.
  */
 
-const clients: UnobaseClient<DemoFunctions>[] = [];
+const clients: UnobaseClient<Database>[] = [];
 test.afterEach(() => {
   clients.splice(0).forEach((c) => c.realtime.close());
 });
 
 async function loggedIn(
   options: { email?: string; WebSocket?: WebSocketFactory } = {},
-): Promise<UnobaseClient<DemoFunctions>> {
-  const client = createClient<DemoFunctions>({
-    values,
+): Promise<UnobaseClient<Database>> {
+  const client = createClient<Database>({
     backendUrl: baseURL(),
     WebSocket: options.WebSocket,
   });
@@ -36,14 +35,14 @@ async function loggedIn(
   return client;
 }
 
-const userId = async (client: UnobaseClient<DemoFunctions>): Promise<string> =>
+const userId = async (client: UnobaseClient<Database>): Promise<string> =>
   (await authClient(client).getSession()).data!.user.id;
 
 /** An event name of this test only: room:lobby is shared by the tests running in parallel. */
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
 /** Joins and resolves once joined, collecting the broadcasts received with the given event names. */
-async function join(client: UnobaseClient<DemoFunctions>, name: string, events: string[] = []) {
+async function join(client: UnobaseClient<Database>, name: string, events: string[] = []) {
   const channel = client.realtime.channel(name);
   const received: LiveMessage<any>[] = [];
   for (const event of events) channel.on(event, (m) => received.push(m));
@@ -79,7 +78,7 @@ test('a broadcast reaches the others in the channel, not the sender', async () =
 });
 
 test("the user channel reaches the user's other devices", async () => {
-  const phone = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
+  const phone = createClient<Database>({ backendUrl: baseURL() });
   clients.push(phone);
   const email = await signupWith(phone);
   const laptop = await loggedIn({ email });
@@ -131,7 +130,7 @@ test('after the connection drops, it reconnects and joins its channels again', a
 });
 
 test('logout closes the socket; logging in again reconnects and joins again', async () => {
-  const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
+  const client = createClient<Database>({ backendUrl: baseURL() });
   clients.push(client);
   const email = await signupWith(client);
   const { channel } = await join(client, 'room:lobby');

@@ -41,7 +41,7 @@ interface JobRow {
   status: string;
   attempts: number;
   max_attempts: number;
-  run_at: Temporal.Instant;
+  run_at: string;
   last_error: string | null;
 }
 
@@ -67,10 +67,10 @@ const claim = (kinds: string[], howMany = 10, lease = 300) =>
     ...(await sql<JobRow[]>`SELECT * FROM ub.claim_jobs(${kinds}, ${howMany}, ${lease}) ORDER BY id`),
   ]);
 
-const nextRun = async (cron: string, after: string) =>
-  (
-    await database.owner<{ t: Temporal.Instant }[]>`SELECT ub.next_run(${cron}, ${after}::timestamptz) AS t`
-  )[0]!.t.toString({ smallestUnit: 'millisecond' });
+const nextRun = async (cron: string, after: string) => {
+  const [row] = await database.owner<{ t: string }[]>`SELECT ub.next_run(${cron}, ${after}::timestamptz) AS t`;
+  return new Date(row!.t).toISOString();
+};
 
 test('a job runs as whoever enqueued it: the user, an anonymous visitor, or system', async () => {
   const user = await newUser();
@@ -259,7 +259,7 @@ test('a failed attempt is retried later with backoff, then fails for good after 
 
   assert.equal(await fail(1), 'pending');
   let [job] = await jobs();
-  const delay = (job!.run_at.epochMilliseconds - Date.now()) / 1000;
+  const delay = (Date.parse(job!.run_at) - Date.now()) / 1000;
   assert.ok(delay > 3 && delay <= 5.5, `retried in about 5 s, got ${delay}`);
   assert.equal(job!.last_error, 'boom');
   assert.deepEqual(await claim(['flaky']), [], 'not before its retry time');
@@ -351,10 +351,10 @@ test('cron: the next run time, in UTC', async () => {
 });
 
 test('schedules: one job per due run, as system, no overlap, then the next run time', async () => {
-  const next = (
-    await database.owner<{ t: Temporal.Instant }[]>`SELECT ub.schedule_job('every_minute', '* * * * *', 'tick', '{"a": 1}') AS t`
-  )[0]!.t;
-  assert.ok(next.epochMilliseconds > Date.now() && next.epochMilliseconds <= Date.now() + 60_000);
+  const next = Date.parse((
+    await database.owner<{ t: string }[]>`SELECT ub.schedule_job('every_minute', '* * * * *', 'tick', '{"a": 1}') AS t`
+  )[0]!.t);
+  assert.ok(next > Date.now() && next <= Date.now() + 60_000);
   const enqueueDue = () =>
     db.asSystem(async (sql) => (await sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`)[0]!.n);
 
@@ -365,8 +365,8 @@ test('schedules: one job per due run, as system, no overlap, then the next run t
     (await jobs()).map((j) => [j.kind, j.run_as, j.payload]),
     [['tick', 'system', { a: 1 }]],
   );
-  const [schedule] = await database.owner<{ next_run_at: Temporal.Instant; last_run_at: Temporal.Instant }[]>`SELECT * FROM ub.schedules`;
-  assert.ok(schedule!.next_run_at.epochMilliseconds > Date.now());
+  const [schedule] = await database.owner<{ next_run_at: string; last_run_at: string }[]>`SELECT * FROM ub.schedules`;
+  assert.ok(Date.parse(schedule!.next_run_at) > Date.now());
   assert.ok(schedule!.last_run_at);
 
   // Due again while the previous run is still pending, then running: skipped.
@@ -388,11 +388,11 @@ test('schedules: one job per due run, as system, no overlap, then the next run t
 
 test('declaring a schedule again keeps its next run time, unless its cron changed', async () => {
   const schedule = (cron: string) =>
-    database.owner<{ t: Temporal.Instant }[]>`SELECT ub.schedule_job('daily', ${cron}, 'tick') AS t`.then((r) => r[0]!.t);
+    database.owner<{ t: string }[]>`SELECT ub.schedule_job('daily', ${cron}, 'tick') AS t`.then((r) => new Date(r[0]!.t).toISOString());
   await schedule('0 3 * * *');
   await database.owner`UPDATE ub.schedules SET next_run_at = '2030-01-01T03:00:00Z'`;
-  assert.equal((await schedule('0 3 * * *')).toString({ smallestUnit: 'millisecond' }), '2030-01-01T03:00:00.000Z');
-  assert.notEqual((await schedule('0 4 * * *')).toString({ smallestUnit: 'millisecond' }), '2030-01-01T03:00:00.000Z');
+  assert.equal(await schedule('0 3 * * *'), '2030-01-01T03:00:00.000Z');
+  assert.notEqual(await schedule('0 4 * * *'), '2030-01-01T03:00:00.000Z');
   await assert.rejects(schedule('nope'), /Invalid cron/);
 
   const unschedule = () =>
@@ -404,9 +404,9 @@ test('declaring a schedule again keeps its next run time, unless its cron change
 test('the demo declares its nightly schedule', async () => {
   // beforeEach emptied the table: run the declaration again, as a migration would.
   await database.owner`SELECT ub.schedule_job('demo_nightly', '0 3 * * *', 'count_users')`;
-  const [row] = await database.owner<{ kind: string; next_run_at: Temporal.Instant }[]>`SELECT * FROM ub.schedules`;
+  const [row] = await database.owner<{ kind: string; next_run_at: string }[]>`SELECT * FROM ub.schedules`;
   assert.equal(row!.kind, 'count_users');
-  assert.equal(row!.next_run_at.toZonedDateTimeISO('UTC').hour, 3);
+  assert.equal(new Date(row!.next_run_at).getUTCHours(), 3);
 });
 
 test('cleanup deletes finished jobs older than the retention, and only those', async () => {

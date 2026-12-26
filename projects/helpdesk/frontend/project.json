@@ -98,14 +98,14 @@
     "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name HelpdeskFunctions",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts",
         "cwd": "projects/helpdesk/unobase"
       }
     },
     "types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name HelpdeskFunctions --check",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts --check",
         "cwd": "projects/helpdesk/unobase"
       }
     }

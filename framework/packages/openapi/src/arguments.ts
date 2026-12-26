@@ -37,8 +37,6 @@ interface Operation {
 }
 
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'query'];
-/** Formats of the types' generator (docs/database/types.md) that JSON Schema doesn't have: not checked. */
-const OWN_FORMATS = ['local-date-time', 'decimal'];
 const ID = 'unobase';
 /** An operation's own limit for its body, as `@max-body-size-kb` in a SQL function's comment. */
 const BODY_SIZE = 'x-max-body-size-kb';
@@ -122,7 +120,6 @@ export function schemas(document: Json, options: Options = {}): Ajv2020 {
   // The document has more than schemas (`strict`), and an error names the value it refused (`verbose`).
   const ajv = new Ajv2020({ strict: false, verbose: true, ...options });
   ajvFormats.default(ajv);
-  for (const format of OWN_FORMATS) ajv.addFormat(format, true);
   ajv.addSchema(document, ID);
   return ajv;
 }

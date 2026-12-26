@@ -5,7 +5,6 @@ import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 
 import { absolute, messageOf, pathOf, schemas } from './arguments.ts';
 import { openApiDocument } from './routes.ts';
-import { type Schema, withoutNull } from './types.ts';
 
 type Say = (name: string, json: string) => void;
 
@@ -43,8 +42,7 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
     const [operation] = Object.values(paths![`/api/rpc/${name}`] as Record<string, Operation>);
     try {
       const { schema } = operation!.responses['200'].content['application/json'];
-      // As the types: null only when @nullable says it.
-      return ajv.compile(absolute(operation!['x-nullable'] ? schema : withoutNull(schema)) as object);
+      return ajv.compile(absolute(schema) as object);
     } catch (e) {
       sayOnce(name, `fn.${name}'s result can't be checked, its @schema isn't a JSON Schema: ${(e as Error).message}`);
       return ajv.compile({});
@@ -61,14 +59,13 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
     sayOnce(
       `${name} ${error.schemaPath} ${what}`,
       `fn.${name} doesn't answer what its types say: ${path || 'the result'} ${what}. ` +
-        `Fix the function, or ${!path && error.data === null ? 'say @nullable in its comment' : 'its hints'} (${DOCS}/database/openapi.md)`,
+        `Fix the function, or ${!path && error.data === null ? 'declare it RETURNS SETOF, an empty array when there is none' : 'its hints'} (${DOCS}/database/openapi.md)`,
     );
   };
 }
 
 interface Operation {
-  'x-nullable'?: boolean;
-  responses: { '200': { content: { 'application/json': { schema: Schema } } } };
+  responses: { '200': { content: { 'application/json': { schema: object } } } };
 }
 
 const typeOf = ({ data }: ErrorObject): string => (data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data);

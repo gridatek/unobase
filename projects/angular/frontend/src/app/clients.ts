@@ -3,7 +3,7 @@ import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 
-import { type AngularFunctions, values } from '../types';
+import type { Database } from '../types';
 
 /** Where the backend is (unobase frontend-config writes it). */
 const { backendUrl } = await loadConfig();
@@ -28,7 +28,7 @@ const reach: typeof fetch = async (input, init) => {
 };
 
 /** The SQL functions and files of the project, as the logged-in user; the admin's endpoints. */
-export const unobase = createClient<AngularFunctions>({ backendUrl, values, fetch: reach });
+export const unobase = createClient<Database>({ backendUrl, fetch: reach });
 
 /** Accounts and logins: Better Auth's own client, on the same session. */
 export const authClient = createAuthClient({

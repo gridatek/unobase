@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { UnobaseError } from '@unobase/client';
 
-import { Api, User, WishRow } from './api';
+import { Api, User, Wish } from './api';
 
 /**
  * Partner Rewards, an app of another company: "Log in with your company account". Registered on the company's login
@@ -21,7 +21,7 @@ export class App implements OnInit {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 
-  protected readonly wishes = signal<WishRow[]>([]);
+  protected readonly wishes = signal<Wish[]>([]);
   protected readonly wish = signal('');
 
   async ngOnInit(): Promise<void> {

@@ -20,24 +20,6 @@ CREATE TABLE public.messages (
 
 CREATE INDEX messages_ticket_id_idx ON public.messages (ticket_id, created_at);
 
-CREATE TYPE public.ticket AS (
-    id             uuid,
-    subject        text,
-    status         text,
-    customer_email text,
-    created_at     timestamptz,
-    updated_at     timestamptz
-);
-
-CREATE TYPE public.message AS (
-    id         uuid,
-    ticket_id  uuid,
-    from_agent boolean,
-    mine       boolean,
-    body       text,
-    created_at timestamptz
-);
-
 ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY own_tickets ON public.tickets

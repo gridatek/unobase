@@ -12,8 +12,10 @@
     "unobase": "./src/main.ts"
   },
   "dependencies": {
+    "@supabase/typegen": "*",
     "@unobase/core": "*",
     "@unobase/openapi": "*",
+    "oxfmt": "*",
     "package-manager-detector": "*",
     "postgres": "*",
     "yaml": "*"

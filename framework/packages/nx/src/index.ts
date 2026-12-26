@@ -23,7 +23,7 @@ export interface UnobaseNxOptions {
   dbResetTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
-  /** Only when unobase.yaml has its types settings: their files and name. */
+  /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
   typesCheckTargetName?: string;
   /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
@@ -72,12 +72,12 @@ export function unobaseProject(
 ): CreateNodesResult {
   const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8')) ?? {}) as Record<string, unknown>;
   const project = typeof data['project'] === 'string' ? data['project'] : basename(dirname(dirname(file)));
-  const types = data['types'] as { out?: unknown; name?: unknown } | undefined;
+  const types = data['types'] as { out?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
   const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'config', 'backendConfig'];
   const out = types?.out;
-  if ((typeof out === 'string' || (Array.isArray(out) && out.length > 0)) && typeof types?.name === 'string') {
+  if (typeof out === 'string' || (Array.isArray(out) && out.length > 0)) {
     keys.push('types', 'typesCheck');
   }
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;

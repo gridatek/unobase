@@ -4,6 +4,22 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### The types: written by Supabase's generator
+
+`unobase types` now runs [Supabase's generator](docs/database/types.md) on your database, instead of one of our own: `Database`, `Tables<'projects'>`, `Enums<'…'>`, as in a Supabase project. Your own endpoints' types still come from your `openapi.yaml`.
+
+**What changes for a project:** run `npx unobase types`, then follow your type check.
+
+- **`createClient<Database, MyEndpoints>()`,** without `values`. In `unobase.yaml`, take `name` and `names` out of `types`; the command has no `--name` anymore.
+- **`ProjectRow` is `Tables<'projects'>`,** for a view too; a composite type is `CompositeTypes<'…'>`.
+- **Dates are texts, in the frontend and the backend,** the same as in the API's JSON (`2026-12-18T14:32:40.038123+00:00`): `new Date(project.created_at)`. They were Temporal values. No polyfill is needed.
+- **`numeric` is a number.** It was a text in the backend's queries.
+- **A composite type's fields may all be null.** Let your functions answer a table or a view instead: the generator knows which columns of a view are never null.
+- **The hint `@not-null` is `@notNull`,** as Supabase writes it.
+- **An argument doesn't take `null`:** give it `DEFAULT NULL`, and leave it out of the call.
+- **A row or none:** `RETURNS SETOF`, an array that may be empty. In dev mode, the backend's log names a function that answers `null` where its types say it doesn't.
+- **`/api/openapi.json`** says a function's result as its types do, without a `null` for each.
+
 ### Under load: who waits, what they are told, and what the log says
 
 ([guide](docs/deploy/README.md#under-load), with how many connections to plan)
@@ -45,10 +61,6 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 `unobase.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
 
-### A function that answers `null` without saying so
-
-In dev mode, the backend's log names a function that answers `null` without `@nullable` in its comment ([openapi.md](docs/database/openapi.md#hints)). Its type leaves the `null` out, so the frontend wasn't warned.
-
 ### Your own routes: Hono, Express, Fastify and NestJS
 
 **What changes for a project:**
@@ -60,7 +72,7 @@ In dev mode, the backend's log names a function that answers `null` without `@nu
 
 **Moving a SQL function to code** ([guide](docs/get-started/sql-to-node.md)):
 
-- What `/api/openapi.json` says of the function can be copied as it is, and the frontend's types don't change. `openapi.yaml` may name the database's tables and types: `$ref: '#/components/schemas/public.projects'`.
+- What `/api/openapi.json` says of the function can be copied as it is, and its types stay the same. `openapi.yaml` may name the database's tables and types: `$ref: '#/components/schemas/public.projects'`.
 - One method of a function can move alone: the others stay SQL's, in the types and the document too.
 - A route in an `express.Router` replaces its function, and `publicRoutes` knows its paths. The SQL function still answered.
 - The guide has Express, Fastify and NestJS examples.
@@ -97,18 +109,15 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 
 ### The generated types and `@unobase/client`
 
-**What changes for a project:** run `npx unobase types` after upgrading.
+**What changes for a project:**
 
 - **The token for `Authorization: Bearer` is the login's `set-auth-token` header only.** Unobase's client reads it for you. The one in the JSON answers (`session.token` of `get-session`, `list-sessions`, a login) is refused: any script in the page could read it, and use the session without the cookie. A mobile app that logs in with a provider exchanges its code [as the guide now says](docs/auth/social-login.md#without-cookies-a-mobile-app).
-- **`client.rpc` takes the methods the function answers** (`@method`), others don't compile.
 - **A web worker uses the page's cookie,** as the page does.
 - **`loadConfig()` reads `/config.json`** from any page of the app: opened on `/notes/1`, it read `/notes/config.json` and took the defaults. An app in a folder without `<base>` gives its address: `loadConfig('/shop/config.json')`.
-- **TypeScript 6.0 or later,** which the generated file already needed.
 
 **New:**
 
 - **`signal` on every call** cancels it: `client.rpc('search', { query }, { signal })` ([client.md](docs/get-started/client.md#cancelling-a-call-signal)).
-- **`@nullable`** in a function's comment: one that finds a row or none is typed `ProjectRow | null` ([openapi.md](docs/database/openapi.md#hints)).
 - **`client.onLoggedOut` in cookie mode too:** the user's session ended on another device, or expired.
 - **`client.token = …`** opens and closes realtime, as a login and a logout do.
 
@@ -117,7 +126,6 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 - An endpoint under another (`/api/projects/{id}/members`) has its own types, not a mix of both; a wrong body doesn't compile, with a path built from an id too.
 - A page answered instead of the API's JSON is a `UnobaseError` with the code `not_json`, which names the call and what to check.
 - `unobase types` says in a line why it can't: no stack trace.
-- `movies` is `MovieRow`, `news` is `NewsRow`, `caches` is `CacheRow`.
 
 ## 0.14.0 (2026-12-25)
 

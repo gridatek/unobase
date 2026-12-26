@@ -5,7 +5,7 @@
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 import { stringify } from 'yaml';
 
@@ -61,17 +61,6 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
     "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
-  ]);
-}
-
-/** Where `unobase types` writes its settings: data/types/ of the Unobase folder. */
-export const typesConfigPath = (project: Project): string => join(project.unobase, 'data', 'types', 'config.yaml');
-
-/** `unobase types`'s settings: the local ones (its database's), as a backend reads them. Returns its path. */
-export function typesConfig(project: Project): string {
-  return write(project, settings(project, 'local'), typesConfigPath(project), [
-    `# Written by unobase types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
-    '# Written again at each unobase types.',
   ]);
 }
 

@@ -40,13 +40,13 @@ A refused Bearer token is a **401** on every path but `/api/auth/*`, and the cli
 
 A function with OUT arguments isn't exposed at `/api/rpc` (a single OUT argument returns a bare value, several a record).
 
-- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase types`), or a row type.
+- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed by `unobase types`), or a table's or a view's rows.
 
 ### Type hints are promises
 
-PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's and the helpdesk's types use them.
+PostgreSQL has no `NOT NULL` on a composite type's fields, nor on the columns of `RETURNS TABLE` or of a view. The types come from [Supabase's generator](../database/types.md#what-may-be-null), which reads a view to know, and believes a comment that says `@notNull`. A composite type's fields are always `| null`, and a function's result never, which it can be.
 
-- **Checked in dev mode only:** the backend's log says when a function's answer isn't what its types say. A function never called there isn't checked.
+- **Checked in dev mode only:** the backend's log says when a function's answer isn't what it declares ([hints](../database/openapi.md#hints)). A function never called there isn't checked.
 
 ### Seeds can't read settings
 

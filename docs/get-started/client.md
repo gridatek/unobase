@@ -175,58 +175,33 @@ A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a
 
 ## Typed functions
 
-Pass a map of the project's exposed SQL functions, and `rpc` checks names, arguments and results at compile time:
+`unobase types` writes the project's types from its database ([types.md](../database/types.md)). Give them to the client, and `rpc` checks names, arguments and results at compile time:
 
 ```ts
-interface DemoFunctions {
-  hello: { args: { name?: string }; returns: string };
-  create_project: { args: { project_name: string }; returns: ProjectRow };
-  list_my_projects: { args: {}; returns: ProjectRow[]; method: 'GET' | 'QUERY' | 'POST' }; // no method: POST
-}
+import type { Database, Tables } from './types';
 
-const client = createClient<DemoFunctions>({ values }); // values: see below
-const projects = await client.rpc('list_my_projects'); // ProjectRow[]
+const client = createClient<Database>();
+const projects = await client.rpc('list_my_projects'); // Tables<'projects'>[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
-client.rpc('create_project', { project_name: 'A' }, { method: 'GET' }); // ✗ it answers POST only
 ```
 
-In a Unobase project the map is **generated from the database**, with the row types and a `values` map: `unobase types` writes the project's `types.ts`, shared with the backend, and CI checks it is up to date (see [types.md](../database/types.md)). Outside a project, write it by hand, with `values: { functions: {}, endpoints: {} }`.
+Dates are the text PostgreSQL gives in JSON, `'2026-12-18T14:32:40.038123+00:00'`: `new Date(project.created_at)`. `bigint` and `numeric` are numbers ([all the values](../database/types.md#values-in-javascript)).
 
-**Dates, `bigint`, `numeric`:** a typed client is given the generated `values` map (without it, `createClient<DemoFunctions>()` doesn't compile), and the results are what the types say: dates and times are Temporal values, `bigint` a `number` (an error past 2^53), `numeric` its exact text.
-
-```ts
-import { type DemoFunctions, values } from './types';
-const client = createClient<DemoFunctions>({ values });
-const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
-```
-
-An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Temporal's types come with the client, and need **TypeScript 6.0 or later**, as the generated file does.
-
-**Sent:** a Temporal value in the arguments or a body goes as the text PostgreSQL reads, as core's pool sends it: years before 1 as BC (`0044-03-15 BC`), a negative duration signed by part (`PT-2H`; PostgreSQL refuses `-PT2H`), a `ZonedDateTime` with its offset.
-
-**Browsers without Temporal** (Safari before 27.3, so every browser on iOS until then): load a polyfill first, in `main.ts`, before the app's code. The examples' frontends use `temporal-polyfill`, which installs itself only where Temporal is missing:
-
-```ts
-// main.ts
-import 'temporal-polyfill/global';
-import { bootstrapApplication } from '@angular/platform-browser';
-```
-
-Without one, reading a result that holds a date fails there, saying so: `Unobase client: this browser has no Temporal… load a polyfill first`. `bigint` and `numeric` need none. CI runs the demo's browser tests in WebKit too, and one test without Temporal, with the polyfill.
+Without types, `createClient()` calls any function, and its result is `unknown`.
 
 ## Typed custom endpoints
 
-A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `types` command:
+A second type is for `get`, `post`, `put`, `patch` and `delete`: the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `types` command:
 
 ```ts
-const client = createClient<DemoFunctions, DemoEndpoints>({ values });
+const client = createClient<Database, DemoEndpoints>();
 const stats = await client.get('/api/project-stats'); // ProjectStats
 const project = await client.get(`/api/projects/${id}`); // ProjectSummary: path parameters accept any string
 client.post('/api/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
 ```
 
-- A path in the map gets its body and result types, those of the closest one (`/api/projects/latest` before `/api/projects/{id}`); the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
-- A path that isn't in the map works as before: `client.get<{ status: string }>('/api/health')`.
+- A path it has gets its body and result types, those of the closest one (`/api/projects/latest` before `/api/projects/{id}`); the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
+- Another path works as before: `client.get<{ status: string }>('/api/health')`.
 - Without the second type argument, every path is untyped.
 
 ## Realtime

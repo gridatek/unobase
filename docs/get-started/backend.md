@@ -122,8 +122,8 @@ All under `/api`, so a proxy has one path to forward, and your frontend's pages 
 | The framework's endpoints (`/api/auth`, `/api/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
 | Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/api/rpc` does |
 
-- **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `ProjectRow`, serves them all ([types.md](../database/types.md)).
-- **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/api/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
+- **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `Tables<'projects'>`, serves them all ([types.md](../database/types.md)).
+- **Moving a function to the backend keeps the names and the values:** its query's rows have the same ones ([values](../database/types.md#values-in-javascript)).
 
 ### Who may call: `@public`
 
@@ -283,12 +283,12 @@ app.get('/api/project-stats', async (c) => {
 Your backend's own queries (`db.transaction`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
 
 ```ts
-import type { ProjectRow } from '../../shared/types.ts';
+import type { Tables } from '../../shared/types.ts';
 
-const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`);
+const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`);
 ```
 
-- **Every table, view, composite type and enum** (a table `projects` gives `ProjectRow`), as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
+- **Every table, view, composite type and enum,** as core's pool gives them: dates and times are texts, `bigint` and `numeric` numbers; the columns keep their SQL names (`created_at`).
 - **Kept up to date:** run it again after `unobase migrate`; `unobase types --check` fails when a file is out of date (CI). With Nx: `<project>-unobase:types` and `types-check`.
 
 ## Technology

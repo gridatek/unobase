@@ -21,7 +21,7 @@ before(async () => {
   db = await startDatabase();
   await db.owner.unsafe(`
     CREATE TYPE public.ticket AS (id integer, subject text, tags jsonb, note text);
-    COMMENT ON TYPE public.ticket IS E'A ticket.\\n@not-null id, subject, tags';
+    COMMENT ON TYPE public.ticket IS E'A ticket.\\n@notNull id, subject, tags';
     COMMENT ON COLUMN public.ticket.tags IS E'Its tags.\\n@schema ${TAGS}';
 
     CREATE FUNCTION fn.tickets(subject text, tags jsonb) RETURNS SETOF public.ticket LANGUAGE sql AS $$
@@ -31,7 +31,7 @@ before(async () => {
     CREATE FUNCTION fn.counts(label text, by jsonb) RETURNS TABLE (label text, by jsonb, note text) LANGUAGE sql AS $$
       SELECT label, by, CAST(NULL AS text) $$;
     COMMENT ON FUNCTION fn.counts IS
-      E'@public\\n@not-null label, by\\n@schema by {"type": "object", "additionalProperties": {"type": "integer"}}';
+      E'@public\\n@notNull label, by\\n@schema by {"type": "object", "additionalProperties": {"type": "integer"}}';
 
     CREATE FUNCTION fn.settings(value jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT value $$;
     COMMENT ON FUNCTION fn.settings IS
@@ -45,8 +45,8 @@ before(async () => {
 
     CREATE FUNCTION fn.find_place(wanted integer) RETURNS public.places LANGUAGE sql AS $$ SELECT 1, 'Here' WHERE wanted = 1 $$;
     COMMENT ON FUNCTION fn.find_place IS '@public';
-    CREATE FUNCTION fn.place_or_none(wanted integer) RETURNS public.places LANGUAGE sql AS $$ SELECT 1, 'Here' WHERE wanted = 1 $$;
-    COMMENT ON FUNCTION fn.place_or_none IS E'@public\\n@nullable';
+    CREATE FUNCTION fn.place_or_none(wanted integer) RETURNS SETOF public.places LANGUAGE sql AS $$ SELECT 1, 'Here' WHERE wanted = 1 $$;
+    COMMENT ON FUNCTION fn.place_or_none IS '@public';
     CREATE FUNCTION fn.label(value text) RETURNS text LANGUAGE sql AS $$ SELECT value $$;
     COMMENT ON FUNCTION fn.label IS '@public';
     CREATE FUNCTION fn.anything(value jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT value $$;
@@ -56,10 +56,10 @@ before(async () => {
     COMMENT ON FUNCTION fn.mistyped IS E'@public\\n@schema {"type": "strnig"}';
 
     CREATE FUNCTION fn.changing() RETURNS TABLE (a text, b text) LANGUAGE sql AS $$ SELECT NULL, NULL $$;
-    COMMENT ON FUNCTION fn.changing IS E'@public\\n@not-null a';
+    COMMENT ON FUNCTION fn.changing IS E'@public\\n@notNull a';
 
     CREATE TYPE public.many AS (at timestamptz, local timestamp, day date, clock time, span interval, price numeric, big bigint);
-    COMMENT ON TYPE public.many IS '@not-null';
+    COMMENT ON TYPE public.many IS '@notNull';
     CREATE FUNCTION fn.many() RETURNS SETOF public.many LANGUAGE sql AS $$
       SELECT now(), CAST(now() AS timestamp), current_date, CAST('14:32' AS time), CAST('-1 day -2 hours' AS interval), 1.10, 9007199254740993
       UNION ALL SELECT 'infinity', '0044-03-15 BC', '10000-01-01', '00:00', '0', 0, 0 $$;
@@ -100,7 +100,7 @@ async function call(name: string, args: object = {}, server = dev): Promise<unkn
 const line = (name: string, what: string) =>
   `Unobase: fn.${name} doesn't answer what its types say: ${what}. Fix the function, or its hints (https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md)`;
 
-test("a field promised @not-null that is null, a value that isn't its @schema: said, and answered all the same", async () => {
+test("a field promised @notNull that is null, a value that isn't its @schema: said, and answered all the same", async () => {
   const [, ticket] = (await call('tickets', { subject: null, tags: [] })) as object[];
   assert.deepEqual(ticket, { id: 2, subject: null, tags: [], note: null });
   assert.deepEqual(said.splice(0), [line('tickets', '1.subject must be string, got null')]);
@@ -134,17 +134,17 @@ test('what the types say without a hint: no null in an array, nor in a NOT NULL 
   assert.deepEqual(said, [line('names', '1 must be string, got null'), line('place', 'name must be string, got null')]);
 });
 
-test('a row or none, a value that is null, without @nullable: said once, with what to write', async () => {
+test('a row or none, a value that is null: said once, with what to write', async () => {
   const none = (name: string, type: string) =>
-    `Unobase: fn.${name} doesn't answer what its types say: the result must be ${type}, got null. Fix the function, or say @nullable in its comment (https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md)`;
+    `Unobase: fn.${name} doesn't answer what its types say: the result must be ${type}, got null. Fix the function, or declare it RETURNS SETOF, an empty array when there is none (https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md)`;
   assert.equal(await call('find_place', { wanted: 7 }), null);
   await call('find_place', { wanted: 8 });
   assert.equal(await call('label', { value: null }), null);
   assert.equal(await call('settings', { value: null }), null);
   assert.deepEqual(said.splice(0), [none('find_place', 'object'), none('label', 'string'), none('settings', 'object')]);
 
-  // Its type says it; a json without a @schema is `unknown`.
-  assert.equal(await call('place_or_none', { wanted: 7 }), null);
+  // SETOF: an array, empty when there is none; a json without a @schema may be anything.
+  assert.deepEqual(await call('place_or_none', { wanted: 7 }), []);
   assert.equal(await call('anything', { value: null }), null);
   assert.deepEqual(said, []);
 });
@@ -167,7 +167,7 @@ test("a @schema that isn't a JSON Schema: said once", async () => {
 
 test('a migration changes the hints: the new ones are checked', async () => {
   const migrated = async (hint: string) => {
-    await db.owner.unsafe(`COMMENT ON FUNCTION fn.changing IS E'@public\\n@not-null ${hint}';
+    await db.owner.unsafe(`COMMENT ON FUNCTION fn.changing IS E'@public\\n@notNull ${hint}';
       INSERT INTO public.flyway_schema_history (installed_rank, description, type, script, installed_by, execution_time, success)
       SELECT max(installed_rank) + 1, 'hints', 'SQL', 'R__hints.sql', 'test', 0, true FROM public.flyway_schema_history`);
     await sleep(1100); // the registry looks once a second

@@ -41,8 +41,8 @@ Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(un
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` refuses it (a 400). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does. In the other frameworks, take `body ?? {}`.
 - **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
-- **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/api/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
-- **A row or none** (`@nullable`): `return c.json(row?.project ?? null)`.
+- **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/api/rpc` gave, whatever the columns' types. For texts, numbers, dates and JSON, `RETURNING *` and `c.json(row)` give the same ([values](../database/types.md#values-in-javascript)).
+- **A row or none:** `return c.json(row?.project ?? null)`, and say it in step 2.
 - **A `bigint` over 9007199254740991** is rounded once JavaScript has read the row. To keep it exact, never read it: `to_json(…)::text AS project`, then `return c.body(row!.project, 200, { 'Content-Type': 'application/json' })`.
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
@@ -118,10 +118,10 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 ```
 
-**The quickest way to get it right:** before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function, as it is. Then run `unobase types` ([types.md](../database/types.md)): the function's types don't change.
+**The quickest way to get it right:** before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function, as it is. Then run `unobase types` ([types.md](../database/types.md)): the function's types say the same.
 
 - **A table, a view, a composite type or an enum of the database** is `#/components/schemas/<schema>.<name>`. The backend refuses to start with one the database doesn't have.
-- **A result that may be null** (`@nullable`) is `x-nullable: true`, next to `operationId`: its type is then `ProjectRow | null`.
+- **A result that may be null** has `anyOf: [{ $ref: '#/components/schemas/public.projects' }, { type: 'null' }]` for its schema: its type is then the row or `null`.
 - **A function with several methods** (`@method get, post`) moves one at a time if you like: those you don't describe stay SQL's. The main one has the function's name as `operationId`, the others `<name>.<method>`.
 
 ## 3. Compare
@@ -153,7 +153,6 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
-| `@nullable` | `x-nullable: true` in its description (step 2) |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
 | At most `backend.function-timeout-seconds` | The same, for each query of `c.var.unobase.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |

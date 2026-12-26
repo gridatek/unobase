@@ -1,0 +1,240 @@
+/**
+ * `unobase types` (docs/database/types.md) on a project's database: what Supabase's generator writes of its tables, types
+ * and SQL functions, and its own endpoints, from openapi.yaml. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, before, test } from 'node:test';
+
+import { type Database, start, startDatabase } from '@unobase/testing';
+import ts from 'typescript';
+import { stringify } from 'yaml';
+
+const REPOSITORY = resolve(import.meta.dirname, '../../../..');
+const MAIN = resolve(import.meta.dirname, '../src/main.ts');
+
+let db: Database;
+let root: string;
+let unobase: string;
+
+before(async () => {
+  db = await startDatabase();
+  await db.owner.unsafe(`
+    CREATE TYPE public.mood AS ENUM ('happy', 'sad');
+    CREATE TYPE public.summary AS (label text, total numeric);
+    CREATE TABLE public.events (id bigint PRIMARY KEY, at timestamptz NOT NULL, day date, price numeric NOT NULL, mood public.mood, data jsonb);
+    CREATE VIEW public.totals AS SELECT day, sum(price) AS price FROM public.events GROUP BY day;
+    CREATE FUNCTION fn.list_events(since date DEFAULT NULL) RETURNS SETOF public.events LANGUAGE sql AS $$ SELECT * FROM public.events $$;
+    CREATE FUNCTION fn.summarize(event_id bigint) RETURNS public.summary LANGUAGE sql AS $$ SELECT 'a', 1.5 $$`);
+  // Inside the repository's node_modules, for the client's types.
+  root = mkdtempSync(join(tmpdir(), 'unobase-types-'));
+  unobase = join(root, 'unobase');
+  mkdirSync(unobase);
+  writeFileSync(join(unobase, 'unobase.yaml'), 'project: shop\ntypes:\n  out: ../shared/types.ts\n');
+  local();
+  writeFileSync(
+    join(root, 'openapi.yaml'),
+    `paths:
+  /api/events/{id}:
+    get:
+      tags: [custom]
+      operationId: event
+      summary: One event
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: The event, and its day's total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetails' }
+  /api/rpc/moved:
+    post:
+      tags: [functions]
+      operationId: moved
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { mood: { $ref: '#/components/schemas/public.mood' } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: string } } } }
+tags: [{ name: custom }]
+components:
+  schemas:
+    EventDetails:
+      type: object
+      properties:
+        event: { $ref: '#/components/schemas/public.events' }
+        total: { $ref: '#/components/schemas/public.totals' }
+        summary: { $ref: '#/components/schemas/public.summary' }
+      required: [event, total]
+`,
+  );
+});
+
+after(async () => {
+  rmSync(root, { recursive: true, force: true });
+  await db?.stop();
+});
+
+/** This machine's settings: the test's database. */
+function local(changed: { port?: string; password?: string } = {}): void {
+  const { container } = db;
+  writeFileSync(
+    join(unobase, 'unobase-local.yaml'),
+    `db:
+  host: ${container.getHost()}
+  port: ${changed.port ?? container.getPort()}
+  name: ${container.getDatabase()}
+  migration-user: ${container.getUsername()}
+  migration-password: ${changed.password ?? container.getPassword()}
+  ssl: disable
+`,
+  );
+}
+
+function types(...args: string[]): { code: number | null; output: string } {
+  const run = spawnSync(process.execPath, [MAIN, 'types', ...args], { cwd: unobase, encoding: 'utf8' });
+  return { code: run.status, output: run.stdout + run.stderr };
+}
+
+const ENDPOINTS = ['--endpoints', 'ShopEndpoints', '--spec', '../openapi.yaml'];
+
+/** The errors of `code`, a file of an app that has the generated types next to it and @unobase/client. */
+function errors(code: string): string[] {
+  const app = join(root, 'shared', 'app.ts');
+  writeFileSync(app, code);
+  const program = ts.createProgram([app], {
+    strict: true,
+    noEmit: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowImportingTsExtensions: true,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+    types: [],
+    paths: { '@unobase/client': [join(REPOSITORY, 'framework/packages/client/src/index.ts')] },
+  });
+  return ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+}
+
+test("the database's types, by Supabase's generator: they type the client's calls and the backend's rows", () => {
+  const { code, output } = types();
+  assert.equal(code, 0, output);
+  assert.match(output, /^Wrote \.\.\/shared\/types\.ts$/m);
+  const source = readFileSync(join(root, 'shared', 'types.ts'), 'utf8');
+  assert.match(source, /^\/\/ Generated by `unobase types`/);
+  assert.match(source, /^export type Database = \{/m);
+  // The project's, not the framework's nor Flyway's.
+  assert.doesNotMatch(source, /^ {2}ub: |flyway/m);
+  assert.deepEqual(
+    errors(`
+import { createClient } from '@unobase/client';
+import type { CompositeTypes, Database, Enums, Tables } from './types.ts';
+const client = createClient<Database>();
+export const events: Tables<'events'>[] = await client.rpc('list_events');
+export const some = await client.rpc('list_events', { since: '2026-12-18' });
+export const at: string = some[0]!.at;
+export const price: number = some[0]!.price;
+export const day: string | null = some[0]!.day;
+export const mood: 'happy' | 'sad' | null = some[0]!.mood satisfies Enums<'mood'> | null;
+export const total: Tables<'totals'>['price'] = 1;
+export const summary: CompositeTypes<'summary'> = await client.rpc('summarize', { event_id: 1 });`),
+    [],
+  );
+  for (const wrong of [`client.rpc('nothing')`, `client.rpc('summarize')`, `client.rpc('summarize', { event_id: 'a' })`]) {
+    assert.equal(errors(`import { createClient } from '@unobase/client';\nimport type { Database } from './types.ts';\nconst client = createClient<Database>();\nvoid ${wrong};`).length, 1, wrong);
+  }
+});
+
+test("--endpoints: the project's own, from its spec, with the database's types; a function moved to code stays a function", () => {
+  const { code, output } = types(...ENDPOINTS);
+  assert.equal(code, 0, output);
+  assert.deepEqual(
+    errors(`
+import { createClient } from '@unobase/client';
+import type { CompositeTypes, Database, EventDetails, ShopEndpoints, Tables } from './types.ts';
+const client = createClient<Database, ShopEndpoints>();
+export const details: EventDetails = await client.get(\`/api/events/\${'1' as string}\`);
+export const event: Tables<'events'> = details.event;
+export const total: Tables<'totals'> = details.total;
+export const summary: CompositeTypes<'summary'> | undefined = details.summary;
+export const moved: string = await client.rpc('moved', { mood: 'happy' });
+await client.rpc('moved');
+await client.rpc('list_events');`),
+    [],
+  );
+});
+
+test("a function's description copied from /api/openapi.json, to move it to code: the same types", async () => {
+  const backend = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' } });
+  try {
+    const { paths } = (await (await fetch(`http://localhost:${backend.port}/api/openapi.json`)).json()) as { paths: Record<string, unknown> };
+    const copied = ['/api/rpc/list_events', '/api/rpc/summarize'].map((path) => [path, paths[path]]);
+    writeFileSync(join(root, 'copied.yaml'), stringify({ paths: Object.fromEntries(copied) }));
+  } finally {
+    await backend.close();
+  }
+  const { code, output } = types('--endpoints', 'Copied', '--spec', '../copied.yaml');
+  assert.equal(code, 0, output);
+  // Each way round: one could take the other's place in the app.
+  assert.deepEqual(
+    errors(`
+import { createClient } from '@unobase/client';
+import type { Copied, Database } from './types.ts';
+const sql = createClient<Database>();
+const moved = createClient<Database, Copied>();
+export let events = await sql.rpc('list_events', { since: '2026-12-18' });
+events = await moved.rpc('list_events', { since: '2026-12-18' });
+export let event = (await moved.rpc('list_events'))[0]!;
+event = events[0]!;
+export let summary = await sql.rpc('summarize', { event_id: 1 });
+summary = await moved.rpc('summarize', { event_id: 1 });
+export let label = (await moved.rpc('summarize', { event_id: 1 })).label;
+label = summary.label;`),
+    [],
+  );
+});
+
+test('the same file in each --out; --check: up to date, or what to run', () => {
+  const out = ['--out', 'a/types.ts', '--out', '../b/types.ts'];
+  assert.equal(types(...out, '--check').code, 1);
+  assert.equal(existsSync(join(unobase, 'a')), false);
+  assert.equal(types(...out).code, 0);
+  assert.equal(readFileSync(join(unobase, 'a', 'types.ts'), 'utf8'), readFileSync(join(root, 'b', 'types.ts'), 'utf8'));
+  assert.equal(types(...out, '--check').code, 0);
+  writeFileSync(join(root, 'b', 'types.ts'), 'old');
+  const { code, output } = types(...out, '--check');
+  assert.equal(code, 1);
+  assert.match(output, /^unobase: \.\.\/b\/types\.ts is not up to date with the database or the project's spec: run unobase types$/m);
+});
+
+test("what it can't do: why, in a line, and no file", () => {
+  const refused = (args: string[], message: RegExp) => {
+    const { code, output } = types('--out', 'none/types.ts', ...args);
+    assert.equal(code, 1, output);
+    assert.match(output, message);
+    assert.doesNotMatch(output, /\n\s+at |node:internal/);
+    assert.equal(existsSync(join(unobase, 'none')), false);
+  };
+  try {
+    local({ port: '1' });
+    refused([], /The local database, at \S+:1: nothing answers there\. unobase up starts and migrates it$/m);
+    local({ password: 'other' });
+    refused([], /The local database, at \S+:\d+: password authentication failed for user "[^"]+"\. unobase up starts and migrates it$/m);
+  } finally {
+    local();
+  }
+  const spec = readFileSync(join(root, 'openapi.yaml'), 'utf8');
+  try {
+    writeFileSync(join(root, 'openapi.yaml'), spec.replace('public.totals', 'public.total'));
+    refused(ENDPOINTS, /openapi\.yaml: #\/components\/schemas\/public\.total: no table, view, composite type or enum of the project's database/);
+    writeFileSync(join(root, 'openapi.yaml'), 'openapi: 3.1.0\npaths: {}\n');
+    refused(ENDPOINTS, /invalid project spec .*openapi\.yaml:\n {2}- unknown key "openapi"/);
+  } finally {
+    writeFileSync(join(root, 'openapi.yaml'), spec);
+  }
+  refused(['--endpoints', 'ShopEndpoints'], /--endpoints needs the backend's spec: --spec <openapi\.yaml>/);
+});

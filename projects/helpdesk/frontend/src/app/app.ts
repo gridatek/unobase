@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { LiveChannel, PresenceMember, UnobaseError } from '@unobase/client';
 
-import { Api, MessageTypeRow, TicketTypeRow, User } from './api';
+import { Api, Message, Ticket, User } from './api';
 
 /** What each page tells the others in a ticket's live channel (docs/features/realtime.md, "Presence"). */
 interface HereState {
@@ -38,13 +38,13 @@ export class App implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
 
-  protected readonly myTickets = signal<TicketTypeRow[]>([]);
+  protected readonly myTickets = signal<Ticket[]>([]);
   /** Agents: every ticket. */
-  protected readonly allTickets = signal<TicketTypeRow[]>([]);
+  protected readonly allTickets = signal<Ticket[]>([]);
 
   /** The open ticket, its messages, and who else is on it right now. */
-  protected readonly ticket = signal<TicketTypeRow | null>(null);
-  protected readonly messages = signal<MessageTypeRow[]>([]);
+  protected readonly ticket = signal<Ticket | null>(null);
+  protected readonly messages = signal<Message[]>([]);
   protected readonly others = signal<PresenceMember<HereState>[]>([]);
   protected readonly typing = signal(false);
 
@@ -108,7 +108,7 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  protected async show(ticket: TicketTypeRow): Promise<void> {
+  protected async show(ticket: Ticket): Promise<void> {
     await this.run(async () => {
       this.closeTicketView();
       this.ticket.set(ticket);
