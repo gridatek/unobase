@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 
-import { frameworkTests, startDatabase } from '@unobase/testing';
+import { frameworkTests, nestedTransactions, startDatabase } from '@unobase/testing';
+
+import { TEST_SETTINGS } from '@unobase/testing/settings';
 
 import { ApiError } from '../../core/src/index.ts';
 import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '../src/index.ts';
@@ -44,8 +46,42 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   app.get('/custom/crash', async () => {
     throw new Error('secret detail');
   });
+  app.get('/custom/who', async (request) => (await request.unobase.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
+  app.get('/custom/nested', (request) => nestedTransactions(request.unobase.db));
+  const work = async (request: FastifyRequest) => {
+    const seconds = Number((request.params as { seconds: string }).seconds);
+    await request.unobase.db.transaction((sql) => sql`SELECT fn.work(${seconds})`);
+    return { done: true };
+  };
+  app.get('/custom/work/:seconds', work);
+  app.post('/custom/work/:seconds', work);
+  app.post('/custom/plain', async (request) => ({ body: request.body }));
+  app.get('/custom/busy', async () => {
+    throw Object.assign(new Error('Back in 5 minutes'), { statusCode: 503 });
+  });
+  app.get('/api/rpc/shelf', async (_request, reply) => reply.type('application/json').send(JSON.stringify('shelf')));
   const address = await app.listen({ port: 0, host: '::' });
   return { port: Number(new URL(address).port), close: () => app.close() };
+});
+
+test("Fastify: a bug goes to the app's logger, when it has one", async (t) => {
+  const printed = t.mock.method(console, 'error', () => {});
+  const lines: string[] = [];
+  for (const logger of [{ stream: { write: (line: string) => void lines.push(line) } }, false] as const) {
+    const app = Fastify({ logger });
+    await app.register(unobasePlugin, { settings: TEST_SETTINGS });
+    app.setErrorHandler(unobaseErrorHandler(app.unobase));
+    app.get('/crash', async () => {
+      throw new Error('secret detail');
+    });
+    assert.equal((await app.inject('/crash')).statusCode, 500);
+    await app.close();
+  }
+  const errors = lines.map((line) => JSON.parse(line) as { level: number; reqId?: string; err?: { message: string } }).filter(({ level }) => level >= 50);
+  assert.deepEqual(errors.map(({ err }) => err?.message), ['secret detail']);
+  assert.ok(errors[0]!.reqId);
+  // Without a logger, the console: never nowhere.
+  assert.equal(printed.mock.callCount(), 1);
 });
 
 test('Fastify: routes added before the plugin, which it would not know, are refused', async () => {

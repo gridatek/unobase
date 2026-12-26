@@ -4,7 +4,7 @@ import type { Db, FeatureContext } from '@unobase/core';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
-import { loadProjectSpec, mergeProjectSpec } from './project.ts';
+import { checkDatabaseTypes, databaseTypesOf, loadProjectSpec, mergeProjectSpec, type ProjectSpec } from './project.ts';
 
 /** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
 const SPEC_DIR = new URL('../spec/', import.meta.url);
@@ -58,15 +58,34 @@ export async function openApiDocument(
         },
       ]),
   );
-  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed), options.allTypes ?? false])) as unknown as [
-    { document: string },
-  ];
-  const generated = JSON.parse(row.document) as { paths: Record<string, unknown>; schemas: Record<string, unknown> };
+  const generated = await describe(db, exposed, options.allTypes ?? false, project ? databaseTypesOf(project) : []);
+  if (project) checkDatabaseTypes(backendSpec!, project, generated.schemas);
 
   document.paths = { ...document.paths, ...generated.paths };
   document.components = { ...document.components, schemas: { ...document.components?.schemas, ...generated.schemas } };
   if (project) mergeProjectSpec(document, project);
   return document;
+}
+
+/** What openapi-functions.sql says of the exposed functions, and of the types they use (and `types`, or all of them). */
+async function describe(
+  db: Db,
+  exposed: object,
+  allTypes: boolean,
+  types: string[],
+): Promise<{ paths: Record<string, unknown>; schemas: Record<string, unknown> }> {
+  const parameters = [JSON.stringify(exposed), allTypes, JSON.stringify(types)];
+  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), parameters)) as unknown as [{ document: string }];
+  return JSON.parse(row.document);
+}
+
+/** The schemas of the database's types that the project's spec refers to, or a {@link ProjectSpecError}. */
+export async function databaseSchemas(db: Db, file: string, project: ProjectSpec): Promise<Record<string, unknown>> {
+  const types = databaseTypesOf(project);
+  if (types.length === 0) return {};
+  const { schemas } = await describe(db, {}, false, types);
+  checkDatabaseTypes(file, project, schemas);
+  return schemas;
 }
 
 /** The tags of the fixed spec that aren't a feature's: always there. */

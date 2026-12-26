@@ -5,14 +5,17 @@ import {
   type DynamicModule,
   type ExecutionContext,
   type ExceptionFilter,
+  HttpException,
   Inject,
   Module,
+  type NestInterceptor,
   RequestMethod,
   Scope,
   UseGuards,
 } from '@nestjs/common';
-import { APP_FILTER, HttpAdapterHost, REQUEST } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, HttpAdapterHost, REQUEST } from '@nestjs/core';
 import type { MiddlewareBuilder } from '@nestjs/core/middleware/builder';
+import { catchError } from 'rxjs';
 import {
   ApiError,
   type CurrentUser as User,
@@ -23,7 +26,7 @@ import {
 } from '@unobase/core';
 import { errorJson, mountRuntime, nodeMiddleware, type RouteInfo } from '@unobase/core/internal';
 
-/** Inject the application runtime in a singleton, or UnobaseDb for just the signed-in caller's transactions. */
+/** Inject the application runtime in a singleton, or UnobaseDb for just the caller's transactions. */
 export const UNOBASE = Symbol('Unobase');
 export abstract class UnobaseDb implements RequestDb {
   abstract transaction: RequestDb['transaction'];
@@ -51,7 +54,11 @@ export function Roles(role: string, ...more: string[]) {
   return UseGuards({
     canActivate(ctx: ExecutionContext) {
       const context = caller(ctx.switchToHttp().getRequest<NestRequest>());
-      for (const required of [role, ...more]) context.requireRole(required);
+      try {
+        for (const required of [role, ...more]) context.requireRole(required);
+      } catch (error) {
+        throw asNests(error, false);
+      }
       return true;
     },
   });
@@ -65,8 +72,30 @@ class DatabaseError {
 }
 
 /**
- * Unobase's own errors as in `/api/rpc`, `{error, message}`: an `ApiError`, and PostgreSQL's (a constraint: 409
- * `conflict`). The application's are Nest's: its exceptions, unknown paths and bugs keep Nest's answers.
+ * Unobase's errors (an `ApiError`, and PostgreSQL's) as Nest's `HttpException`, with the status and the answer they have
+ * in `/api/rpc`: the application's own filters know no others, and its filter for every error would make them a 500.
+ */
+function asNests(error: unknown, devMode: boolean): unknown {
+  if (!(error instanceof ApiError || error instanceof DatabaseError)) return error;
+  const { status, body } = errorJson(error, devMode);
+  return new HttpException(body, status, { cause: error });
+}
+
+/** What a controller, its services and its parameters throw. A guard's errors never reach an interceptor. */
+function errorsAsNests(unobase: Unobase): NestInterceptor {
+  return {
+    intercept: (_ctx, next) =>
+      next.handle().pipe(
+        catchError((error: unknown) => {
+          throw asNests(error, unobase.config.devMode);
+        }),
+      ),
+  };
+}
+
+/**
+ * Unobase's own errors as in `/api/rpc`, `{error, message}`, where the interceptor doesn't see them: in the
+ * application's guards. The application's are Nest's: its exceptions, unknown paths and bugs keep Nest's answers.
  */
 class UnobaseFilter implements ExceptionFilter {
   private readonly host: HttpAdapterHost;
@@ -140,6 +169,7 @@ export class UnobaseModule {
           useFactory: (request: NestRequest) => caller(request).db,
         },
         { provide: APP_FILTER, useClass: UnobaseFilter },
+        { provide: APP_INTERCEPTOR, inject: [UNOBASE], useFactory: errorsAsNests },
       ],
       exports: [UNOBASE, UnobaseDb],
     };

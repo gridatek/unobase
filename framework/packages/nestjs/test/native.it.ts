@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 
 import { getRequestListener } from '@hono/node-server';
-import { Body, Controller, Get, Inject, Module, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Module, Post, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { NodeAdapter } from '@nestjs/platform-node';
@@ -166,9 +166,9 @@ Controller()(OrdersController);
 class OrdersModule {}
 Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
 
-async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node') {
+async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node', controllers: Type[] = []) {
   class AppModule {}
-  Module({ imports: [UnobaseModule.forRoot(options), OrdersModule] })(AppModule);
+  Module({ imports: [UnobaseModule.forRoot(options), OrdersModule], controllers })(AppModule);
   const settings = { logger: false, abortOnError: false } as const;
   const app = platform === 'express'
     ? await NestFactory.create(AppModule, settings)
@@ -262,6 +262,109 @@ for (const [name, start] of Object.entries(apps)) {
     assert.equal(app.server.listenerCount('upgrade'), 0);
   });
 }
+
+// The other frameworks' routes of docs/get-started/sql-to-node.md (Hono's: core's moved-to-code.it.ts), and one that
+// answers a text or null, its argument optional.
+const createProject = (db: RequestDb, name: string) =>
+  db.transaction(
+    (sql) => sql<{ project: object }[]>`
+      INSERT INTO public.projects (owner_id, name)
+      VALUES (ub.user_id(), ${name.trim()})
+      RETURNING to_json(projects) AS project`,
+  );
+const nickname = ({ known = true }: { known?: boolean }) => JSON.stringify(known ? 'Ada' : null);
+
+class MovedController {
+  readonly db: UnobaseDb;
+  constructor(db: UnobaseDb) {
+    this.db = db;
+  }
+
+  async createProject({ project_name }: { project_name: string }) {
+    const [row] = await createProject(this.db, project_name);
+    return row!.project;
+  }
+
+  nickname(body?: { known?: boolean }) {
+    return nickname(body ?? {});
+  }
+}
+Inject(UnobaseDb)(MovedController, undefined, 0);
+for (const [name, ...decorators] of [
+  ['createProject', Post('create_project'), HttpCode(200)],
+  ['nickname', Post('nickname'), HttpCode(200), Header('Content-Type', 'application/json')],
+] as const) {
+  const { prototype } = MovedController;
+  for (const decorator of decorators) decorator(prototype, name, Object.getOwnPropertyDescriptor(prototype, name)!);
+  Body()(prototype, name, 0);
+}
+Controller('api/rpc')(MovedController);
+
+const moved: Record<string, (options: UnobaseOptions) => Promise<App>> = {
+  async Express(options) {
+    const app = express();
+    const runtime = await connect.mountUnobase(app, options);
+    app.use(express.json());
+    app.post('/api/rpc/create_project', async (req, res) => {
+      const { project_name } = req.body as { project_name: string };
+      const [row] = await createProject(req.unobase.db, project_name);
+      res.json(row!.project);
+    });
+    app.post('/api/rpc/nickname', (req, res) => void res.type('json').send(nickname(req.body ?? {})));
+    return listen(createServer(app), runtime);
+  },
+  async Fastify(options) {
+    const app = Fastify();
+    await app.register(unobasePlugin, options);
+    app.post<{ Body: { project_name: string } }>('/api/rpc/create_project', async (request) => {
+      const [row] = await createProject(request.unobase.db, request.body.project_name);
+      return row!.project;
+    });
+    app.post<{ Body?: { known?: boolean } }>('/api/rpc/nickname', async (request, reply) =>
+      reply.type('application/json').send(nickname(request.body ?? {})),
+    );
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    return { server: app.server, close: () => app.close() };
+  },
+};
+for (const platform of ['node', 'express', 'fastify'] as const) {
+  moved[`NestJS on ${platform}`] = (options) => startNest(options, platform, [MovedController]);
+}
+
+test('a function moved to code in Express, Fastify and NestJS: the answers of the SQL function, to the same calls', async () => {
+  await database.owner.unsafe(`
+    CREATE FUNCTION fn.nickname(known boolean DEFAULT true) RETURNS text LANGUAGE sql AS $$ SELECT CASE WHEN known THEN 'Ada' END $$`);
+  const options = { settings: database.env(), features: [auth(), rpc()] };
+  /** Status, type and JSON of each call: the values that change from one to the other are left out. */
+  const answers = async (start: (options: UnobaseOptions) => Promise<App>) => {
+    const app = await start(options);
+    try {
+      const base = 'http://127.0.0.1:' + (app.server.address() as AddressInfo).port;
+      const post = (path: string, body?: object, token = '') =>
+        fetch(base + path, {
+          method: 'POST',
+          headers: { ...(token && { Authorization: 'Bearer ' + token }), ...(body && { 'Content-Type': 'application/json' }) },
+          ...(body && { body: JSON.stringify(body) }),
+        });
+      const signup = await post('/api/auth/sign-up/email', { email: randomUUID() + '@example.com', password: 'correct-horse-battery', name: '' });
+      const token = signup.headers.get('set-auth-token')!;
+      const read = async (response: Response) => [response.status, response.headers.get('Content-Type')?.split(';')[0], await response.json()];
+      const created = await read(await post('/api/rpc/create_project', { project_name: ' Tea ' }, token));
+      const { name, ...others } = created[2] as Record<string, unknown>;
+      return {
+        created: [created[0], created[1], name, Object.keys(others).sort()],
+        visitor: (await post('/api/rpc/create_project', { project_name: 'Tea' })).status,
+        text: await read(await post('/api/rpc/nickname', undefined, token)),
+        none: await read(await post('/api/rpc/nickname', { known: false }, token)),
+      };
+    } finally {
+      await app.close();
+    }
+  };
+  const sql = await answers(startHono);
+  assert.deepEqual([sql.created[0], sql.created[2], sql.visitor, sql.text[2], sql.none[2]], [200, 'Tea', 401, 'Ada', null]);
+  for (const [name, start] of Object.entries(moved)) assert.deepEqual(await answers(start), sql, name);
+});
 
 test('NestJS leaves signup bodies to Unobase and injects the authenticated user into an application service', async () => {
   const app = await startNest({ settings: database.env(), features: [auth(), rpc()] });

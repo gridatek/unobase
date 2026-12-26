@@ -4,6 +4,32 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### Your own routes: Hono, Express, Fastify and NestJS
+
+**What changes for a project:**
+
+- **`db.transaction` runs as whoever is calling, visitors included,** in a route of `publicRoutes`: `ub.user_id()` is then `NULL`. It answered a 401. Routes that aren't listed still need a login.
+- **A query of `db.transaction` runs `backend.function-timeout-seconds` at most** (30 in a new project), then a 504. A `GET` whose caller leaves is stopped; a change goes on to its end. For a longer one: `SET LOCAL statement_timeout = '5min'` in the transaction.
+- **A transaction inside another is part of it:** services that call each other are kept or undone together. `unobase.db.asSystem` inside one is now an error: run it before or after. Both could block the backend for good once every connection waited.
+- **Express: `express.json()` before `mountUnobase` stops the startup,** with the line to move. Functions lost their arguments, silently.
+
+**Moving a SQL function to code** ([guide](docs/get-started/sql-to-node.md)):
+
+- What `/api/openapi.json` says of the function can be copied as it is, and the frontend's types don't change. `openapi.yaml` may name the database's tables and types: `$ref: '#/components/schemas/public.projects'`.
+- One method of a function can move alone: the others stay SQL's, in the types and the document too.
+- A route in an `express.Router` replaces its function, and `publicRoutes` knows its paths. The SQL function still answered.
+- The guide has Express, Fastify and NestJS examples.
+
+**Fixed:**
+
+- Hono: a route that makes its own `Response` keeps the CORS headers, and your own `cors()` no longer doubles them. `mountUnobase` takes a `Hono<Env>`. A body that isn't JSON is a 400, not a 500. `basicAuth` makes the browser ask for the password.
+- Express: realtime's events arrive with `compression()`. A missing file's answer no longer has its path on the server.
+- NestJS: your own filter for every error gets Unobase's with their status (401, 409…), not as a 500.
+- Fastify: errors go to the app's logger.
+- An error with a 5xx status, a 503 for example, keeps it.
+- Said instead of silent: `unobase.start()` forgotten, and a route on an address the framework answers itself (`/api/health`).
+- Odd requests of scanners (`TRACE`, a wrong `Host`) get a 4xx and no longer fill the log as bugs.
+
 ### Deploying: the guides work word for word, and mistakes are said
 
 CI now deploys the README's project as [the guides](docs/deploy/README.md) say: the migration, the backend's image, the frontend, a backup and its restore.

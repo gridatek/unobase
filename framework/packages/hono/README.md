@@ -1,6 +1,6 @@
 # @unobase/hono
 
-Call `const unobase = await mountUnobase(app, options)` before routes. Use `c.var.unobase.db.transaction(sql => …)` for a transaction as the signed-in user and `roleGuard('admin')` to guard routes. Call `await unobase.start(server)` after routes and before listening. The server argument is optional without realtime. On `SIGTERM` ([the lines to add](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#stopping)), call `server.close(() => void unobase.close())`, then `void unobase.stop()`: the requests in progress keep the database. A route added before `mountUnobase` is refused: it would run without it.
+Call `const unobase = await mountUnobase(app, options)` before routes. Use `c.var.unobase.db.transaction(sql => …)` for a transaction as whoever is calling and `roleGuard('admin')` to guard routes. Call `await unobase.start(server)` after routes and before listening. The server argument is optional without realtime. On `SIGTERM` ([the lines to add](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#stopping)), call `server.close(() => void unobase.close())`, then `void unobase.stop()`: the requests in progress keep the database. A route added before `mountUnobase` is refused: it would run without it.
 
 This example queries the shop project's orders.
 

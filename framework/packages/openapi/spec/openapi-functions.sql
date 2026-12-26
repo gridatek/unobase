@@ -1,6 +1,6 @@
 -- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /api/openapi.json in dev mode.
 --
--- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
+-- Three parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
 -- whether visitors may call it without a login, and its own limit for its body, if any
 -- ({"read_tags": {"methods": ["get", "post"], "public": false, "maxBodySizeKb": 2048}}): the
 -- backend's function registry decides; this query only describes them. Each method
@@ -8,6 +8,7 @@
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
 -- $2: true for unobase types (docs/database/types.md): every table, view, composite type and enum
 -- of the project's schemas is described too, used by a function or not.
+-- $3: a JSON array of the types described besides, by name (["public.projects"]): those the project's own spec refers to.
 -- Returns one row, one column, as text: {"paths": {"/api/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
@@ -23,8 +24,8 @@
 -- Hints in comments (docs/database/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
 --   @not-null [a, b]  on a composite type (or table): every field, or those, is never null. On a function: its
 --                     RETURNS TABLE columns.
---   @nullable         on a function that returns one row or one value: it may be null ($2 only: this document says it of
---                     every function, the types of those that say it).
+--   @nullable         on a function that returns one row or one value: it may be null (x-nullable, for the types: the
+--                     schema says it of every function).
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
@@ -83,6 +84,12 @@ WITH RECURSIVE
       AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
       AND t.typname <> 'flyway_schema_history'
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
+    UNION
+    SELECT t.oid
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE t.typtype IN ('c', 'e')
+      AND n.nspname || '.' || t.typname IN (SELECT jsonb_array_elements_text(CAST(CAST($3 AS text) AS jsonb)))
     UNION
     SELECT unnest(arg_types) FROM fn
     UNION
@@ -293,8 +300,7 @@ WITH RECURSIVE
                               THEN CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb)
                               ELSE CAST('[{"session": []}, {"bearer": []}]' AS jsonb) END,
              'x-max-body-size-kb', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'maxBodySizeKb',
-             'x-nullable', CASE WHEN CAST($2 AS boolean) AND h.nullable AND NOT fn.returns_set
-                                     AND fn.ret <> CAST('void' AS regtype) THEN true END,
+             'x-nullable', CASE WHEN h.nullable AND NOT fn.returns_set AND fn.ret <> CAST('void' AS regtype) THEN true END,
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(

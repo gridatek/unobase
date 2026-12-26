@@ -17,7 +17,13 @@
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`;
  * - `GET /custom/taken`: calls `fn.taken()` in the caller's transaction, which raises a unique violation;
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
- * - `GET /custom/crash`: throws `new Error('secret detail')`.
+ * - `GET /custom/crash`: throws `new Error('secret detail')`;
+ * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;
+ * - `GET /custom/nested`: `{ same }`, whether a transaction in another one is the same (`nestedTransactions`);
+ * - `GET` and `POST /custom/work/:seconds`: `fn.work(seconds)` in the caller's transaction;
+ * - `POST /custom/plain`: `{ body }`, JSON read by the framework itself, that openapi.yaml doesn't describe;
+ * - `GET /custom/busy`: a 503 as the framework writes it, with the message `Back in 5 minutes`;
+ * - `GET /api/rpc/shelf`: `"shelf"`, a function only in code.
  *
  * Errors and unknown paths go through the adapter's own handlers (`unobaseErrorHandler`, `unobaseNotFoundHandler`). The
  * NestJS module answers an `ApiError` and PostgreSQL's errors; bugs and unknown paths are Nest's.
@@ -37,7 +43,7 @@ import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
-import type { UnobaseOptions } from '@unobase/core';
+import type { RequestDb, UnobaseOptions } from '@unobase/core';
 import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
 
@@ -81,6 +87,16 @@ paths:
       responses: { '200': { description: ok } }
 `;
 
+/** `GET /custom/nested`: a service that opens a transaction, called by another one from its own. */
+export function nestedTransactions(db: RequestDb): Promise<{ same: boolean }> {
+  return db.transaction(async (sql) => {
+    // Long enough for every request of the test to hold its connection.
+    const [outer] = await sql`SELECT pg_current_xact_id()::text AS id, pg_sleep(0.3)`;
+    const [inner] = await db.transaction((again) => again`SELECT pg_current_xact_id()::text AS id`);
+    return { same: outer!.id === inner!.id };
+  });
+}
+
 export function frameworkTests(
   framework: string,
   startDatabase: () => Promise<Database>,
@@ -104,7 +120,14 @@ export function frameworkTests(
       COMMENT ON FUNCTION fn.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
       CREATE FUNCTION fn.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
       COMMENT ON FUNCTION fn.small_filter(text) IS '@max-body-size-kb 1';
+      CREATE FUNCTION fn.echo_public(name text DEFAULT 'nobody') RETURNS text LANGUAGE sql AS $$ SELECT name $$;
+      COMMENT ON FUNCTION fn.echo_public(text) IS '@public';
+      CREATE FUNCTION fn.routed() RETURNS text LANGUAGE sql AS $$ SELECT 'sql' $$;
+      COMMENT ON FUNCTION fn.routed() IS '@public';
       CREATE FUNCTION fn.slow() RETURNS void LANGUAGE sql AS $$ SELECT pg_sleep(20) $$;
+      CREATE TABLE public.finished (seconds integer);
+      CREATE FUNCTION fn.work(seconds integer) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+        BEGIN PERFORM pg_sleep(seconds); INSERT INTO public.finished VALUES (seconds); END $$;
       CREATE FUNCTION fn.taken() RETURNS void LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'Name taken' USING ERRCODE = 'unique_violation', CONSTRAINT = 'things_name_key'; END $$;`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
@@ -114,13 +137,14 @@ export function frameworkTests(
         ...db.env(),
         'backend.port': '0',
         'backend.max-body-size-kb': '80',
+        'backend.function-timeout-seconds': '3',
         'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
         'cors-origins': ORIGIN,
         'openapi.file': join(storageDir, 'openapi.yaml'),
       },
       features: [auth(), rpc(), storage(), realtime(), openapi()],
-      publicRoutes: ['/api/rpc/hello', '/custom/open/:name'],
+      publicRoutes: ['/api/rpc/hello', '/custom/open/:name', '/custom/who'],
     });
   });
 
@@ -322,7 +346,7 @@ export function frameworkTests(
     // The same bodies, already there when the check looks at them.
     const chunks = 'Transfer-Encoding: chunked';
     // No body for the check, as it is optional. Then Express leaves it out, the others read it as JSON, which it isn't.
-    const empty = { Express: 200, NestJS: 200, Fastify: 400, Hono: 500 }[framework];
+    const empty = { Express: 200, NestJS: 200, Fastify: 400, Hono: 400 }[framework];
     for (let i = 0; i < 10; i++) {
       assert.equal(await inOnePacket([chunks], '9\r\n{"a":[1]}\r\n0\r\n\r\n'), 200);
       assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":[1]}'), 200);
@@ -397,6 +421,57 @@ export function frameworkTests(
     await until(0);
   });
 
+  const finished = async () => (await db.owner`SELECT count(*)::int AS n FROM public.finished`)[0]!.n as number;
+  /** The queries of `/custom/work` in progress. */
+  const working = async () =>
+    (await db.owner`SELECT count(*)::int AS n FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%fn.work(%' AND pid <> pg_backend_pid()`)[0]!.n as number;
+  const eventually = async (value: () => Promise<number>, n: number) => {
+    for (let i = 0; i < 100 && (await value()) !== n; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(await value(), n);
+  };
+
+  test(`${framework}: a caller who leaves the project's own route: a read stops, a change goes on to its end`, async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const leaves = async (method: string) => {
+      const leave = new AbortController();
+      const answer = call('/custom/work/1', { method, signal: leave.signal });
+      await eventually(working, 1);
+      leave.abort();
+      await assert.rejects(answer);
+      await eventually(working, 0);
+    };
+    await leaves('GET');
+    assert.equal(await finished(), 0);
+    // A change may have a part elsewhere (a payment): its SQL isn't undone because a tab was closed.
+    await leaves('POST');
+    await eventually(finished, 1);
+    // Nobody waits for the answer: no error to look into.
+    assert.deepEqual(logged.mock.calls.map((c) => c.arguments.map(String).join(' ')), []);
+  });
+
+  test(`${framework}: the project's own queries have the functions' time limit: a 504`, async (t) => {
+    const warned = t.mock.method(console, 'warn', () => {});
+    const response = await call('/custom/work/10', { method: 'POST' });
+    assert.equal(response.status, 504);
+    assert.equal((await json(response)).error, 'timeout');
+    assert.match(warned.mock.calls.map((c) => String(c.arguments[0])).join('\n'), /fn\.work.*backend\.function-timeout-seconds/s);
+  });
+
+  test(`${framework}: a transaction in another one is the same: many at once don't wait for each other for ever`, async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, async () => {
+        const response = await call('/custom/nested', { signal: AbortSignal.timeout(10_000) });
+        return [response.status, await json(response)];
+      }),
+    );
+    for (const answer of answers) assert.deepEqual(answer, [200, { same: true }]);
+  });
+
+  test(`${framework}: db.transaction runs as whoever is calling: a visitor too, on a public route`, async () => {
+    assert.deepEqual(await json(await call('/custom/who', { auth: false })), { id: null });
+    assert.match((await json(await call('/custom/who'))).id, /^[0-9a-f-]{36}$/);
+  });
+
   test(`${framework}: a limit of its own, larger or smaller: @max-body-size-kb in SQL, x-max-body-size-kb in openapi.yaml`, async () => {
     const routes = [
       ['/custom/import', 'text', 200],
@@ -424,6 +499,12 @@ export function frameworkTests(
       body: '{"name":"x"}',
     });
     assert.equal(await json(hello), `Hello from ${framework}`);
+    // A GET, as the function's was: never one user's answer for another, from a cache.
+    const shelf = await call('/api/rpc/shelf');
+    assert.equal(await json(shelf), 'shelf');
+    const vary = (shelf.headers.get('Vary') ?? '').split(/\s*,\s*/);
+    for (const name of ['Cookie', 'Authorization', 'Origin']) assert.ok(vary.includes(name), `Vary: ${vary.join(', ')}`);
+    assert.equal(shelf.headers.get('Cache-Control'), 'private');
     const missing = await call('/api/rpc/no_such_function', { method: 'POST' });
     assert.equal(missing.status, 404);
     assert.match((await json(missing)).message, /Function not found/);
@@ -498,10 +579,20 @@ export function frameworkTests(
     assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
     const [status, refused] = await answer('/custom/admin');
     assert.deepEqual([status, refused.error], [403, 'forbidden']);
+    const malformed = await call('/custom/plain', { method: 'POST', headers: jsonType, body: '{"a":' });
+    assert.equal(malformed.status, 400);
     if (framework === 'NestJS') {
+      assert.deepEqual(await answer('/custom/busy'), [503, { statusCode: 503, error: 'Service Unavailable', message: 'Back in 5 minutes' }]);
       assert.deepEqual(await answer('/custom/crash'), [500, { statusCode: 500, message: 'Internal server error' }]);
       assert.deepEqual(await answer('/custom/nothing'), [404, { statusCode: 404, error: 'Not Found', message: 'Cannot GET /custom/nothing' }]);
       return;
+    }
+    assert.equal((await json(malformed)).error, 'bad_request');
+    // Its status stays. The message only when the framework says that it is for the caller.
+    const [busy, unavailable] = await answer('/custom/busy');
+    assert.deepEqual([busy, unavailable.error], [503, 'unavailable']);
+    if (process.env['UB_DEV_MODE'] !== 'true') {
+      assert.equal(unavailable.message, framework === 'Hono' ? 'Back in 5 minutes' : 'Service Unavailable');
     }
     // A bug: logged, and its message only in dev mode.
     const [crashed, crash] = await answer('/custom/crash');
@@ -509,6 +600,24 @@ export function frameworkTests(
     if (process.env['UB_DEV_MODE'] !== 'true') assert.equal(crash.message, 'Internal error');
     const [missing, unknown] = await answer('/custom/nothing');
     assert.deepEqual([missing, unknown.error], [404, 'not_found']);
+  });
+
+  test(`${framework}: a request no route can read is the client's mistake: no 500, nothing in the log`, async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const raw = (request: string) =>
+      new Promise<number>((resolve, reject) => {
+        const socket = connect(server.port, 'localhost', () => socket.write(`${request}\r\nConnection: close\r\n\r\n`));
+        let answer = '';
+        socket.setTimeout(3000, () => socket.destroy(new Error(`no answer: ${request}`)));
+        socket.on('data', (chunk) => (answer += String(chunk)));
+        socket.on('close', () => resolve(Number(answer.split(' ')[1])));
+        socket.on('error', reject);
+      });
+    for (const request of ['TRACE /custom/me HTTP/1.1\r\nHost: localhost', 'GET /custom/me HTTP/1.1\r\nHost: a b', 'GET //[ HTTP/1.1\r\nHost: localhost']) {
+      const status = await raw(request);
+      assert.ok(status >= 400 && status < 500, `${request}: ${status}`);
+    }
+    assert.deepEqual(logged.mock.calls.map((c) => c.arguments.map(String).join(' ')), []);
   });
 
   test(`${framework}: CORS on the framework's and the project's routes`, async () => {
@@ -543,6 +652,8 @@ export function frameworkTests(
     const response = await call('/api/realtime/events', { signal: aborts.signal });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('Content-Type') ?? '', /text\/event-stream/);
+    // A compressing middleware (Express's compression) would keep the events until its buffer is full.
+    assert.match(response.headers.get('Cache-Control') ?? '', /no-transform/);
     const reader = response.body!.getReader();
     let text = '';
     while (!text.includes('event: ready')) {

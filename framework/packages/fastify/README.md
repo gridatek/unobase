@@ -1,6 +1,6 @@
 # @unobase/fastify
 
-Call `await app.register(unobasePlugin, { features: [auth(), rpc()] })` first. Use `request.unobase.db.transaction(sql => …)` for a transaction as the signed-in user and `roleGuard('admin')` as a preHandler. Fastify starts and stops the runtime with `app.listen()` and `app.close()`. The application runtime is available as `app.unobase`.
+Call `await app.register(unobasePlugin, { features: [auth(), rpc()] })` first. Use `request.unobase.db.transaction(sql => …)` for a transaction as whoever is calling and `roleGuard('admin')` as a preHandler. Fastify starts and stops the runtime with `app.listen()` and `app.close()`. The application runtime is available as `app.unobase`. Errors go to the app's logger when it has one, else to the console.
 
 This example queries the shop project's orders.
 

@@ -338,10 +338,12 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
     },
   });
   assert.equal(operation('tagged').description, 'Tagged rows.');
-  // @nullable: for unobase types; the document says it of every function.
+  // @nullable: for unobase types, and for who copies the description (a function moved to code). Every function may
+  // answer null for the document.
   assert.equal(operation('find_hinted').description, 'The one with this label.');
   assert.deepEqual(result('find_hinted'), nullable({ $ref: '#/components/schemas/public.hinted' }));
-  assert.equal(operation('find_hinted')['x-nullable'], undefined);
+  assert.equal(operation('find_hinted')['x-nullable'], true);
+  assert.equal(operation('hinted')['x-nullable'], undefined);
   // A jsonb result: @schema on the function.
   assert.deepEqual(
     result('settings'),

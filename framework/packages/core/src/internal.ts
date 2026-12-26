@@ -8,7 +8,7 @@ export { createRuntime, createUnobase, type DescribedEndpoints, NO_SESSIONS } fr
 export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig } from './config.ts';
 export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
 export { OAUTH_PROVIDERS, oauthProviders } from './login-providers.ts';
-export { requestContext, mountRuntime, nodeMiddleware } from './request.ts';
+export { addHeaders, handleNode, mountRuntime, nodeMiddleware } from './request.ts';
 export { requireRole, requireUser, sqlOptions } from './context.ts';
 export { openCors } from './cors.ts';
 export { connectionProblem } from './connection.ts';
@@ -18,7 +18,7 @@ export { ApiError, errorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { FRAMEWORK_PATHS } from './public-routes.ts';
 export { BodyTooLargeError } from './http/context.ts';
 export { Context, RequestReader } from './http/context.ts';
-export { sendResponse, toRequest } from './http/node.ts';
+export { sendResponse } from './http/node.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { streamSSE } from './http/sse.ts';

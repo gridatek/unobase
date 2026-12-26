@@ -43,7 +43,7 @@ export function checkPublicRoutes(publicRoutes: unknown): void {
 
 /** Refuses a path no route of the project has: a typo, or a route since renamed. Once its routes are known. */
 export function checkPublicRoutesExist(publicRoutes: readonly string[], routes: readonly RouteInfo[]): void {
-  // Routes the adapter can't list (an express.Router): the path may be one of them.
+  // Routes the adapter can't list (another Express app's): the path may be one of them.
   if (routes.some((route) => route.unlisted)) return;
   const paths = [...new Set(routes.filter((route) => !route.pattern).map((route) => route.path).filter((path) => !path.includes('*')))];
   const problems = publicRoutes

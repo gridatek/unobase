@@ -8,16 +8,31 @@ import type { TLSSocket } from 'node:tls';
 import { ApiError } from '../errors.ts';
 import { BodyTooLargeError } from './context.ts';
 
+/** The methods a standard `Request` refuses. */
+const UNSUPPORTED: ReadonlySet<string> = new Set(['CONNECT', 'TRACE', 'TRACK']);
+
+const alreadyRead = () => new Error('Unobase: the request body is already read: install Unobase before the body parser');
+
+/** Whether the request says that it has a body. */
+function hasBody(req: IncomingMessage): boolean {
+  const { 'transfer-encoding': encoding, 'content-length': length } = req.headers;
+  return length !== '0' && (req.httpVersionMajor >= 2 || !!encoding || !!length);
+}
+
 /** The Node request each standard one was made of. */
 const nodeRequests = new WeakMap<Request, IncomingMessage>();
 
 /**
  * The standard `Request` of a Node request. Its body is read only if a route of the framework reads it: otherwise the
- * project's app reads it as usual. Its signal aborts when the client goes away before the response ends.
+ * project's app reads it as usual. Its signal aborts when the client goes away before the response ends. A request that a
+ * standard one can't be made of is the client's mistake: an `ApiError`.
  */
 export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: ServerResponse): Request {
+  const method = (req.method ?? 'GET').toUpperCase();
+  if (UNSUPPORTED.has(method)) throw new ApiError(405, 'method_not_allowed', `${method} is not supported`);
   const protocol = (req.socket as TLSSocket | undefined)?.encrypted ? 'https' : 'http';
-  const url = new URL(req.originalUrl ?? req.url ?? '/', `${protocol}://${req.headers.host ?? 'localhost'}`);
+  const url = URL.parse(req.originalUrl ?? req.url ?? '/', `${protocol}://${req.headers.host ?? 'localhost'}`);
+  if (!url) throw ApiError.badRequest('bad_request', 'The address or the Host header is not valid');
   const headers = new Headers();
   for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
     const name = req.rawHeaders[i]!;
@@ -27,7 +42,6 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
   res.once('close', () => {
     if (!res.writableFinished) aborts.abort();
   });
-  const method = (req.method ?? 'GET').toUpperCase();
   const init: RequestInit & { duplex?: 'half' } = { method, headers, signal: aborts.signal };
   if (method !== 'GET' && method !== 'HEAD') {
     init.body = lazyBody(req);
@@ -45,11 +59,8 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
 export function peekNodeBody(request: Request, maxBytes: number): Promise<Uint8Array> | null {
   const req = nodeRequests.get(request);
   if (!req) return null;
-  if (req.readableEnded) {
-    return Promise.reject(new Error('Unobase: the request body is already read: install Unobase before the body parser'));
-  }
-  const { 'transfer-encoding': encoding, 'content-length': length } = req.headers;
-  if (length === '0' || (req.httpVersionMajor < 2 && !encoding && !length)) return Promise.resolve(new Uint8Array());
+  if (req.readableEnded) return Promise.reject(alreadyRead());
+  if (!hasBody(req)) return Promise.resolve(new Uint8Array());
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -104,6 +115,8 @@ function lazyBody(req: IncomingMessage): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
+        // Never an empty body for one that something else took: a function would run without its arguments.
+        if (!chunks && req.readableEnded && hasBody(req)) throw alreadyRead();
         chunks ??= req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
         const { done, value } = await chunks.next();
         if (done) controller.close();

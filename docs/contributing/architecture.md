@@ -94,7 +94,7 @@ What stays in the database whichever language the logic is in:
 A backend route on `POST /api/rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
 1. Write the route: `app.post('/api/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
-2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/api/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
+2. Describe it in the backend's `openapi.yaml` like the generated function, copied from `/api/openapi.json`: `tags: [functions]`, `operationId: <name>` for its main method and `<name>.<method>` for the others, the same request and response. It replaces the generated operations of these methods in `/api/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
 - **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.transaction`).

@@ -36,14 +36,19 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
       }
     });
     app.addHook('onRequest', async (request, reply) => {
-      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip, sent: request.raw.url });
+      const handled = await core.handleNode(backend, request.raw, reply.raw, request.ip);
       if (handled.response) {
         reply.hijack();
         void core.sendResponse(reply.raw, handled.response, request.method);
         return;
       }
-      request.unobase = core.requestContext(backend.db, handled.state);
-      for (const [name, value] of handled.headers) reply.header(name, value);
+      request.unobase = handled.caller;
+      core.addHeaders(handled.headers, {
+        get: (name) => reply.getHeader(name)?.toString(),
+        set: (name, value) => reply.header(name, value),
+        // Fastify adds a cookie to the others.
+        append: (name, value) => reply.header(name, value),
+      });
     });
     app.addHook('onReady', async () => backend.start(app.server));
     // Streams end before Fastify waits for the requests in progress, which keep the database until it has.
@@ -61,11 +66,14 @@ Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
  * `app.setErrorHandler(unobaseErrorHandler(app.unobase))`: the project's errors as the framework's JSON,
  * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409
  * `conflict`), Fastify's own client errors (a body it can't parse, too large, a schema's) theirs, a bug is a 500
- * `internal_error`, logged, its message only in dev mode.
+ * `internal_error`, logged by the app's logger, or in the console when it has none, its message only in dev mode.
  */
 export function unobaseErrorHandler(unobase: Unobase) {
-  return (error: unknown, _request: FastifyRequest, reply: FastifyReply) => {
-    const { status, body } = core.errorJson(error, unobase.config.devMode);
+  return (error: unknown, request: FastifyRequest, reply: FastifyReply) => {
+    const { log } = request;
+    // `Fastify()` without a logger: one that writes nothing, and has no level.
+    const logger = 'level' in log ? { error: (message: string, e: Error) => log.error(e, message), warn: (message: string) => log.warn(message) } : console;
+    const { status, body } = core.errorJson(error, unobase.config.devMode, logger);
     return reply.status(status).send(body);
   };
 }

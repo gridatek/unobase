@@ -141,7 +141,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.function-timeout-seconds',
     'integer',
-    'How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job.',
+    'How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job.',
     { ...ALWAYS, ...FUNCTION_TIMEOUT_SECONDS },
   ),
   s(

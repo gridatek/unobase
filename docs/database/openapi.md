@@ -120,7 +120,7 @@ COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';
 - **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation, and name its methods for `client.rpc`.
 - **`@public`** on a function: visitors may call it, without a login ([backend.md](../get-started/backend.md#who-may-call-public)). Its operations' `security` allows no session; the others' don't, and answer a 401.
 - **`@max-body-size-kb 10240`** on a function: the largest body it takes, instead of `backend.max-body-size-kb` ([backend.md](../get-started/backend.md#a-limit-of-its-own-max-body-size-kb)). Its operations with a body say `x-max-body-size-kb`.
-- **`@nullable`** on a function that returns one row or one value: it may be null. For the [types](types.md) only: they leave the `null` out of the others' results, this document says it of every function.
+- **`@nullable`** on a function that returns one row or one value: it may be null. For the [types](types.md), which leave the `null` out of the others' results; this document says it of every function, and marks this one with `x-nullable`.
 - **A promise** (`@not-null`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document and the types trust the hint: PostgreSQL doesn't hold the function to it.
 - **A promise not kept is said in dev mode**, in the backend's log, with the `openapi()` feature: once for each problem, when `/api/rpc` answers something else than the function's type. The answer itself is production's, where nothing is checked.
 
@@ -183,12 +183,12 @@ components:
 ```
 
 - **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `openapi.file` (its `main.ts` sets it: `defaults` of `mountUnobase`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
-- **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
+- **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…), to its own, and to the database's tables, views, composite types and enums, by their SQL names: `#/components/schemas/public.projects`.
 - **Merged into `/api/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
   - Paths must not be the framework's: nothing under `/api/auth`, `/api/rpc`, `/api/storage`, `/api/realtime` or `/api/admin`, nor `/api/health`, `/api/openapi.json` or `/api/docs`. A path of the fixed spec can't be redefined.
   - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`public.projects`).
-  - Every `$ref` must point to a component that exists (the project's or the framework's).
+  - Every `$ref` must point to a component that exists (the project's or the framework's), or to a type the database has.
 - **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.
 
 ### Arguments, checked
@@ -214,7 +214,7 @@ A body sent as another type than the described ones is a 415 `unsupported_type`.
 - **The address is written as the file writes it.** `/api/./orders` or `/api/orders#x` get a 400; so does one that two described paths could answer, `/api/orders/LAST` next to `/api/orders/{id}`.
 - **The login comes first:** a visitor gets a 401 and learns nothing of the arguments.
 - **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/api/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
-- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/api/orders/export` left out next to a described `/api/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of an `express.Router` are hidden from this.)
+- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/api/orders/export` left out next to a described `/api/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of another Express app, mounted in yours, are hidden from this.)
 - **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
 - **The body's size:** a JSON body over `backend.max-body-size-kb` gets a 413 `payload_too_large`, as at `/api/rpc`. A route can have its own limit, larger or smaller, next to its `operationId`; a wrong one stops the startup. Your framework's own limit comes after, and a larger one must be raised there too ([backend.md](../get-started/backend.md#frameworks)).
 

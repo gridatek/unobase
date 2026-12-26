@@ -49,7 +49,7 @@
           ]
         },
         "function-timeout-seconds": {
-          "description": "How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
+          "description": "How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 3600 },
             { "type": "string", "pattern": "^[0-9]+$" },
