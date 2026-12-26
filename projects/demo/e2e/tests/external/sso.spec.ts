@@ -16,7 +16,7 @@ async function login(page: Page, username: string, password: string): Promise<vo
   await page.locator('#kc-login').click();
 }
 
-test('log in through Keycloak; the API, roles and live channels with its token', async ({ page }) => {
+test('log in through Keycloak; the API, roles and a room with its token', async ({ page }) => {
   await page.goto('/');
   await login(page, 'alice', 'alice-password');
   await expect(page.getByTestId('current-user')).toContainText('alice@demo.localhost');

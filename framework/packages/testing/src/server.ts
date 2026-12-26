@@ -15,7 +15,7 @@ import { email, type Mailer } from '@unobase/email';
 import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { type JobWorker, jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
-import { type LiveHub, realtime, type RealtimeHub } from '@unobase/realtime';
+import { realtime, type Rooms } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
 import type { Feature, FeatureContext, Unobase, UnobaseOptions } from '@unobase/core';
@@ -30,7 +30,7 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-/** Listen on the configured port (zero selects a free port) and stop streams before waiting for the HTTP connections. */
+/** Listen on the configured port (zero selects a free port) and stop the sockets before waiting for the HTTP connections. */
 export async function listenHttp(
   server: Server,
   runtime: Unobase,
@@ -56,8 +56,7 @@ export async function listenHttp(
 
 export interface RunningServer extends FeatureContext, TestServer {
   storage: FileStore;
-  realtime: RealtimeHub;
-  live: LiveHub;
+  realtime: Rooms;
   jobs: JobWorker;
   email: Mailer;
 }

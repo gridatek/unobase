@@ -1,7 +1,7 @@
 /**
- * Live channels over WebSocket (docs/features/realtime.md, step 3) on real servers, PostgreSQL migrated by Flyway with the
- * demo's db/ folder: login (token message, cookie from the same origin), join and its authorization, broadcast to the
- * others in the channel (not the sender), relay between two instances, errors, logout, presence. Needs Docker.
+ * Rooms (docs/features/realtime.md) on real servers, PostgreSQL migrated by Flyway with the demo's db/ folder: login (token
+ * message, cookie from the app's own origin), who may join, what an app or the backend sends to the others, on two
+ * instances, errors, limits, logout, who is there. What is saved: saved.it.ts. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,11 +11,11 @@ import WebSocket from 'ws';
 
 import { auth } from '@unobase/auth';
 import { ApiError } from '@unobase/core';
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, RealtimeSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { realtime, type RealtimeOptions } from '../src/index.ts';
 
-const PASSWORD = 'correct-horse-battery';
+import { closeSockets, connect as connectTo, quiet, signup as signupOn, type User } from './users.ts';
 
 let database: Database;
 let server: RunningServer;
@@ -28,137 +28,38 @@ before(async () => {
 });
 
 after(async () => {
-  for (const socket of sockets) socket.close();
+  closeSockets();
   await server?.close();
   await other?.close();
   await database?.stop();
 });
 
-interface User {
-  id: string;
-  token: string;
-  /** The session's cookie, as the backend set it. */
-  cookie: string;
-}
+const signup = () => signupOn(server);
+const connect = (user: User, channels: string[] = [], on: RunningServer = server) => connectTo(user, channels, on);
 
-async function signup(): Promise<User> {
-  const response = await fetch(`http://localhost:${server.port}/api/auth/sign-up/email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' }),
-  });
-  assert.equal(response.status, 200);
-  const { user } = (await response.json()) as { user: { id: string } };
-  return { id: user.id, token: response.headers.get('set-auth-token')!, cookie: response.headers.get('set-cookie')!.split(';')[0]! };
-}
-
-const sockets: Socket[] = [];
-
-/** A WebSocket with a queue of received messages. */
-class Socket {
-  readonly ws: WebSocket;
-  readonly #messages: any[] = [];
-  readonly #waiting: ((message: any) => void)[] = [];
-  closed: Promise<{ code: number; reason: string }>;
-  /** `ready.connection`: the presence key. */
-  key = '';
-  /** The presence members of the last channel joined. */
-  members: any[] = [];
-
-  constructor(on: RunningServer, headers: Record<string, string> = {}) {
-    this.ws = new WebSocket(`ws://localhost:${on.port}/api/realtime/socket`, { headers });
-    this.ws.on('message', (data) => {
-      const message = JSON.parse(data.toString());
-      const waiter = this.#waiting.shift();
-      if (waiter) waiter(message);
-      else this.#messages.push(message);
-    });
-    this.closed = new Promise((resolve) =>
-      this.ws.on('close', (code, reason) => resolve({ code, reason: reason.toString() })),
-    );
-    sockets.push(this);
-  }
-
-  opened(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (this.ws.readyState === WebSocket.OPEN) resolve();
-      this.ws.once('open', () => resolve());
-      this.ws.once('error', reject);
-    });
-  }
-
-  send(message: object): void {
-    this.ws.send(JSON.stringify(message));
-  }
-
-  next(timeoutMs = 5000): Promise<any> {
-    const queued = this.#messages.shift();
-    if (queued) return Promise.resolve(queued);
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#waiting.splice(this.#waiting.indexOf(waiter), 1);
-        reject(new Error('timeout waiting for a message'));
-      }, timeoutMs);
-      const waiter = (message: any) => {
-        clearTimeout(timer);
-        resolve(message);
-      };
-      this.#waiting.push(waiter);
-    });
-  }
-
-  async quiet(ms = 700): Promise<void> {
-    const message = await this.next(ms).catch(() => 'quiet');
-    assert.equal(message, 'quiet', `unexpected message: ${JSON.stringify(message)}`);
-  }
-
-  close(): void {
-    this.ws.close();
-  }
-}
-
-/** A socket logged in with an auth message, that joined the channels. */
-async function connect(user: User, channels: string[] = [], on: RunningServer = server): Promise<Socket> {
-  const socket = new Socket(on);
-  await socket.opened();
-  socket.send({ type: 'auth', token: user.token });
-  const ready = await socket.next();
-  assert.equal(ready.type, 'ready');
-  assert.equal(ready.user.id, user.id);
-  socket.key = ready.connection;
-  for (const channel of channels) {
-    socket.send({ type: 'join', channel });
-    const joined = await socket.next();
-    assert.equal(joined.type, 'joined');
-    assert.equal(joined.channel, channel);
-    socket.members = joined.presence;
-  }
-  return socket;
-}
-
-test('broadcasts reach the others in the channel, not the sender', async () => {
+test('what an app sends reaches the others in the room, not the sender', async () => {
   const alice = await signup();
   const bob = await signup();
   const a = await connect(alice, ['room:lobby']);
   const b = await connect(bob, ['room:lobby']);
 
-  a.send({ type: 'broadcast', channel: 'room:lobby', event: 'message', payload: { text: 'hi' } });
+  a.send({ type: 'send', channel: 'room:lobby', event: 'message', payload: { text: 'hi' } });
   assert.deepEqual(await b.next(), {
-    type: 'broadcast',
+    type: 'message',
     channel: 'room:lobby',
     event: 'message',
     payload: { text: 'hi' },
     from: alice.id,
   });
-  await a.quiet();
+  await quiet(a);
 });
 
-test('a broadcast through one instance reaches the connections of another', async () => {
+test('a message through one instance reaches the connections of another', async () => {
   const alice = await signup();
   const bob = await signup();
   const a = await connect(alice, ['room:lobby'], server);
   const b = await connect(bob, ['room:lobby'], other);
-  a.send({ type: 'broadcast', channel: 'room:lobby', event: 'typing', payload: { on: true } });
+  a.send({ type: 'send', channel: 'room:lobby', event: 'typing', payload: { on: true } });
   const message = await b.next();
   assert.equal(message.event, 'typing');
   assert.equal(message.from, alice.id);
@@ -171,15 +72,15 @@ test("the user channel: all of a user's connections, and only theirs", async () 
   const tab2 = await connect(alice, ['user'], other);
   const bobs = await connect(bob, ['user']);
 
-  tab1.send({ type: 'broadcast', channel: 'user', event: 'theme', payload: 'dark' });
+  tab1.send({ type: 'send', channel: 'user', event: 'theme', payload: 'dark' });
   assert.deepEqual(await tab2.next(), {
-    type: 'broadcast',
+    type: 'message',
     channel: 'user',
     event: 'theme',
     payload: 'dark',
     from: alice.id,
   });
-  await bobs.quiet();
+  await quiet(bobs);
 });
 
 test('joining runs ub.realtime_authorize; refused channels are errors, the socket stays open', async () => {
@@ -209,25 +110,14 @@ test('joining runs ub.realtime_authorize; refused channels are errors, the socke
   assert.deepEqual(await a.next(), { type: 'left', channel: `project:${project.id}` });
 });
 
-/** Joins a channel, and asks for its events: `['joined', 200]`, or the error of each. */
-async function tries(user: User, channel: string, on: RunningServer = server): Promise<unknown[]> {
-  const socket = await connect(user, [], on);
-  socket.send({ type: 'join', channel });
-  const { type, code } = await socket.next();
-  const events = await eventsOf(user, channel, on);
-  if (!events.ok) return [code ?? type, events.status, ((await events.json()) as { error: string }).error];
-  await events.body!.cancel();
-  return [code ?? type, events.status];
+/** Joins a channel: `joined`, or its error. */
+async function tries(user: User, channel: string, on: RunningServer = server): Promise<string> {
+  const { answer } = await (await connect(user, [], on)).join(channel);
+  return answer.code ?? answer.type;
 }
 
-function eventsOf(user: User, channel: string, on: RunningServer): Promise<Response> {
-  return fetch(`http://localhost:${on.port}/api/realtime/events?channels=${channel}`, {
-    headers: { Authorization: `Bearer ${user.token}` },
-  });
-}
-
-const FORBIDDEN = ['channel_forbidden', 403, 'channel_forbidden'];
-const FAILED = ['internal_error', 500, 'internal_error'];
+const FORBIDDEN = 'channel_forbidden';
+const FAILED = 'internal_error';
 
 /** Another ub.realtime_authorize while `work` runs. */
 async function withSqlRule(body: string, work: () => Promise<void>): Promise<void> {
@@ -248,14 +138,14 @@ test("ub.realtime_authorize fails: an error, not a refusal; without it, a refusa
   const alice = await signup();
   // A function it calls doesn't exist (a typo): 42883, like a missing hook.
   await withSqlRule(`LANGUAGE sql AS $$ SELECT ub.has_rolle('agent') $$`, async () => {
-    assert.deepEqual(await tries(alice, 'room:lobby'), FAILED);
+    assert.equal(await tries(alice, 'room:lobby'), FAILED);
     await database.owner`ALTER FUNCTION ub.realtime_authorize(text) RENAME TO realtime_authorize_away`;
-    assert.deepEqual(await tries(alice, 'room:lobby'), FORBIDDEN);
+    assert.equal(await tries(alice, 'room:lobby'), FORBIDDEN);
     await database.owner`ALTER FUNCTION ub.realtime_authorize_away(text) RENAME TO realtime_authorize`;
   });
   // A table it may not read: the same code as a refusal, 42501, but its own mistake.
   await withSqlRule('LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM ub.sessions) $$', async () => {
-    assert.equal((await tries(alice, 'room:lobby'))[0], 'internal_error');
+    assert.equal(await tries(alice, 'room:lobby'), FAILED);
   });
 });
 
@@ -273,7 +163,7 @@ async function withRules(
   }
 }
 
-test('authorize in Node: who may join and get the events, asked as the user, in place of the SQL function', async () => {
+test('authorize in Node: who may join, asked as the user, in place of the SQL function', async () => {
   const alice = await signup();
   const asked: unknown[] = [];
   const authorize: RealtimeOptions['authorize'] = async (channel, ub) => {
@@ -282,16 +172,16 @@ test('authorize in Node: who may join and get the events, asked as the user, in 
     return channel === 'room:node';
   };
   await withRules({ authorize }, async (on) => {
-    assert.deepEqual(await tries(alice, 'room:node', on), ['joined', 200]);
+    assert.equal(await tries(alice, 'room:node', on), 'joined');
     // The demo's SQL function allows this one.
-    assert.deepEqual(await tries(alice, 'room:lobby', on), FORBIDDEN);
+    assert.equal(await tries(alice, 'room:lobby', on), FORBIDDEN);
     const as = { node: alice.id, sql: alice.id, role: 'ub_caller' };
-    assert.deepEqual(asked, ['room:node', 'room:node', 'room:lobby', 'room:lobby'].map((channel) => ({ channel, ...as })));
+    assert.deepEqual(asked, ['room:node', 'room:lobby'].map((channel) => ({ channel, ...as })));
 
     // The user's own channel, and another's: not the rule's to decide.
     asked.length = 0;
-    assert.deepEqual(await tries(alice, 'user', on), ['joined', 200]);
-    assert.deepEqual(await tries(alice, `user:${alice.id}`, on), FORBIDDEN);
+    assert.equal(await tries(alice, 'user', on), 'joined');
+    assert.equal(await tries(alice, `user:${alice.id}`, on), FORBIDDEN);
     assert.deepEqual(asked, []);
   });
 });
@@ -302,10 +192,10 @@ test('authorize in Node: only true lets in', async () => {
   await withRules({ authorize: async () => answer as boolean }, async (on) => {
     // The rows of a query, for one: an empty array would be true too.
     for (answer of [undefined, null, 'yes', 1, [], [{ ok: true }], false]) {
-      assert.deepEqual(await tries(alice, 'room:node', on), FORBIDDEN, JSON.stringify(answer));
+      assert.equal(await tries(alice, 'room:node', on), FORBIDDEN, JSON.stringify(answer));
     }
     answer = true;
-    assert.deepEqual(await tries(alice, 'room:node', on), ['joined', 200]);
+    assert.equal(await tries(alice, 'room:node', on), 'joined');
   });
 });
 
@@ -319,19 +209,18 @@ test('a rule that asks for a role: given, it counts at once; taken away, the cha
     };
     // `…OrThrow` refuses: it isn't an error of the rule.
     assert.equal((await join()).code, 'channel_forbidden');
-    assert.deepEqual(await tries(alice, 'agents', on), FORBIDDEN);
+    assert.equal(await tries(alice, 'agents', on), FORBIDDEN);
 
     await database.owner`SELECT ub.grant_role(${alice.id}, 'agent')`;
     assert.equal((await join()).type, 'joined');
-    const events = await eventsOf(alice, 'agents', on);
-    assert.equal(events.status, 200);
 
     await database.owner`SELECT ub.revoke_role(${alice.id}, 'agent')`;
-    await on.live.recheckAll();
-    on.realtime.recheckAll();
+    await on.realtime.recheckAll();
     const { code, message } = await a.next();
-    assert.deepEqual([code, message], ['channel_forbidden', 'No longer allowed in this channel']);
-    await events.text(); // it ends
+    assert.deepEqual([code, message], [FORBIDDEN, 'No longer allowed in this channel']);
+    // Out of the saved messages too.
+    await database.owner`SELECT ub.publish('agents', 'secret')`;
+    await quiet(a);
   };
   await withRules({ authorize: (_channel, ub) => ub.hasRole('agent') }, check);
   await withRules({
@@ -350,7 +239,7 @@ test('a rule in Node that fails, or never ends: an error, not a refusal; the soc
     return channel === 'room:endless' ? new Promise<boolean>(() => {}) : true;
   };
   await withRules({ authorize }, async (on) => {
-    assert.deepEqual(await tries(alice, 'room:broken', on), FAILED);
+    assert.equal(await tries(alice, 'room:broken', on), FAILED);
     const a = await connect(alice, [], on);
     a.send({ type: 'join', channel: 'room:endless' });
     assert.equal((await a.next()).code, 'internal_error');
@@ -382,18 +271,18 @@ test('ub.broadcast: to everyone in the channel, on every instance, once each, an
   await server.db.asSystem(() => server.broadcast(channel, 'tick'));
   for (const socket of [a, b]) {
     for (const payload of [{ n: 1 }, { n: 2 }, { n: 2 }, {}]) {
-      assert.deepEqual(await socket.next(), { type: 'broadcast', channel, event: 'tick', payload, from: null });
+      assert.deepEqual(await socket.next(), { type: 'message', channel, event: 'tick', payload, from: null });
     }
-    await socket.quiet(200);
+    await quiet(socket, 200);
   }
-  await outside.quiet(200);
+  await quiet(outside, 200);
   const [stored] = await database.owner`SELECT count(*)::int AS n FROM ub.events WHERE channel = ${channel}`;
   assert.equal(stored!.n, 0);
 
   // A user's own devices.
   const mine = await connect(alice, ['user'], other);
   await server.broadcast(`user:${alice.id}`, 'hello');
-  assert.deepEqual(await mine.next(), { type: 'broadcast', channel: 'user', event: 'hello', payload: {}, from: null });
+  assert.deepEqual(await mine.next(), { type: 'message', channel: 'user', event: 'hello', payload: {}, from: null });
 });
 
 test('onMessage: what an app sends goes to the project, as the user, and the room gets what it broadcasts', async () => {
@@ -411,8 +300,8 @@ test('onMessage: what an app sends goes to the project, as the user, and the roo
   await withRules({ authorize: () => true, onMessage }, async (on) => {
     const a = await connect(alice, [channel, 'user'], on);
     const b = await connect(await signup(), [channel], on);
-    const moved = (x: number) => ({ type: 'broadcast', channel, event: 'moved', payload: { player: alice.id, x }, from: null });
-    const move = (payload: object, ref?: string) => a.send({ type: 'broadcast', channel, event: 'move', payload, ref });
+    const moved = (x: number) => ({ type: 'message', channel, event: 'moved', payload: { player: alice.id, x }, from: null });
+    const move = (payload: object, ref?: string) => a.send({ type: 'send', channel, event: 'move', payload, ref });
 
     move({ x: 1, points: 1000 });
     assert.deepEqual(await a.next(), moved(1));
@@ -429,7 +318,7 @@ test('onMessage: what an app sends goes to the project, as the user, and the roo
     // Between a user's own devices: directly, as who may join it isn't asked either.
     const phone = await connect(alice, ['user'], on);
     seen.length = 0;
-    phone.send({ type: 'broadcast', channel: 'user', event: 'theme', payload: 'dark' });
+    phone.send({ type: 'send', channel: 'user', event: 'theme', payload: 'dark' });
     let message = await a.next();
     while (message.event === 'moved') message = await a.next();
     assert.deepEqual([message.event, message.from, seen], ['theme', alice.id, []]);
@@ -447,7 +336,7 @@ test("onMessage: its errors are a route's, for the sender; the socket goes on", 
   await withRules({ authorize: () => true, onMessage }, async (on) => {
     const a = await connect(await signup(), ['room:game'], on);
     const answer = async (event: string) => {
-      a.send({ type: 'broadcast', channel: 'room:game', event });
+      a.send({ type: 'send', channel: 'room:game', event });
       const { code, message, type } = await a.next();
       return code ? [code, message] : type;
     };
@@ -455,7 +344,7 @@ test("onMessage: its errors are a route's, for the sender; the socket goes on", 
     assert.deepEqual(await answer('raise'), ['function_error', 'Sold out']);
     assert.equal((await answer('mistake'))[0], 'internal_error');
     assert.equal((await answer('endless'))[0], 'internal_error');
-    assert.equal(await answer('fine'), 'broadcast');
+    assert.equal(await answer('fine'), 'message');
   }, { 'backend.function-timeout-seconds': '1' });
 });
 
@@ -472,7 +361,6 @@ test('ub.recheckChannel: whoever the rule refuses now is out at once, whatever t
   await withRules({ authorize }, async (on) => {
     const a = await connect(alice, [channel], on);
     const b = await connect(bob, [channel], on);
-    const [alices, bobs] = [await eventsOf(alice, channel, on), await eventsOf(bob, channel, on)];
     const out = { type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel };
 
     // Asked through another instance, for this player only.
@@ -480,17 +368,15 @@ test('ub.recheckChannel: whoever the rule refuses now is out at once, whatever t
     players.delete(bob.id);
     await server.recheckChannel(channel, bob.id);
     assert.deepEqual(await b.next(), out);
-    await bobs.text(); // it ends
-    assert.deepEqual(asked, [bob.id, bob.id]);
+    assert.deepEqual(asked, [bob.id]);
     await server.broadcast(channel, 'next');
     assert.equal((await a.next()).event, 'next');
-    await b.quiet(200);
+    await quiet(b, 200);
 
     // For everyone, in SQL.
     players.clear();
     await database.owner`SELECT ub.recheck_channel(${channel})`;
     assert.deepEqual(await a.next(), out);
-    await alices.text();
   });
 });
 
@@ -502,7 +388,7 @@ test('errors: not joined, invalid messages, names and payloads; the socket stays
   const alice = await signup();
   const a = await connect(alice);
   const cases: [object | string, string][] = [
-    [{ type: 'broadcast', channel: 'room:lobby', event: 'x' }, 'not_joined'],
+    [{ type: 'send', channel: 'room:lobby', event: 'x' }, 'not_joined'],
     [{ type: 'join', channel: 'bad channel' }, 'invalid_channel'],
     ['not json', 'invalid_message'],
     [{ no: 'type' }, 'invalid_message'],
@@ -514,9 +400,9 @@ test('errors: not joined, invalid messages, names and payloads; the socket stays
   }
   a.send({ type: 'join', channel: 'room:lobby' });
   await a.next();
-  a.send({ type: 'broadcast', channel: 'room:lobby', event: '1bad' });
+  a.send({ type: 'send', channel: 'room:lobby', event: '1bad' });
   assert.equal((await a.next()).code, 'invalid_message');
-  a.send({ type: 'broadcast', channel: 'room:lobby', event: 'big', payload: 'x'.repeat(5000) });
+  a.send({ type: 'send', channel: 'room:lobby', event: 'big', payload: 'x'.repeat(5000) });
   assert.equal((await a.next()).code, 'payload_too_large');
 
   a.send({ type: 'ping' });
@@ -524,7 +410,7 @@ test('errors: not joined, invalid messages, names and payloads; the socket stays
 });
 
 test('before login: only auth and ping; a bad token closes with 4401', async () => {
-  const s = new Socket(server);
+  const s = new RealtimeSocket(server.port);
   await s.opened();
   s.send({ type: 'join', channel: 'user' });
   assert.equal((await s.next()).code, 'unauthorized');
@@ -533,21 +419,32 @@ test('before login: only auth and ping; a bad token closes with 4401', async () 
   s.send({ type: 'auth', token: 'wrong' });
   assert.equal((await s.next()).code, 'unauthorized');
   assert.equal((await s.closed).code, 4401);
+
+  // With nothing to log in with: told at once.
+  const visitor = new RealtimeSocket(server.port);
+  await visitor.opened();
+  visitor.send({ type: 'auth' });
+  assert.equal((await visitor.next()).code, 'unauthorized');
+  assert.equal((await visitor.closed).code, 4401);
 });
 
 test('the session cookie logs in, from the app\'s own origins only', async () => {
   const alice = await signup();
-  const same = new Socket(server, { Cookie: alice.cookie, Origin: `http://localhost:${server.port}` });
+  const same = new RealtimeSocket(server.port, { Cookie: alice.cookie, Origin: `http://localhost:${server.port}` });
   await same.opened();
   assert.equal((await same.next()).type, 'ready');
+  // The app doesn't know that the cookie did it.
+  same.send({ type: 'auth' });
+  same.send({ type: 'ping' });
+  assert.equal((await same.next()).type, 'pong');
 
   // frontend.url's page, whose host forwards /api under another Host.
-  const forwarded = new Socket(server, { Cookie: alice.cookie, Origin: server.config.appUrl });
+  const forwarded = new RealtimeSocket(server.port, { Cookie: alice.cookie, Origin: server.config.appUrl });
   await forwarded.opened();
   assert.equal((await forwarded.next()).type, 'ready');
 
   // Another site's page opening a socket to the backend: the cookie is ignored, it must log in itself.
-  const foreign = new Socket(server, { Cookie: alice.cookie, Origin: 'https://evil.example' });
+  const foreign = new RealtimeSocket(server.port, { Cookie: alice.cookie, Origin: 'https://evil.example' });
   await foreign.opened();
   foreign.send({ type: 'join', channel: 'user' });
   assert.equal((await foreign.next()).code, 'unauthorized');
@@ -564,15 +461,46 @@ test('logout closes the sockets of that session with 4401', async () => {
   assert.equal((await a.closed).code, 4401);
 });
 
-test('too many messages in a second are dropped with rate_limited', async () => {
-  const alice = await signup();
-  const a = await connect(alice);
+test('more than 30 messages in a second: the rest is dropped, with rate_limited and its room', async () => {
+  const a = await connect(await signup(), ['room:lobby']);
   await new Promise((r) => setTimeout(r, 1100)); // a new one-second window: the auth message counted in the last
   for (let i = 0; i < 35; i++) a.send({ type: 'ping' });
   const answers = [];
   for (let i = 0; i < 35; i++) answers.push((await a.next()).type);
   assert.equal(answers.filter((t) => t === 'pong').length, 30);
   assert.equal(answers.filter((t) => t === 'error').length, 5);
+  await new Promise((r) => setTimeout(r, 1100));
+  for (let i = 0; i < 31; i++) a.send({ type: 'send', channel: 'room:lobby', event: 'x', ref: String(i) });
+  const { message: _message, ...limited } = await a.next();
+  assert.deepEqual(limited, { type: 'error', code: 'rate_limited', channel: 'room:lobby', ref: '30' });
+});
+
+test('an app back in 20 rooms at once, with its state in each: none is dropped, they take their turn', async () => {
+  await allowRooms();
+  const a = await connect(await signup());
+  const rooms = Array.from({ length: 20 }, room);
+  for (const channel of rooms) a.send({ type: 'join', channel });
+  for (const channel of rooms) a.send({ type: 'track', channel, state: { channel } });
+  const shown = new Set<string>();
+  while (shown.size < rooms.length) {
+    const message = await a.next();
+    assert.notEqual(message.type, 'error', JSON.stringify(message));
+    if (message.type === 'presence') shown.add(message.channel);
+  }
+});
+
+test('a slow rule: the connection still answers, so the app keeps it', async () => {
+  let let_in!: (answer: boolean) => void;
+  const authorize = () => new Promise<boolean>((resolve) => (let_in = resolve));
+  await withRules({ authorize }, async (on) => {
+    const a = await connect(await signup(), [], on);
+    a.send({ type: 'join', channel: 'room:slow' });
+    while (!let_in) await new Promise((r) => setTimeout(r, 10));
+    a.send({ type: 'ping' });
+    assert.deepEqual(await a.next(1000), { type: 'pong' });
+    let_in(true);
+    assert.equal((await a.next()).type, 'joined');
+  });
 });
 
 test('other upgrade paths are refused', async () => {
@@ -668,7 +596,7 @@ test("presence: changes missed while the backend's LISTEN was away: the members 
     presence: [{ key: a.key, user: alice.id, state: { name: 'Alice' } }],
   });
   // It listens again.
-  b.send({ type: 'broadcast', channel, event: 'hello' });
+  b.send({ type: 'send', channel, event: 'hello' });
   assert.equal((await a.next()).event, 'hello');
 });
 
@@ -713,13 +641,13 @@ test('presence: members not refreshed for a while are removed and announced; liv
     [a.key],
   ); // already hidden from the members
 
-  await server.live.refreshPresence();
+  await server.realtime.refreshPresence();
   assert.deepEqual(await a.next(), { type: 'presence', channel, joins: [], leaves: [{ key: ghost, user: bob.id }] });
   assert.deepEqual((await b.next()).leaves, [{ key: ghost, user: bob.id }]);
 
   // Alice's row removed by mistake (say her backend lost the database for a minute): her instance adds it back.
   await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-  await server.live.refreshPresence();
+  await server.realtime.refreshPresence();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
 
@@ -758,7 +686,7 @@ test("presence: ub.realtime_presence_state, run as the user, checks the state: i
 
     // Added back by the refresh: with the checked state, not the app's.
     await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-    await server.live.refreshPresence();
+    await server.realtime.refreshPresence();
     assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
   } finally {
     await database.owner.unsafe('DROP FUNCTION ub.realtime_presence_state(text, jsonb)');
@@ -779,7 +707,7 @@ test('presenceState in Node: what a member shows, asked as the user, in place of
   };
   // Each on its own: who may join stays the SQL function's.
   await withRules({ presenceState }, async (on) => {
-    assert.deepEqual(await tries(alice, 'room:general', on), FORBIDDEN);
+    assert.equal(await tries(alice, 'room:general', on), FORBIDDEN);
     const a = await connect(alice, [channel], on);
     const b = await connect(await signup(), [channel], other);
     const tracks = async (state: object) => {

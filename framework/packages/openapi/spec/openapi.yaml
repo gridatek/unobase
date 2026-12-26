@@ -35,7 +35,7 @@ tags:
   - name: storage
     description: Files, private to the user who uploaded them, or public for anyone (docs/features/storage.md)
   - name: realtime
-    description: Events published from SQL, delivered as they happen (docs/features/realtime.md)
+    description: What the backend and the apps send to a room, as it happens (docs/features/realtime.md)
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
   - name: admin
@@ -459,59 +459,16 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
         '504': { $ref: '#/components/responses/FunctionTimeout' }
 
-  /api/realtime/events:
-    get:
-      tags: [realtime]
-      operationId: realtimeEvents
-      summary: Stream of realtime events (Server-Sent Events)
-      description: |
-        Stays open and sends the events of the requested channels as they are committed: replayed ones first when
-        resuming with `Last-Event-ID`, then `ready`, then live ones. Messages (see docs/features/realtime.md):
-
-        - `event: event`, `id: <position>`, `data: {"channel", "event", "payload"}`
-        - `event: ready`, `id: <position>`, `data: {"channels": [...]}`: caught up, what follows is live
-        - `event: resync`, `data: {}`: `Last-Event-ID` was too old or invalid, reload your data
-        - `: ping` comments every 25 seconds
-      parameters:
-        - name: channels
-          in: query
-          description: >-
-            Comma-separated channels, at most 20. `user` is the logged-in user's own channel; others are allowed by
-            the project's rule: `realtime({ authorize })`, or the SQL function `ub.realtime_authorize(channel)`.
-          schema: { type: string, default: user }
-          example: user,project:5f0c3e9e-0000-4000-8000-000000000000
-        - name: Last-Event-ID
-          in: header
-          description: The last position received, to resume without missing events.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The event stream
-          content:
-            text/event-stream:
-              schema: { type: string }
-        '400':
-          description: '`invalid_channel`: a malformed channel name, or more than 20 channels'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: "`channel_forbidden`: the project's rule didn't allow one of the channels"
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
   /api/realtime/socket:
     get:
       tags: [realtime]
       operationId: realtimeSocket
-      summary: Live channels (WebSocket)
+      summary: Realtime (WebSocket)
       description: |
-        A WebSocket upgrade (`Upgrade: websocket`). Broadcasts to the others in a channel, not stored. Logs in with
-        the session cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first
-        message. Its JSON messages: LiveClientMessage from the client, LiveServerMessage from the backend, whose
-        `error` messages have a LiveErrorCode (components.schemas). See docs/features/realtime.md, "Live channels" and
-        "Presence".
+        A WebSocket upgrade (`Upgrade: websocket`): an app's one connection, for all its rooms. Logs in with the session
+        cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first message. Its JSON
+        messages: RealtimeClientMessage from the client, RealtimeServerMessage from the backend, whose `error` messages
+        have a RealtimeErrorCode (components.schemas). See docs/features/realtime.md, "The socket".
       security: []
       responses:
         '101':
@@ -1089,7 +1046,6 @@ components:
       type: string
       enum:
         - bad_request
-        - channel_forbidden
         - conflict
         - email_taken
         - empty_file
@@ -1098,7 +1054,6 @@ components:
         - http_error
         - internal_error
         - invalid_body
-        - invalid_channel
         - invalid_id
         - invalid_input
         - invalid_request
@@ -1116,9 +1071,9 @@ components:
         - unknown_argument
         - unsupported_type
 
-    LiveErrorCode:
+    RealtimeErrorCode:
       description: |
-        The codes of the live channels' `error` messages (GET /api/realtime/socket). The socket stays open, but after
+        The codes of its `error` messages (GET /api/realtime/socket). The socket stays open, but after
         `unauthorized` for a token: then it closes with 4401. It closes with 4403 when the user's role requires two-factor
         authentication and the session hasn't passed it, and with 4408 when idle.
       type: string
@@ -1134,12 +1089,12 @@ components:
         - too_many_channels
         - unauthorized
 
-    LiveChannel:
+    RealtimeChannel:
       type: string
       description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by its rule'
       maxLength: 200
 
-    LiveRef:
+    RealtimeRef:
       type: string
       maxLength: 50
       description: 'Any text of the client''s: the backend''s answer to this message carries it back'
@@ -1152,52 +1107,55 @@ components:
         state: { description: 'What it tracked, as the project''s rule returned it if it has one' }
       required: [key, user, state]
 
-    LiveClientMessage:
+    RealtimeClientMessage:
       description: A JSON message the client sends on GET /api/realtime/socket (docs/features/realtime.md)
       oneOf:
         - type: object
-          description: Logs in with a token (the first message, or a new token of the same user)
-          properties: { type: { const: auth }, token: { type: string }, ref: { $ref: '#/components/schemas/LiveRef' } }
-          required: [type, token]
+          description: >-
+            Logs in with a token (the first message, or a new token of the same user). Without one: with the cookie, or
+            the connection closes at once
+          properties: { type: { const: auth }, token: { type: string }, ref: { $ref: '#/components/schemas/RealtimeRef' } }
+          required: [type]
         - type: object
-          properties: { type: { const: ping }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          properties: { type: { const: ping }, ref: { $ref: '#/components/schemas/RealtimeRef' } }
           required: [type]
         - type: object
           properties:
             type: { const: join }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
+            position: { type: string, description: 'The last one received in this channel: what was saved after it comes first' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel]
         - type: object
           properties:
             type: { const: leave }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel]
         - type: object
-          description: To the others in the channel, or to the project's `onMessage` if it has one; not stored
+          description: To the others in the channel, or to the project's `onMessage` if it has one; not saved
           properties:
-            type: { const: broadcast }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
+            type: { const: send }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
             event: { type: string }
             payload: { description: 'Any JSON, 4 KB at most' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel, event]
         - type: object
           properties:
             type: { const: track }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
             state: { description: 'Any JSON, 4 KB at most' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel]
         - type: object
           properties:
             type: { const: untrack }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel]
 
-    LiveServerMessage:
+    RealtimeServerMessage:
       description: A JSON message the backend sends on GET /api/realtime/socket; an answer to a message with a `ref` carries it
       oneOf:
         - type: object
@@ -1209,38 +1167,41 @@ components:
           required: [type, user, connection]
         - type: object
           description: A new token of the same user, taken
-          properties: { type: { const: authenticated }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          properties: { type: { const: authenticated }, ref: { $ref: '#/components/schemas/RealtimeRef' } }
           required: [type]
         - type: object
-          properties: { type: { const: pong }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          properties: { type: { const: pong }, ref: { $ref: '#/components/schemas/RealtimeRef' } }
           required: [type]
         - type: object
           properties:
             type: { const: joined }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
             presence: { type: array, items: { $ref: '#/components/schemas/PresenceMember' } }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            position: { type: string, description: 'Where the channel is, to give back in a later `join`. In the answer to a `join`' }
+            resync: { const: true, description: 'The position given is unknown or too old: something may have been missed' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel, presence]
         - type: object
           properties:
             type: { const: left }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, channel]
         - type: object
-          description: Another member's broadcast
+          description: What an app or the backend sent to the channel
           properties:
-            type: { const: broadcast }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
+            type: { const: message }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
             event: { type: string }
             payload: {}
-            from: { type: [string, 'null'], format: uuid, description: 'The user whose app sent it, or null: the backend (`ub.broadcast`)' }
+            from: { type: [string, 'null'], format: uuid, description: 'The user whose app sent it, or null: the backend' }
+            position: { type: string, description: 'A saved message (`ub.publish`): where it is, to give back in a later `join`' }
           required: [type, channel, event, payload, from]
         - type: object
           description: Members who came, and who left (by key)
           properties:
             type: { const: presence }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
             joins: { type: array, items: { $ref: '#/components/schemas/PresenceMember' } }
             leaves:
               type: array
@@ -1254,11 +1215,11 @@ components:
             type: { const: error }
             code:
               anyOf:
-                - { $ref: '#/components/schemas/LiveErrorCode' }
+                - { $ref: '#/components/schemas/RealtimeErrorCode' }
                 - { type: string, description: 'An error of the project''s `onMessage`, as in the answer of a route' }
             message: { type: string }
-            channel: { $ref: '#/components/schemas/LiveChannel' }
-            ref: { $ref: '#/components/schemas/LiveRef' }
+            channel: { $ref: '#/components/schemas/RealtimeChannel' }
+            ref: { $ref: '#/components/schemas/RealtimeRef' }
           required: [type, code, message]
 
     JobStatus:

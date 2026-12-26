@@ -107,7 +107,7 @@ export function auth(options: AuthOptions = {}): Feature {
 
     guard({ app }) {
       // Roles that require two-factor (docs/auth/two-factor.md): a session of such a user that hasn't passed a second step
-      // only reaches what gets it there. The live channels' socket, which isn't a route, has the same rule.
+      // only reaches what gets it there. Realtime's connection, which isn't a route, has the same rule.
       app.use('*', async (c, next) => {
         const user = c.get('user');
         if (user && c.get('twoFactorMissing') && !twoFactorPending(c.req.path)) {

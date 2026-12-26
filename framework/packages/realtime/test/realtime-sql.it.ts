@@ -1,7 +1,7 @@
 /**
  * The realtime SQL foundation (docs/features/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
  * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and
- * ub.realtime_authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
+ * ub.realtime_authorize. What the backends do with it: saved.it.ts and rooms.it.ts. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

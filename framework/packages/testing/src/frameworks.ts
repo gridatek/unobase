@@ -42,6 +42,7 @@ import { storage } from '@unobase/storage';
 import type { Db, Unobase, UnobaseOptions } from '@unobase/core';
 import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
+import { openSocket } from './socket.ts';
 
 const ORIGIN = 'https://app.example.com';
 
@@ -544,34 +545,13 @@ export function frameworkTests(
     assert.equal(await download.text(), 'hello file');
   });
 
-  test(`${framework}: realtime events stream (Server-Sent Events)`, async () => {
-    const aborts = new AbortController();
-    const response = await call('/api/realtime/events', { signal: aborts.signal });
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('Content-Type') ?? '', /text\/event-stream/);
-    // A compressing middleware (Express's compression) would keep the events until its buffer is full.
-    assert.match(response.headers.get('Cache-Control') ?? '', /no-transform/);
-    const reader = response.body!.getReader();
-    let text = '';
-    while (!text.includes('event: ready')) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      text += new TextDecoder().decode(value);
-    }
-    assert.match(text, /retry: 2000/);
-    assert.match(text, /event: ready/);
-    aborts.abort();
-    await reader.cancel().catch(() => {});
-  });
-
-  test(`${framework}: live channels (WebSocket on the framework's server)`, async () => {
-    const socket = new WebSocket(`ws://localhost:${server.port}/api/realtime/socket`);
-    const first = await new Promise<unknown>((resolve, reject) => {
-      socket.addEventListener('open', () => socket.send(JSON.stringify({ type: 'auth', token })));
-      socket.addEventListener('message', (event) => resolve(JSON.parse(String(event.data))));
-      socket.addEventListener('error', () => reject(new Error('WebSocket error')));
-    });
+  test(`${framework}: realtime (a WebSocket on the framework's server)`, async () => {
+    const socket = await openSocket(server.port, { token });
+    const { ready } = socket;
+    assert.equal(ready.type, 'ready');
+    assert.equal((await socket.join('user')).answer.type, 'joined');
+    await db.owner`SELECT ub.notify_user(${ready.user.id}, 'hello')`;
+    assert.equal((await socket.next()).event, 'hello');
     socket.close();
-    assert.equal((first as { type: string }).type, 'ready');
   });
 }

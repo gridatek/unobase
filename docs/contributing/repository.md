@@ -34,7 +34,7 @@ projects/demo/                   Example project built with Unobase (a folder; e
   └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/contributing/limits.md)
 projects/shop/                   One of the company's apps, logging in on accounts: products, orders, its admins
-projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
+projects/helpdesk/               Another app logging in on accounts: tickets, realtime rooms, its agents (backend in Fastify)
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
 projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged

@@ -1246,7 +1246,7 @@
       "additionalProperties": false,
       "properties": {
         "retention-hours": {
-          "description": "How long events are kept for clients to resume. Required.",
+          "description": "How long saved messages are kept, for apps that come back after a disconnect. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 8760 },
             { "type": "string", "pattern": "^[0-9]+$" },

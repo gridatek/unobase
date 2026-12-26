@@ -1,4 +1,4 @@
--- What a member of a live channel shows the others (docs/features/realtime.md, "Presence"). Run by the backend as the
+-- What a member of a room shows the others (docs/features/realtime.md, "Who is there"). Run by the backend as the
 -- user at each track: the page sends { "agent": … }, but whether the user is an agent is their role, not what the page
 -- says, so it is replaced here. Any other state is kept as sent.
 CREATE OR REPLACE FUNCTION ub.realtime_presence_state(channel text, state jsonb)

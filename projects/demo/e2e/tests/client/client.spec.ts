@@ -150,16 +150,16 @@ test('a saved token can be reused by a new client', async () => {
   expect((await authClient(second).getSession()).data!.user.email).toBe(email);
 });
 
-test('a token given by hand: the realtime events refused until then arrive', async () => {
+test('a token given by hand: the rooms refused until then open', async () => {
   const saved = await loggedIn();
   const client = newClient();
-  const refused = new Promise((resolve) => client.realtime.onError((e) => resolve(e.status)));
-  const event = new Promise((resolve) => client.realtime.on('user', 'project_created', ({ payload }) => resolve(payload)));
+  const room = client.room('user');
+  const refused = new Promise((resolve) => room.onError((e) => resolve(e.status)));
+  const event = new Promise((resolve) => room.on('project_created', resolve));
   expect(await refused).toBe(401);
 
-  const ready = new Promise<void>((resolve) => client.realtime.onReady(resolve));
   client.token = saved.token;
-  await ready;
+  await new Promise<void>((resolve) => room.onJoined(resolve));
   const { id } = await saved.rpc('create_project', { project_name: 'By hand' });
   expect(await event).toEqual({ id });
 

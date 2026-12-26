@@ -1,5 +1,5 @@
--- Tickets: a customer opens one, the agents answer. Each new message is an event on the ticket's channel (the
--- open pages re-read it, docs/features/realtime.md); typing and who is there go through the ticket's live channel, from the
+-- Tickets: a customer opens one, the agents answer. Each new message is sent to the ticket's room (the
+-- open pages read it again, docs/features/realtime.md); typing and who is there go through the same room, from the
 -- browsers, without SQL.
 
 -- What the functions answer: views, whose columns give the frontend its types (docs/database/types.md). With the caller's

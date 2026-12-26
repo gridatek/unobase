@@ -28,7 +28,7 @@ The API comes from places that are not route code, so the document comes from th
 
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
-- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; your own routes may add theirs. The live channels' protocol (`GET /api/realtime/socket`, which OpenAPI doesn't describe) is there as JSON Schemas: `LiveClientMessage`, `LiveServerMessage` and `LiveErrorCode`.
+- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; your own routes may add theirs. Realtime's messages (`GET /api/realtime/socket`, a WebSocket, which OpenAPI doesn't describe) are there as JSON Schemas: `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
 - **Checked against the code:** `framework/packages/openapi/test/contract.test.ts` fails when a feature serves a route the spec doesn't have, sends an error code `ErrorCode` doesn't list (or the list has one nothing sends), or the socket gets a message or a code its schemas don't have.
 - **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.

@@ -16,11 +16,11 @@ export interface SqlFunctions {
   sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
   /** Adds a background job, which runs once the change is saved. Its id. (docs/features/jobs.md) */
   enqueueJob(kind: string, payload?: object, options?: JobOptions): Promise<number>;
-  /** Sends an event to a channel's subscribers, once the change is saved. (docs/features/realtime.md) */
+  /** Sends to everyone in a channel, once the change is saved, and to who comes back later. (docs/features/realtime.md) */
   publish(channel: string, event: string, payload?: object): Promise<void>;
-  /** Sends an event to a user's own channel. */
+  /** The same, to a user's own channel. */
   notifyUser(userId: string, event: string, payload?: object): Promise<void>;
-  /** Sends a message to everyone in a live channel now, once the change is saved. Not stored. Anywhere, in a timer too. */
+  /** Sends to everyone in a channel now, once the change is saved. Not kept for who is away. Anywhere, in a timer too. */
   broadcast(channel: string, event: string, payload?: object): Promise<void>;
   /** Asks the rule of a channel again now, for one user or for everyone in it: whoever it refuses is out. Anywhere too. */
   recheckChannel(channel: string, userId?: string): Promise<void>;

@@ -3,8 +3,8 @@ import { test } from 'node:test';
 
 import type { Db } from '@unobase/core';
 
-import { RealtimeHub } from '../../realtime/src/hub.ts';
-import { comparePositions, formatPosition, parsePosition } from '../../realtime/src/position.ts';
+import { comparePositions, formatPosition, parsePosition } from '../src/position.ts';
+import { SavedMessages } from '../src/saved.ts';
 
 test('positions are <tx>-<id>-<unix seconds>, ordered by (tx, id)', () => {
   const id = formatPosition({ tx: 7301n, id: 118n }, 1_764_930_000_500);
@@ -26,11 +26,11 @@ test('positions are <tx>-<id>-<unix seconds>, ordered by (tx, id)', () => {
   assert.equal(comparePositions({ tx: 2n, id: 1n }, { tx: 2n, id: 1n }), 0);
 });
 
-test('a database restored while the backend runs: the streams ahead of it start again, and its new events arrive', async () => {
+test('a database restored while the backend runs: the connections ahead of it start again, and its new messages arrive', async () => {
   let xmin = 5000n;
   let events: { tx: string; id: string; channel: string; event: string; payload: null }[] = [];
   let reconnected!: () => void;
-  // The few queries of the hub: the snapshot's xmin, and the events after a position.
+  // Its few queries: the snapshot's xmin, and the events after a position.
   const db = {
     sql: Object.assign(
       async () => [{ xmin: String(xmin) }],
@@ -44,40 +44,38 @@ test('a database restored while the backend runs: the streams ahead of it start 
     asSystem: async (work: (sql: unknown) => Promise<unknown>) =>
       work(async (_text: TemplateStringsArray, tx = '0') => events.filter((event) => BigInt(event.tx) > BigInt(tx))),
   } as unknown as Db;
-  const hub = new RealtimeHub(db, { retentionHours: 24 });
-  await hub.start();
+  const saved = new SavedMessages(db, { retentionHours: 24 });
+  await saved.start();
   const subscribe = async () => {
-    const stream = { closed: false, received: [] as string[] };
+    const connection = { closed: false, received: [] as string[] };
     const subscriber = {
-      channels: new Set(['room:a']),
-      userId: '1',
-      tokenHash: '',
-      deliver: (event: { event: string }) => void stream.received.push(event.event),
+      channel: 'room:a',
+      deliver: (event: { event: string }) => void connection.received.push(event.event),
       drained: async () => {},
       close: () => {
-        stream.closed = true;
-        hub.unsubscribe(subscriber);
+        connection.closed = true;
+        saved.unsubscribe(subscriber);
       },
     };
-    await hub.subscribe(subscriber, null);
-    return stream;
+    await saved.subscribe(subscriber);
+    return connection;
   };
   try {
     const before = await subscribe();
     reconnected();
-    await hub.wake();
+    await saved.wake();
     assert.equal(before.closed, false, 'the same database');
 
     xmin = 3000n;
     reconnected();
-    await hub.wake();
+    await saved.wake();
     assert.equal(before.closed, true);
 
     const after = await subscribe();
     events = [{ tx: '3001', id: '1', channel: 'room:a', event: 'new', payload: null }];
-    await hub.wake();
+    await saved.wake();
     assert.deepEqual([after.closed, after.received], [false, ['new']]);
   } finally {
-    await hub.stop();
+    await saved.stop();
   }
 });

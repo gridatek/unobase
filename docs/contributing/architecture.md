@@ -38,7 +38,7 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/api/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/api/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
-| `@unobase/realtime` | Events (SSE) and live channels (WebSocket) ([realtime.md](../features/realtime.md)) | `ws` |
+| `@unobase/realtime` | Rooms: messages and who is there, over a WebSocket ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/api/openapi.json`, `/api/docs` ([openapi.md](../database/openapi.md)) | `yaml`, `ajv` |
@@ -79,8 +79,8 @@ The rule: **any piece of SQL logic can be rewritten in the backend's code, one a
 |---|---|---|
 | An endpoint | `fn.<name>()` at `/api/rpc/<name>` | A route of the backend, at an address of its own (see below) |
 | A background job | `ub.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
-| A realtime event | `ub.publish()` in a function or trigger | `ub.publish()` in Node, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
-| A live message | `ub.broadcast()` in a function or trigger | `ub.broadcast()` in Node, and `realtime({ onMessage })` for what the app sends |
+| A realtime message, saved | `ub.publish()` in a function or trigger | `ub.publish()` in Node, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
+| A realtime message, not saved | `ub.broadcast()` in a function or trigger | `ub.broadcast()` in Node, and `realtime({ onMessage })` for what the app sends |
 | A job | `ub.enqueue_job()` in a function or trigger | The backend calls `ub.enqueue_job()` in the same transaction as its change |
 
 What stays in the database whichever language the logic is in:

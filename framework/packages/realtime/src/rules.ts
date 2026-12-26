@@ -5,15 +5,15 @@ import { ApiError, type RequestState, runAsCaller } from '@unobase/core/internal
 
 /** The project's code for its channels (docs/features/realtime.md). `ub` answers for the user. */
 export interface RealtimeOptions {
-  /** Who may subscribe to a channel, or join it: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
+  /** Who may join a channel: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
   authorize?: (channel: string, ub: FeatureContext) => Promise<boolean> | boolean;
   /**
-   * What a member of a live channel shows the others, from the state their app sent, which nothing has checked; null
+   * What a member of a channel shows the others, from the state their app sent, which nothing has checked; null
    * refuses it. In place of `ub.realtime_presence_state(channel, state)`.
    */
   presenceState?: (channel: string, state: unknown, ub: FeatureContext) => unknown;
   /**
-   * Gets what an app sends to a live channel, which nothing has checked: the others get only what it sends them, with
+   * Gets what an app sends to a channel, which nothing has checked: the others get only what it sends them, with
    * `ub.broadcast()`. Its errors are a route's, for the app that sent the message. Without it, an app's message goes to
    * the others as it is. Not for `user`, between a user's own devices.
    */
@@ -21,8 +21,8 @@ export interface RealtimeOptions {
 }
 
 /**
- * Asks the project's rules, in Node or else in SQL, as the user: at each join, subscription and `track`, and again for
- * every open channel (`checkMs`). A rule that fails throws: a bug, not a refusal.
+ * Asks the project's rules, in Node or else in SQL, as the user: at each join and `track`, and again for every open
+ * channel (`checkMs`). A rule that fails throws: a bug, not a refusal.
  */
 export class ChannelRules {
   readonly #backend: FeatureContext;

@@ -334,7 +334,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `storage.s3.secret-key` | When storage.type is s3 | The secret key: ${…}. |
 | `storage.s3.path-style` | When storage.type is s3 | Bucket in the path (most S3 services), not in the host name. |
 | `storage.s3.create-bucket` |  | s3: create the buckets when they don't exist. Not written: off. |
-| `realtime.retention-hours` | Yes | How long events are kept for clients to resume. From 1 to 8760. |
+| `realtime.retention-hours` | Yes | How long saved messages are kept, for apps that come back after a disconnect. From 1 to 8760. |
 | `jobs.concurrency` | Yes | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
 | `jobs.retention-days` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
 | `services.s3-console` |  | local only: the port of RustFS's console (S3), on this machine. From 1 to 65535. |

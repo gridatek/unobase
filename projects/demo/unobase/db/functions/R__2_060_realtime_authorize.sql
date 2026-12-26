@@ -3,7 +3,7 @@
 -- allowed; anything this function doesn't accept is refused.
 --
 -- Demo: `project:<id>`, for my own projects, and `room:lobby`, a chat room for every logged-in
--- user (live channel, docs/features/realtime.md).
+-- user.
 CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
