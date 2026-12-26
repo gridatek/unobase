@@ -44,12 +44,13 @@ try {
 |---|---|
 | `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |
 | `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
-| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, in another tab, or on the login server; a refused refresh). Token and external modes | — |
+| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401: logged out on another device, in another tab, or on the login server; a refused refresh) ([below](#session-cookie-or-token)) | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
-| `rpc(name, args?, { method? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
-| `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
+| `rpc(name, args?, { method?, signal? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
+| `storage.upload(blob, name?)` or `upload(blob, { name?, public?, signal? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
 | `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/api/...` (typed when the project spec describes it, see below) |
+| `send(method, path, body?)` → the `Response`, for an answer that isn't JSON | Any path |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. Which SQL error gives which: [backend.md](backend.md#sql-errors). When a SQL constraint refused the value, `constraint` is its name:
 
@@ -63,6 +64,25 @@ try {
 ```
 
 A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001'`, `e.code === 'SH001'`.
+
+- **`not_json`:** something else than the API answered, most often the frontend's own page: `backendUrl` is wrong, or the proxy doesn't forward `/api`.
+- **No answer at all** (no network, the backend is down) is `fetch`'s own error, a `TypeError`, not a `UnobaseError`.
+
+### Cancelling a call: `signal`
+
+Every call takes the [`signal`](https://developer.mozilla.org/docs/Web/API/AbortSignal) that `fetch` does, last: a search the user types over, a page they left. The call then fails with an `AbortError`, and a SQL function still running is stopped.
+
+```ts
+useEffect(() => {
+  const leave = new AbortController();
+  client.rpc('search_projects', { query }, { signal: leave.signal }).then(setProjects, (e) => {
+    if (e.name !== 'AbortError') show(e.message);
+  });
+  return () => leave.abort();
+}, [query]);
+
+await client.get('/api/project-stats', { signal: AbortSignal.timeout(5000) }); // 5 seconds, then a TimeoutError
+```
 
 ## Logging in: Better Auth's client
 
@@ -111,11 +131,11 @@ frontend:
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
 
-const { backendUrl, storageUrl, devMode } = await loadConfig(); // config.json next to index.html
+const { backendUrl, storageUrl, devMode } = await loadConfig(); // /config.json
 const client = createClient({ backendUrl, storageUrl });
 ```
 
-- The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
+- The file is read at the site's root, whichever of the app's pages is opened, without caching. An app in a folder (`example.com/shop/`): where the page's `<base href>` says (Angular's `--base-href`), or at the address you give: `loadConfig(import.meta.env.BASE_URL + 'config.json')` with Vite. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
 - `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and `frontend.url` set to the frontend's address (the backend allows its origin); across sites, use token mode.
@@ -144,10 +164,12 @@ export default defineConfig({
 
 | Mode | Default when | How it works |
 |---|---|---|
-| **`cookie`** | Running in a browser | The backend sets an HttpOnly session cookie. JavaScript never handles the token. |
+| **`cookie`** | Running in a browser, its web workers too | The backend sets an HttpOnly session cookie, the only thing that opens the session: the page's scripts can't read it, and what Better Auth's client gives them (`session.token`) isn't accepted in its place. |
 | **`token`** | Running elsewhere (Node, tests) | The client keeps the token of the signup or login in memory and sends `Authorization: Bearer <token>`. |
 
-To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token`.
+To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token` (realtime follows). It is the `set-auth-token` header of the login's answer, which the client reads for you: the one in Better Auth's results (`session.token`, `listSessions()`) names a session, it doesn't open it.
+
+**`client.onLoggedOut`** says that the user's session ended elsewhere, at the next call: show the login. In cookie mode, the client has to know there was a user: they logged in on this page, or your app asked Better Auth's client for the session (`getSession()`, `useSession()`), as most do when they open. A visitor's 401 calls nothing.
 
 A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.external.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.authConfig()` (`GET /api/auth/config`) tells which mode the backend is in.
 
@@ -159,12 +181,13 @@ Pass a map of the project's exposed SQL functions, and `rpc` checks names, argum
 interface DemoFunctions {
   hello: { args: { name?: string }; returns: string };
   create_project: { args: { project_name: string }; returns: ProjectRow };
-  list_my_projects: { args: {}; returns: ProjectRow[] };
+  list_my_projects: { args: {}; returns: ProjectRow[]; method: 'GET' | 'QUERY' | 'POST' }; // no method: POST
 }
 
 const client = createClient<DemoFunctions>({ values }); // values: see below
 const projects = await client.rpc('list_my_projects'); // ProjectRow[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
+client.rpc('create_project', { project_name: 'A' }, { method: 'GET' }); // ✗ it answers POST only
 ```
 
 In a Unobase project the map is **generated from the database**, with the row types and a `values` map: `unobase types` writes the project's `types.ts`, shared with the backend, and CI checks it is up to date (see [types.md](../database/types.md)). Outside a project, write it by hand, with `values: { functions: {}, endpoints: {} }`.
@@ -177,7 +200,7 @@ const client = createClient<DemoFunctions>({ values });
 const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
 ```
 
-An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Temporal's types come with the client.
+An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Temporal's types come with the client, and need **TypeScript 6.0 or later**, as the generated file does.
 
 **Sent:** a Temporal value in the arguments or a body goes as the text PostgreSQL reads, as core's pool sends it: years before 1 as BC (`0044-03-15 BC`), a negative duration signed by part (`PT-2H`; PostgreSQL refuses `-PT2H`), a `ZonedDateTime` with its offset.
 
@@ -202,7 +225,7 @@ const project = await client.get(`/api/projects/${id}`); // ProjectSummary: path
 client.post('/api/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
 ```
 
-- A path in the map gets its body and result types; the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
+- A path in the map gets its body and result types, those of the closest one (`/api/projects/latest` before `/api/projects/{id}`); the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
 - A path that isn't in the map works as before: `client.get<{ status: string }>('/api/health')`.
 - Without the second type argument, every path is untyped.
 
@@ -250,6 +273,6 @@ Published as **`@unobase/client`** (MIT), **with every other package and the sam
 
 The client is tested against the real backend, with no mocks:
 
-- **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, custom endpoints and storage (text and binary files).
-- **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser.
+- **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, cancelled calls, custom endpoints and storage (text and binary files), and cookie mode's session that ended elsewhere.
+- **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser. The React example's (`projects/react/e2e/tests/client.spec.ts`): `config.json` from any page, and a web worker.
 - **CI typecheck:** `nx run-many -t typecheck` also checks the `@ts-expect-error` lines, which prove that wrong function names and arguments fail to compile.

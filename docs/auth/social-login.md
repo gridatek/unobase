@@ -91,12 +91,16 @@ A client that keeps a token instead of the cookie makes a random `state`, keeps 
 GET /api/auth/providers/google/login?redirect=/projects&state=Zk3…
 ```
 
-The login ends at `frontend.url/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the token, which never goes in a URL:
+The login ends at `frontend.url/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
 
 ```ts
-const { session } = await client.post<{ session: { token: string } }>('/api/auth/one-time-token/verify', { token: code });
-client.token = session.token;
+import { oneTimeTokenClient } from 'better-auth/client/plugins';
+
+const authClient = createAuthClient({ ...client.authOptions, plugins: [oneTimeTokenClient()] });
+await authClient.oneTimeToken.verify({ token: code }); // logged in: client.token is the session's
 ```
+
+Without the client: `POST /api/auth/one-time-token/verify` `{token}`, and the token is its answer's `set-auth-token` header, as for [every login](authentication.md#endpoints-and-sessions).
 
 - `redirect` is a path; anything else gives `/`.
 - That browser gets no session. The one it has already stays as it is.

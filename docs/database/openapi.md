@@ -112,11 +112,15 @@ COMMENT ON COLUMN public.profiles.links IS E'Their links.\n@schema {"type": "arr
 -- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
 COMMENT ON FUNCTION fn.all_orders() IS E'Admins: the orders.\n@not-null\n@schema lines {"type": "array", "items": {"type": "object", "properties": {"product": {"type": "string"}}, "required": ["product"]}}';
 COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
+
+-- A function that answers one row, or none (@nullable): its type is ProjectRow | null.
+COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';
 ```
 
-- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
+- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation, and name its methods for `client.rpc`.
 - **`@public`** on a function: visitors may call it, without a login ([backend.md](../get-started/backend.md#who-may-call-public)). Its operations' `security` allows no session; the others' don't, and answer a 401.
 - **`@max-body-size-kb 10240`** on a function: the largest body it takes, instead of `backend.max-body-size-kb` ([backend.md](../get-started/backend.md#a-limit-of-its-own-max-body-size-kb)). Its operations with a body say `x-max-body-size-kb`.
+- **`@nullable`** on a function that returns one row or one value: it may be null. For the [types](types.md) only: they leave the `null` out of the others' results, this document says it of every function.
 - **A promise** (`@not-null`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document and the types trust the hint: PostgreSQL doesn't hold the function to it.
 - **A promise not kept is said in dev mode**, in the backend's log, with the `openapi()` feature: once for each problem, when `/api/rpc` answers something else than the function's type. The answer itself is production's, where nothing is checked.
 
@@ -141,7 +145,7 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 - **Better Auth's endpoints:** each plugin has its section, `auth: organization`, and Better Auth's schemas start with `auth.` (`auth.User`). Those the fixed spec has stay as it describes them.
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
-- **Trying requests:** Swagger UI runs on the backend's origin, so `POST /api/auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
+- **Trying requests:** Swagger UI runs on the backend's origin, so `POST /api/auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`, the login's `set-auth-token` header).
 - **Swagger UI files:** loaded from a CDN, at a pinned version (5.36.0, which reads OpenAPI 3.2), by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
 
 ## TypeScript types

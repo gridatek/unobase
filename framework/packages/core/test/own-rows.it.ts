@@ -38,19 +38,20 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify(body),
         });
-        return { status: response.status, body: (await response.json()) as any };
+        return { response, answer: { status: response.status, body: (await response.json()) as any } };
       };
       await run(async () => {
-        const { status, body } = await post('/api/auth/sign-up/email', {
+        const { response, answer } = await post('/api/auth/sign-up/email', {
           email: `rows-${randomUUID()}@example.com`,
           password: 'correct-horse-battery',
           name: '',
         });
-        assert.equal(status, 200);
-        const id = body.user.id as string;
+        assert.equal(answer.status, 200);
+        const id = answer.body.user.id as string;
+        const token = response.headers.get('set-auth-token')!;
         return {
           id,
-          rpc: (name, args = {}) => post(`/api/rpc/${name}`, args, body.token),
+          rpc: async (name, args = {}) => (await post(`/api/rpc/${name}`, args, token)).answer,
           mayListen: async (channel) => {
             const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT ub.realtime_authorize(${channel}) AS ok`);
             return row!.ok;

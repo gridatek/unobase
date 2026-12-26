@@ -23,6 +23,8 @@
 -- Hints in comments (docs/database/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
 --   @not-null [a, b]  on a composite type (or table): every field, or those, is never null. On a function: its
 --                     RETURNS TABLE columns.
+--   @nullable         on a function that returns one row or one value: it may be null ($2 only: this document says it of
+--                     every function, the types of those that say it).
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
@@ -151,13 +153,14 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.text, '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.text, '(^|\n)@(not-null|nullable|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
              WHEN coalesce(btrim(nn[2]), '') = '' THEN ARRAY['*']
              ELSE string_to_array(regexp_replace(nn[2], '\s', '', 'g'), ',')
            END AS not_null,
+           c.text ~ '(^|\n)@nullable[ \t]*(\n|$)' AS nullable,
            CASE
              WHEN sc IS NULL THEN NULL
              WHEN pg_input_is_valid(sc[2], 'jsonb') THEN CAST(sc[2] AS jsonb)
@@ -232,7 +235,7 @@ WITH RECURSIVE
              'type', 'string',
              'enum', coalesce((SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
                               CAST('[]' AS jsonb)),
-             'description', nullif(btrim(regexp_replace(replace(obj_description(t.oid, 'pg_type'), E'\r\n', E'\n'), '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
+             'description', nullif(btrim(regexp_replace(replace(obj_description(t.oid, 'pg_type'), E'\r\n', E'\n'), '(^|\n)@(not-null|nullable|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -290,6 +293,8 @@ WITH RECURSIVE
                               THEN CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb)
                               ELSE CAST('[{"session": []}, {"bearer": []}]' AS jsonb) END,
              'x-max-body-size-kb', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'maxBodySizeKb',
+             'x-nullable', CASE WHEN CAST($2 AS boolean) AND h.nullable AND NOT fn.returns_set
+                                     AND fn.ret <> CAST('void' AS regtype) THEN true END,
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(

@@ -77,7 +77,7 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 
 - **`/api/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/api/auth/get-session` answers `null`.
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). A function that needs a login answers it 401, as to any visitor.
-- **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.onLoggedOut`.
+- **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.onLoggedOut`. In cookie mode too, when it knows of a user ([client.md](../get-started/client.md#session-cookie-or-token)).
 
 ### A user's email address
 
@@ -193,7 +193,7 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
   - An email without an account is locked the same, so the answer doesn't tell which have one.
   - Only the password is locked: a code by email, a passkey and a login provider still work, and who is logged in stays so.
   - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
-- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
+- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also give the token in the **`set-auth-token` header**, for clients that send **`Authorization: Bearer <token>`** (mobile and others). It is signed, as the cookie is. The `token` in the JSON answers, here and in `get-session` or `list-sessions`, isn't: it names the session, for `revoke-session`, and gets a 401, so a script in the page can't take the session away. The session lasts 30 days after its last use, and so does the cookie.
 - **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.

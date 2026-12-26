@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -62,6 +62,11 @@ before(async () => {
   await db.owner.unsafe(
     `COMMENT ON FUNCTION fn.settings() IS E'The settings.\\n\\nOne object.\\n@schema ${settings}'`,
   );
+  // One row, or none; @not-null has no part in it.
+  await db.owner.unsafe(`
+    CREATE FUNCTION fn.find_hinted(label text) RETURNS public.hinted STABLE LANGUAGE sql
+      AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::public.hinted WHERE find_hinted.label = 'a' $$;
+    COMMENT ON FUNCTION fn.find_hinted(text) IS E'The one with this label.\\n@nullable\\n@public';`);
   await db.owner`CREATE FUNCTION fn.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION fn.broken() IS E'Broken.\\n@schema {not json'`;
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
@@ -103,7 +108,7 @@ before(async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
-  token = ((await signup.json()) as { token: string }).token;
+  token = signup.headers.get('set-auth-token')!;
 });
 
 after(async () => {
@@ -153,6 +158,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/api/rpc/change_it',
     '/api/rpc/create_project',
     '/api/rpc/delete_project',
+    '/api/rpc/find_hinted',
     '/api/rpc/hello',
     '/api/rpc/hinted',
     '/api/rpc/list_my_projects',
@@ -332,6 +338,10 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
     },
   });
   assert.equal(operation('tagged').description, 'Tagged rows.');
+  // @nullable: for unobase types; the document says it of every function.
+  assert.equal(operation('find_hinted').description, 'The one with this label.');
+  assert.deepEqual(result('find_hinted'), nullable({ $ref: '#/components/schemas/public.hinted' }));
+  assert.equal(operation('find_hinted')['x-nullable'], undefined);
   // A jsonb result: @schema on the function.
   assert.deepEqual(
     result('settings'),
@@ -626,28 +636,51 @@ test('a project spec that breaks a rule stops the backend from starting', async 
   }
 });
 
+/** Runs unobase types' script as the command does, its settings in a config.yaml: by key, nested as in unobase.yaml. */
+function runTypes(folder: string, args: string[], changed: Record<string, string> = {}) {
+  const settings: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries({ ...db.env(), ...changed })) {
+    if (CODE_KEYS.includes(key)) continue;
+    const parts = key.split('.');
+    let node = settings;
+    for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
+    node[parts.at(-1)!] = value;
+  }
+  const config = join(folder, 'config.yaml');
+  writeFileSync(config, stringify(settings));
+  const script = fileURLToPath(new URL('../src/cli/types.ts', import.meta.url));
+  return spawnSync(process.execPath, [script, '--config', config, '--name', 'Functions', ...args], { encoding: 'utf8' });
+}
+
+test('unobase types that can\'t: why, in a few lines, and no file', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
+  try {
+    const out = join(folder, 'types.ts');
+    const refused = (args: string[], changed: Record<string, string>, message: RegExp) => {
+      const { status, stderr } = runTypes(folder, ['--out', out, ...args], changed);
+      assert.equal(status, 1);
+      assert.match(stderr, message);
+      assert.doesNotMatch(stderr, /\n\s+at |node:internal/, stderr);
+      assert.equal(existsSync(out), false);
+    };
+    refused([], { 'db.port': '1' }, /^The local database, at \S+:1: nothing answers there\. unobase up starts and migrates it\n$/);
+    refused([], { 'db.app-password': 'other' }, /^The local database, at \S+:\d+: password authentication failed for user "[^"]+"\. unobase up starts and migrates it\n$/);
+    refused([], { 'db.port': 'none' }, /^Unobase: invalid configuration:\n  - .*db\.port.*\n$/);
+    const spec = join(folder, 'openapi.yaml');
+    writeFileSync(spec, 'openapi: 3.1.0\npaths: {}\n');
+    refused(['--endpoints', 'Endpoints', '--spec', spec], {}, /^Unobase: invalid project spec .*openapi\.yaml:\n  - unknown key "openapi" \(allowed: paths, components, tags\)\n$/);
+    refused(['--rename', 'public.nothing=Nothing'], {}, /\ntypes\.names: public\.nothing is no table, view, composite type or enum of the project's schemas\n$/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("unobase types: the same file in each --out (folders made); every table, view, type and enum of the project's schemas, none of the framework's", () => {
   const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
   try {
     const out = join(folder, 'frontend', 'src', 'app', 'types.ts');
     const backend = join(folder, 'backend', 'src', 'types.ts');
-    const script = fileURLToPath(new URL('../src/cli/types.ts', import.meta.url));
-    // Its settings as a backend's: a config.yaml (unobase types writes one), by key, nested as in unobase.yaml.
-    const settings: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(db.env())) {
-      if (CODE_KEYS.includes(key)) continue;
-      const parts = key.split('.');
-      let node = settings;
-      for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
-      node[parts.at(-1)!] = value;
-    }
-    const config = join(folder, 'config.yaml');
-    writeFileSync(config, stringify(settings));
-    const result = spawnSync(
-      process.execPath,
-      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC, '--rename', 'public.hinted=HintedThing'],
-      { encoding: 'utf8' },
-    );
+    const result = runTypes(folder, ['--out', out, '--out', backend, '--spec', DEMO_SPEC, '--rename', 'public.hinted=HintedThing']);
     assert.equal(result.status, 0, result.stderr);
     const source = readFileSync(out, 'utf8');
     assert.equal(readFileSync(backend, 'utf8'), source, 'the same file in each');
@@ -662,9 +695,13 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     // By the name chosen (--rename: unobase.yaml's types.names), where it's used too.
     assert.match(source, /export interface HintedThing \{/);
     assert.match(source, /\n  hinted: \{ args: \{\}; returns: HintedThing \};/);
+    // One row or none, said by @nullable.
+    assert.match(source, /\n  find_hinted: \{ args: \{ label: string \}; returns: HintedThing \| null \};/);
+    // The methods it answers, for client.rpc.
+    assert.match(source, /\n  change_it: \{ args: \{ id: number \}; returns: number; method: 'PUT' \| 'DELETE' \};/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
     // null where the default is NULL; a domain over a domain is a number.
-    assert.match(source, /\n  set_due: \{ args: \{ due\?: Temporal\.PlainDate \| null; id: number; label\?: string; stock\?: number \}; returns: number \};/);
+    assert.match(source, /\n  set_due: \{ args: \{ due\?: Temporal\.PlainDate \| null; id: number; label\?: string; stock\?: number \}; returns: number; method: 'GET' \| 'POST' \};/);
     // Not the framework's (ub), nor Flyway's history table.
     assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
     assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);

@@ -23,8 +23,9 @@ const file = await client.storage.upload(blob, 'notes.txt');
 const stats = await client.get('/api/project-stats');
 ```
 
-- **Session:** `cookie` mode in browsers (HttpOnly cookie, no token in JS), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.
-- **Typed functions:** `createClient<MyFunctions>({ values })` checks function names, arguments and results at compile time, and reads dates as Temporal values, as the types say (`unobase types` writes both).
+- **Session:** `cookie` mode in browsers (an HttpOnly cookie, which scripts can't read), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.
+- **Typed functions:** `createClient<MyFunctions>({ values })` checks function names, arguments and results at compile time, and reads dates as Temporal values, as the types say (`unobase types` writes both). TypeScript 6.0 or later.
 - **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
+- **Cancelling:** every call takes a `signal`, as `fetch` does.
 
 Full documentation: [docs/get-started/client.md](https://github.com/gridatek/unobase/blob/main/docs/get-started/client.md). License: MIT.

@@ -96,15 +96,26 @@ describe('sign up, sign in, sign out', () => {
     assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
   });
 
-  test('without cookies: the answer\'s token as a Bearer token', async () => {
-    const { email } = await newUser();
-    const { data } = await device().auth.signIn.email({ email, password: PASSWORD });
-    const response = await fetch(`http://localhost:${server.port}/api/rpc/list_my_projects`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${data!.token}`, 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(response.status, 200);
+  test("without cookies: the signed token of the answer's header as a Bearer token; those a page can read open nothing", async () => {
+    const { email, browser } = await newUser();
+    const login = await device().post('/api/auth/sign-in/email', { email, password: PASSWORD });
+    const call = (token: string, method = 'POST', path = '/api/rpc/list_my_projects') =>
+      fetch(`http://localhost:${server.port}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        ...(method === 'POST' && { body: '{}' }),
+      });
+    assert.equal((await call(login.headers.get('set-auth-token')!)).status, 200);
+    // The session cookie is HttpOnly so that a script in the page can't take the session: nor with these.
+    const readable = [
+      ((await login.json()) as { token: string }).token,
+      (await browser.auth.getSession()).data!.session.token,
+      ...(await browser.auth.listSessions()).data!.map((session) => session.token),
+    ];
+    for (const token of readable) {
+      assert.equal((await call(token)).status, 401);
+      assert.equal(await (await call(token, 'GET', '/api/auth/get-session')).json(), null);
+    }
   });
 
   test("Unobase's own copies of these endpoints are gone", async () => {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { type ApiDocument, generateTypes } from '../../openapi/src/types.ts';
 
 /** A path as framework/packages/openapi/spec/openapi-functions.sql writes it. */
-function fn(name: string, args: object, result: object | null, description?: string) {
+function fn(name: string, args: object, result: object | null, description?: string, more: object = {}) {
   return {
     [`/api/rpc/${name}`]: {
       post: {
@@ -17,6 +17,7 @@ function fn(name: string, args: object, result: object | null, description?: str
         responses: result
           ? { '200': { content: { 'application/json': { schema: result } } } }
           : { '204': { description: 'Done' } },
+        ...more,
       },
     },
   };
@@ -38,6 +39,7 @@ const document = {
     ...fn('numbers', { properties: {} }, { type: 'array', items: nullable({ type: 'integer' }) }),
     ...fn('raw', { properties: { data: {} } }, {}, 'Any JSON.'),
     ...fn('other_status', { properties: {} }, nullable(ref('other.statuses'))),
+    ...fn('find_thing', { properties: {} }, nullable(ref('public.things')), undefined, { 'x-nullable': true }),
   },
   components: {
     schemas: {
@@ -76,8 +78,9 @@ test('row interfaces and the function map, as the client expects them', () => {
 // The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
 // TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
-// do. Columns without NOT NULL are typed \`| null\`.
+// do; one that may says it: @nullable in its comment. Columns without NOT NULL are typed \`| null\`.
 
+// Temporal's types: TypeScript 6.0 or later.
 /// <reference lib="esnext.temporal" />
 
 export interface OtherStatusRow {}
@@ -102,6 +105,7 @@ export interface ThingRow {
 
 /** The exposed SQL functions, to type \`client.rpc\` (createClient<Fns>). */
 export interface Fns {
+  find_thing: { args: {}; returns: ThingRow | null };
   /**
    * Lists things.
    * Newest first.
@@ -150,7 +154,30 @@ test('singular table names', async () => {
     cases: 'case',
     purchases: 'purchase',
     status: 'status',
-    news: 'new', // known limit: words that already end with s
+    // The same in both.
+    news: 'news',
+    series: 'series',
+    species: 'species',
+    order_series: 'order_series',
+    movies: 'movie',
+    cookies: 'cookie',
+    calories: 'calorie',
+    ties: 'tie',
+    companies: 'company',
+    stories: 'story',
+    sizes: 'size',
+    prizes: 'prize',
+    quizzes: 'quiz',
+    caches: 'cache',
+    batches: 'batch',
+    searches: 'search',
+    heroes: 'hero',
+    photos: 'photo',
+    shoes: 'shoe',
+    aliases: 'alias',
+    canvases: 'canvas',
+    databases: 'database',
+    analyses: 'analysis',
     stuff: 'stuff',
     user_roles: 'user_role',
   };
@@ -313,7 +340,7 @@ test("the framework's User keeps its name next to a project's own type user and 
   assert.ok(renamed.includes('  me: { args: {}; returns: UnobaseUser };'), renamed);
 });
 
-test("a function's methods (@method): typed from its main operation; GET's arguments from its query parameters", () => {
+test("a function's methods (@method): the ones it answers, when not POST alone; typed from its main operation, GET's arguments from its query parameters", () => {
   const op = (operationId: string, more: object) => ({
     operationId,
     tags: ['functions'],
@@ -342,8 +369,8 @@ test("a function's methods (@method): typed from its main operation; GET's argum
     components: { schemas: {} },
   } as unknown as ApiDocument;
   const out = generateTypes(doc, { name: 'AppFunctions', command: 'x' });
-  assert.match(out, /  read_tags: \{ args: \{ n: number; tags\?: string\[\] \}; returns: number \};/);
-  assert.match(out, /  search_it: \{ args: \{ q: string \}; returns: number \};/);
+  assert.match(out, /  read_tags: \{ args: \{ n: number; tags\?: string\[\] \}; returns: number; method: 'GET' \| 'POST' \};/);
+  assert.match(out, /  search_it: \{ args: \{ q: string \}; returns: number; method: 'QUERY' \| 'POST' \};/);
   assert.doesNotMatch(out, /read_tags\.post|search_it\.post/);
 });
 

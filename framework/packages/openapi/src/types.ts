@@ -51,6 +51,8 @@ interface Operation {
   parameters?: Parameter[];
   requestBody?: { content: Content };
   responses: Record<string, Response>;
+  /** The function's result may be null (`@nullable`; openapi-functions.sql, for unobase types). */
+  'x-nullable'?: boolean;
 }
 
 export interface ApiDocument {
@@ -84,13 +86,23 @@ const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
  * `category`, `addresses` → `address`, `boxes` → `box`, `statuses` → `status`, `warehouses` → `warehouse`.
  */
 export function singular(word: string): string {
+  if (/(^|_)(news|series|species)$/.test(word)) return word;
+  if (KEEPS_ITS_E.test(word)) return word.slice(0, -1);
+  if (HAS_NO_E.test(word)) return word.slice(0, -2);
+  if (/quizzes$/.test(word)) return word.slice(0, -3);
+  if (/(analy|diagno|hypothe)ses$/.test(word)) return word.slice(0, -2) + 'is';
   if (/ies$/.test(word)) return word.slice(0, -3) + 'y';
-  if (/(ss|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2);
+  if (/(ss|x|tz|ch|sh)es$/.test(word)) return word.slice(0, -2);
   if (/[tbrnp]uses$/.test(word)) return word.slice(0, -2); // statuses, buses, viruses, bonuses, campuses
   if (/[^su]s$/.test(word)) return word.slice(0, -1);
   if (/[^s]ses$/.test(word) || /uses$/.test(word)) return word.slice(0, -1); // cases, responses, houses
   return word;
 }
+
+/** What the rules get wrong: a movie isn't a movy, a cache isn't a cach (a match is), a tie isn't a ty. */
+const KEEPS_ITS_E = /((^|_)[a-z]|mov|cook|calor|zomb|self|brown|rook|hood|smooth|gen)ies$|((^|_)ca|ni|heada)ches$/;
+/** And the reverse: a hero isn't a heroe (a shoe is), an alias isn't an aliase (a database is). */
+const HAS_NO_E = /(hero|potato|tomato|echo|veto|cargo|ias|canvas|atlas|(^|_)lens)es$/;
 
 function pascal(words: string): string {
   return words
@@ -390,7 +402,8 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
       if (found.length === 0) return [];
       const name = path.startsWith('/api/rpc/') ? path.slice('/api/rpc/'.length) : found[0]!.operationId;
       const main = found.find((op) => op.operationId === name) ?? found[0]!;
-      return [{ ...main, operationId: name, requestBody: main.requestBody ?? queryArguments(main) }];
+      const methods = METHODS.filter((method) => item[method]);
+      return [{ ...main, operationId: name, requestBody: main.requestBody ?? queryArguments(main), methods }];
     })
     .sort((a, b) => a.operationId.localeCompare(b.operationId));
 
@@ -449,9 +462,10 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
     '// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type',
     '// TypeRow (TicketTypeRow).',
     '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
-    '// do. Columns without NOT NULL are typed `| null`.',
+    '// do; one that may says it: @nullable in its comment. Columns without NOT NULL are typed `| null`.',
     '',
-    // Temporal's types, whatever the app's tsconfig has.
+    // Whatever the app's tsconfig has.
+    "// Temporal's types: TypeScript 6.0 or later.",
     '/// <reference lib="esnext.temporal" />',
     '',
   ];
@@ -491,10 +505,11 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, schema]) => `${key(name)}${args.required?.includes(name) ? '' : '?'}: ${types.of(schema)}`);
     const result = json(op.responses['200']?.content);
-    const returns = result ? types.of(withoutNull(result)) : 'void';
+    const returns = (result ? types.of(withoutNull(result)) : 'void') + (op['x-nullable'] ? ' | null' : '');
+    const answers = op.methods.map((method) => quote(method.toUpperCase())).join(' | ');
     out.push(
       ...comment(op.description, '  '),
-      `  ${key(op.operationId)}: { args: { ${argList.join('; ')} }; returns: ${returns} };`.replace('{  }', '{}'),
+      `  ${key(op.operationId)}: { args: { ${argList.join('; ')} }; returns: ${returns}${answers === "'POST'" ? '' : `; method: ${answers}`} };`.replace('{  }', '{}'),
     );
   }
   out.push('}', '');
