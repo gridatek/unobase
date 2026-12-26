@@ -477,7 +477,7 @@ paths:
           in: query
           description: >-
             Comma-separated channels, at most 20. `user` is the logged-in user's own channel; others are allowed by
-            the project's `ub.realtime_authorize(channel)` SQL function.
+            the project's rule: `realtime({ authorize })`, or the SQL function `ub.realtime_authorize(channel)`.
           schema: { type: string, default: user }
           example: user,project:5f0c3e9e-0000-4000-8000-000000000000
         - name: Last-Event-ID
@@ -497,7 +497,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: "`channel_forbidden`: `ub.realtime_authorize()` didn't allow one of the channels"
+          description: "`channel_forbidden`: the project's rule didn't allow one of the channels"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1136,7 +1136,7 @@ components:
 
     LiveChannel:
       type: string
-      description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by ub.realtime_authorize'
+      description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by its rule'
       maxLength: 200
 
     LiveRef:
@@ -1149,7 +1149,7 @@ components:
       properties:
         key: { type: string, description: The connection's id (`ready.connection`) }
         user: { type: string, format: uuid }
-        state: { description: 'What it tracked, as ub.realtime_presence_state returned it if the project has one' }
+        state: { description: 'What it tracked, as the project''s rule returned it if it has one' }
       required: [key, user, state]
 
     LiveClientMessage:

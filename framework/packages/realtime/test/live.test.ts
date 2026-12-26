@@ -10,12 +10,16 @@ import type { FoundSession } from '@unobase/core/internal';
 import WebSocket from 'ws';
 
 import { LiveHub } from '../src/live.ts';
+import type { ChannelRules } from '../src/rules.ts';
+
+/** No channel is joined here: nothing asks them. */
+const NO_RULES = {} as ChannelRules;
 
 test("a socket whose messages wait (a slow database) isn't read further: the rest stays with the client", async () => {
   const COUNT = 4000;
   let found!: (session: FoundSession) => void;
   const session = new Promise<FoundSession>((resolve) => (found = resolve));
-  const hub = new LiveHub({} as Db, { session: () => session }, { auth: { cookieName: 'session' } } as UnobaseConfig);
+  const hub = new LiveHub({} as Db, { session: () => session }, { auth: { cookieName: 'session' } } as UnobaseConfig, NO_RULES);
   const server = createServer().listen(0);
   hub.attach(server);
   let connection!: Socket;
@@ -60,7 +64,7 @@ test('a round of checks at a time, when one lasts longer than the time between t
   };
   // None of PostgreSQL's part: no relay, no presence.
   const db = { sql: Object.assign(async () => [], { listen: async () => ({ unlisten: async () => {} }) }) } as unknown as Db;
-  const hub = new LiveHub(db, { session }, { auth: { cookieName: 'session' } } as UnobaseConfig, { checkMs: 20 });
+  const hub = new LiveHub(db, { session }, { auth: { cookieName: 'session' } } as UnobaseConfig, NO_RULES, { checkMs: 20 });
   const server = createServer().listen(0);
   hub.attach(server);
   await once(server, 'listening');

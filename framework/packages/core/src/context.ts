@@ -1,7 +1,7 @@
-import type { AsUserOptions, Sql } from './db.ts';
+import type { AsUserOptions, Db, Sql } from './db.ts';
 import { ApiError } from './errors.ts';
 import type { RequestState } from './http/context.ts';
-import { requestState } from './running.ts';
+import { requestState, runAs } from './running.ts';
 
 /** The logged-in user of a request. */
 export interface CurrentUser {
@@ -59,6 +59,13 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
 /** Session flags passed to PostgreSQL by the request database and internal routes. */
 export function sqlOptions(state: RequestState): AsUserOptions {
   return { twoFactor: state.twoFactorPassed, roles: state.tokenRoles };
+}
+
+/** Runs code for this caller: `ub` answers for them, and `ub.db.transaction` is theirs, within these limits. */
+export function runAsCaller<T>(db: Db, state: RequestState, limits: Omit<AsUserOptions, 'twoFactor' | 'roles'>, work: () => T): T {
+  const transaction: Db['transaction'] = (queries) =>
+    db.asUser(state.user?.id ?? null, queries, { ...sqlOptions(state), ...limits });
+  return runAs({ pool: db.sql, state, transaction }, work);
 }
 
 /** The logged-in user, or a 401 `unauthorized` error. */

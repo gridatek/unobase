@@ -21,7 +21,7 @@ See also: [architecture.md](../contributing/architecture.md) · [authentication.
 - **Clients only talk to the backend.** PostgreSQL is never reachable from a client; the backend listens to it and relays.
 - **Few connections.** A browser tab opens at most **one SSE stream** (all its event subscriptions) and **one WebSocket** (all its live channels), only when used. A backend instance keeps **one dedicated `LISTEN` connection** to PostgreSQL, whatever the number of clients; reads go through the usual pool.
 - **No extra infrastructure.** PostgreSQL only: no Redis, no message broker. Several backend instances work, because every instance listens to the same database.
-- **Security in SQL.** Who receives what is decided by SQL, like the rest of the access rules (RLS, grants).
+- **The backend decides who receives what,** with a rule you write in SQL or in Node, never the page.
 
 ```
 browser tab ──1 SSE stream──────► backend instance ──1 LISTEN connection──► PostgreSQL
@@ -36,7 +36,7 @@ Every event and live message belongs to a **channel**, a string:
 - **`user`**: the logged-in user's own channel. Always allowed. Stored as `user:<user id>`; a client simply subscribes to `user`.
 - **Project channels**, named by the project, for example `project:42` or `room:general`.
 
-**Who may subscribe** is decided by a SQL function the project writes, run as the user (same role and `app.user_id` as an RPC call):
+**Who may subscribe** is decided by a rule the project writes, in SQL or in Node, run as the user. In SQL, a function:
 
 ```sql
 -- unobase/db/functions/R__…_realtime_authorize.sql
@@ -51,7 +51,27 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. One that fails (a typo in a function's name) is an error, `internal_error`, in the backend's log: not a refusal. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. In Node, an option of the feature:
+
+```ts
+realtime({
+  authorize: async (channel, ub) => {
+    if (channel === 'admins') return ub.hasRole('admin');
+    if (!/^project:[0-9a-f-]{36}$/.test(channel)) return false;
+    const found = await ub.db.transaction((sql) => sql`
+      SELECT 1 FROM public.projects
+      WHERE id = ${channel.split(':')[1]!} AND owner_id = ub.user_id()`);
+    return found.length > 0;
+  },
+}),
+```
+
+- **`ub` answers for the user who asks,** as in your routes: `ub.getCurrentUser()`, `ub.hasRole('admin')`, `ub.db.transaction(…)` ([`ub` in Node](../get-started/backend.md#ub-in-node)).
+- **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`, `PERFORM ub.has_role_or_throw('admin')` in SQL. The other channels asked for keep working.
+- **Without a rule, only `user` is allowed.** `unobase init` doesn't write one: add it when the project has channels of its own.
+- **One rule:** with `authorize`, the SQL function is no longer asked. [Remove it](../database/database-structure.md#removing-a-function).
+- **It is asked again every 30 seconds** for each open channel, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
+- **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
 
 ## Events (SSE)
 
@@ -96,7 +116,7 @@ Last-Event-ID: 7301-118-1764930000            (on reconnect)
 | `401 unauthorized` | Not logged in (the session cookie or `Authorization: Bearer`) |
 | `400 invalid_channel` | A channel name is malformed (same rule as `ub.publish`), or more than 20 channels |
 | `403 two_factor_required` | The user's role [requires two-factor](../auth/two-factor.md#requiring-it), and the session hasn't passed it |
-| `403 channel_forbidden` | `ub.realtime_authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
+| `403 channel_forbidden` | [The rule](#channels) refused one of the channels (or there is none), or `user:<id>` was asked directly |
 | `200 text/event-stream` | The stream, below |
 
 `channels` is a comma-separated list; default `user`. The stream sends:
@@ -129,7 +149,7 @@ data: {}
 For messages that only matter now (typing, cursors, a chat message in flight): not stored, delivered to whoever is in the channel at that moment. A client that is disconnected misses them; for anything that must not be lost, use events.
 
 - **One WebSocket per tab** (`GET /api/realtime/socket`), for all its channels, opened on first use.
-- **Same channels, same rule:** joining runs `ub.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
+- **Same channels, [same rule](#channels):** joining asks it, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
 - **Login required.** Browsers: the session cookie, sent when the socket opens (only from your app's pages, as everywhere: [deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
 
@@ -159,9 +179,9 @@ server → client
 
 - **Broadcasts** go to every other connection in the channel, on every instance, including the sender's other tabs and devices, but not back to the sending connection. Only a connection that joined the channel may broadcast to it. `event` follows the same rule as event names in SQL; `payload` is any JSON of at most 4 KB.
 - **The messages and their codes** are in the framework's OpenAPI document, as JSON Schemas: `LiveClientMessage`, `LiveServerMessage`, `LiveErrorCode` ([openapi.md](../database/openapi.md#the-fixed-spec-frameworkpackagesopenapispecopenapiyaml)).
-- **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `presence_forbidden` (the project's hook refused the state), `rate_limited` (more than 30 messages in a second: the message is dropped), `internal_error`.
+- **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `presence_forbidden` (the project's rule refused the state), `rate_limited` (more than 30 messages in a second: the message is dropped), `internal_error`.
 - **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4403` the user's role [requires two-factor](../auth/two-factor.md#requiring-it) and the session hasn't passed it, `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401` and `4403`.
-- **Checks every 30 seconds:** the session is still valid (otherwise `4401`, or `4403` without the second step its role requires), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
+- **Checks at each `join` and `track`, and every 30 seconds:** the session is still valid (otherwise `4401`, or `4403` without the second step its role requires), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
 - **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.
 - **A slow database:** with 30 messages of a connection waiting, the backend stops reading it until they are handled: the rest waits at the client.
 
@@ -172,7 +192,7 @@ Who is in a channel right now ("online", "viewing this document"), with a small 
 - **Members are connections that tracked:** `track` (in a joined channel) adds the connection, or replaces its state; `untrack`, `leave` and closing remove it. The key of a member is its connection id (`ready.connection`): a user with two tabs is two members, grouped by `user` if needed.
 - **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state. `joined` may come again, with the members at that moment: the backend had lost its connection to PostgreSQL, and missed changes.
 - **State:** any JSON of at most 4 KB, like a broadcast payload. Tracking counts in the rate limit.
-- **Checked state:** the state is what the page sends, unless the project writes `ub.realtime_presence_state(channel, state)`. Run as the user at each `track`, it returns the state to store and announce, so it can replace what the page says with checked facts (`ub.has_role('agent')`, a name read from a table); `null` refuses it (`presence_forbidden`, the member's state before stays). A hook that fails, such as one calling a function that doesn't exist or written with other arguments, refuses it too (`internal_error`, and the backend logs why): the page's state is never taken as sent while the hook exists. Its result is at most 4 KB too. Without it, nothing tells a member's state from what any page could send: only its `user` is checked.
+- **Checked state:** the state is what the page sends, unless the project writes a rule for it, in SQL or in Node. Run as the user at each `track`, it returns the state to store and announce, so it can replace what the page says with checked facts (a role, a name read from a table); `null` refuses it (`presence_forbidden`, the member's state before stays), and so does a role it asks for (`ub.hasRoleOrThrow`). A rule that fails, such as one calling a function that doesn't exist or a SQL one written with other arguments, refuses it too (`internal_error`, and the backend logs why): the page's state is never taken as sent while there is a rule. Its result is at most 4 KB too. Without a rule, nothing tells a member's state from what any page could send: only its `user` is checked.
 
 ```sql
 -- unobase/db/functions/R__…_realtime_presence_state.sql: "an agent is here" is the role, not the page's word
@@ -181,6 +201,14 @@ LANGUAGE sql STABLE AS $$
     SELECT state || jsonb_build_object('agent', ub.has_role('agent'))
 $$;
 ```
+
+```ts
+// In Node, in its place. `state` is what the page sent: nothing has checked it.
+realtime({
+  presenceState: (_channel, state, ub) => ({ ...(state as { name?: string }), agent: ub.hasRole('agent') }),
+}),
+```
+
 - **Stored in `ub.presence`** (channel, connection, user, state, last seen), so a joining connection gets the members of every instance, and SQL can read who is online.
 - **No ghosts:** each instance refreshes the last seen of its members every 20 seconds; any instance removes members not seen for 60 seconds (a backend that crashed, or lost the database) and announces them as leaves. A member removed that way while its connection is still alive is added back (and announced) at its instance's next refresh. A backend that stops removes its members first.
 - **Rechecks:** a connection that loses a channel (authorization, session) leaves its presence there too.
@@ -230,8 +258,8 @@ Realtime's part of the `ub` schema:
 | `ub.events` | Stored events: id, transaction id, channel, event, payload, created at |
 | `ub.presence` | Live channel presence: channel, connection id, user, state, last seen |
 | `ub.publish()`, `ub.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
-| `ub.realtime_authorize()` | Written by the project: who may subscribe to which channel |
-| `ub.realtime_presence_state()` | Written by the project, if it wants: the presence state to store, from what the page sent, or `null` to refuse it |
+| `ub.realtime_authorize()` | Written by the project, unless its rule is in Node: who may subscribe to which channel |
+| `ub.realtime_presence_state()` | Written by the project, if it wants, unless its rule is in Node: the presence state to store, from what the page sent, or `null` to refuse it |
 
 In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__2_015_realtime_publish.sql` (publishing). In the demo's `unobase/db/functions/`: `R__2_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves `ub`'s tables to the application account. Tests: `framework/packages/realtime/test/realtime-sql.it.ts`.
 
@@ -251,11 +279,11 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realt
 
 ## Code and tests
 
-The code is in `framework/packages/realtime/src/`: `hub.ts`, `routes.ts` and `position.ts` (events), `live.ts` (live channels and presence), `channels.ts` (both).
+The code is in `framework/packages/realtime/src/`: `hub.ts`, `routes.ts` and `position.ts` (events), `live.ts` (live channels and presence), `rules.ts` (the project's rules, in Node or SQL) and `channels.ts` (both).
 
 | | Integration (`framework/packages/realtime/test/`) | E2E (`projects/demo/e2e/tests/`) |
 |---|---|---|
 | **SQL** | `realtime-sql.it.ts` | |
 | **Events** | `realtime.it.ts`: delivery, channels, resume on another instance, resync, a client that stops reading, order with a slow transaction, rollback, logout, retention | `api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `client/realtime.spec.ts` (one stream, reconnect and replay, errors, logout) |
-| **Live channels and presence** | `live.it.ts`: broadcast, relay between instances, authorization, errors, login by token and by cookie, logout, rate limit; members, their changes on both instances, ghosts removed, members sent again after a lost connection | `client/live.spec.ts` (broadcast, refused channels, presence, reconnect, logout) |
+| **Live channels and presence** | `live.it.ts`: broadcast, relay between instances, authorization in SQL and in Node, errors, login by token and by cookie, logout, rate limit; members, their changes on both instances, ghosts removed, members sent again after a lost connection | `client/live.spec.ts` (broadcast, refused channels, presence, reconnect, logout) |
 | **In the demo** | | `ui/demo.spec.ts`: the project list updates live, two users in the lobby |
