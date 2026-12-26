@@ -225,7 +225,7 @@ channel.onMembers((members) => showOnline(members.map((m) => m.state)));
 channel.leave();
 ```
 
-`user` is the logged-in user's own channel, on all their devices. Every other one needs [your rule](../features/realtime.md#channels).
+`user` is the logged-in user's own channel, on all their devices. Every other one needs [your rule](../features/realtime.md#channels), or is [public](../features/realtime.md#public-channels): anyone may listen, with nobody logged in too.
 
 ```ts
 const mine = client.channel('user');
@@ -235,7 +235,7 @@ mine.onResync(() => reload()); // away too long: something may be missing
 
 The changes of a table can come to a channel by themselves, with [one line of SQL](../features/realtime.md#following-a-table).
 
-One connection for all the channels. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login.
+One connection for all the channels. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login, or at once as a visitor for the public channels.
 
 ## In the workspace
 

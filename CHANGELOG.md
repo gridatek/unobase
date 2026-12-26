@@ -29,6 +29,12 @@ The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>)
 
 **New: guests.** Someone plays without an account, with Better Auth's `anonymous` plugin, and keeps their place when they sign up ([guide](docs/auth/plugins.md#guests)).
 
+**New: public channels.** Anyone may listen, with nobody logged in: a live score, a game people watch ([guide](docs/features/realtime.md#public-channels)). Your rule says who may send there.
+
+```ts
+realtime({ publicChannels: ['scores', 'game:*'] });
+```
+
 **What changes for a project:**
 
 | Before | Now |

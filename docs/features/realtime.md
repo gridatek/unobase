@@ -83,9 +83,38 @@ realtime({
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
 
+### Public channels
+
+Anyone may listen to the channels you list, logged in or not: a live score, a game people watch.
+
+```ts
+realtime({
+  publicChannels: ['scores', 'game:*'],
+  // Who plays: they send to the game's channel, and the others see them.
+  authorize: async (channel, ub) => {
+    const players = await ub.db.transaction((sql) => sql`
+      SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+    return players.length > 0;
+  },
+}),
+```
+
+```ts
+// The app, with nobody logged in
+client.channel('scores').on('goal', (goal: Goal) => show(goal));
+```
+
+- **A visitor only listens.** They get what your backend and the players send, and see who is there. What they `send` or `track` is refused: `listen_only` (403), in `channel.onError`.
+- **Someone logged in listens too, and sends if [your rule](#channels) lets them in.** It is asked when they send or `track`, not when they join: thousands may watch, and someone who starts to play is already in the channel. Without a rule, only your backend sends there.
+- **A player your rule refuses later** isn't shown anymore, hears `listen_only`, and keeps listening.
+- **Nothing private:** everyone gets each message, and the user id and state of who is there.
+- **`*` is one part of the name:** `game:*` is `game:42`, not `game:42:team`. `user` can't be listed.
+- **In the other channels,** a visitor hears `unauthorized` (401). Once they log in, or play as a guest, the app's channels are joined again as that user.
+- **The backend logs the list** when it starts: `channels without a login: [scores, game:*]`.
+
 ### Guests
 
-A channel needs someone logged in. To let people play without an account, make them guests, with Better Auth's plugin ([how to](../auth/plugins.md#guests)):
+To play, someone has to be logged in. To let people play without an account, make them guests, with Better Auth's plugin ([how to](../auth/plugins.md#guests)):
 
 ```ts
 await authClient.signIn.anonymous();
@@ -112,7 +141,7 @@ await ub.broadcast(`room:${roomId}`, 'moved', { x, y });
 
 - **`ub.notifyUser`** is `ub.publish` to a user's own channel.
 - **In a transaction, it leaves once the change is saved,** and never if it is undone. A saved message is saved with the change, or not at all.
-- **On every backend instance,** and from anywhere in Node, a timer too: nobody has to be calling.
+- **On every backend instance.** Outside a request and a job (a timer), `ub.broadcast` works as it is, and the others in `ub.db.asSystem`: `await ub.db.asSystem(() => ub.publish('scores', 'goal', { by }))` ([why](../get-started/backend.md#ub-in-node)).
 - **Small, and safe for everyone in the channel.** Usually an id: the app reads the rest with its own `rpc` call, which answers only what it may see. At most 4 KB.
 - **`from` is null:** an app's message always has its user's id there, so none can pretend to be the backend.
 
@@ -247,9 +276,9 @@ Each `on…` returns a function that removes the handler. `Moved` is a type of y
 - **Several parts of an app may ask for the same channel:** each has its own object, and leaves on its own. The channel is joined once.
 - **A lost connection comes back by itself** (after 1 second, then twice as long each time, up to 30), with its channels. What was saved meanwhile arrives, in order; what wasn't saved is missed, and so is what the app sent: `send` said `false`.
 - **To load data and miss nothing,** load it in `onJoined`: what comes after is sent.
-- **`onError`:** refused (`channel_forbidden`, 403) or logged out (`unauthorized`, 401), the app isn't in the channel and won't be by itself, until `client.channel()` is called again or someone logs in. Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), and the errors of your `onMessage`.
+- **`onError`:** refused (`channel_forbidden`, 403) or not logged in (`unauthorized`, 401), the app isn't in the channel and won't be by itself, until `client.channel()` is called again or someone logs in. Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), `listen_only` (403, a [public channel](#public-channels)), and the errors of your `onMessage`.
 - **A handler that throws** stops neither the others nor the connection: its error is in the console.
-- **Logging out closes the connection, logging in opens it again,** for the channels still there. Another user doesn't get what was saved for the one before.
+- **Logging out closes the connection, logging in opens it again,** for the channels still there. Another user doesn't get what was saved for the one before. After a logout, the app is back in its [public channels](#public-channels), as a visitor.
 - **A token** (token mode, external mode) is sent in the first message, never in the address, and each new one as it comes. One about to expire is refreshed first.
 - **The second step:** once passed with Better Auth's client ([`client.authOptions`](../get-started/client.md#logging-in-better-auths-client)), the channels refused for it open.
 - **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `backendUrl` is required there.
@@ -260,7 +289,7 @@ For an app without `@unobase/client`: `GET /api/realtime/socket`, a WebSocket. J
 
 ```
 client → server
-  {"type": "auth", "token": "…"}                                   first; without a token: the cookie does it
+  {"type": "auth", "token": "…"}                                   first; without a token: the cookie does it, or a visitor
   {"type": "join", "channel": "room:42", "position": "…"}          position: when coming back
   {"type": "leave", "channel": "room:42"}
   {"type": "send", "channel": "room:42", "event": "move", "payload": {"x": 3}}
@@ -283,9 +312,10 @@ server → client
 - **`position`:** where the app is in a channel. A saved message has one, and so does `joined`. Given back in the next `join`, what was saved after it comes first, then `joined`. When it is too old or unknown, `joined` has `"resync": true`: load the data again. Its text is the backend's own: keep it, don't read it.
 - **`joined` may come again** without a `position`, with the members at that moment: the backend had lost its database, and missed changes.
 - **Members:** apply `leaves` then `joins`, by `key`. The app that tracked gets its own `presence` message: that is the answer to `track`.
+- **A visitor,** where there are [public channels](#public-channels): `ready` has `"user": null`. `joined` has `"public": true` in such a channel. A visitor may log in later on the same connection, with `auth` and a token.
 - **An app's message** goes to every other connection in the channel, the user's other devices included, or [to your code](#checking-what-the-app-sends-onmessage).
 - **Login:** the session cookie counts from your app's own pages only, as everywhere ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Otherwise the token, in the first message.
-- **Errors** (the connection stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels`, `payload_too_large`, `presence_forbidden`, `rate_limited` (the message is dropped), `internal_error`, and those of your `onMessage`.
+- **Errors** (the connection stays open): `unauthorized` (not logged in, or not yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `listen_only`, `not_joined`, `too_many_channels`, `payload_too_large`, `presence_forbidden`, `rate_limited` (the message is dropped), `internal_error`, and those of your `onMessage`.
 - **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4403` the user's role [requires two-factor](../auth/two-factor.md#requiring-it) and the session hasn't passed it, `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client connects again after anything but `4401` and `4403`.
 - **Checked every 30 seconds:** the session, and each channel's rule. A logout closes the connection at once.
 - **The same, as JSON Schemas,** in the framework's OpenAPI document: `RealtimeClientMessage`, `RealtimeServerMessage`, `RealtimeErrorCode` ([openapi.md](../database/openapi.md#the-fixed-spec-frameworkpackagesopenapispecopenapiyaml)).
@@ -298,7 +328,7 @@ server → client
 | A payload, a member's state | 4 KB |
 | Messages an app sends | 30 a second. Over it, a `send` is dropped; joining, leaving and `track` wait their turn |
 | An app that reads too slowly | Disconnected with 1000 saved messages or 4 MB waiting. It comes back, and gets what was saved at its own pace |
-| Connections of a user | No limit |
+| Connections of a user, or of visitors | No limit |
 
 ## Delivery
 
@@ -346,6 +376,7 @@ The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, w
 | **SQL** | `framework/packages/realtime/test/realtime-sql.it.ts` |
 | **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, an app that stops reading, order with a slow transaction, rollback, retention |
 | **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, `onMessage`, someone removed, rules in SQL and in Node, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
+| **Public channels** | `public-channels.it.ts`: what a visitor gets and doesn't, someone who starts to play, a player refused later, logging in and out |
 | **Guests** | `guests.it.ts`: a game's room, a rule that knows them, signing up, logging in, leaving, the job that deletes them |
 | **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |
 | **In the demo** | `projects/demo/e2e/tests/ui/demo.spec.ts`: the project list updates at once, two users in the lobby |

@@ -229,6 +229,54 @@ test('a channel the backend failed to open (its database was away): asked again'
   assert.deepEqual([channel.joined, errors.length, Socket.all.length], [true, 1, 1]);
 });
 
+test('nobody logged in: the public channels, and the others after a login; after a logout, the public ones again', async () => {
+  let user: string | null = null;
+  Socket.answer = (socket, { type, token, channel, ref }) => {
+    if (type === 'auth') {
+      user = token ?? null;
+      socket.say({ type: 'ready', user: user && { id: user }, connection: '1' });
+    }
+    if (type !== 'join') return;
+    const isPublic = channel === 'scores';
+    if (user || isPublic) socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref, ...(isPublic && { public: true }) });
+    else socket.say({ type: 'error', code: 'unauthorized', message: 'Log in', channel, ref });
+  };
+  const app = connect({ auth: 'token' });
+  const [scores, room] = [app.channel('scores'), app.channel('room:42')];
+  const errors: string[] = [];
+  for (const channel of [scores, room]) channel.onError(({ status, code }) => errors.push(`${channel.name} ${status} ${code}`));
+  await settle();
+  assert.deepEqual([scores.joined, room.joined, errors.splice(0)], [true, false, ['room:42 401 unauthorized']]);
+
+  app.token = 'ada';
+  await settle();
+  assert.deepEqual([scores.joined, room.joined, errors], [true, true, []]);
+
+  app.token = null;
+  await settle();
+  assert.deepEqual([scores.joined, room.joined, errors.splice(0)], [true, false, ['room:42 401 unauthorized']]);
+  assert.equal(Socket.all.length, 3);
+
+  // Without a public channel, there is nothing to come back for.
+  scores.leave();
+  app.token = 'ada';
+  await settle();
+  app.token = null;
+  await settle();
+  assert.deepEqual([Socket.all.length, room.joined, errors], [4, false, []]);
+});
+
+test('a channel where the app only listens: told, and still in it', async () => {
+  const channel = connect({ auth: 'cookie' }).channel('scores');
+  const errors: unknown[] = [];
+  channel.onError(({ status, code }) => errors.push([status, code]));
+  await settle();
+  channel.send('goal');
+  Socket.all[0]!.say({ type: 'error', code: 'listen_only', message: 'You only listen in this channel', channel: 'scores' });
+  await settle();
+  assert.deepEqual([errors, channel.joined], [[[403, 'listen_only']], true]);
+});
+
 test('two parts of an app that show themselves in the same channel: the last state, then the other one', async () => {
   const client = connect({ auth: 'token', token: 'token' });
   const [a, b] = [client.channel('room:42'), client.channel('room:42')];

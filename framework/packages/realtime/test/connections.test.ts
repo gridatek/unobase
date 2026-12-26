@@ -88,6 +88,26 @@ test('a round of checks at a time, when one lasts longer than the time between t
   }
 });
 
+test('no login in time: closed, but a visitor of the public channels', async () => {
+  const rules = { forVisitors: true } as ChannelRules;
+  const connections = new Connections(NO_DB, { session: async () => null }, CONFIG, rules, NO_MESSAGES, { authMs: 100 });
+  const server = createServer().listen(0);
+  connections.attach(server);
+  await once(server, 'listening');
+  const url = `ws://localhost:${(server.address() as AddressInfo).port}/api/realtime/socket`;
+  const [silent, visitor] = [new WebSocket(url), new WebSocket(url)];
+  try {
+    visitor.on('open', () => visitor.send(JSON.stringify({ type: 'auth' })));
+    const [code] = await once(silent, 'close');
+    await wait(100);
+    assert.deepEqual([code, visitor.readyState], [4401, WebSocket.OPEN]);
+  } finally {
+    visitor.terminate();
+    await connections.stop();
+    server.close();
+  }
+});
+
 test("an app that doesn't answer (a phone asleep) doesn't hold up the backend's stop", { timeout: 10_000 }, async () => {
   const connections = new Connections(NO_DB, { session: async () => FOUND }, CONFIG, NO_RULES, NO_MESSAGES);
   const server = createServer().listen(0);

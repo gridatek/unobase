@@ -74,14 +74,26 @@ type Relay =
 /** Below PostgreSQL's 8000 bytes, with room for the rest of the relay. */
 const MAX_RELAY_BYTES = 7000;
 
+/** A channel a connection is in. */
+interface JoinedChannel {
+  /** The name the client used. */
+  readonly name: string;
+  /** Its part of the saved messages. */
+  readonly saved: Subscriber;
+  /** The project's rule let the user in: they may send, and be shown. In a public channel, the others only listen. */
+  allowed: boolean;
+}
+
 class Connection {
   readonly id = randomUUID();
   /** Who is calling, as of the session's last check. */
   caller: RequestState = callerState(null);
+  /** Said that nobody is logged in, where there are public channels. */
+  visitor = false;
   token: string | null = null;
   tokenHash: string | null = null;
-  /** Stored channel name → the name the client used, and its part of the saved messages. */
-  readonly channels = new Map<string, { name: string; saved: Subscriber }>();
+  /** By their stored names. */
+  readonly channels = new Map<string, JoinedChannel>();
   /** Stored channel name → presence state, for the channels it tracked. */
   readonly tracked = new Map<string, unknown>();
   lastSeen = Date.now();
@@ -258,7 +270,7 @@ export class Connections {
         bearer(request) ?? (cookieCounts(origin, host, this.#config) ? cookie(request, this.#config.auth.cookieName) : null);
       if (token && (await this.#login(connection, token))) return;
       setTimeout(() => {
-        if (!connection.user) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
+        if (!connection.user && !connection.visitor) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
       }, this.#authMs).unref();
     }).catch((e: unknown) => {
       // The session couldn't be read (the database doesn't answer): the client connects again.
@@ -354,6 +366,11 @@ export class Connections {
         reply({ type: 'authenticated' });
         return;
       }
+      if (token === undefined && this.#rules.forVisitors) {
+        connection.visitor = true;
+        reply({ type: 'ready', user: null, connection: connection.id });
+        return;
+      }
       if (typeof token !== 'string' || !(await this.#login(connection, token))) {
         error('unauthorized', 'Not logged in');
         connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
@@ -361,7 +378,7 @@ export class Connections {
       return;
     }
     const user = connection.user;
-    if (!user) {
+    if (!user && !connection.visitor) {
       error('unauthorized', 'Not logged in: send {"type": "auth", "token": …} first');
       return;
     }
@@ -372,7 +389,12 @@ export class Connections {
       else error('invalid_message', `Unknown message type: ${String(type).slice(0, 50)}`);
       return;
     }
-    const stored = storedChannel(name, user.id);
+    const isPublic = this.#rules.isPublic(name);
+    if (!user && !isPublic) {
+      error('unauthorized', 'Log in to use this channel');
+      return;
+    }
+    const stored = user ? storedChannel(name, user.id) : name;
     switch (type) {
       case 'join': {
         let place: { position?: string; resync?: true } = {};
@@ -381,8 +403,8 @@ export class Connections {
             error('too_many_channels', `At most ${MAX_CHANNELS} channels per connection`);
             return;
           }
-          if (!(await this.#isLoggedIn(connection))) return;
-          if (!(await this.#rules.mayUse(connection.caller, name))) {
+          if (user && !(await this.#isLoggedIn(connection))) return;
+          if (!isPublic && !(await this.#rules.mayUse(connection.caller, name))) {
             error('channel_forbidden', 'Not allowed to join this channel');
             return;
           }
@@ -394,7 +416,7 @@ export class Connections {
             drained: () => connection.drained(),
             close: () => connection.close(CLOSE_ERROR, 'Come back from the last position'),
           };
-          connection.channels.set(stored, { name, saved });
+          connection.channels.set(stored, { name, saved, allowed: !isPublic });
           let set = this.#byChannel.get(stored);
           if (!set) this.#byChannel.set(stored, (set = new Set()));
           set.add(connection);
@@ -410,7 +432,7 @@ export class Connections {
         // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
         const presence = (await this.#members([stored])).get(stored) ?? [];
         if (!connection.channels.has(stored)) return; // refused meanwhile, by a check
-        reply({ type: 'joined', channel: name, presence, ...place });
+        reply({ type: 'joined', channel: name, presence, ...(isPublic && { public: true }), ...place });
         return;
       }
       case 'leave': {
@@ -421,6 +443,10 @@ export class Connections {
       case 'send': {
         if (!connection.channels.has(stored)) {
           error('not_joined', 'Join the channel before sending to it');
+          return;
+        }
+        if (!user || !(await this.#isAllowed(connection, stored))) {
+          error('listen_only', 'You only listen in this channel');
           return;
         }
         const event = message['event'];
@@ -455,6 +481,10 @@ export class Connections {
           error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`);
           return;
         }
+        if (!user || !(await this.#isAllowed(connection, stored))) {
+          error('listen_only', 'You only listen in this channel');
+          return;
+        }
         if (!(await this.#isLoggedIn(connection))) return;
         // The project's rule may replace what the app says with checked facts, or refuse it.
         const checked = await this.#rules.presenceState(connection.caller, name, sent);
@@ -471,8 +501,8 @@ export class Connections {
           INSERT INTO ub.presence (channel, connection_id, user_id, state)
           VALUES (${stored}, ${connection.id}, ${user.id}, CAST(${JSON.stringify(state)} AS text)::jsonb)
           ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()`;
-        if (!this.#connections.has(connection) || !connection.channels.has(stored)) {
-          // Left or closed while writing: remove what was just written.
+        if (!this.#connections.has(connection) || !connection.channels.get(stored)?.allowed) {
+          // Left, closed or refused while writing: remove what was just written.
           await this.#db
             .sql`DELETE FROM ub.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
           return;
@@ -488,6 +518,15 @@ export class Connections {
       default:
         error('invalid_message', `Unknown message type: ${String(type).slice(0, 50)}`);
     }
+  }
+
+  /** May send, and be shown. In a public channel, the rule is asked when someone first does: many only listen. */
+  async #isAllowed(connection: Connection, stored: string): Promise<boolean> {
+    const channel = connection.channels.get(stored)!;
+    if (!channel.allowed && (await this.#isLoggedIn(connection))) {
+      channel.allowed = await this.#rules.mayUse(connection.caller, channel.name);
+    }
+    return channel.allowed;
   }
 
   /** To this instance's connections in the channel, except the sender. */
@@ -660,10 +699,17 @@ export class Connections {
     try {
       if (!(await this.#isLoggedIn(connection))) return;
       for (const stored of channels) {
-        const channel = connection.channels.get(stored)?.name;
-        if (channel === undefined || (await this.#rules.mayUse(connection.caller, channel))) continue;
-        this.#leave(connection, stored);
-        connection.send({ type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel });
+        const joined = connection.channels.get(stored);
+        if (!joined?.allowed || (await this.#rules.mayUse(connection.caller, joined.name))) continue;
+        const channel = joined.name;
+        if (this.#rules.isPublic(channel)) {
+          joined.allowed = false;
+          this.#untrack(connection, stored);
+          connection.send({ type: 'error', code: 'listen_only', message: 'From now on, you only listen in this channel', channel });
+        } else {
+          this.#leave(connection, stored);
+          connection.send({ type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel });
+        }
       }
     } catch (e) {
       logError('realtime socket check', e);
