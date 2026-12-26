@@ -27,6 +27,7 @@ before(async () => {
     CREATE TABLE public.events (id bigint PRIMARY KEY, at timestamptz NOT NULL, day date, price numeric NOT NULL, mood public.mood, data jsonb);
     CREATE VIEW public.totals AS SELECT day, sum(price) AS price FROM public.events GROUP BY day;
     CREATE FUNCTION fn.list_events(since date DEFAULT NULL) RETURNS SETOF public.events LANGUAGE sql AS $$ SELECT * FROM public.events $$;
+    CREATE FUNCTION fn.clear_events() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.events $$;
     CREATE FUNCTION fn.summarize(event_id bigint) RETURNS public.summary LANGUAGE sql AS $$ SELECT 'a', 1.5 $$`);
   // Inside the repository's node_modules, for the client's types.
   root = mkdtempSync(join(tmpdir(), 'unobase-types-'));
@@ -62,7 +63,7 @@ function types(...args: string[]): { code: number | null; output: string } {
   return { code: run.status, output: run.stdout + run.stderr };
 }
 
-/** The errors of `code`, a file of an app that has the generated types next to it and @unobase/client. */
+/** The errors of `code`, a file of an app or of its backend, with the generated types next to it. */
 function errors(code: string): string[] {
   const app = join(root, 'shared', 'app.ts');
   writeFileSync(app, code);
@@ -73,9 +74,14 @@ function errors(code: string): string[] {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-    types: [],
-    paths: { '@unobase/client': [join(REPOSITORY, 'framework/packages/client/src/index.ts')] },
+    lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
+    types: ['node'],
+    typeRoots: [join(REPOSITORY, 'node_modules/@types')],
+    skipLibCheck: true,
+    paths: {
+      '@unobase/client': [join(REPOSITORY, 'framework/packages/client/src/index.ts')],
+      '@unobase/core': [join(REPOSITORY, 'framework/packages/core/src/index.ts')],
+    },
   });
   return ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
 }
@@ -110,6 +116,31 @@ export const details: EventDetails = await client.get<EventDetails>('/api/events
   );
   for (const wrong of [`client.rpc('nothing')`, `client.rpc('summarize')`, `client.rpc('summarize', { event_id: 'a' })`]) {
     assert.equal(errors(`import { createClient } from '@unobase/client';\nimport type { Database } from './types.ts';\nconst client = createClient<Database>();\nvoid ${wrong};`).length, 1, wrong);
+  }
+});
+
+test('declared once, they type ub.db.fn: the names, the arguments and the results', () => {
+  const backend = `
+import type { Unobase } from '@unobase/core';
+import type { CompositeTypes, Database, Tables } from './types.ts';
+declare module '@unobase/core' {
+  interface ProjectTypes {
+    database: Database;
+  }
+}
+declare const ub: Unobase;`;
+  assert.deepEqual(
+    errors(`${backend}
+export const events: Tables<'events'>[] = await ub.db.fn.list_events();
+export const some = await ub.db.fn.list_events({ since: '2026-12-18' });
+export const at: string = some[0]!.at;
+export const day: string | null = some[0]!.day;
+export const nothing: undefined = await ub.db.fn.clear_events();
+export const summary: CompositeTypes<'summary'> = await ub.db.fn.summarize({ event_id: 1 });`),
+    [],
+  );
+  for (const wrong of ['ub.db.fn.nothing()', 'ub.db.fn.summarize()', `ub.db.fn.summarize({ event_id: 'a' })`, 'ub.db.fn.clear_events({ all: true })']) {
+    assert.equal(errors(`${backend}\nvoid ${wrong};`).length, 1, wrong);
   }
 });
 

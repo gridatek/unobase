@@ -1,15 +1,18 @@
 /**
  * The calls of the SQL functions (docs/get-started/backend.md, "Endpoints"): how their arguments are read and refused,
- * what comes back, how long they may run. A real server, on PostgreSQL migrated by Flyway. Needs Docker.
+ * what comes back, how long they may run; and `ub.db.fn`, the same calls from Node. A real server, on PostgreSQL migrated by
+ * Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, type RunningServer, start, startDatabase, type StartOptions } from '@unobase/testing';
 
 let db: Database;
 let server: RunningServer;
+/** `ub.db.fn.<name>(args)`. Its types are tested with those of a database (framework/packages/cli/test/types.it.ts). */
+const fromNode = (name: string, args?: object, at = server): Promise<unknown> => at.db.fn[name](args);
 /** What the backend wrote in its log while it started, before any call. */
 let startup: string[];
 
@@ -74,6 +77,10 @@ before(async () => {
       BEGIN INSERT INTO public.visits VALUES (seconds); PERFORM pg_sleep(seconds); RETURN seconds; END $$;
     COMMENT ON FUNCTION fn.slow(integer) IS '@public';
 
+    CREATE FUNCTION fn.caller() RETURNS jsonb STABLE LANGUAGE sql
+      AS $$ SELECT jsonb_build_object('id', ub.user_id(), 'role', current_setting('role')) $$;
+    CREATE FUNCTION fn.visit(n integer) RETURNS void LANGUAGE sql SECURITY DEFINER AS $$ INSERT INTO public.visits VALUES (n) $$;
+
     CREATE FUNCTION fn.hint_indented() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.hint_indented() IS E'Reads.\\n @method get';
     CREATE FUNCTION fn.hint_alone() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
@@ -85,10 +92,29 @@ before(async () => {
     CREATE FUNCTION fn.hint_word() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.hint_word() IS 'Its @method is POST: in a sentence.';`);
   startup = await logged(async () => {
-    server = await start({ env: db.env() });
+    server = await start({ env: db.env(), publicRoutes: ['/api/open/:name'], configure: nodeRoutes });
   });
   token = await signup(server);
 });
+
+/** `/api/node/<name>` and, for visitors, `/api/open/<name>`: routes that call the function with `ub.db.fn`. */
+const nodeRoutes: StartOptions['configure'] = (app, ub) => {
+  for (const path of ['node', 'open']) {
+    app.post(`/api/${path}/:name`, async (c) => c.json((await fromNode(c.req.param('name'), await c.req.json())) ?? null));
+  }
+  app.post('/api/visits', async (c) => {
+    const { fail } = await c.req.json<{ fail: boolean }>();
+    const seen = await ub.db.transaction(async (sql) => {
+      await fromNode('visit', { n: 1 });
+      // Refused: undoes only itself.
+      await fromNode('visit', { n: 'two' }).catch(() => {});
+      const [row] = await sql`SELECT count(*)::int AS n FROM ub.seen_visits()`;
+      if (fail) throw new Error('undone');
+      return row!.n;
+    });
+    return c.json(seen);
+  });
+};
 
 after(async () => {
   await server?.close();
@@ -106,8 +132,10 @@ async function signup(at: RunningServer): Promise<string> {
   return response.headers.get('set-auth-token')!;
 }
 
-const request = (path: string, init: RequestInit = {}, at = server) =>
-  fetch(`http://localhost:${at.port}/api/rpc/${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
+const request = (path: string, init: RequestInit = {}, at = server) => send(`/api/rpc/${path}`, init, at);
+
+const send = (path: string, init: RequestInit = {}, at = server) =>
+  fetch(`http://localhost:${at.port}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
 
 /** The status and JSON answer of a call; `body` as it is when it's a text. */
 async function call(name: string, body: unknown = {}, at = server): Promise<[status: number, body: any]> {
@@ -301,6 +329,104 @@ describe('how long a function may run', () => {
       assert.deepEqual(await call('box', { width: 2, height: 2 }, small), [200, 4]);
     } finally {
       await small.close();
+    }
+  });
+});
+
+describe('ub.db.fn: the same functions, from Node', () => {
+  /** The status and JSON answer of a route of the project's. */
+  const route = async (path: string, body: unknown = {}, init: RequestInit = {}): Promise<[status: number, body: any]> => {
+    const response = await send(path, { method: 'POST', body: JSON.stringify(body), ...init });
+    return [response.status, await response.json()];
+  };
+  const visits = async () => (await db.owner`SELECT n FROM public.visits`).map(({ n }) => n);
+
+  test('the results of /api/rpc, and its refusals', async () => {
+    const sale = { product: { name: 'Tea', price: 4.5 }, quantity: 2, day: '2026-12-26' };
+    for (const [name, args, status] of [
+      ['shades', {}, 200],
+      ['ratios', {}, 200],
+      ['codes', { country: 'FR', countries: ['FR', 'DE'], flags: '1011', masks: ['1011', '0001'] }, 200],
+      ['sold', { sale }, 200],
+      ['sales', { sales: [sale, sale] }, 200],
+      ['documents', { items: [{ a: 1 }, [1, 2], 'text', null] }, 200],
+      ['typed', { name: 'Tea', n: 2, price: 1.5, ok: false, day: '2026-12-26', tags: ['a', 'b'], meta: { a: [1] } }, 200],
+      ['nulls', { tags: null }, 200],
+      ['nulls', {}, 200],
+      // Its @method is GET: that is for /api/rpc, whose answer isn't compared.
+      ['search', { category: 'tea' }, 200],
+      ['box', { width: 2 }, 400],
+      ['box', { width: 2, height: 3, depth: 4 }, 400],
+      ['box', { width: 2, height: true }, 400],
+      ['parse', { input: 'soon' }, 400],
+      ['typed', { day: 'soon' }, 400],
+      ['order_of', { id: 7 }, 404],
+    ] as const) {
+      const answer = await route(`/api/node/${name}`, args);
+      const reads = name === 'search' || name === 'order_of';
+      const same = reads ? await (await request(`${name}?${new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)]))}`)).json() : (await call(name, args))[1];
+      assert.deepEqual(answer, [status, same], `${name} ${JSON.stringify(args)}`);
+    }
+  });
+
+  test('nothing for a void function; an argument left out when it is undefined; a Date is its text', async () => {
+    await server.db.asSystem(async () => {
+      assert.equal(await fromNode('visit', { n: 3 }), undefined);
+      assert.equal(await fromNode('search', { category: undefined }), 'all');
+      assert.equal(await fromNode('search'), 'all');
+      assert.equal(await fromNode('search', { category: new Date(0) }), '1970-01-01T00:00:00.000Z');
+    });
+    assert.deepEqual(await visits(), [3]);
+    await db.owner`DELETE FROM public.visits`;
+  });
+
+  test('as the caller: the user, or a visitor, whom the route let in; the application in asSystem', async () => {
+    const [, user] = await route('/api/node/caller');
+    assert.match(user.id, /^[0-9a-f-]{36}$/);
+    assert.equal(user.role, 'ub_caller');
+    // Without @public: that is for /api/rpc.
+    assert.equal((await request('caller', { method: 'POST', body: '{}', headers: { Authorization: '' } })).status, 401);
+    assert.deepEqual(await route('/api/open/caller', {}, { headers: { Authorization: '' } }), [200, { id: null, role: 'ub_caller' }]);
+    assert.deepEqual(await server.db.asSystem(() => fromNode('caller')), { id: null, role: 'none' });
+    await assert.rejects(fromNode('caller'), /ub\.db\.fn\.caller\(\) .*nobody is calling.*ub\.db\.asSystem/);
+  });
+
+  test('in a transaction: part of it, kept with the change or not at all', async () => {
+    await db.owner`CREATE FUNCTION ub.seen_visits() RETURNS SETOF public.visits LANGUAGE sql SECURITY DEFINER AS 'SELECT * FROM public.visits'`;
+    await db.owner`GRANT EXECUTE ON FUNCTION ub.seen_visits() TO ub_caller`;
+    const lines = await logged(async () => assert.equal((await route('/api/visits', { fail: true }))[0], 500));
+    assert.match(lines.join('\n'), /undone/);
+    assert.deepEqual(await visits(), []);
+    assert.deepEqual(await route('/api/visits'), [200, 1]);
+    assert.deepEqual(await visits(), [1]);
+    await db.owner`DELETE FROM public.visits`;
+  });
+
+  test('a function added while the backend runs (dev mode): there, in a transaction too', async () => {
+    const dev = await start({ settings: db.env(), env: { UB_DEV_MODE: 'true' } });
+    try {
+      await db.owner`CREATE FUNCTION fn.added() RETURNS integer LANGUAGE sql AS 'SELECT 42'`;
+      // As a migration does: its row in the history.
+      await db.owner`UPDATE public.flyway_schema_history SET installed_on = now()`;
+      await sleep(1100);
+      assert.equal(await dev.db.asUser(null, () => fromNode('added', {}, dev)), 42);
+    } finally {
+      await dev.close();
+    }
+  });
+
+  test("a function that isn't there: a mistake of the code, a 500 whose log names it", async () => {
+    const lines = await logged(async () => assert.equal((await route('/api/node/nothing'))[0], 500));
+    assert.match(lines.join('\n'), /ub\.db\.fn\.nothing\(\): there is no fn\.nothing/);
+  });
+
+  test('without the rpc feature: which one it needs', async () => {
+    const { 'auth.secret': _secret, ...env } = db.env();
+    const without = await start({ env, features: [] });
+    try {
+      await assert.rejects(fromNode('caller', {}, without), /ub\.db\.fn\.caller\(\) needs the rpc feature/);
+    } finally {
+      await without.close();
     }
   });
 });

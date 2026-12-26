@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 
 import type { UnobaseConfig } from './config.ts';
+import { databaseFunctions, type DatabaseFunctions } from './database-functions.ts';
 import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
 import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
@@ -58,6 +59,11 @@ export interface Db {
    * ({@link AsUserOptions}). For the request's caller: {@link transaction}, which knows them.
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
+  /**
+   * The project's SQL functions, those of `fn`, with their arguments by name: `ub.db.fn.create_project({ project_name })`.
+   * As the caller, or part of the open transaction, whoever's it is. The rpc feature's. (docs/get-started/backend.md)
+   */
+  readonly fn: DatabaseFunctions;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
   asSystem<T>(work: (sql: TransactionSql) => Promise<T>, options?: Pick<AsUserOptions, 'signal' | 'timeoutSeconds' | 'name'>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
@@ -66,6 +72,8 @@ export interface Db {
 
 /** The database of a pool, and what the functions of `ub` run in. */
 export interface PoolDb extends Db {
+  /** Given by the rpc feature, which knows them. */
+  fn: DatabaseFunctions;
   /**
    * Part of the open transaction, whoever's it is; else {@link Db.transaction}. `asks`: who, for its error. Null: it
    * doesn't matter who is calling, nor whether anyone is; one query, straight on the pool.
@@ -232,6 +240,7 @@ export function dbFor(sql: Sql): PoolDb {
   return {
     sql,
     transaction: (work) => asCaller('ub.db.transaction()', work),
+    fn: databaseFunctions((name) => Promise.reject(new Error(`Unobase: ub.db.fn.${name}() needs the rpc feature: add rpc() to the features`))),
     joined: (asks, work) => {
       const open = current.getStore();
       if (open && open.state !== 'done') return transaction(open.caller, work, {});

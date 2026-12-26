@@ -15,7 +15,7 @@ const ub = await mountUnobase(app, { features: [auth(), rpc()] });
 app.use(express.json());
 const orders = express.Router();
 orders.get('/', roleGuard('admin'), async (_req, res) => {
-  const rows = await ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+  const rows = await ub.db.fn.all_orders();
   res.json(rows);
 });
 app.use('/orders', orders);

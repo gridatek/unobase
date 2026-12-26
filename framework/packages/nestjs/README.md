@@ -23,7 +23,7 @@ class OrdersService {
   constructor(private readonly ub: Unobase) {}
 
   list() {
-    return this.ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+    return this.ub.db.fn.all_orders();
   }
 }
 

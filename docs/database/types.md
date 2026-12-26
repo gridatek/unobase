@@ -25,9 +25,10 @@ const client = createClient<Database>();
 const projects: Tables<'projects'>[] = await client.rpc('list_my_projects');
 projects[0].created_at; // '2026-12-18T14:32:40.038123+00:00'
 
-// The backend: its own queries, typed with the same rows.
+// The backend: the same functions, once it has the types (backend.md), and its own queries, typed with the same rows.
 import type { Tables } from '../../shared/types.ts';
 
+const project = await ub.db.fn.create_project({ project_name: 'Website' });
 const [row] = await ub.db.transaction(
   (sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`,
 );
@@ -39,7 +40,7 @@ const [row] = await ub.db.transaction(
 | An enum, `public.order_status` | `Enums<'order_status'>`; its values, in a list: `Constants.public.Enums.order_status` |
 | A composite type, `public.profile` | `CompositeTypes<'profile'>` |
 | One of another schema, `reports.totals` | `Tables<{ schema: 'reports' }, 'totals'>` |
-| A SQL function, `fn.create_project` | `client.rpc('create_project', { project_name })` |
+| A SQL function, `fn.create_project` | `client.rpc('create_project', { project_name })`; in the backend, `ub.db.fn.create_project({ project_name })`, once [it has the types](../get-started/backend.md#your-sql-functions-ubdbfn) |
 
 A shorter name for your app is a line of TypeScript: `export type Project = Tables<'projects'>;`.
 
@@ -87,6 +88,6 @@ What a value is in your code: the same in the backend (`db.transaction`, `db.asU
 - **Dates are the text PostgreSQL writes in JSON.** Make of it what your app uses: `new Date(project.created_at)`, `Temporal.Instant.from(…)`, or a library's own. Angular's `date` pipe takes it as it is.
 - **As parameters:** a text PostgreSQL reads, the one a query gave for example (`WHERE created_at > ${since}`), or a `Date`.
 - **Microseconds are kept** in the text; a `Date` has milliseconds.
-- **`bigint` is a `number`:** exact up to 2^53 (9,007,199,254,740,991), which counts (`count(*)`) and ids never reach. Past it, a query of the backend fails (`… is past 2^53: a number can't hold it exactly. Cast it to text in SQL`) instead of giving a wrong number.
+- **`bigint` is a `number`:** exact up to 2^53 (9,007,199,254,740,991), which counts (`count(*)`) and ids never reach. Past it, a query of the backend fails (`… is past 2^53: a number can't hold it exactly. Cast it to text in SQL`) instead of giving a wrong number. A function's result is JSON, in `client.rpc` and `ub.db.fn`: there, cast it to `text` yourself.
 - **`numeric` is a `number`,** exact to about 15 digits. For more, or to calculate with a decimal library, cast it to `text` in SQL.
 - **Better Auth** (the auth feature) has its own pool, with postgres.js' own types (`Date`), which it expects: up to `db.pool-size` connections too, opened when used. So a backend with the auth feature can hold up to **twice `db.pool-size`** connections, and two: [how many to plan](../deploy/README.md#under-load).

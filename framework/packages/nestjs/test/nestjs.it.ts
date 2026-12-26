@@ -72,7 +72,7 @@ class ProjectController {
   }
 
   taken() {
-    return this.ub.db.transaction((sql) => sql`SELECT fn.taken()`);
+    return this.ub.db.fn.taken();
   }
 
   admin() {

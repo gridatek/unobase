@@ -145,7 +145,8 @@ export class FunctionRegistry {
   }
 
   async #load(): Promise<Map<string, RpcFunction>> {
-    const { rows, types } = await this.#db.asSystem(async (sql) => ({
+    // Its own transaction: `ub.db.fn` may ask inside one of the caller's, where `asSystem` is refused.
+    const { rows, types } = await this.#db.sql.begin(async (sql) => ({
       rows: await sql.unsafe<CatalogRow[]>(QUERY),
       types: typesOf(await sql.unsafe<TypeRow[]>(TYPES)),
     }));

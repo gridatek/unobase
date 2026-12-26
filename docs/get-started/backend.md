@@ -304,6 +304,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([realtime](../features/realtime.md#sending-from-the-backend)) |
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
+| `fn.create_project('Website')`, a function of yours | `ub.db.fn.create_project({ project_name: 'Website' })` ([below](#your-sql-functions-ubdbfn)) |
 
 ```ts
 app.post('/api/orders', async (c) => {
@@ -322,6 +323,34 @@ app.post('/api/orders', async (c) => {
 - **Schedules and roles are the application's:** those four functions run as it, whoever is calling. In a route, check first: `ub.hasRoleOrThrow('admin')`.
 - **Outside a request and a job** (a script, the startup), nobody is calling, and `ub` says so instead of guessing. Say that the application does it: `await ub.db.asSystem(() => ub.sendEmail(…))`. `ub.broadcast` and `ub.recheckChannel` work anywhere.
 - **A callback that a library keeps for later** (an event of a connection your requests share) isn't in your request either: read `ub.getCurrentUser()` before.
+
+### Your SQL functions: `ub.db.fn`
+
+Your backend calls the functions of `fn` straight in the database, without HTTP, with the arguments and the results `client.rpc` has in your app:
+
+```ts
+const project = await ub.db.fn.create_project({ project_name: 'Website' });
+project.created_at; // '2026-12-26T09:12:40.038123+00:00'
+```
+
+For its types, give the ones `unobase types` writes ([types.md](../database/types.md)), once, in `main.ts` for example:
+
+```ts
+import type { Database } from '../../shared/types.ts';
+
+declare module '@unobase/core' {
+  interface ProjectTypes {
+    database: Database;
+  }
+}
+```
+
+Your type check then finds an unknown function, a missing argument or a wrong one, wherever there is a `ub`: routes, services, jobs, realtime, in every framework. Without these lines, `ub.db.fn` takes any name, and nothing is checked before it runs.
+
+- **As the caller,** like `ub.db.transaction`, and part of it when called inside. In `ub.db.asSystem`, as the application.
+- **Your route decides who may call it.** `@public`, `@method` and `@max-body-size-kb` are for `/api/rpc`: on a route of [`publicRoutes`](#your-routes-publicroutes), a visitor reaches a function without `@public` too.
+- **Its errors are those of `/api/rpc`:** a wrong argument is a 400, and what the function raises keeps [its status](#sql-errors). A function that doesn't exist is a mistake in your code: a 500, and the log names it.
+- **It needs the `rpc()` feature,** and calls the functions `/api/rpc` exposes. For any other SQL, write the query.
 
 ### Typed queries: `types`
 
@@ -404,7 +433,7 @@ app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
 const orders = new Hono();
 orders.get('/', roleGuard('admin'), async c => {
-  const rows = await ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+  const rows = await ub.db.fn.all_orders();
   return c.json(rows);
 });
 app.route('/orders', orders);
@@ -423,7 +452,7 @@ const ub = await mountUnobase(app, { features: [auth(), rpc()] });
 app.use(express.json());
 const orders = express.Router();
 orders.get('/', roleGuard('admin'), async (_req, res) => {
-  const rows = await ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+  const rows = await ub.db.fn.all_orders();
   res.json(rows);
 });
 app.use('/orders', orders);
@@ -455,14 +484,12 @@ const { ub } = app;
 app.setErrorHandler(unobaseErrorHandler(ub));
 app.setNotFoundHandler(unobaseNotFoundHandler());
 await app.register(async orders => {
-  orders.get('/', { preHandler: roleGuard('admin') }, () =>
-    ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`),
-  );
+  orders.get('/', { preHandler: roleGuard('admin') }, () => ub.db.fn.all_orders());
 }, { prefix: '/orders' });
 await app.listen({ port: ub.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. `ub` knows who is calling in each request ([`ub` in Node](#ub-in-node)), and each `ub.db.transaction` runs as them, a visitor in a route of `publicRoutes` ([custom endpoints](#custom-endpoints)). Keep related statements in one callback for atomicity. A service can take `ub: Unobase`, from `@unobase/core`, without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. `ub` knows who is calling in each request ([`ub` in Node](#ub-in-node)), and each `ub.db.fn` and `ub.db.transaction` runs as them, a visitor in a route of `publicRoutes` ([custom endpoints](#custom-endpoints)). Keep related statements in one callback for atomicity. A service can take `ub: Unobase`, from `@unobase/core`, without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
@@ -527,7 +554,7 @@ class OrdersService {
   constructor(private readonly ub: Unobase) {}
 
   list() {
-    return this.ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+    return this.ub.db.fn.all_orders();
   }
 }
 
