@@ -71,6 +71,18 @@ export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.e
   }
 }
 
+/**
+ * A deployment's settings: none still with an address of `unobase init`'s or of the documentation (example.com is nobody's:
+ * RFC 2606). A CliError naming each; `keys`: only these.
+ */
+export function checkAddresses(settings: Record<string, string>, place: string, keys = Object.keys(settings)): void {
+  const examples = keys.filter((key) => !key.startsWith('email.templates.') && /\bexample\.(com|org|net)\b/i.test(settings[key] ?? ''));
+  if (examples.length === 0) return;
+  throw new CliError(
+    `${place}: still an example's address, write yours:\n${examples.map((key) => `  ${key}: ${settings[key]}`).join('\n')}`,
+  );
+}
+
 /** The port of a local URL (`http://localhost:10303` → 10303), or undefined. */
 export function urlPort(url: string | undefined): number | undefined {
   if (!url) return undefined;

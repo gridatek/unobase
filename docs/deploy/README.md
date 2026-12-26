@@ -1,6 +1,6 @@
 # Deployment
 
-> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend and a PostgreSQL database, and each goes where you like. The framework and the examples ship no Dockerfile: locally the apps run on the machine and only the services in Docker; an image for your backend is yours to write (the [Oracle Cloud guide](backend-oracle-cloud.md) builds one). This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
+> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend and a PostgreSQL database, and each goes where you like. The framework and the examples ship no Dockerfile: locally the apps run on the machine and only the services in Docker; an image for your backend is yours to write, from the [Oracle Cloud guide's](backend-oracle-cloud.md#3-the-image) for example. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
 
 See also: [configuration.md](../get-started/configuration.md) · [client.md](../get-started/client.md) · [authentication.md](../auth/authentication.md) · [realtime.md](../features/realtime.md) · [migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)
 
@@ -9,24 +9,24 @@ See also: [configuration.md](../get-started/configuration.md) · [client.md](../
 One cheap stack, each piece on its own service:
 
 ```text
-browser ──> https://app.example.com   Cloudflare: the frontend's static files
-        └─> https://api.example.com   Cloudflare Tunnel ──> Oracle Cloud VM: the backend's image
-                                                               ├──> hosted PostgreSQL (Neon, …)
-                                                               ├──> Cloudflare R2: files (public ones at https://files.example.com)
-                                                               └──> email provider over SMTP (Brevo, …)
+browser ──> https://app.example.com       Cloudflare Worker: the frontend's static files
+            https://app.example.com/api   the same Worker ──> Cloudflare Tunnel ──> Oracle Cloud VM: the backend's image
+                                                                                       ├──> hosted PostgreSQL (Neon, …)
+                                                                                       ├──> Cloudflare R2: files (public ones at https://files.example.com)
+                                                                                       └──> email provider over SMTP (Brevo, …)
 ```
 
 | Guide | Covers |
 |---|---|
-| [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups |
-| [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, Docker, HTTPS with a Cloudflare Tunnel, the settings, files on R2, building and restarting from GitHub Actions |
-| [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker, `config.json`, the custom domain, deploying from GitHub Actions |
+| [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups and restoring one |
+| [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, HTTPS with a Cloudflare Tunnel, the Dockerfile, the settings, files on R2, building and restarting from GitHub Actions |
+| [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker that forwards `/api` to the backend, `config.json`, the custom domain, deploying from GitHub Actions |
 | [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storageUrl`, checking, what goes wrong |
 | [The mail server](email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
-One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
+One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the [quick start](../../README.md)'s project, which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
 
-**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, after checking nothing required is missing ([configuration.md](../get-started/configuration.md#who-reads-it)). Give them the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets. No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
+**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
 
 ## The frontend
 
@@ -46,10 +46,11 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
-| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, after the build: from `unobase.yaml`'s `backend.url`, `storage.public-url` and `frontend.auth-client-id`, in production's `frontend.config-dir` (set in `unobase-production.yaml`, e.g. the build's folder: not the local `public/`) ([cli.md](../get-started/cli.md#running-a-project)) |
+| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, before the build: from `unobase.yaml`'s `backend.url`, `storage.public-url` and `frontend.auth-client-id`, in `frontend.config-dir` ([cli.md](../get-started/cli.md#running-a-project)). One build for several environments: after it, in the build's folder ([client.md](../get-started/client.md#runtime-configuration-configjson)) |
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 
+- **Not in Git:** the file in your working folder is your machine's (`localhost`). Each deployment writes its own ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
 - **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
@@ -70,12 +71,12 @@ Most hosts can do it, for example:
 | Netlify | `_redirects`: `/api/*  https://api.example.com/api/:splat  200` |
 | Vercel | `vercel.json`: `"rewrites": [{ "source": "/api/:path*", "destination": "https://api.example.com/api/:path*" }]` |
 | CloudFront | A behavior for `/api/*` with the backend as origin, caching disabled, all headers, cookies and query strings forwarded |
-| Cloudflare | A Worker or Origin Rules sending `/api/*` to the backend |
+| Cloudflare | A Worker sending `/api/*` to the backend ([the guide](frontend-cloudflare.md#1-the-worker)) |
 | Your own nginx or Caddy | `proxy_pass` (nginx) or `reverse_proxy` (Caddy) for `/api/`, the path kept as it is, with the WebSocket upgrade and no buffering |
 
 Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work). Serve the browser over HTTP/2 when the app uses events ([why](../features/realtime.md#infrastructure)).
 
-**Behind a proxy** (any of these, a load balancer, a tunnel), the backend sees the proxy's address, not the browser's. Name the header where the proxy puts the browser's, `backend.client-address-header` (`cf-connecting-ip` behind Cloudflare), so that the limits per address count each browser apart ([login-server.md](../auth/login-server.md#limits-per-address)).
+**Behind a proxy** (any of these, a load balancer, a tunnel), the backend sees the proxy's address, not the browser's. Name the header where the proxy puts the browser's, `backend.client-address-header` (`cf-connecting-ip` behind Cloudflare), so that the limits per address count each browser apart ([login-server.md](../auth/login-server.md#limits-per-address)). Without it, all your users share one limit, and the backend warns at the first request a proxy passes on.
 
 ### B. The API on its own origin
 

@@ -34,10 +34,16 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
 
    await unobase.start();
    const { port } = unobase.config;
-   serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+   const server = serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+   for (const signal of ['SIGINT', 'SIGTERM']) {
+     process.once(signal, () => {
+       server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
+       void unobase.stop();
+     });
+   }
    ```
 
-3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `node --env-file=backend/.env --watch backend/src/main.ts`, with `UB_DEV_MODE=true` in `backend/.env`, a file of this machine (keep it out of Git). `UB_DEV_MODE=true node …` does the same, but not in PowerShell nor cmd.
+3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `node --env-file=backend/.env --watch backend/src/main.ts`, with `UB_DEV_MODE=true` in `backend/.env`, a file of this machine (keep it out of Git). `UB_DEV_MODE=true node …` does the same, but not in PowerShell nor cmd. Unobase never opens a `.env` itself: [set the variables as you like](configuration.md#variables-name).
 
 The nearest `package.json` needs `"type": "module"` (`npm pkg set type=module`): `npm init -y` writes `commonjs`, and Node then refuses `import`.
 
@@ -50,7 +56,7 @@ backend:
   config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `mountUnobase` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
@@ -104,7 +110,7 @@ All under `/api`, so a proxy has one path to forward, and your frontend's pages 
 | `/api/storage/files`, `/api/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /api/realtime/events`, `GET /api/realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /api/openapi.json`, `GET /api/docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
-| `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer |
+| `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer within 3 seconds |
 
 ### Names: your SQL's names are your API's
 
@@ -319,7 +325,7 @@ app.notFound(unobaseNotFoundHandler());
 app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
 await unobase.start();
-const server = serve({ fetch: app.fetch, port: unobase.config.port });
+const server = serve({ fetch: app.fetch, port: unobase.config.port }); // then the lines of "Stopping"
 ```
 
 - **`unobase`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `live`, `auth`. A field is there when its feature is.
@@ -380,7 +386,7 @@ await unobase.start();
 const server = app.listen(unobase.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. In both examples, your shutdown handler calls `server.close(() => void unobase.close())`, then `void unobase.stop()`: `stop()` ends workers and open streams, which would keep the server open, and `close()` closes the database once the requests in progress are answered. The Fastify plugin and the NestJS module do both themselves.
+Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. Add the lines of [Stopping](#stopping) after both examples.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 
@@ -413,6 +419,21 @@ await app.listen({ port: app.unobase.config.port });
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
 **Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
+
+### Stopping
+
+A deployment stops the old backend with `SIGTERM`, and as a container's main process Node ignores it unless your code handles it: killed seconds later, with the requests in progress. In Hono and Express:
+
+```ts
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
+    void unobase.stop();
+  });
+}
+```
+
+`stop()` ends workers and open streams, which would keep the server open; `close()` closes the database, once the requests in progress are answered. In Fastify, `process.once(signal, () => void app.close())`: the plugin does the rest. In NestJS, `app.enableShutdownHooks()`.
 
 ### Request handling
 

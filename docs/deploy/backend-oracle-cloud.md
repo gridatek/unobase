@@ -7,7 +7,7 @@ See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](f
 ```text
 GitHub Actions ── build the image (Arm) ──> ghcr.io
                └─ ssh: pull, restart ──> Oracle Cloud VM: backend + cloudflared
-browser ──> https://api.example.com ──> Cloudflare ──tunnel──> backend:3000 ──> hosted PostgreSQL
+browser ──> https://app.example.com/api ──> Cloudflare ──tunnel (api.example.com)──> backend:3000 ──> hosted PostgreSQL
 ```
 
 ## 1. The VM
@@ -33,6 +33,8 @@ The domain is on Cloudflare (the frontend is too: [frontend-cloudflare.md](front
 1. In the Cloudflare dashboard, create a tunnel (Zero Trust → Networks → Tunnels, type cloudflared) and copy its **token**.
 2. Give it a public hostname: `api.example.com` → service `http://backend:3000` (the backend's container, in the same Compose file below).
 
+Your users never see `api.example.com`: the browser calls `https://app.example.com/api`, which Cloudflare passes on to it ([frontend-cloudflare.md](frontend-cloudflare.md)). One address for the pages and the API: the session cookie works as it is, without CORS ([deployment.md](README.md#a-same-origin-through-the-host-recommended)).
+
 Through Cloudflare:
 
 - **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../features/realtime.md)).
@@ -40,18 +42,50 @@ Through Cloudflare:
 
 **Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
 
-## 3. The files on the VM
+## 3. The image
 
-`/opt/myapp/compose.yaml`:
+`backend/Dockerfile`, for the [quick start](../../README.md)'s project (one `package.json` at its root, `backend/src/main.ts`):
+
+```dockerfile
+# backend/Dockerfile
+FROM node:26-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY backend backend
+# With storage.type: local, the files' folder (storage.local.path), the backend's own: a volume keeps it (compose.yaml).
+RUN mkdir -p unobase/data/storage && chown -R node: unobase
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s \
+  CMD ["node", "-e", "fetch(`http://localhost:${process.env.PORT || 3000}/api/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["node", "backend/src/main.ts"]
+```
+
+```text
+# .dockerignore
+.git
+**/node_modules
+**/.env
+frontend
+```
+
+- **The health check** is what the deploy waits for ([step 5](#5-build-and-deploy-from-github-actions)): without one, Docker says a backend that stops at once is fine. It answers within 3 seconds, a 503 when the database doesn't answer.
+- **Not as root:** the backend runs as `node`, so its files' folder must be that account's. A folder it can't write in stops it at startup, not at the first upload.
+- **Stopping:** Docker sends `SIGTERM`, and Node ignores it unless your code handles it: the last lines of the quick start's `main.ts` do ([backend.md](../get-started/backend.md#stopping)). Without them each deploy waits, then cuts the requests in progress.
+- **Inside a monorepo**, build from its root, with `-f projects/<name>/backend/Dockerfile` and the paths from there.
+
+## 4. The files on the VM
 
 ```yaml
+# /opt/myapp/compose.yaml
 services:
   backend:
     image: ghcr.io/<owner>/<repository>-backend:latest
     restart: unless-stopped
+    stop_grace_period: 40s   # the requests in progress end first: a SQL function has 30 seconds (backend.function-timeout-seconds)
     env_file: backend.env
     volumes:
-      - storage:/data/storage   # files on the VM's disk, only with storage.type: local and storage.local.path: /data/storage
+      - storage:/app/unobase/data/storage   # files on the VM's disk, only with storage.type: local
 
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -67,31 +101,21 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../get-started/configuration.md)), committed; the workflow writes them into the backend's `config.yaml` (`unobase backend-config --env production`, [step 4](#4-build-and-deploy-from-github-actions)), part of the image. What this server provides comes as `${NAME}`:
+The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../get-started/configuration.md)), committed; the workflow writes them into the backend's `config.yaml` (`unobase backend-config --env production`, [step 5](#5-build-and-deploy-from-github-actions)), part of the image. What this server provides comes as `${NAME}`:
 
 ```yaml
 # unobase/unobase.yaml
 frontend:
   url: https://app.example.com
 backend:
-  url: https://api.example.com   # another origin: the backend allows frontend.url's (CORS) by itself
-  client-address-header: cf-connecting-ip   # the browser's address, through the tunnel (limits per address)
+  url: https://app.example.com   # the frontend's: Cloudflare forwards /api
+  client-address-header: cf-connecting-ip   # the browser's address, through the tunnel: else all your users share one limit
 auth:
   secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
 
-# The database (hosted-postgres.md): the backend's own account, never the owner.
-db:
-  host: ep-example-123456.eu-central-1.aws.neon.tech
-  port: 5432
-  name: myapp
-  app-user: myapp_app
-  app-password: ${MYAPP_DB_APP_PASSWORD}
-  migration-user: myapp_owner
-  migration-password: ${MYAPP_DB_MIGRATION_PASSWORD}   # the migrate job's, never the backend's
-  ssl: verify-full
+# The database: db, in hosted-postgres.md.
 
-# Files on Cloudflare R2 (storage-r2.md). Or type: local with local.path: /data/storage, the volume above, backed up by you
-# (absolute: a relative path would count from where the image puts backend/).
+# Files on Cloudflare R2 (storage-r2.md). Or type: local, as unobase init writes it: the volume above, backed up by you.
 storage:
   type: s3
   s3:
@@ -114,9 +138,10 @@ email:
     password: ${MYAPP_SMTP_PASSWORD}
 ```
 
-`/opt/myapp/backend.env`: the environment, and the secrets the file names (`unobase config --env production` lists them):
+The environment, and the secrets the file names (`unobase config --env production` lists them, after "Its backend starts with"). Here in a file Compose reads; [any other way](../get-started/configuration.md#variables-name) works too:
 
 ```bash
+# /opt/myapp/backend.env
 UB_ENV=production
 MYAPP_AUTH_SECRET=...
 MYAPP_DB_APP_PASSWORD=...
@@ -126,10 +151,11 @@ MYAPP_SMTP_USERNAME=...
 MYAPP_SMTP_PASSWORD=...
 ```
 
-- **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](README.md#b-the-api-on-its-own-origin)).
+- **`UB_ENV`** says where the backend runs. Not set, it is `local`, your machine: production's stricter rules are off, such as never writing an email's text to the log.
+- **Not the owner's password** (`MYAPP_DB_MIGRATION_PASSWORD`): only the migrate job has it.
 - **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage-r2.md](storage-r2.md)).
 - **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`). Setting up the provider and the sending domain: [email-provider.md](email-provider.md).
-- **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors. To debug, `UB_DEV_MODE=true` works for a while: the backend warns at startup that the error details and the API docs are public. Turn it off when you are done.
+- **Dev mode is off** (`UB_DEV_MODE` isn't set): no API docs, secure cookie, no internals in errors. To debug, `UB_DEV_MODE=true` in `backend.env` works for a while: the backend warns at startup that the error details and the API docs are public. Turn it off when you are done.
 - Keep both files readable only by you: `chmod 600 /opt/myapp/.env /opt/myapp/backend.env`.
 
 **The image is private** on GitHub's registry by default: log the VM in once with a token that can read packages (a classic personal access token with `read:packages`):
@@ -138,7 +164,7 @@ MYAPP_SMTP_PASSWORD=...
 echo <token> | docker login ghcr.io -u <github user> --password-stdin
 ```
 
-## 4. Build and deploy from GitHub Actions
+## 5. Build and deploy from GitHub Actions
 
 The second job of `.github/workflows/deploy.yml`, after the database's migrate job ([hosted-postgres.md](hosted-postgres.md#2-migrate-from-github-actions)). Add these secrets to the `production` environment:
 
@@ -149,6 +175,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
 | `VM_KNOWN_HOSTS` | `ssh-keyscan <VM's IP>`, run once from your machine |
 
 ```yaml
+# .github/workflows/deploy.yml, its second job
   backend:
     needs: migrate
     runs-on: ubuntu-24.04-arm   # the VM is Arm: build the image natively
@@ -157,11 +184,11 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # The settings the backend reads (backend/config.yaml), production's, ${…} kept: no secret in the image.
+      # The settings the backend reads, production's, ${…} kept: no secret in the image.
       - name: Write the backend's config.yaml
         run: |
           npm ci
@@ -183,18 +210,18 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
           echo "$VM_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           echo "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy "ubuntu@$VM_HOST" \
-            'cd /opt/myapp && docker compose pull backend && docker compose up -d --wait backend'
+            'cd /opt/myapp && docker compose pull backend && docker compose up -d --wait --wait-timeout 90 backend \
+              || { docker compose logs --tail 50 backend; exit 1; }'
 ```
 
-- **The Dockerfile** is the backend's own (`backend/Dockerfile`), built from the project's folder; it copies `backend/` with the `config.yaml` the step before wrote (don't list it in `.dockerignore`). Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
-- **`--wait`** waits for the image's health check (`/api/health`): a backend that refuses to start, for example because a secret its `config.yaml` names isn't set, fails the job.
+- **`--wait`** waits for the image's health check: a backend that refuses to start, for example because a secret its settings name isn't set, fails the job, and its log says why. The version before it is stopped by then: go back to it (below), or correct and deploy again.
 - **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 
-## 5. Check
+## 6. Check
 
 ```bash
-curl https://api.example.com/api/health     # {"status":"UP"}
+curl https://app.example.com/api/health     # {"status":"UP"}; before the frontend is there: https://api.example.com/api/health
 ssh ubuntu@<VM> 'cd /opt/myapp && docker compose logs --tail 50 backend'
 ```
 

@@ -2,10 +2,11 @@
  * A backend with only some features (docs/get-started/backend.md, "Features"). Needs Docker.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase, type StartOptions } from '@unobase/testing';
+import { type Database, ownAuthority, type RunningServer, start, startDatabase, type StartOptions } from '@unobase/testing';
 
 import { auth } from '../../auth/src/index.ts';
 import { email } from '../../email/src/index.ts';
@@ -184,4 +185,34 @@ test('the features each need are checked before starting', async () => {
     start({ env: db.env(), features: [rpc(), rpc()] }),
     /the rpc feature is in the list twice/,
   );
+});
+
+test("the health check answers while the database doesn't: 503 within seconds, and UP once it is back", async () => {
+  const container = (what: string) => execFileSync('docker', [what, db.container.getId()]);
+  container('pause'); // As a network that drops everything: nothing refused, nothing answered.
+  try {
+    const started = performance.now();
+    // More of them than the pool has connections: none keeps the next one waiting.
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () => call(withAuth, '/api/health', { signal: AbortSignal.timeout(6000) })),
+    );
+    assert.deepEqual(new Set(answers.map((answer) => answer.status)), new Set([503]));
+    assert.deepEqual(await answers[0]!.json(), { status: 'DOWN' });
+    assert.ok(performance.now() - started < 5000);
+  } finally {
+    container('unpause');
+  }
+  const back = await call(withAuth, '/api/health', { signal: AbortSignal.timeout(6000) });
+  assert.equal(back.status, 200);
+});
+
+test("verify-full, a certificate from an authority this machine doesn't know: how to give it", async () => {
+  ownAuthority(db.container.getId(), [db.container.getHost()]);
+  await assert.rejects(
+    start({ env: { ...db.env(), 'db.ssl': 'verify-full' }, features: [auth()] }),
+    (e: Error) =>
+      /certificate/.test(e.message) && /NODE_EXTRA_CA_CERTS/.test(e.message) && /docs\/deploy\/hosted-postgres\.md/.test(e.message),
+  );
+  // Encrypted without checking it: as before.
+  await (await start({ env: { ...db.env(), 'db.ssl': 'require' }, features: [auth()] })).close();
 });

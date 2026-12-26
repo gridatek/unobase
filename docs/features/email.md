@@ -60,7 +60,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 ### Apply and preview changes
 
 1. Save any external `.html` file inside the Unobase folder. Paths are relative to `unobase.yaml`. Use the variables above in files. The CLI rejects environment references in external HTML.
-2. Run `npx unobase backend-config` in that folder after editing YAML or HTML. Use `--env production` for a production deployment. The CLI embeds the HTML in `config.yaml`, so the worker needs only that file.
+2. Run `npx unobase backend-config` in that folder after editing YAML or HTML. Use `--env production` for a production deployment. The CLI embeds the HTML in the file it writes, so the worker needs only that one.
 3. Restart the email workers with the generated configuration. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
 A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
@@ -99,20 +99,20 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 |---|---|---|
 | **Local** | **Mailpit** (in Docker Compose) | Caught, and shown at http://localhost:10105: nothing is really sent |
 | **Production** | A **transactional email provider** (Brevo, Resend, Amazon SES, Postmark…) | Delivered to real inboxes |
-| **No server set** | — | Written to the backend's log (`Unobase: email to …`) |
+| **No server set** | — | On this machine, written to the backend's log (`Unobase: email to …`). In a deployment, not sent: each is tried again for about 2 hours and a half, then stays as a failed job, and its text isn't logged, as its links and codes log in |
 
 **In this repository's example projects,** a real SMTP server takes Mailpit's place without changing a file: set `<PROJECT>_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USERNAME`, `_SMTP_PASSWORD`, `_SMTP_SECURITY` and `_EMAIL_FROM` (e.g. `SHOP_SMTP_HOST`) when starting the backend. Deployed, they are required (port 587 and starttls by default).
 
 | Setting | Meaning | `unobase init` writes, for this machine |
 |---|---|---|
-| `email.smtp.host` | The SMTP server. Not written: emails go to the log | `localhost` (Mailpit) |
+| `email.smtp.host` | The SMTP server. Not written: no email is sent (on this machine, they go to the log) | `localhost` (Mailpit) |
 | `email.smtp.port` | Its port, required with a server | Mailpit's (`services.mailpit-smtp`) |
 | `email.smtp.username` / `email.smtp.password` | Login, if the server needs one (providers do) | Empty: Mailpit has none |
 | `email.smtp.security` | `starttls` (port 587), `tls` (port 465) or `none` (Mailpit only: with a login, refused off this machine). Required with a server | `none` |
 | `email.from` | The sender, e.g. `My App <no-reply@example.com>`. Required with a server | `Shop <no-reply@shop.localhost>` |
 
 - A server that doesn't answer is given up after 20 seconds, or after a minute without a word once connected: the email is retried later, and the other jobs run meanwhile.
-- The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
+- The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when there is none.
 - With Hono or Express, access the mailer through `unobase.email`.
 
 ### Local: Mailpit

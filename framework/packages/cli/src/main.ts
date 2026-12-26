@@ -39,13 +39,13 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
-                        deployment provides; another environment is checked: what it requires must be there
+                        backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml (its settings, \${…} as written) in the environment's
-                        backend.config-dir (default local)
+                        Write the backend's config.yaml in backend.config-dir: an environment's settings (default
+                        local), \${…} as written
   frontend-config [--env <name>]
-                        Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
-                        frontend.config-dir (default local)
+                        Write the frontend's config.json in frontend.config-dir: an environment's backendUrl,
+                        storageUrl (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data: the database and the uploaded files
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then

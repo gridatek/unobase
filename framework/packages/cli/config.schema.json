@@ -58,7 +58,7 @@
           ]
         },
         "client-address-header": {
-          "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
+          "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
           "type": ["string", "number", "boolean"]
         },
         "config-dir": {
@@ -105,7 +105,7 @@
           "type": ["string", "number", "boolean"]
         },
         "migration-user": {
-          "description": "The account migrations run as: the owner of the project's objects. Required.",
+          "description": "The account migrations run as: the owner of the project's objects. Not in the backend's settings. Required.",
           "type": ["string", "number", "boolean"]
         },
         "migration-password": {
@@ -113,7 +113,7 @@
           "type": ["string", "number", "boolean"]
         },
         "ssl": {
-          "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
+          "description": "TLS to the database: disable (this machine's), require (encrypted), verify-full (and the server's certificate checked, with Node's authorities and NODE_EXTRA_CA_CERTS's). Required.",
           "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "pool-size": {
@@ -870,7 +870,7 @@
           "additionalProperties": false,
           "properties": {
             "host": {
-              "description": "The SMTP server. Not written: emails are written to the log instead.",
+              "description": "The SMTP server. Not written: no email is sent; on this machine, they are written to the log.",
               "type": ["string", "number", "boolean"]
             },
             "port": {
@@ -1197,7 +1197,7 @@
           "additionalProperties": false,
           "properties": {
             "path": {
-              "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
+              "description": "The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
               "type": ["string", "number", "boolean"]
             }
           }
@@ -1363,7 +1363,7 @@
                   ]
                 },
                 "client-address-header": {
-                  "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
+                  "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
                   "type": ["string", "number", "boolean"]
                 },
                 "config-dir": {
@@ -1413,7 +1413,7 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "migration-user": {
-                  "description": "The account migrations run as: the owner of the project's objects. Required.",
+                  "description": "The account migrations run as: the owner of the project's objects. Not in the backend's settings. Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "migration-password": {
@@ -1421,7 +1421,7 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "ssl": {
-                  "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
+                  "description": "TLS to the database: disable (this machine's), require (encrypted), verify-full (and the server's certificate checked, with Node's authorities and NODE_EXTRA_CA_CERTS's). Required.",
                   "anyOf": [
                     { "enum": ["disable", "require", "verify-full"] },
                     { "type": "string", "pattern": "\\$\\{" }
@@ -2220,7 +2220,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "host": {
-                      "description": "The SMTP server. Not written: emails are written to the log instead.",
+                      "description": "The SMTP server. Not written: no email is sent; on this machine, they are written to the log.",
                       "type": ["string", "number", "boolean"]
                     },
                     "port": {
@@ -2547,7 +2547,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "path": {
-                      "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
+                      "description": "The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
                       "type": ["string", "number", "boolean"]
                     }
                   }
@@ -2732,7 +2732,7 @@
                 ]
               },
               "client-address-header": {
-                "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
+                "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
                 "type": ["string", "number", "boolean"]
               },
               "config-dir": {
@@ -2782,7 +2782,7 @@
                 "type": ["string", "number", "boolean"]
               },
               "migration-user": {
-                "description": "The account migrations run as: the owner of the project's objects. Required.",
+                "description": "The account migrations run as: the owner of the project's objects. Not in the backend's settings. Required.",
                 "type": ["string", "number", "boolean"]
               },
               "migration-password": {
@@ -2790,7 +2790,7 @@
                 "type": ["string", "number", "boolean"]
               },
               "ssl": {
-                "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
+                "description": "TLS to the database: disable (this machine's), require (encrypted), verify-full (and the server's certificate checked, with Node's authorities and NODE_EXTRA_CA_CERTS's). Required.",
                 "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
               },
               "pool-size": {
@@ -3586,7 +3586,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "host": {
-                    "description": "The SMTP server. Not written: emails are written to the log instead.",
+                    "description": "The SMTP server. Not written: no email is sent; on this machine, they are written to the log.",
                     "type": ["string", "number", "boolean"]
                   },
                   "port": {
@@ -3913,7 +3913,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "path": {
-                    "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
+                    "description": "The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
                     "type": ["string", "number", "boolean"]
                   }
                 }

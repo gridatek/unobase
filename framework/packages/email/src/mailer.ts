@@ -17,9 +17,9 @@ export interface EmailMessage {
   html?: string;
 }
 
-/** Sends emails: over SMTP, or to the log when no SMTP server is set (local development). */
+/** Sends emails: over SMTP, or on this machine to the log when no SMTP server is set. */
 export interface Mailer {
-  /** For the startup log, e.g. `smtp (smtp.example.com:587)` or `log (no email.smtp.host)`. */
+  /** For the startup log, e.g. `smtp (smtp.example.com:587)`, `log (no email.smtp.host)` or `none (no email.smtp.host)`. */
   readonly description: string;
   send(message: EmailMessage): Promise<void>;
 }
@@ -28,8 +28,21 @@ export interface Mailer {
 const CONNECTION_TIMEOUT_MS = 20_000;
 const SILENCE_TIMEOUT_MS = 60_000;
 
-export function createMailer(email: UnobaseConfig['email'], log: (line: string) => void = console.log): Mailer {
+export function createMailer(
+  email: UnobaseConfig['email'],
+  log: (line: string) => void = console.log,
+  environment = 'local',
+): Mailer {
   const { smtp, from } = email;
+  // A deployment's log has other readers than the one the email is for: its links and codes log in. Failed, the job keeps it.
+  if (!smtp.host && environment !== 'local') {
+    return {
+      description: 'none (no email.smtp.host)',
+      send: async () => {
+        throw new Error(`Not sent: no email.smtp.host in ${environment}`);
+      },
+    };
+  }
   if (!smtp.host) {
     return {
       description: 'log (no email.smtp.host)',

@@ -777,7 +777,12 @@ test("without config: the config.yaml one folder above the main script's, where 
       `import { createUnobase } from '${core}';\ntry { await createUnobase(); } catch (e) { console.error(String(e)); process.exit(1); }\n`,
     );
     // Started from elsewhere: the working directory doesn't matter, the script's place does.
-    const run = () => spawnSync(process.execPath, [join(app, 'backend', 'src', 'main.ts')], { cwd: tmpdir(), encoding: 'utf8' });
+    const run = (environment = '') =>
+      spawnSync(process.execPath, [join(app, 'backend', 'src', 'main.ts')], {
+        cwd: tmpdir(),
+        encoding: 'utf8',
+        env: { ...process.env, UB_ENV: environment },
+      });
     const file = join(app, 'backend', 'config.yaml');
 
     // None written yet: says where it looked, and what writes it.
@@ -785,6 +790,10 @@ test("without config: the config.yaml one folder above the main script's, where 
     assert.equal(missing.status, 1);
     assert.ok(missing.stderr.includes(`no config.yaml at ${file}`), missing.stderr);
     assert.match(missing.stderr, /npx unobase backend-config writes it/);
+    // On a server: the same file, with its environment's settings.
+    const server = run('production').stderr;
+    assert.ok(server.includes(`no config.yaml at ${file}`), server);
+    assert.match(server, /npx unobase backend-config --env production writes it/);
 
     // That file is the one read; not the one next to the package.json.
     writeFileSync(join(app, 'config.yaml'), 'other: 1\n');

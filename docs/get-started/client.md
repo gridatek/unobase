@@ -90,12 +90,22 @@ await authClient.signOut();
 
 ## Runtime configuration (`config.json`)
 
-A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`**, in the Unobase folder, writes `config.json` from it, in the folder `frontend.config-dir` names (e.g. `../frontend/public`) ([cli.md](cli.md#running-a-project)). Run it before starting the frontend, and again after changing `unobase.yaml`; for a deployment, after the build, with `--env production`. The folder is every environment's: give production its own, so its values don't replace the local file:
+A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`**, in the Unobase folder, writes `config.json` from it, in the folder `frontend.config-dir` names ([cli.md](cli.md#running-a-project)). Run it before starting the frontend, and again after changing `unobase.yaml`; for a deployment, before the build, with `--env production`: the build has it with the rest of `public/`.
+
+```yaml
+# unobase/unobase.yaml
+frontend:
+  config-dir: ../frontend/public
+```
+
+**Keep `config.json` out of Git** (`frontend/public/config.json` in `.gitignore`, as in the [quick start](../../README.md)): it is generated, for one environment. Committed, it would be your machine's, and a deployment that doesn't write its own would send its users' browsers to `localhost`. Without the file, the app takes the page's own address.
+
+**One build for several environments:** run the command after the build instead, with the build as that environment's folder, in its own file. With Nx too, when the build writes this machine's `config.json` first ([cli.md](cli.md#nx)):
 
 ```yaml
 # unobase/unobase-production.yaml
 frontend:
-  config-dir: ../frontend/dist/browser   # the build, after nx build (or a deploy step's folder)
+  config-dir: ../frontend/dist   # the build (Angular: ../frontend/dist/<project>/browser)
 ```
 
 ```ts

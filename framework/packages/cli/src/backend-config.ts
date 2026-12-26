@@ -1,8 +1,8 @@
 /**
- * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads
- * (`createUnobase()` finds it one folder above its main script; `config` names another), written in the environment's `backend.config-dir`, from the Unobase
- * folder. One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend
- * fills them in at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
+ * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads (`createUnobase()` finds
+ * it one folder above its main script; `config` names another), written in `backend.config-dir`, from the Unobase folder.
+ * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
+ * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -17,21 +17,30 @@ import {
   SETTINGS,
 } from '@unobase/core/settings';
 
-import { cliError } from './config.ts';
+import { checkAddresses, cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
-/** Not the backend's: where the CLI writes the apps' files, what only the frontend's config.json has. */
+/**
+ * Not the backend's: where the CLI writes the apps' files, what only the frontend's config.json has, and the migrations'
+ * account, the tables' owner, whom row-level security doesn't bind.
+ */
 const CLI_KEYS = new Set([
   'frontend.config-dir',
   'frontend.auth-client-id',
   'backend.config-dir',
   'migrate.runner',
+  'db.migration-user',
+  'db.migration-password',
 ]);
 
-/** Writes the environment's config.yaml; returns its path. */
+/** Whether the backend's file has this setting. */
+export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(key);
+
+/** Writes config.yaml, with the environment's settings; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
+  if (name !== 'local') checkAddresses(variables, place);
   const written = variables['backend.config-dir'];
   if (!written) {
     throw new CliError(

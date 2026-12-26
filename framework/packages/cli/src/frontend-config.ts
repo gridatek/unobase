@@ -10,8 +10,11 @@ import { dirname, resolve } from 'node:path';
 
 import { environmentPlace, environmentSettings, resolvePlaceholders } from '@unobase/core/settings';
 
-import { cliError } from './config.ts';
+import { checkAddresses, cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
+
+/** What config.json is written from, and where. */
+export const FRONTEND_KEYS: readonly string[] = ['backend.url', 'storage.public-url', 'frontend.auth-client-id', 'frontend.config-dir'];
 
 /** config.json's fields (FrontendConfig of @unobase/client), each from its setting; not written: empty. */
 const FIELDS = {
@@ -37,6 +40,7 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
         `In ${place}:\n  frontend:\n    config-dir: ../frontend/public`,
     );
   }
+  if (name !== 'local') checkAddresses(variables, place, [...FRONTEND_KEYS]);
   const problems: string[] = [];
   const value = (variable: string): string => {
     const resolved = resolvePlaceholders(variables[variable] ?? '', env);

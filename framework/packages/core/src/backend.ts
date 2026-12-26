@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import { connectionProblem } from './connection.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
-import { DOCS } from './docs.ts';
+import { DOCS, OWN_AUTHORITY } from './docs.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
@@ -210,8 +211,10 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   if (file === undefined && options.settings === undefined) {
     file = defaultConfigFile();
     if (!existsSync(file)) {
+      const environment = env['UB_ENV'] || 'local';
+      const command = `npx unobase backend-config${environment === 'local' ? '' : ` --env ${environment}`}`;
       throw new ConfigError([
-        `createUnobase: no config.yaml at ${file}, one folder above the backend's main script: npx unobase backend-config writes it (or config names another)`,
+        `createUnobase: no config.yaml at ${file}, one folder above the backend's main script: ${command} writes it (or config names another)`,
       ]);
     }
   }
@@ -366,6 +369,9 @@ function checkFeatures(features: readonly Feature[]): void {
 /** Open without a session: deployment tools call it. */
 const HEALTH = '/api/health';
 
+/** How long the database has to answer it: less than the tools that call it wait. */
+const HEALTH_TIMEOUT_MS = 3000;
+
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
 function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[]): void {
   const { app, config, db } = backend;
@@ -413,12 +419,14 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   for (const feature of features) feature.guard?.(backend);
 
   app.get('/api/health', async (c) => {
-    try {
-      await db.sql`SELECT 1`;
-      return c.json({ status: 'UP' });
-    } catch {
-      return c.json({ status: 'DOWN' }, 503);
-    }
+    // Not only refused: a database that stopped answering too. Its limit also cancels a check waiting for a connection.
+    const limit = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
+    const late = new Promise<false>((resolve) => limit.addEventListener('abort', () => resolve(false), { once: true }));
+    const answers = db.sql`SELECT 1`.signal(limit).then(
+      () => true,
+      () => false,
+    );
+    return (await Promise.race([answers, late])) ? c.json({ status: 'UP' }) : c.json({ status: 'DOWN' }, 503);
   });
   for (const feature of features) feature.routes?.(backend);
 
@@ -435,28 +443,30 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   for (const feature of features) feature.last?.(backend);
 }
 
-/** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */
-/** Node's and postgres.js's codes when nothing answers (Docker takes a connection and closes it). */
-const UNREACHABLE = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ENOTFOUND',
-  'ETIMEDOUT',
-  'EAI_AGAIN',
-  'CONNECTION_CLOSED',
-  'CONNECT_TIMEOUT',
-]);
-
+/** A readable error when PostgreSQL can't be reached or refuses the connection, or null for any other error. */
 function connectionError(e: unknown, config: UnobaseConfig): Error | null {
-  const code = (e as { code?: unknown }).code;
   const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
-  if (typeof code === 'string' && UNREACHABLE.has(code)) {
-    return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: unobase up`, { cause: e });
+  const { message } = e as Error;
+  switch (connectionProblem(e)) {
+    case 'unreachable':
+      return new Error(
+        `Unobase: cannot reach ${where}. ` +
+          (config.environment === 'local'
+            ? 'Is it running? Locally: unobase up'
+            : `Check db.host and db.port, and that it accepts connections from this server (${message})`),
+        { cause: e },
+      );
+    case 'certificate':
+      return new Error(
+        `Unobase: ${where}: its certificate isn't accepted (db.ssl: verify-full): ${message}. A provider with its own ` +
+          `certificate authority: NODE_EXTRA_CA_CERTS=<its .pem file> (${OWN_AUTHORITY})`,
+        { cause: e },
+      );
+    case 'refused':
+      return new Error(`Unobase: ${where} refused the connection: ${message}`, { cause: e });
+    case null:
+      return null;
   }
-  if (code === '28P01' || code === '28000' || code === '3D000') {
-    return new Error(`Unobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
-  }
-  return null;
 }
 
 /** Why a feature didn't start: the database, when it is what doesn't answer, not another server (S3, the login server). */

@@ -82,7 +82,13 @@ app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }
 
 await unobase.start();
 const { port } = unobase.config;
-serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+const server = serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
+    void unobase.stop();
+  });
+}
 ```
 
 Dev mode, for your machine only, and what stays out of Git:
@@ -107,7 +113,7 @@ cd ..
 node --env-file=backend/.env --watch backend/src/main.ts    # in its own terminal; Node runs TypeScript as it is
 ```
 
-The backend never reads `unobase.yaml`: after changing it, run `npx unobase backend-config` again and restart the backend (`--env <name>` for a deployment).
+The backend never reads `unobase.yaml`: after changing it, run `npx unobase backend-config` again and restart the backend (`--env <name>`: a deployment's settings, in the same file). Node reads the `.env`, not Unobase: [set the variables as you like](docs/get-started/configuration.md#variables-name), on your machine and in a deployment.
 
 **4. Your frontend**, here with Vite; with Angular or anything else, only [the dev server](docs/get-started/client.md#the-dev-server-its-port-and-its-proxy) differs:
 
@@ -178,7 +184,7 @@ npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unob
 
 ## Deploying
 
-Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deploy/README.md) cover the settings each environment needs, and have guides for hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
+Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deploy/README.md) cover the settings each environment needs, and have guides for this project, which CI follows word for word: hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
 
 ## Documentation
 

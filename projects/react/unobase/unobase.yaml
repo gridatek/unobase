@@ -19,7 +19,7 @@ backend:
   port: ${PORT:3000}                # the platform's PORT, if it gives one
   max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
   function-timeout-seconds: 30       # how long a SQL function (/api/rpc) may run; longer work: a background job
-  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
+  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads
 db:
   host: db.example.com
   port: 5432
@@ -28,7 +28,7 @@ db:
   app-password: ${REACT_DB_APP_PASSWORD}
   migration-user: react_owner
   migration-password: ${REACT_DB_MIGRATION_PASSWORD}
-  ssl: require
+  ssl: verify-full
   pool-size: 10
 migrate:
   runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;

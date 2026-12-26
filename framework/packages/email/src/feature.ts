@@ -1,4 +1,5 @@
 import type { Feature } from '@unobase/core';
+import { DOCS } from '@unobase/core/internal';
 import '@unobase/jobs';
 
 import { createMailer, type Mailer, SEND_EMAIL, sendEmailHandler } from './mailer.ts';
@@ -17,10 +18,10 @@ export function email(): Feature {
     needs: ['jobs'],
     setup(backend) {
       const { config, log } = backend;
-      const mailer = createMailer(config.email);
+      const mailer = createMailer(config.email, console.log, config.environment);
       log(`email = ${mailer.description}`);
       if (!config.email.smtp.host && config.environment !== 'local') {
-        log(`warning: no email.smtp.host in ${config.environment}: emails are only written to the log`);
+        log(`warning: no email.smtp.host in ${config.environment}: no email is sent, each is a failed job (${DOCS}/deploy/email-provider.md)`);
       }
       backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer, config.email.templates));
       backend.email = mailer;

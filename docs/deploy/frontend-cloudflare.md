@@ -1,51 +1,74 @@
 # Guide: the frontend on Cloudflare
 
-> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](README.md#guides)). The frontend's static files go to Cloudflare as a Worker with static assets, and call the API on its own subdomain.
+> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](README.md#guides)). The frontend's static files go to Cloudflare as a Worker with static assets, which forwards `/api` to the backend: one address for both.
 
 See also: [deployment.md](README.md#the-frontend) · [backend-oracle-cloud.md](backend-oracle-cloud.md) · [hosted-postgres.md](hosted-postgres.md) · [client.md](../get-started/client.md)
 
-The frontend is `https://app.example.com`, the backend `https://api.example.com` ([backend-oracle-cloud.md](backend-oracle-cloud.md)): two subdomains of one domain, so the session cookie works across them, with CORS on the backend (it allows `frontend.url`'s origin by itself, [deployment.md](README.md#b-the-api-on-its-own-origin)).
+```text
+browser ──> https://app.example.com        the Worker: the frontend's files
+            https://app.example.com/api ──> the Worker ──> https://api.example.com, the backend (its tunnel)
+```
 
-## 1. `wrangler.jsonc`
+The browser knows one address, as with the dev server on your machine: the session cookie works as it is, without CORS ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). `frontend.url` and `backend.url` are both `https://app.example.com`.
 
-In the frontend's folder (Wrangler, Cloudflare's command, as a dev dependency: `npm install -D wrangler`):
+## 1. The Worker
+
+In the frontend's folder (`frontend/` in the [quick start](../../README.md)'s project), Wrangler, Cloudflare's command, as a dev dependency:
+
+```bash
+cd frontend
+npm install -D wrangler
+```
 
 ```jsonc
+// frontend/wrangler.jsonc
 {
   "name": "myapp",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
-    // The build's output: the folder with index.html (Angular: dist/<project>/browser).
-    "directory": "./dist/browser",
+    // The build's output: the folder with index.html (Vite: dist; Angular: dist/<project>/browser).
+    "directory": "./dist",
     // Any path that isn't a file gets index.html: the app's own routes, and links in emails (/reset-password, …).
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // The backend's, before looking for a file.
+    "run_worker_first": ["/api/*"]
   },
-  "routes": [{ "pattern": "app.example.com", "custom_domain": true }]
+  "vars": { "BACKEND": "https://api.example.com" },
+  "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
+  "workers_dev": false   // not on <name>.<account>.workers.dev too: the backend refuses logins from an address it doesn't know
 }
 ```
 
-Static files only: no Worker code to write.
+```js
+// frontend/worker.js
+export default {
+  /** /api only (run_worker_first): the same request, sent to the backend; its answer as it comes, events and WebSockets too. */
+  fetch(request, env) {
+    const { pathname, search } = new URL(request.url);
+    return fetch(new Request(env.BACKEND + pathname + search, request));
+  },
+};
+```
+
+- **The browser's address** still reaches the backend, for the limits per address: Cloudflare keeps it in `cf-connecting-ip` when a Worker calls [an address of the same domain](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests). With the backend on another domain, that header has Cloudflare's own address, the same for all your users.
+- **Requests:** each call to `/api` counts in Cloudflare's Workers plan (check its free allowance); the frontend's files don't.
 
 ## 2. `config.json`
 
-One build for every environment: the app reads the backend's URL at startup from `config.json` ([deployment.md](README.md#the-frontend)). The deploy job writes it after the build (step 3), with `npx unobase frontend-config --env production`, into the build: production's own `config-dir`, so the local `public/config.json` stays as it is:
+The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (`frontend.config-dir`, uncommented in the quick start). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
 
-```yaml
-# unobase/unobase-production.yaml
-frontend:
-  config-dir: ../dist/browser   # the build, from the Unobase folder
-```
-
-So that a change applies on the next page load, a `_headers` file next to `index.html` (in Angular's `public/` folder, copied into the build) turns caching off for it:
+So that a change applies on the next page load, a `_headers` file, copied into the build with the rest of `public/`, turns caching off for it:
 
 ```text
+# frontend/public/_headers
 /config.json
   Cache-Control: no-store
 ```
 
 ## 3. Deploy from GitHub Actions
 
-The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-oracle-cloud.md](backend-oracle-cloud.md#4-build-and-deploy-from-github-actions)), so that a new frontend never calls an old API. Add to the `production` environment:
+The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-oracle-cloud.md](backend-oracle-cloud.md#5-build-and-deploy-from-github-actions)), so that a new frontend never calls an old API. Add to the `production` environment:
 
 | Secret | Value |
 |---|---|
@@ -53,33 +76,39 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
 | `CLOUDFLARE_ACCOUNT_ID` | The account's id (on the dashboard's overview) |
 
 ```yaml
+# .github/workflows/deploy.yml, its last job
   frontend:
     needs: backend
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: npm ci
-      - run: npm run build   # the frontend's build
+      - run: npm ci   # the unobase command
       - name: This environment's config.json, from unobase.yaml (backend.url, storage.public-url)
-        run: npx unobase frontend-config --env production   # into dist/browser: production's frontend.config-dir
         working-directory: unobase
-      - run: npx wrangler deploy
+        run: npx unobase frontend-config --env production
+      - name: The frontend's build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Deploy it, with worker.js
+        working-directory: frontend
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
 - **`storageUrl`**: `storage.public-url`, the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../features/storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
-- **Staging**: the same build, another `config.json` (`--env staging`) and another Worker (`npx wrangler deploy --name myapp-staging`, or an `env` section in `wrangler.jsonc`).
+- **Staging**: the same job with `--env staging`, and another Worker (an `env` section in `wrangler.jsonc`, with its own `BACKEND` and route).
+- **In a monorepo** with one `package.json`, the build and Wrangler run from its root (`npx nx build shop-frontend`, `npx wrangler deploy --config <its folder>/wrangler.jsonc`). When Nx's build writes `config.json` first, this machine's, write production's after it, in the build ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 
-## Use the custom domain
+## 4. Check
 
-The Worker also answers on `myapp.<account>.workers.dev`. From there the API is on **another site**: browsers don't send it the session cookie, and the backend doesn't allow that origin. Use `app.example.com`, or switch the client to token mode (`createClient({ auth: 'token' })`, [client.md](../get-started/client.md)).
+Open `https://app.example.com` and log in. In the browser's developer tools, every call goes to `https://app.example.com/api/…`.
 
-## The API on the same origin instead
-
-To serve the API at `https://app.example.com/api/…`, a Worker in front of the static files forwards `/api` to the backend ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). No CORS then, but one more piece of code to keep: the two subdomains above need none.
+- **Without a Worker's code**, the frontend can call `https://api.example.com` directly: [the API on its own origin](README.md#b-the-api-on-its-own-origin), with `backend.url: https://api.example.com`.

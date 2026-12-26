@@ -4,7 +4,7 @@
 
 The backend sends emails over SMTP: verification links, password resets, login codes, and the project's own (`ub.send_email`). Locally they go to Mailpit; in production they need a **transactional email provider**. Don't run your own mail server: a new server's emails land in spam, and most hosts block outgoing mail (Oracle Cloud blocks port 25).
 
-Without a mail server set, emails only go to the backend's log, and the backend warns at startup outside `local`. Users then can't confirm their address, reset a password, or log in with a code.
+Without a mail server set, a deployment sends no email, and the backend warns at startup: users can't confirm their address, reset a password, or log in with a code. Each email is tried again for about 2 hours and a half, then stays as a failed job. Its text never goes to the log: its links and codes log in.
 
 This guide uses **Brevo** (a free tier of about 300 emails a day) and the domain's DNS on **Cloudflare**, as in the other guides. With another provider, only the names on its pages change.
 
@@ -31,7 +31,7 @@ This guide uses **Brevo** (a free tier of about 300 emails a day) and the domain
 
 The provider's SMTP page (at Brevo: **SMTP & API → SMTP**) gives a host, a port, a login, and a key to create: the key is the password, shown once.
 
-The app's settings in `unobase/unobase.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The app's settings in `unobase/unobase.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#4-the-files-on-the-vm), `backend.env`):
 
 ```yaml
 # unobase/unobase.yaml
@@ -78,7 +78,7 @@ email:
 | The provider refuses the sender | The domain isn't verified, or `email.from` is on another domain | Verify the domain; send from it |
 | Emails arrive in spam | SPF, DKIM or DMARC fails (show the original) | Fix the record that fails; a single SPF record |
 | Emails stop arriving in the day | The free tier's daily limit | A paid plan, or a provider with a higher limit. If robots used it up: a [captcha](../auth/plugins.md#what-changes-in-your-app) |
-| The log at startup says `email = log (no email.smtp.host)` | `email.smtp.host` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `email` block |
+| The log at startup says `email = none (no email.smtp.host)` | `email.smtp.host` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `email` block |
 
 ## What Unobase doesn't do
 

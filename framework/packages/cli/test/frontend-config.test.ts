@@ -50,7 +50,7 @@ test("init writes the frontend section: its URL; the config folder as a comment,
     assert.match(text, /^frontend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^app-url:/m, file);
   }
-  // The project's folder, every environment's (another one sets its own: unobase-production.yaml), not this machine's.
+  // The project's folder, every environment's, not this machine's.
   assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });

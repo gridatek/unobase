@@ -77,7 +77,7 @@ db:
   app-password: ${SHOP_DB_APP_PASSWORD}
   migration-user: shop_owner
   migration-password: ${SHOP_DB_MIGRATION_PASSWORD}
-  ssl: require
+  ssl: verify-full
   pool-size: 10
 auth:
   mode: external
@@ -114,7 +114,7 @@ auth:
 
 **Other environments, if you want them:** `staging`, `production` or [your own](#dev-mode-and-environment) run with `unobase.yaml` alone, their `${NAME}` from their deployment. One that differs more than variables allow gets its own file, the same way as local's: `unobase-staging.yaml`. Or, to keep one file, an `environments.<name>` block in `unobase.yaml` does the same (`environments.local` instead of `unobase-local.yaml`); one environment in both places is refused.
 
-**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). Checked on what an environment gets, both files together: one missing stops the backend at startup, naming the key and the files; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:3000}`.
+**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). Checked on what an environment gets, both files together: one missing stops the backend at startup, naming the key and the files; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: no email is sent; on this machine, they go to the log). A default, when you want one, is the file's: `${PORT:3000}`.
 
 | Key | What |
 |---|---|
@@ -160,9 +160,22 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 **No variable changes a setting by itself:** the files are the configuration, and a value comes from the environment only where the file says so. A setting that changes per machine or per run is a `${NAME:default}` in the file (`port: ${SHOP_PORT:10301}`), or a line in that machine's `unobase-local.yaml`: CI writes its runs' settings there (`node tools/set-local.ts projects/demo storage.type=s3`).
 
+**How you set the variables is up to you.** Unobase reads those of the process it runs in, wherever they come from. It never opens a `.env` file itself. For example:
+
+| Where | One way |
+|---|---|
+| Your machine | A file of any name, which Node reads: `node --env-file=backend/.env …`; or your shell |
+| Docker | `docker run --env-file`, `env_file:` in Compose |
+| A Linux service | `EnvironmentFile=` in systemd |
+| A platform (Fly.io, Render…) | Its page or command for secrets and variables |
+| GitHub Actions | `env:` of a step, from its secrets |
+| A secret manager | Its command that starts yours with them |
+
+**The backend needs them when it starts, not when it is built:** `unobase backend-config` copies the `${NAME}` as they are, so the image has no secret, and a new password is a new variable and a restart. `unobase migrate` needs its own where it runs, in the deploy job for example. `unobase config --env production` lists both.
+
 ### Who reads it
 
-**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
 
 | Where | How it gets the settings |
 |---|---|
@@ -170,7 +183,7 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 | Docker Compose (the services) | The command gives it the local values as variables |
 | A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
-**`unobase config --env production`** shows an environment as the backend reads it, the variables its deployment provides at the end (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server. So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
+**`unobase config --env production`** shows an environment's settings, then the variables its backend starts with and those `unobase migrate` runs with (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server; or when an address is still an example's (`example.com`, as `unobase init` writes them). So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 
 ```text
 <project>/
@@ -197,7 +210,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `backend.function-timeout-seconds` | Yes | How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
-| `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
+| `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
 | `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already. A list. |
@@ -206,9 +219,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `db.name` | Yes | The database. |
 | `db.app-user` | Yes | The account the backend runs as (never the owner). |
 | `db.app-password` | Yes | The backend's account's password: ${…}. |
-| `db.migration-user` | Yes | The account migrations run as: the owner of the project's objects. |
+| `db.migration-user` | Yes | The account migrations run as: the owner of the project's objects. Not in the backend's settings. |
 | `db.migration-password` | Yes | The migrations' account's password: ${…}. |
-| `db.ssl` | Yes | TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). One of: `disable`, `require`, `verify-full`. |
+| `db.ssl` | Yes | TLS to the database: disable (this machine's), require (encrypted), verify-full (and the server's certificate checked, with Node's authorities and NODE_EXTRA_CA_CERTS's). One of: `disable`, `require`, `verify-full`. |
 | `db.pool-size` | Yes | Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's ([types.md](../database/types.md)). Up to twice this many in all. From 1 to 1000. |
 | `auth.mode` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
 | `auth.secret` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
@@ -255,7 +268,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.providers.oidc.client-secret` |  | OpenID Connect provider: the client's secret: ${…}. |
 | `auth.providers.oidc.name` | When auth.providers.oidc.issuer is written | OpenID Connect provider: the login button's label. |
 | `email.from` | When email.smtp.host is written | The sender, e.g. My App &lt;no-reply@example.com&gt;. |
-| `email.smtp.host` |  | The SMTP server. Not written: emails are written to the log instead. |
+| `email.smtp.host` |  | The SMTP server. Not written: no email is sent; on this machine, they are written to the log. |
 | `email.smtp.port` | When email.smtp.host is written | The SMTP server's port. From 0 to 65535. |
 | `email.smtp.username` |  | The SMTP account. Not written: no login. |
 | `email.smtp.password` |  | The SMTP account's password: ${…}. |
@@ -312,7 +325,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `storage.max-file-size-mb` | Yes | The largest file accepted, in MB. From 1 to 1024. |
 | `storage.allowed-types` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list. |
 | `storage.public-url` |  | Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. |
-| `storage.local.path` | When storage.type is local | The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). |
+| `storage.local.path` | When storage.type is local | The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so). |
 | `storage.s3.endpoint` |  | s3: the service's URL. Not written: AWS S3. |
 | `storage.s3.region` | When storage.type is s3 | The region, e.g. auto, us-east-1. |
 | `storage.s3.bucket` | When storage.type is s3 | The bucket of private files. |

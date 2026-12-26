@@ -43,8 +43,7 @@ test('init writes the backend section: its URL and its config folder, in unobase
     assert.match(text, /^backend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^backend-url:/m, file);
   }
-  // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
-  // reads only the config.yaml backend-config writes there.
+  // The project's folder, every environment's: --env says whose settings are read, not where they go.
   assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}max-body-size-kb: 1024 .*\n {2}function-timeout-seconds: 30 .*\n {2}config-dir: \.\.\/backend +#/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
@@ -133,6 +132,8 @@ test('backend-config refuses missing, conflicting or out-of-project HTML before 
 
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {
   const folder = project('helpdesk');
+  for (const key of ['frontend', 'backend']) set(join(folder, 'unobase.yaml'), [key, 'url'], 'https://helpdesk.test');
+  set(join(folder, 'unobase.yaml'), ['db', 'host'], 'db.helpdesk.test');
   set(join(folder, 'unobase.yaml'), ['backend', 'config-dir'], '../deploy');
   const written = unobase(folder, ['backend-config', '--env', 'production']);
   assert.equal(written.status, 0, written.stderr);
@@ -141,6 +142,6 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   const config = parse(text);
   assert.equal(config.auth.secret, '${HELPDESK_AUTH_SECRET}');
   assert.match(config.db['app-password'], /^\$\{HELPDESK_DB_APP_PASSWORD\}$/);
-  assert.equal(config.db.host, 'db.example.com');
+  assert.equal(config.db.host, 'db.helpdesk.test');
 });
 

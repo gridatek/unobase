@@ -1,5 +1,6 @@
-import { mkdir, open, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { constants } from 'node:fs';
+import { access, mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeStream } from 'node:stream/web';
 
@@ -27,6 +28,28 @@ function checkKey(key: string): string {
     throw new Error(`Invalid storage key: ${key}`);
   }
   return key;
+}
+
+/**
+ * Refuses a folder the backend can't write in, at startup rather than at the first upload: another account's (a volume, an
+ * image's folder), or not a folder. Nothing is made: a folder that isn't there yet, its nearest parent tells.
+ */
+export async function checkWritable(folder: string): Promise<void> {
+  const problem = (why: string) =>
+    new Error(
+      `storage.local.path: the backend can't write in ${folder} (${why}): give its user the folder, a volume in a container, ` +
+        `or store the files elsewhere (storage.type: s3)`,
+    );
+  for (let current = resolve(folder); ; current = dirname(current)) {
+    try {
+      if (!(await stat(current)).isDirectory()) throw problem(`${current} is a file`);
+      await access(current, constants.W_OK | constants.X_OK);
+      return;
+    } catch (e) {
+      const { code } = e as NodeJS.ErrnoException;
+      if ((code !== 'ENOENT' && code !== 'ENOTDIR') || dirname(current) === current) throw code ? problem(code) : e;
+    }
+  }
 }
 
 /** Stores files in a local folder (default for development and single-server deployments). */

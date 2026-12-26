@@ -113,6 +113,7 @@ push to main → build + tests → UB_ENV=production unobase migrate → deploy 
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
 - The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (with dev mode off it is read once), so add a new function or new optional arguments rather than renaming a function or its arguments.
+- **It connects before Flyway runs**, and says in a line what is wrong with the address, the account, the database's name or the server's certificate. A server that isn't the PostgreSQL version Unobase is tested on is a warning.
 - CI must reach the production database: directly for a hosted PostgreSQL ([the guide](../deploy/hosted-postgres.md#2-migrate-from-github-actions)), or through an SSH tunnel for a database on a VM.
 
 ## Flyway configuration

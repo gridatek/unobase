@@ -40,7 +40,7 @@ Cloudflare shows the **Access Key ID**, the **Secret Access Key** (once) and the
 
 ## 4. The settings
 
-The app's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The app's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#4-the-files-on-the-vm), `backend.env`):
 
 ```yaml
 # unobase/unobase.yaml
@@ -62,7 +62,7 @@ storage:
 The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)): `storageUrl` is the public bucket's domain, where `client.storage.publicUrl(path)` points.
 
 ```json
-{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }
+{ "backendUrl": "https://app.example.com", "storageUrl": "https://files.example.com" }
 ```
 
 - The key is a secret, like the database password: in the server's `backend.env` (readable only by you), or in GitHub's secrets. Never in the repository.
