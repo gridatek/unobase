@@ -6,16 +6,15 @@ import { button, signUp } from './pages';
  * Login with a provider (docs/auth/social-login.md): no real one here. The browser is told that GitHub and an OpenID Connect
  * one are on, and what the backend is asked is checked; the login itself: the framework's own tests, and the demo's.
  */
-test.beforeEach(({ page }) =>
-  page.route('**/api/auth/config', async (route) => {
-    const config = await (await route.fetch()).json();
-    const providers = [
-      { id: 'github', name: 'GitHub' },
-      { id: 'oidc', name: 'Company account' },
-    ];
-    await route.fulfill({ json: { ...config, providers } });
-  }),
-);
+test.beforeEach(async ({ page, request }) => {
+  // Read once, before the page: a test may end while the page asks again, and reading it then would fail.
+  const config = await (await request.get('/api/auth/config')).json();
+  const providers = [
+    { id: 'github', name: 'GitHub' },
+    { id: 'oidc', name: 'Company account' },
+  ];
+  await page.route('**/api/auth/config', (route) => route.fulfill({ json: { ...config, providers } }));
+});
 
 /** What the page asks at this address, answered with the provider's page: this one. */
 async function asked(page: Page, path: string, action: () => Promise<void>): Promise<unknown> {
