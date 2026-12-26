@@ -195,13 +195,13 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
   });
 
   // The files (the newest first), with their owner's address (owner: a part of it): what the database knows, not their
-  // content.
+  // content. Their date in UTC, as the storage's: `older` goes in an address, where a `+02:00` would lose its `+`.
   app.get('/api/admin/files', async (c) => {
     const owner = c.req.query('owner')?.trim() ?? '';
     const [at, id] = c.req.query('before') ? fileCursor(c.req.query('before')!) : [null, null];
     const files = await read(c, (sql) => sql`
-      SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size, f.created_at AS "createdAt",
-             u.email AS "ownerEmail"
+      SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size,
+             to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt", u.email AS "ownerEmail"
       FROM ub.files f
       JOIN ub.users u ON u.id = f.owner_id
       WHERE (${owner} = '' OR u.email ILIKE ${containing(owner)})

@@ -98,14 +98,14 @@
     "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name ShopFunctions",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts",
         "cwd": "projects/shop/unobase"
       }
     },
     "types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name ShopFunctions --check",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts --check",
         "cwd": "projects/shop/unobase"
       }
     }

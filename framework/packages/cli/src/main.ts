@@ -17,7 +17,8 @@ import { command as pmCommand, projectPackageManager, readPackage, unobaseComman
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
-import { composeAny, dbReset, down, configReport, migrate, types, up } from './tasks.ts';
+import { composeAny, dbReset, down, configReport, migrate, up } from './tasks.ts';
+import { types } from './types.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -36,7 +37,7 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         command line, downloaded once for this machine) or docker (its image: Linux on arm64)
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,
                         views, enums, SQL functions and endpoints (unobase.yaml's types, or --out <file.ts>
-                        --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
+                        [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
@@ -69,7 +70,7 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   init: { options: ['name', 'base-port'], arguments: true },
   up: {},
   migrate: {},
-  types: { options: ['out', 'name', 'endpoints', 'spec', 'check'] },
+  types: { options: ['out', 'endpoints', 'spec', 'check'] },
   config: { options: ['env', 'format'] },
   'backend-config': { options: ['env'] },
   'frontend-config': { options: ['env'] },
@@ -163,7 +164,7 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(configReport(project(), values.env, values.format));
       return 0;
     case 'types':
-      types(project(), values);
+      await types(project(), values);
       return 0;
     case 'backend-config': {
       const file = backendConfig(project(), values.env);

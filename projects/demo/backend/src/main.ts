@@ -21,7 +21,7 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 // The project's types, shared with the frontend (shared/types.ts): unobase types.
-import type { ProjectRow } from '../../shared/types.ts';
+import type { Tables } from '../../shared/types.ts';
 
 const app = new Hono();
 const unobase = await mountUnobase(app, {
@@ -43,7 +43,7 @@ const unobase = await mountUnobase(app, {
         // (db/functions/R__2_080_project_jobs.sql), run as its owner. A real project would send an email.
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
-          const [project] = await job.db((sql) => sql<Pick<ProjectRow, 'name'>[]>`
+          const [project] = await job.db((sql) => sql<Pick<Tables<'projects'>, 'name'>[]>`
             SELECT name FROM public.projects WHERE id = ${id} AND owner_id = ub.user_id()`);
           if (project) console.log(`Demo: project "${project.name}" created`);
         },
@@ -81,7 +81,7 @@ app.get('/api/project-stats', async (c) => {
 // A path parameter. Another user's project: the same 404 as a project that doesn't exist.
 app.get('/api/projects/:id', async (c) => {
   const [project] = await c.var.unobase.db.transaction(
-    (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
+    (sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`
       SELECT id, name FROM public.projects
       WHERE id::text = ${c.req.param('id')} AND owner_id = ub.user_id()`,
   );

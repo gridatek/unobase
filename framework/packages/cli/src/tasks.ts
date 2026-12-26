@@ -1,6 +1,5 @@
 /**
- * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services, the migrations, and the
- * TypeScript types of its API.
+ * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services and the migrations.
  */
 import { spawnSync, type StdioOptions } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,7 +19,7 @@ import {
   resolvePlaceholders,
 } from '@unobase/core/settings';
 
-import { isBackendKey, typesConfig, typesConfigPath } from './backend-config.ts';
+import { isBackendKey } from './backend-config.ts';
 import { checkAddresses, cliError, composeSettings } from './config.ts';
 import { checkName, checkPorts, createVolume, NoDockerError } from './docker.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
@@ -273,7 +272,7 @@ async function checkFunctions(settings: Record<string, string>, project: Project
 }
 
 /** One connection with the migration account. Loaded only here. */
-async function connect(settings: Record<string, string>): Promise<Sql> {
+export async function connect(settings: Record<string, string>): Promise<Sql> {
   const { default: postgres } = await import('postgres');
   const ssl = settings['db.ssl'];
   const sql = postgres({
@@ -572,7 +571,7 @@ function runFlyway(executable: string, settings: Record<string, string>, cwd: st
 
 /** The framework's SQL: the sql/ folder of @unobase/core. */
 function frameworkSql(): string {
-  const core = installedPackage('core');
+  const core = corePackage();
   const sql = join(core, 'sql');
   if (!existsSync(join(sql, 'migrations')))
     throw new CliError(`The framework's SQL is missing: no sql/ folder in ${core}`);
@@ -684,69 +683,6 @@ const RUNS: readonly { name: string; says: string; reads: (key: string) => boole
   { name: 'frontend-config', says: 'unobase frontend-config runs', reads: (key) => FRONTEND_KEYS.includes(key), environment: false },
 ];
 
-export interface TypesOptions {
-  out?: string[];
-  name?: string;
-  endpoints?: string;
-  spec?: string;
-  check?: boolean;
-}
-
-/**
- * `unobase types`: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md),
- * from its local database and its backend's openapi.yaml. Settings: flags, else unobase.yaml's types.
- */
-export function types(project: Project, options: TypesOptions): void {
-  const { args, cwd, env } = typesCommand(project, options);
-  typesConfig(project);
-  const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
-  // It said why.
-  if (result.status !== 0) throw new CliError('unobase types failed');
-}
-
-/**
- * What `unobase types` runs: the script, its arguments, its folder and its variables. Every path, the flags' and
- * unobase.yaml's, is from the Unobase folder, where the command runs (and unobase.yaml is).
- */
-export function typesCommand(project: Project, options: TypesOptions): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
-  const settings = project.config.types ?? {};
-  const outs = options.out ?? settings.out ?? [];
-  const name = options.name ?? settings.name;
-  const endpoints = options.endpoints ?? settings.endpoints;
-  const spec = options.spec ?? settings.spec;
-  if (endpoints && !spec) {
-    throw new CliError(
-      `--endpoints needs the backend's spec: --spec <openapi.yaml>, or types.spec in ${inFolder(project, project.config.file)}`,
-    );
-  }
-  if (outs.length === 0 || !name) {
-    throw new CliError(
-      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> --spec <openapi.yaml> for ' +
-        `your backend's endpoints), or set them in ${inFolder(project, project.config.file)}: types: { out, name, endpoints, spec }`,
-    );
-  }
-  // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
-  const openapi = installedPackage('openapi');
-  const source = join(openapi, 'src', 'cli', 'types.ts');
-  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'types.js');
-  // Each --out as written: the script reads it from its folder, the Unobase folder, and shows it so.
-  // Its settings, as a backend's: the config.yaml types writes, the local ones (its database).
-  const args = [script, '--config', typesConfigPath(project), ...outs.flatMap((out) => ['--out', out])];
-  args.push('--name', name, '--command', 'unobase types');
-  if (endpoints) args.push('--endpoints', endpoints);
-  // Your backend's spec, for its endpoints' types.
-  if (spec) args.push('--spec', resolve(project.unobase, spec));
-  // The names chosen for some tables and types (types.names).
-  for (const [sql, type] of Object.entries(settings.names ?? {})) args.push('--rename', `${sql}=${type}`);
-  if (options.check) args.push('--check');
-  return {
-    args,
-    cwd: project.unobase,
-    // ${…} from this machine's variables, as a backend's.
-    env: process.env,
-  };
-}
-
 /** A database setting: the environment, else the project's local settings (unobase.yaml). */
 function setting(project: Project, key: string, environment = 'local', settings = project.env): string {
   const value = settings[key];
@@ -755,11 +691,11 @@ function setting(project: Project, key: string, environment = 'local', settings 
   throw new CliError(`${key} is empty: see ${place}`);
 }
 
-/** The folder of an installed @unobase package (a dependency of this one). */
-function installedPackage(name: 'core' | 'openapi'): string {
+/** The folder of @unobase/core, installed with this package. */
+function corePackage(): string {
   try {
-    return dirname(createRequire(import.meta.url).resolve(`@unobase/${name}/package.json`));
+    return dirname(createRequire(import.meta.url).resolve('@unobase/core/package.json'));
   } catch {
-    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name} (pnpm add, yarn add)`);
+    throw new CliError('@unobase/core is not installed: npm install @unobase/core (pnpm add, yarn add)');
   }
 }

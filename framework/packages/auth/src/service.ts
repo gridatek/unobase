@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type CurrentUser, type Db, type UnobaseConfig } from '@unobase/core';
-import { createDriverPool, type DescribedEndpoints, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
+import { createDriverPool, type DescribedEndpoints, type FoundSession, sessionKey, type Sessions, type Sql } from '@unobase/core/internal';
 import type { AuthContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
@@ -15,8 +15,8 @@ import { checkTables } from './plugins.ts';
  */
 export class AuthService implements Sessions {
   readonly #db: Db;
-  /** Better Auth's own pool: postgres.js' own types (Date), which it expects; the project's values are Temporal. */
-  readonly #driver: DriverSql;
+  /** Better Auth's own pool: postgres.js' own types (Date), which it expects; the project's dates are texts. */
+  readonly #driver: Sql;
   readonly #auth: BetterAuth;
   /** The login server's issuer, as in its tokens and discovery document: the backend's URL + /api/auth. */
   readonly #issuer: string;

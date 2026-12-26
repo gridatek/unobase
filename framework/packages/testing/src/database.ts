@@ -62,7 +62,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       password,
       max,
       onnotice: () => {},
-      // The backend's values (Temporal, bigint as a number): the tests see what it sees.
+      // The backend's values (dates as text, bigint and numeric as numbers): the tests see what it sees.
       ...TYPE_OPTIONS,
     });
 

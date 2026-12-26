@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import { createDriverPool, type DriverSql } from '@unobase/core/internal';
+import { createDriverPool, type Sql } from '@unobase/core/internal';
 import { getMigrations } from 'better-auth/db/migration';
 
 import { type Database, startDatabase } from '@unobase/testing';
@@ -40,7 +40,7 @@ const EVERYTHING = {
 };
 
 /** A database's tables in `ub`: their columns, then their keys and indexes. */
-async function tables(sql: DriverSql): Promise<Map<string, string[]>> {
+async function tables(sql: Sql): Promise<Map<string, string[]>> {
   const rows = await sql<{ name: string; part: string }[]>`
     SELECT table_name AS name, concat_ws(' ', column_name, data_type, column_default, is_nullable) AS part
     FROM information_schema.columns WHERE table_schema = 'ub'

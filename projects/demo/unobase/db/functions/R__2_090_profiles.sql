@@ -24,8 +24,8 @@ $$;
 
 COMMENT ON FUNCTION fn.my_profile() IS 'The logged-in user''s profile (no picture until they set one).';
 
--- Exposed at POST /api/rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
-CREATE OR REPLACE FUNCTION fn.set_avatar(file_id uuid)
+-- Exposed at POST /api/rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or {} to remove the picture.
+CREATE OR REPLACE FUNCTION fn.set_avatar(file_id uuid DEFAULT NULL)
 RETURNS public.profile
 LANGUAGE plpgsql
 AS $$
@@ -46,4 +46,4 @@ END;
 $$;
 
 COMMENT ON FUNCTION fn.set_avatar(uuid) IS
-    'Sets my profile picture: a public file I uploaded (file_id), or none (null).';
+    'Sets my profile picture: a public file I uploaded (file_id), or none.';

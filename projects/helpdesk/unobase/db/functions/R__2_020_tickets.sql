@@ -2,42 +2,37 @@
 -- open pages re-read it, docs/features/realtime.md); typing and who is there go through the ticket's live channel, from the
 -- browsers, without SQL.
 
--- What the functions answer: never null, but the customer's address (docs/database/openapi.md, "Hints").
-COMMENT ON TYPE public.ticket IS E'A ticket.\n@not-null id, subject, status, created_at, updated_at';
-COMMENT ON TYPE public.message IS E'A message of a ticket.\n@not-null';
+-- What the functions answer: views, whose columns give the frontend its types (docs/database/types.md). With the caller's
+-- rights (security_invoker): the tables' policies apply to them. The customer's address is for the customer, or an agent
+-- (ub.user_email).
+CREATE OR REPLACE VIEW public.ticket_details WITH (security_invoker = true) AS
+    SELECT t.id, t.subject, t.status, ub.user_email(t.user_id, 'agent') AS customer_email, t.created_at, t.updated_at
+    FROM public.tickets t;
 
--- The customer's address: for the customer, or an agent (ub.user_email).
-CREATE OR REPLACE FUNCTION public.ticket(t public.tickets)
-RETURNS public.ticket
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT ROW(t.id, t.subject, t.status, ub.user_email(t.user_id, 'agent'), t.created_at,
-               t.updated_at)::public.ticket
-$$;
+CREATE OR REPLACE VIEW public.conversation WITH (security_invoker = true) AS
+    SELECT m.id, m.ticket_id, m.from_agent, m.user_id = ub.user_id() AS mine, m.body, m.created_at
+    FROM public.messages m;
 
-CREATE OR REPLACE FUNCTION public.message(m public.messages)
-RETURNS public.message
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT ROW(m.id, m.ticket_id, m.from_agent, m.user_id = ub.user_id(), m.body,
-               m.created_at)::public.message
-$$;
+COMMENT ON VIEW public.ticket_details IS 'The tickets, with their customer''s address.';
+COMMENT ON VIEW public.conversation IS 'The messages of the tickets, the caller''s own marked.';
+-- PostgreSQL can't tell for a computed column (docs/database/types.md).
+COMMENT ON COLUMN public.conversation.mine IS '@notNull';
 
 -- Exposed at POST /api/rpc/open_ticket
 CREATE OR REPLACE FUNCTION fn.open_ticket(subject text, body text)
-RETURNS public.ticket
+RETURNS public.ticket_details
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    opened public.tickets;
+    ticket_id uuid;
+    opened public.ticket_details;
 BEGIN
     INSERT INTO public.tickets (user_id, subject) VALUES (ub.user_id(), open_ticket.subject)
-    RETURNING * INTO opened;
-    INSERT INTO public.messages (ticket_id, user_id, body) VALUES (opened.id, ub.user_id(), open_ticket.body);
-    PERFORM ub.publish('agents', 'ticket_opened', jsonb_build_object('ticket_id', opened.id));
-    RETURN public.ticket(opened);
+    RETURNING id INTO ticket_id;
+    INSERT INTO public.messages (ticket_id, user_id, body) VALUES (ticket_id, ub.user_id(), open_ticket.body);
+    PERFORM ub.publish('agents', 'ticket_opened', jsonb_build_object('ticket_id', ticket_id));
+    SELECT * INTO opened FROM public.ticket_details t WHERE t.id = ticket_id;
+    RETURN opened;
 END;
 $$;
 
@@ -45,27 +40,28 @@ COMMENT ON FUNCTION fn.open_ticket(text, text) IS 'Opens a ticket with its first
 
 -- Exposed at POST /api/rpc/my_tickets
 CREATE OR REPLACE FUNCTION fn.my_tickets()
-RETURNS SETOF public.ticket
+RETURNS SETOF public.ticket_details
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT r.* FROM public.tickets t, LATERAL public.ticket(t) r
+    SELECT d.* FROM public.ticket_details d
+    JOIN public.tickets t ON t.id = d.id
     WHERE t.user_id = ub.user_id()
-    ORDER BY t.updated_at DESC
+    ORDER BY d.updated_at DESC
 $$;
 
 COMMENT ON FUNCTION fn.my_tickets() IS 'My tickets, the last updated first.';
 
 -- Exposed at POST /api/rpc/all_tickets — agents only.
 CREATE OR REPLACE FUNCTION fn.all_tickets()
-RETURNS SETOF public.ticket
+RETURNS SETOF public.ticket_details
 LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
     PERFORM ub.require_role('agent');
     RETURN QUERY
-        SELECT r.* FROM public.tickets t, LATERAL public.ticket(t) r
+        SELECT * FROM public.ticket_details t
         ORDER BY t.status = 'closed', t.updated_at DESC
         LIMIT 200;
 END;
@@ -75,7 +71,7 @@ COMMENT ON FUNCTION fn.all_tickets() IS 'Agents: the last 200 tickets, open ones
 
 -- Exposed at POST /api/rpc/ticket_messages
 CREATE OR REPLACE FUNCTION fn.ticket_messages(ticket_id uuid)
-RETURNS SETOF public.message
+RETURNS SETOF public.conversation
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -88,7 +84,7 @@ BEGIN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
     RETURN QUERY
-        SELECT r.* FROM public.messages m, LATERAL public.message(m) r
+        SELECT * FROM public.conversation m
         WHERE m.ticket_id = ticket_messages.ticket_id
         ORDER BY m.created_at;
 END;
@@ -98,12 +94,13 @@ COMMENT ON FUNCTION fn.ticket_messages(uuid) IS 'The messages of a ticket, oldes
 
 -- Exposed at POST /api/rpc/reply
 CREATE OR REPLACE FUNCTION fn.reply(ticket_id uuid, body text)
-RETURNS public.message
+RETURNS public.conversation
 LANGUAGE plpgsql
 AS $$
 DECLARE
     ticket public.tickets;
-    written public.messages;
+    message_id uuid;
+    written public.conversation;
 BEGIN
     SELECT * INTO ticket FROM public.tickets t
     WHERE t.id = reply.ticket_id AND (t.user_id = ub.user_id() OR ub.has_role('agent'));
@@ -115,11 +112,12 @@ BEGIN
     END IF;
     INSERT INTO public.messages (ticket_id, user_id, from_agent, body)
     VALUES (ticket.id, ub.user_id(), ticket.user_id <> ub.user_id() AND ub.has_role('agent'), reply.body)
-    RETURNING * INTO written;
+    RETURNING id INTO message_id;
     UPDATE public.tickets t SET updated_at = now() WHERE t.id = ticket.id;
-    PERFORM ub.publish('ticket:' || ticket.id, 'message', jsonb_build_object('message_id', written.id));
+    PERFORM ub.publish('ticket:' || ticket.id, 'message', jsonb_build_object('message_id', message_id));
     PERFORM ub.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', ticket.id));
-    RETURN public.message(written);
+    SELECT * INTO written FROM public.conversation m WHERE m.id = message_id;
+    RETURN written;
 END;
 $$;
 
@@ -127,21 +125,22 @@ COMMENT ON FUNCTION fn.reply(uuid, text) IS 'Writes on a ticket: its open pages 
 
 -- Exposed at POST /api/rpc/close_ticket
 CREATE OR REPLACE FUNCTION fn.close_ticket(ticket_id uuid)
-RETURNS public.ticket
+RETURNS public.ticket_details
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    closed public.tickets;
+    closed public.ticket_details;
 BEGIN
     UPDATE public.tickets t SET status = 'closed', updated_at = now()
     WHERE t.id = close_ticket.ticket_id AND (t.user_id = ub.user_id() OR ub.has_role('agent'))
-    RETURNING * INTO closed;
+    RETURNING t.id INTO closed.id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
+    SELECT * INTO closed FROM public.ticket_details t WHERE t.id = close_ticket.ticket_id;
     PERFORM ub.publish('ticket:' || closed.id, 'closed', '{}');
     PERFORM ub.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', closed.id));
-    RETURN public.ticket(closed);
+    RETURN closed;
 END;
 $$;
 

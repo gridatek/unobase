@@ -3,13 +3,13 @@ import { createClient, loadConfig } from '@unobase/client';
 import { adminClient, organizationClient, twoFactorClient, usernameClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 
-import { type ReactFunctions, values } from './types';
+import type { Database } from './types';
 
 /** Where the backend is (unobase frontend-config writes it). */
 const { backendUrl } = await loadConfig();
 
 /** The SQL functions, files and events of the project, as the logged-in user. */
-export const unobase = createClient<ReactFunctions>({ backendUrl, values });
+export const unobase = createClient<Database>({ backendUrl });
 
 /** Accounts and logins: Better Auth's own client, on the same session. */
 export const authClient = createAuthClient({

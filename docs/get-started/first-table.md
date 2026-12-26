@@ -72,7 +72,7 @@ The backend sees them at once, in dev mode. A function's file always has its cur
 `unobase types` writes the TypeScript types of the tables and the functions, from the database:
 
 ```bash
-npx unobase types --out ../frontend/src/types.ts --name AppFunctions
+npx unobase types --out ../frontend/src/types.ts
 cd ..
 ```
 
@@ -80,10 +80,10 @@ cd ..
 // frontend/src/main.ts
 import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
-import { type AppFunctions, values } from './types';
+import type { Database } from './types';
 
 const { backendUrl, storageUrl } = await loadConfig();
-const client = createClient<AppFunctions>({ backendUrl, storageUrl, values });
+const client = createClient<Database>({ backendUrl, storageUrl });
 const authClient = createAuthClient(client.authOptions);
 
 const me = { email: 'me@example.com', password: 'a-long-password' };
@@ -93,7 +93,7 @@ if (error) await authClient.signUp.email({ ...me, name: 'Me' });
 await client.rpc('create_note', { text: 'My first note' });
 for (const note of await client.rpc('list_my_notes')) {
   const line = document.createElement('p');
-  line.textContent = `${note.created_at.toLocaleString()}: ${note.text}`;
+  line.textContent = `${new Date(note.created_at).toLocaleString()}: ${note.text}`;
   document.body.append(line);
 }
 ```
@@ -106,7 +106,7 @@ npm run build
 cd ..
 ```
 
-After each change of the SQL: `npx unobase migrate`, then `npx unobase types`. Write `out` and `name` in `unobase.yaml` to type neither ([types.md](../database/types.md)).
+After each change of the SQL: `npx unobase migrate`, then `npx unobase types`. Write `types.out` in `unobase.yaml` to leave `--out` out ([types.md](../database/types.md)).
 
 ## In the database
 

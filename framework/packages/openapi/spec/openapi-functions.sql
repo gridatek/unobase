@@ -1,20 +1,18 @@
 -- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /api/openapi.json in dev mode.
 --
--- Three parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
+-- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
 -- whether visitors may call it without a login, and its own limit for its body, if any
 -- ({"read_tags": {"methods": ["get", "post"], "public": false, "maxBodySizeKb": 2048}}): the
 -- backend's function registry decides; this query only describes them. Each method
 -- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
--- $2: true for unobase types (docs/database/types.md): every table, view, composite type and enum
--- of the project's schemas is described too, used by a function or not.
--- $3: a JSON array of the types described besides, by name (["public.projects"]): those the project's own spec refers to.
+-- $2: a JSON array of the types described besides, by name (["public.projects"]): those the project's own spec refers to.
 -- Returns one row, one column, as text: {"paths": {"/api/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
---   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number (decimal: $2);
---   boolean -> boolean; with $2, timestamp -> string local-date-time, time -> string time, interval -> string duration;
+--   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number;
+--   boolean -> boolean;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
 --   an argument whose default is NULL -> its type or null;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
@@ -22,10 +20,8 @@
 -- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
 --
 -- Hints in comments (docs/database/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
---   @not-null [a, b]  on a composite type (or table): every field, or those, is never null. On a function: its
---                     RETURNS TABLE columns.
---   @nullable         on a function that returns one row or one value: it may be null (x-nullable, for the types: the
---                     schema says it of every function).
+--   @notNull [a, b]   on a composite type (or view): every field, or those, is never null. On a function: its
+--                     RETURNS TABLE columns. Alone, on a view's column. Supabase's generator reads the last two too.
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
@@ -73,23 +69,11 @@ WITH RECURSIVE
   needed (type_oid) AS (
     SELECT ret FROM fn
     UNION
-    -- $2, unobase types (docs/database/types.md): every table, view, composite type and enum of the project's schemas
-    -- too, used by a function or not; not the framework's (ub), PostgreSQL's, an extension's, nor Flyway's history.
-    SELECT t.oid
-    FROM pg_type t
-    JOIN pg_namespace n ON n.oid = t.typnamespace
-    LEFT JOIN pg_class c ON c.oid = t.typrelid
-    WHERE CAST($2 AS boolean)
-      AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname <> 'ub'
-      AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
-      AND t.typname <> 'flyway_schema_history'
-      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
-    UNION
     SELECT t.oid
     FROM pg_type t
     JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE t.typtype IN ('c', 'e')
-      AND n.nspname || '.' || t.typname IN (SELECT jsonb_array_elements_text(CAST(CAST($3 AS text) AS jsonb)))
+      AND n.nspname || '.' || t.typname IN (SELECT jsonb_array_elements_text(CAST(CAST($2 AS text) AS jsonb)))
     UNION
     SELECT unnest(arg_types) FROM fn
     UNION
@@ -114,21 +98,13 @@ WITH RECURSIVE
            CASE
              -- An enum, like a table or composite type: a shared schema (below), named, its values once.
              WHEN t.typtype IN ('c', 'e') THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
-             -- bigint carries its format (OpenAPI's int64); numeric only for unobase types ($2): decimal is no format a
-             -- validator knows (Ajv's strict mode refuses it). The backend's driver (postgres.js) gives both as text.
+             -- bigint carries its format (OpenAPI's int64).
              WHEN t.typname IN ('int2', 'int4') THEN jsonb_build_object('type', 'integer')
              WHEN t.typname = 'int8' THEN jsonb_build_object('type', 'integer', 'format', 'int64')
-             WHEN t.typname IN ('float4', 'float8') THEN jsonb_build_object('type', 'number')
-             WHEN t.typname = 'numeric' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'number', 'format', 'decimal')
-             WHEN t.typname = 'numeric' THEN jsonb_build_object('type', 'number')
+             WHEN t.typname IN ('float4', 'float8', 'numeric') THEN jsonb_build_object('type', 'number')
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')
-             -- unobase types ($2) tells each date and time type apart, for its Temporal type (docs/database/types.md):
-             -- timestamp local-date-time, time and interval duration, formats the public document doesn't give.
-             WHEN t.typname = 'timestamp' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'local-date-time')
-             WHEN t.typname = 'time' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'time')
-             WHEN t.typname = 'interval' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'duration')
              WHEN t.typname IN ('timestamptz', 'timestamp') THEN jsonb_build_object('type', 'string', 'format', 'date-time')
              WHEN t.typname = 'date' THEN jsonb_build_object('type', 'string', 'format', 'date')
              ELSE jsonb_build_object('type', 'string')
@@ -160,14 +136,13 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.text, '(^|\n)@(not-null|nullable|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.text, '(^|\n)@(notNull|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
              WHEN coalesce(btrim(nn[2]), '') = '' THEN ARRAY['*']
              ELSE string_to_array(regexp_replace(nn[2], '\s', '', 'g'), ',')
            END AS not_null,
-           c.text ~ '(^|\n)@nullable[ \t]*(\n|$)' AS nullable,
            CASE
              WHEN sc IS NULL THEN NULL
              WHEN pg_input_is_valid(sc[2], 'jsonb') THEN CAST(sc[2] AS jsonb)
@@ -195,11 +170,11 @@ WITH RECURSIVE
       ) k
       WHERE k.comment IS NOT NULL
     ) c
-    CROSS JOIN LATERAL regexp_match(c.text, '(^|\n)@not-null([ \t][^\n]*)?(\n|$)') AS nn
+    CROSS JOIN LATERAL regexp_match(c.text, '(^|\n)@notNull([ \t][^\n]*)?(\n|$)') AS nn
     CROSS JOIN LATERAL regexp_match(c.text, '(^|\n)@schema[ \t]+(\{[^\n]*)') AS sc
   ),
   -- Tables and composite types: shared schemas. Every column is present in the JSON (null when NULL), so all are
-  -- required; columns without NOT NULL (or @not-null on the type) may be null.
+  -- required; columns without NOT NULL (or @notNull, on the type or the column) may be null.
   components AS (
     SELECT n.nspname || '.' || t.typname AS name,
            jsonb_strip_nulls(jsonb_build_object(
@@ -208,6 +183,7 @@ WITH RECURSIVE
              'properties', (
                SELECT jsonb_object_agg(a.attname, jsonb_strip_nulls(
                         CASE WHEN a.attnotnull OR coalesce(th.not_null && ARRAY['*', CAST(a.attname AS text)], false)
+                                  OR coalesce(ch.not_null = ARRAY['*'], false)
                                   OR c.schema = CAST('{}' AS jsonb)
                                THEN c.schema
                              ELSE jsonb_build_object('anyOf', jsonb_build_array(c.schema, jsonb_build_object('type', 'null')))
@@ -225,10 +201,6 @@ WITH RECURSIVE
                SELECT jsonb_agg(a.attname ORDER BY a.attnum)
                FROM pg_attribute a
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
-             -- unobase types ($2) only: a view or a composite type (CREATE TYPE), not a table, for its TypeScript name.
-             'x-kind', CASE WHEN CAST($2 AS boolean) THEN (
-               SELECT CASE WHEN k.relkind = 'c' THEN 'type' WHEN k.relkind IN ('v', 'm') THEN 'view' END
-               FROM pg_class k WHERE k.oid = t.typrelid) END,
              'additionalProperties', false)) AS schema
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
@@ -242,7 +214,7 @@ WITH RECURSIVE
              'type', 'string',
              'enum', coalesce((SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
                               CAST('[]' AS jsonb)),
-             'description', nullif(btrim(regexp_replace(replace(obj_description(t.oid, 'pg_type'), E'\r\n', E'\n'), '(^|\n)@(not-null|nullable|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
+             'description', nullif(btrim(regexp_replace(replace(obj_description(t.oid, 'pg_type'), E'\r\n', E'\n'), '(^|\n)@(notNull|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -300,7 +272,6 @@ WITH RECURSIVE
                               THEN CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb)
                               ELSE CAST('[{"session": []}, {"bearer": []}]' AS jsonb) END,
              'x-max-body-size-kb', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'maxBodySizeKb',
-             'x-nullable', CASE WHEN h.nullable AND NOT fn.returns_set AND fn.ret <> CAST('void' AS regtype) THEN true END,
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(
@@ -318,15 +289,10 @@ WITH RECURSIVE
                    'description', 'The result of the function',
                    'content', jsonb_build_object('application/json', jsonb_build_object('schema',
                      CASE
-                       -- SETOF: an array; rows are never null, single values may be.
-                       WHEN fn.returns_set AND o.schema IS NOT NULL THEN jsonb_build_object('type', 'array', 'items', o.schema)
-                       WHEN fn.returns_set THEN jsonb_build_object('type', 'array', 'items',
-                         CASE WHEN rt.typtype = 'c' OR r.schema = CAST('{}' AS jsonb) THEN r.schema
-                              ELSE jsonb_build_object('anyOf', jsonb_build_array(r.schema, jsonb_build_object('type', 'null')))
-                         END)
-                       WHEN r.schema = CAST('{}' AS jsonb) THEN r.schema
-                       -- A function can always return null.
-                       ELSE jsonb_build_object('anyOf', jsonb_build_array(r.schema, jsonb_build_object('type', 'null')))
+                       -- A row or a value, or an array of them (SETOF): never null here, though a function can always
+                       -- answer it, as in its types (docs/database/types.md).
+                       WHEN fn.returns_set THEN jsonb_build_object('type', 'array', 'items', coalesce(o.schema, r.schema))
+                       ELSE r.schema
                      END))))
              END || jsonb_build_object(
                '400', jsonb_build_object('$ref', '#/components/responses/FunctionBadRequest'),
@@ -338,7 +304,6 @@ WITH RECURSIVE
                '500', jsonb_build_object('$ref', '#/components/responses/InternalError'),
                '504', jsonb_build_object('$ref', '#/components/responses/FunctionTimeout')))) AS operation
     FROM fn
-    JOIN pg_type rt ON rt.oid = fn.ret
     LEFT JOIN hints h ON h.comment = fn.raw_comment
     -- A json/jsonb result: the @schema of the function's comment, if any.
     LEFT JOIN LATERAL (

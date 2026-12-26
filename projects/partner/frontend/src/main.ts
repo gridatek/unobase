@@ -1,6 +1,3 @@
-// Temporal for browsers that don't have it yet (Safari before 27.3): the client reads dates as Temporal values
-// (docs/database/types.md). Installed only where it is missing; first, before the app's code.
-import 'temporal-polyfill/global';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { loadConfig } from '@unobase/client';
 

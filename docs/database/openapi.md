@@ -94,45 +94,45 @@ The JSON the backend sends (`to_jsonb`):
 | table or composite type | `object`, a `$ref` to its shared schema |
 | anything else | `string` (the text form) |
 
-A column is required in the result when it is `NOT NULL`; otherwise its schema also allows `null`. Function results allow `null` (a SQL function can always return null).
+A column is required in the result when it is `NOT NULL`; otherwise its schema also allows `null`. A function's result has no `null` here, as in the [types](types.md#what-may-be-null), though a SQL function can always answer it.
 
 ### Hints
 
-PostgreSQL can't say everything the types need. A composite type's fields can't be `NOT NULL`, nor can the columns of `RETURNS TABLE`, and a `jsonb` value has no shape. Without more, the generated types are `| null` everywhere and `unknown` for JSON, and the frontends fill in with `!` and casts.
+PostgreSQL can't say everything. A composite type's fields can't be `NOT NULL`, nor can the columns of a view or of `RETURNS TABLE`, and a `jsonb` value has no shape.
 
 Hints say the rest, in the comments that already describe the API, each on a line of its own:
 
 ```sql
--- A composite type: every field is never null (@not-null), or only those listed.
-COMMENT ON TYPE public.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
+-- A composite type: every field is never null (@notNull), or only those listed.
+COMMENT ON TYPE public.address IS E'Where to send it.\n@notNull street, city';
+
+-- A view's column.
+COMMENT ON COLUMN public.order_lines.total_cents IS '@notNull';
 
 -- A json/jsonb column (of a table or a composite type): the JSON Schema of its values.
 COMMENT ON COLUMN public.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
 
--- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
-COMMENT ON FUNCTION fn.all_orders() IS E'Admins: the orders.\n@not-null\n@schema lines {"type": "array", "items": {"type": "object", "properties": {"product": {"type": "string"}}, "required": ["product"]}}';
+-- A function: its RETURNS TABLE columns (@notNull), a column's JSON (@schema col), or its json/jsonb result (@schema).
+COMMENT ON FUNCTION fn.all_orders() IS E'Admins: the orders.\n@notNull\n@schema lines {"type": "array", "items": {"type": "object", "properties": {"product": {"type": "string"}}, "required": ["product"]}}';
 COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
-
--- A function that answers one row, or none (@nullable): its type is ProjectRow | null.
-COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';
 ```
 
-- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation, and name its methods for `client.rpc`.
+- **`@notNull`** on a view's column or a function is also what Supabase's generator reads for the [types](types.md#what-may-be-null). It doesn't read a composite type's, nor `@schema`.
+- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'.
 - **`@public`** on a function: visitors may call it, without a login ([backend.md](../get-started/backend.md#who-may-call-public)). Its operations' `security` allows no session; the others' don't, and answer a 401.
 - **`@max-body-size-kb 10240`** on a function: the largest body it takes, instead of `backend.max-body-size-kb` ([backend.md](../get-started/backend.md#a-limit-of-its-own-max-body-size-kb)). Its operations with a body say `x-max-body-size-kb`.
-- **`@nullable`** on a function that returns one row or one value: it may be null. For the [types](types.md), which leave the `null` out of the others' results; this document says it of every function, and marks this one with `x-nullable`.
-- **A promise** (`@not-null`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document and the types trust the hint: PostgreSQL doesn't hold the function to it.
+- **A promise** (`@notNull`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document trusts the hint: PostgreSQL doesn't hold the function to it.
 - **A promise not kept is said in dev mode**, in the backend's log, with the `openapi()` feature: once for each problem, when `/api/rpc` answers something else than the function's type. The answer itself is production's, where nothing is checked.
 
   ```
   Unobase: fn.all_orders doesn't answer what its types say: 0.status must be string, got null. Fix the function, or its hints (docs/database/openapi.md)
-  Unobase: fn.find_project doesn't answer what its types say: the result must be object, got null. Fix the function, or say @nullable in its comment (docs/database/openapi.md)
+  Unobase: fn.find_project doesn't answer what its types say: the result must be object, got null. Fix the function, or declare it RETURNS SETOF, an empty array when there is none (docs/database/openapi.md)
   ```
 
   `0.status` is the column `status` of the first row. What the types say without a hint is checked too: a null in an array (`array_agg` over a `LEFT JOIN`), or in a row's `NOT NULL` column. A `"format"` in a `@schema` isn't.
 - **Removed from the descriptions:** the hint lines don't show in the document.
-- **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase types --check` shows the change.
-- **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/unobase/db/functions`), so changing it needs no new migration.
+- **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds.
+- **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it, so changing it needs no new migration.
 
 ## Served in dev mode only
 
@@ -151,7 +151,7 @@ COMMENT ON FUNCTION fn.find_project(uuid) IS E'One of my projects.\n@nullable';
 
 ## TypeScript types
 
-The project's types are generated from this document, built with every table and type of the project: `unobase types`, one set for the frontend and the backend, with the values map the client reads results with. See [types.md](types.md).
+The project's types come from its database, not from this document: `unobase types` ([types.md](types.md)). Your own endpoints' come from your spec, [below](#typed-calls-in-the-client).
 
 ## Custom endpoints: the project's own spec
 
@@ -229,7 +229,7 @@ paths:
 
 ### Typed calls in the client
 
-`unobase types` also reads the file and writes an endpoint map next to the function map ([types.md](types.md)):
+With `types.endpoints` and `types.spec` in `unobase.yaml`, `unobase types` also reads the file, and writes its endpoints after the database's types ([types.md](types.md)):
 
 ```ts
 // types.ts (generated)
@@ -237,7 +237,7 @@ export interface ProjectStats {
   projectCount: number;
 }
 
-/** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */
+/** The project's own endpoints (the backend's openapi.yaml), to type the client: createClient<Database, …>. */
 export interface DemoEndpoints {
   'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
   'GET /api/projects/{id}': { path: `/api/projects/${string}`; body: never; returns: ProjectSummary };
@@ -245,7 +245,7 @@ export interface DemoEndpoints {
 ```
 
 ```ts
-const client = createClient<DemoFunctions, DemoEndpoints>({ values });
+const client = createClient<Database, DemoEndpoints>();
 const stats = await client.get('/api/project-stats');        // ProjectStats
 const project = await client.get(`/api/projects/${id}`);      // ProjectSummary: path parameters match ${string}
 await client.post('/api/other', { … });                       // the body is typed too
@@ -253,10 +253,10 @@ await client.get<Other>('/anything/else');                       // paths not in
 ```
 
 - **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
-- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`).
-- **Dates in your spec:** the format says what the client reads: `format: date-time` a `Temporal.Instant`, for a value with an offset (`timestamptz`), `local-date-time` a `Temporal.PlainDateTime` (a `timestamp`, no time zone: as `date-time`, its text has no offset and the client's read fails), `date`, `time`, `duration`. `int64` is a `bigint`'s number, `decimal` a `numeric`'s exact text.
+- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`), one to a table (`#/components/schemas/public.projects`) the database's.
+- **A function moved to code** (`/api/rpc/<name>`) stays a function of `client.rpc`, typed as the file says.
 - **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
-- **CI:** `types-check` covers the endpoint map too, and the values map reads its results' dates (`'GET /api/stats': { since: 'instant' }`).
+- **CI:** `types-check` covers the endpoints too.
 
 ### Contract tests
 

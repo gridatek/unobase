@@ -7,8 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
  * - api: HTTP tests of the backend contract.
  * - client: the TypeScript client (framework/packages/client) in Node, token mode, against the same backend.
  * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
- * - ui-webkit: the same in WebKit, Safari's engine (every browser on iOS): Temporal and the polyfill
- *   (docs/database/types.md). Not passkeys.spec.ts: its virtual authenticator is Chromium's (CDP).
+ * - ui-webkit: the same in WebKit, Safari's engine (every browser on iOS). Not passkeys.spec.ts: its virtual authenticator is Chromium's (CDP).
  * - external: with E2E_AUTH_MODE=external, instead of the others: the stack in external mode (docs/auth/external-auth.md),
  *   Keycloak as its login server, and a second app (E2E_SECOND_APP_URL).
  *

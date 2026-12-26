@@ -9,7 +9,6 @@ project: angular
 # Where unobase types writes the project's TypeScript types (docs/database/types.md).
 types:
   out: ../frontend/src/types.ts
-  name: AngularFunctions
 
 frontend:
   url: https://angular.example.com

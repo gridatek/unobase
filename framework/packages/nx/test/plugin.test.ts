@@ -43,10 +43,10 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   assert.equal(shop.targets.migrate.metadata.technologies[0], 'unobase');
 });
 
-test("types and types-check when unobase.yaml has types' files and name; target names from the options", async () => {
+test("types and types-check when unobase.yaml has types.out; target names from the options", async () => {
   write(
     'billing/db/unobase.yml',
-    'project: billing\ntypes:\n  out: [web/src/types.ts, api/src/types.ts]\n  name: BillingFunctions\n',
+    'project: billing\ntypes:\n  out: [web/src/types.ts, api/src/types.ts]\n',
   );
   const found = await projects(['billing/db/unobase.yml'], { upTargetName: 'db-up', typesTargetName: 'db-types' });
   const billing = found['billing/db'];

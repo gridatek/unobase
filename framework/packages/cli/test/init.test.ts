@@ -178,8 +178,7 @@ test("init in the builder's repository: its name from package.json, the schemas 
     ]) {
       assert.match(yaml, line);
     }
-    // What the commands write on this machine stays out of Git: the uploaded files (data/storage), the
-    // types' config.yaml (data/types).
+    // What the commands write on this machine stays out of Git: the uploaded files (data/storage).
     assert.equal(readFileSync(join(dir, 'unobase', '.gitignore'), 'utf8').split('\n').filter((l) => !l.startsWith('#')).join('').trim(), 'data/');
   } finally {
     rmSync(dir, { recursive: true, force: true });

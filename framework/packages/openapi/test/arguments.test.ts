@@ -18,8 +18,7 @@ test('an invalid schema is refused, with its operation', () => {
     () => check({ type: 'text' }),
     /invalid project spec openapi\.yaml:\n  - POST \/custom\/x: the schema of its body: /,
   );
-  // The formats of `unobase types`; the framework's schemas.
-  check({ type: 'object', properties: { at: { type: 'string', format: 'local-date-time' } } });
+  // The framework's schemas.
   check({ $ref: '#/components/schemas/User' });
 });
 

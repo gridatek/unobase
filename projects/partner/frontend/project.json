@@ -98,14 +98,14 @@
     "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name PartnerFunctions",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts",
         "cwd": "projects/partner/unobase"
       }
     },
     "types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase types --out ../frontend/src/app/types.ts --name PartnerFunctions --check",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts --check",
         "cwd": "projects/partner/unobase"
       }
     }

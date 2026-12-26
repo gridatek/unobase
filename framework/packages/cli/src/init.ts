@@ -172,7 +172,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas, flywayDownloads(options.system ?? process)),
-    // What the commands write on this machine: the uploaded files, the types' config.yaml.
+    // What the commands write on this machine: the uploaded files.
     '.gitignore': gitignore(join(unobase, '.gitignore')),
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',

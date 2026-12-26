@@ -4,17 +4,13 @@ import { createClient, UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
-import { type DemoEndpoints, type DemoFunctions, values } from '../../../shared/types';
+import type { CompositeTypes, Database, DemoEndpoints, Tables } from '../../../shared/types';
 
 export type { StoredFile, User } from '@unobase/client';
 // The project's types, shared with the backend (shared/types.ts): unobase types, from the database and the backend's
 // spec (backend/openapi.yaml).
-export type {
-  DemoEndpoints,
-  DemoFunctions,
-  ProfileTypeRow,
-  ProjectRow,
-} from '../../../shared/types';
+export type Project = Tables<'projects'>;
+export type Profile = CompositeTypes<'profile'>;
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,
@@ -58,16 +54,11 @@ export async function answer<A extends { data: unknown; error: { message?: strin
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
-  readonly client: UnobaseClient<DemoFunctions, DemoEndpoints> = createClient<
-    DemoFunctions,
-    DemoEndpoints
-  >({
+  readonly client: UnobaseClient<Database, DemoEndpoints> = createClient<Database, DemoEndpoints>({
     auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
     backendUrl: inject(BACKEND_URL),
     storageUrl: inject(STORAGE_URL),
     clientId: inject(AUTH_CLIENT_ID) || undefined,
-    // Dates as Temporal values, as the types say (docs/database/types.md).
-    values,
   });
   readonly auth = createAuthClient({
     ...this.client.authOptions,

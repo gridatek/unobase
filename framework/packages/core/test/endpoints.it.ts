@@ -12,7 +12,6 @@ import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { writeJson, writeValue } from '../../client/src/values.ts';
 import * as errors from '../src/errors.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -48,10 +47,6 @@ before(async () => {
       AS $$ INSERT INTO public.sneaky_writes VALUES (1) RETURNING n $$;
     CREATE FUNCTION fn.sneaky_read() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT fn.sneaky_write() $$;
     COMMENT ON FUNCTION fn.sneaky_read() IS E'@method get, query, post';
-    CREATE FUNCTION fn.dated(day date, far date, span interval, at timestamptz) RETURNS jsonb STABLE LANGUAGE sql
-      AS $$ SELECT jsonb_build_object('day', day = make_date(-44, 3, 15), 'far', far = make_date(10000, 1, 1),
-        'span', span = interval '-1 hour -30 minutes', 'at', at = '0044-03-15 12:00:00+00 BC'::timestamptz) $$;
-    COMMENT ON FUNCTION fn.dated(date, date, interval, timestamptz) IS E'@method get, post';
     CREATE FUNCTION fn."it's ""quoted"""("it's" text, "my""name" text DEFAULT 'none') RETURNS text[] LANGUAGE sql
       AS $$ SELECT ARRAY["it's", "my""name"] $$;
     CREATE FUNCTION fn.typed(tags text[] DEFAULT '{none}', counts integer[] DEFAULT '{}', meta jsonb DEFAULT '{}', day date DEFAULT NULL)
@@ -511,30 +506,6 @@ describe('rpc', () => {
     assert.equal(mine.headers.get('vary'), 'Cookie, Authorization');
     // An empty array: the name with no value.
     assert.deepEqual(await (await fetch(`${base}/api/rpc/method_get?n=1&tags=`)).json(), { n: 1, tags: [] });
-  });
-
-  test("the client's Temporal arguments, in a body or the query string: PostgreSQL reads them (BC years, negative intervals)", async () => {
-    const args = {
-      day: Temporal.PlainDate.from('-000043-03-15'),
-      far: Temporal.PlainDate.from('+010000-01-01'),
-      span: Temporal.Duration.from({ hours: -1, minutes: -30 }),
-      at: Temporal.Instant.from('-000043-03-15T12:00:00Z'),
-    };
-    const all = { day: true, far: true, span: true, at: true };
-    const headers = { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' };
-    const post = await fetch(`${base}/api/rpc/dated`, { method: 'POST', headers, body: writeJson(args) });
-    assert.deepEqual(await post.json(), all);
-    const query = new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(writeValue(v))]));
-    assert.deepEqual(await (await fetch(`${base}/api/rpc/dated?${query}`, { headers })).json(), all);
-    // As JSON.stringify writes them (Temporal's ISO text), PostgreSQL refuses the BC year and the negative interval.
-    for (const [name, value] of [['day', args.day], ['span', args.span]] as const) {
-      const raw = await fetch(`${base}/api/rpc/dated`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ ...JSON.parse(writeJson(args)), [name]: value }),
-      });
-      assert.equal(raw.status, 400, `${name}: ${String(value)}`);
-    }
   });
 
   test("a function's errors: 404 for no data found, 409 for a value already taken, 400 for another constraint", async () => {

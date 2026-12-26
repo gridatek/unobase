@@ -17,7 +17,7 @@ function errors(code: string): string[] {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
-    // As a new Vite project's tsconfig: the client brings Temporal's types.
+    // As a new Vite project's tsconfig.
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
     types: [],
   };
@@ -32,21 +32,52 @@ function errors(code: string): string[] {
     .map((d) => `${d.file && resolve(d.file.fileName) === APP ? '' : (d.file?.fileName ?? '') + ': '}${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`);
 }
 
-const HEADER = `
-import { createClient, type Values } from '../src/index.ts';
-interface Fns { list_events: { args: {}; returns: { at: Temporal.Instant }[] } }
-const values = { functions: { list_events: [{ at: 'instant' }] }, endpoints: {} } as const satisfies Values;
+/** As `unobase types` writes a project's database: Supabase's generator. */
+const DATABASE = `
+import { createClient } from '../src/index.ts';
+type Database = {
+  fn: {
+    Tables: { [_ in never]: never }
+    Functions: {
+      hello: { Args: { name?: string }; Returns: string }
+      find: { Args: { id: number }; Returns: { id: number; at: string } }
+      ping: { Args: Record<PropertyKey, never>; Returns: undefined }
+    }
+  }
+}
 `;
 
-test('a typed client is given the values map: its types promise Temporal values, which only the map delivers', () => {
-  const missing = errors(`${HEADER}createClient<Fns>({ backendUrl: '' });`);
-  assert.equal(missing.length, 1, missing.join('\n'));
-  assert.match(missing[0]!, /values/);
-  assert.deepEqual(errors(`${HEADER}const c = createClient<Fns>({ values }); c.rpc('list_events', {}).then(([e]) => e!.at.epochMilliseconds);`), []);
+test("a client typed by the project's database: its functions, their arguments and results", () => {
+  const right = `
+    const client = createClient<Database>({ backendUrl: '' });
+    export const greeting: string = await client.rpc('hello');
+    export const found: { at: string } = await client.rpc('find', { id: 1 }, { method: 'GET' });
+    await client.rpc('hello', { name: 'x' }); await client.rpc('ping'); await client.rpc('ping', {});`;
+  assert.deepEqual(errors(DATABASE + right), []);
+  for (const wrong of [`client.rpc('nothing')`, `client.rpc('find')`, `client.rpc('find', { id: 'a' })`, `client.rpc('hello', {}, { method: 'HEAD' })`]) {
+    assert.equal(errors(`${DATABASE}const client = createClient<Database>(); void ${wrong};`).length, 1, wrong);
+  }
 });
 
-test('an untyped client needs no map: its results are what JSON gives', () => {
-  assert.deepEqual(errors(`${HEADER}createClient(); createClient({ backendUrl: '' }); createClient({ values });`), []);
+test('an untyped client: any function, its result unknown', () => {
+  assert.deepEqual(errors(`${DATABASE}export const result: unknown = await createClient().rpc('any', { a: 1 }); createClient({ backendUrl: '' });`), []);
+  assert.equal(errors(`${DATABASE}export const result: string = await createClient().rpc('any');`).length, 1);
+});
+
+test('a function moved to code, in the endpoint map: called as before, typed by its description', () => {
+  const moved = `
+interface Api {
+  'POST /api/rpc/hello': { path: '/api/rpc/hello'; body: { name?: string }; returns: { text: string } };
+  'GET /api/rpc/now': { path: '/api/rpc/now'; body: never; returns: string };
+}
+const client = createClient<Database, Api>();`;
+  assert.deepEqual(
+    errors(`${DATABASE}${moved}
+    export const greeting: { text: string } = await client.rpc('hello', { name: 'x' });
+    export const now: string = await client.rpc('now', {}, { method: 'GET' });
+    await client.rpc('now'); await client.rpc('find', { id: 1 });`),
+    [],
+  );
 });
 
 const ENDPOINTS = `
@@ -62,7 +93,7 @@ interface Api {
   'PUT /api/projects/{id}/members': { path: \`/api/projects/\${string}/members\`; body: { emails: string[] }; returns: void };
   'POST /api/projects/{id}/archive': { path: \`/api/projects/\${string}/archive\`; body: never; returns: Project };
 }
-const client = createClient<{}, Api>({ values: { functions: {}, endpoints: {} } });
+const client = createClient<{}, Api>();
 const id = '1' as string;
 const signal = new AbortController().signal;
 `;
@@ -97,28 +128,3 @@ test('a signal on every call, after its arguments or its body', () => {
   assert.deepEqual(errors(ENDPOINTS + calls), []);
 });
 
-test("a function is called with a method it answers: POST, or those of its map's method", () => {
-  const functions = `
-import { createClient } from '../src/index.ts';
-interface Fns {
-  hello: { args: { name?: string }; returns: string };
-  find: { args: { id: number }; returns: string; method: 'POST' | 'GET' };
-  read: { args: {}; returns: string; method: 'GET' | 'QUERY' };
-}
-const client = createClient<Fns>({ values: { functions: {}, endpoints: {} } });
-`;
-  const right = `
-    client.rpc('hello'); client.rpc('hello', {}, { method: 'POST' });
-    client.rpc('find', { id: 1 }); client.rpc('find', { id: 1 }, { method: 'GET' });
-    client.rpc('read', {}, { method: 'GET' });`;
-  assert.deepEqual(errors(functions + right), []);
-  for (const wrong of [
-    `client.rpc('hello', {}, { method: 'GET' });`,
-    `client.rpc('find', { id: 1 }, { method: 'DELETE' });`,
-    // It doesn't answer POST, the default.
-    `client.rpc('read');`,
-    `client.rpc('read', {}, {});`,
-  ]) {
-    assert.equal(errors(functions + wrong).length, 1, wrong);
-  }
-});

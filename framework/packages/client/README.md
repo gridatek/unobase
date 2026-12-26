@@ -24,7 +24,7 @@ const stats = await client.get('/api/project-stats');
 ```
 
 - **Session:** `cookie` mode in browsers (an HttpOnly cookie, which scripts can't read), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.
-- **Typed functions:** `createClient<MyFunctions>({ values })` checks function names, arguments and results at compile time, and reads dates as Temporal values, as the types say (`unobase types` writes both). TypeScript 6.0 or later.
+- **Typed functions:** `createClient<Database>()` checks function names, arguments and results at compile time, with the types `unobase types` writes from your database ([types.md](https://github.com/gridatek/unobase/blob/main/docs/database/types.md)).
 - **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
 - **Cancelling:** every call takes a `signal`, as `fetch` does.
 

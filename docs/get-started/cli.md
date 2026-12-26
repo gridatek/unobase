@@ -33,7 +33,7 @@ What `unobase/` gets:
 |---|---|
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, `frontend.url` and `backend.url` at the block's frontend port (`…00`: the frontend forwards the API paths) |
 | `db/` | Only the project's SQL, empty to start: `migrations/` (its first migration is `V1`; tables come with their RLS policies there), `functions/` and `seeds/` (`shared/`, `local/`, `staging/`: seeds never run in production). The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)). Nor are its hooks, such as `ub.realtime_authorize` (who may join which realtime channel): you write one when you need it ([realtime.md](../features/realtime.md#channels)) |
-| `.gitignore` | `data/`: what this machine writes there stays out of Git, the uploaded files (`data/storage`) and the `config.yaml` that `unobase types` writes (`data/types`) |
+| `.gitignore` | `data/`: what this machine writes there stays out of Git, the uploaded files (`data/storage`) |
 
 - **The folder is yours to make:** `unobase init` makes none; it writes `unobase.yaml`, `unobase-local.yaml`, `.gitignore` and `db/` in the folder it runs in, which must be empty (hidden files aside, such as `.gitkeep`; a `.gitignore` keeps its lines). That folder is the Unobase folder, any name (`unobase/`, `database/`…), its parent the project folder: `npx unobase init` in `apps/shop/unobase/` (`mkdir -p apps/shop/unobase`, then `cd apps/shop/unobase`) makes the project `apps/shop`. Refused: `unobase init <folder>` (make the folder, then run it there), a folder with files, `node_modules` or a name starting with a dot, a project folder that has a `unobase.yaml` already in another folder (one per project); and a folder not called `unobase` whose parent has no `package.json` and is in no Git repository: a new project's own folder, still empty, where you make `unobase/` first. Your backend reads the `config.yaml` that `unobase backend-config` writes from it.
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
@@ -50,7 +50,7 @@ Tested as builders get it by [unobase-tests](https://github.com/gridatek/unobase
 |---|---|
 | `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then migrates their database (your `db/` may still be empty), and ends with where each one is. Always on this machine, whatever `UB_ENV` says |
 | `unobase migrate` | Applies the framework's SQL, then `unobase/db/`, to the database, at the database of the environment `UB_ENV` names, with Flyway as `migrate.runner` says: `download` (its command line, downloaded once for this machine) or `docker` (its image: Linux on arm64, which has no download) ([migrations.md](../database/migrations.md#two-runners-migraterunner)); run it after changing a SQL file. Before anything, it connects, and says in a line what is wrong with the address, the account or the certificate; it warns when the server isn't the PostgreSQL version Unobase is tested on. Then warns about each function no SQL file creates anymore ([removing a function](../database/database-structure.md#removing-a-function)), and about each one visitors can still call though no SQL file says `@public` anymore ([who may call](backend.md#who-may-call-public)) |
-| `unobase types [--check]` | Writes the project's TypeScript types, the same for the frontend and the backend: its tables, views, composite types and enums and its SQL functions, from the local database, its backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`), and the values map for the client, to `unobase.yaml`'s `types.out` (one file, or a list of copies; or `--out <file>`, repeated) ([types.md](../database/types.md)); `--check` fails if a file is not up to date (CI) |
+| `unobase types [--check]` | Writes the project's TypeScript types, the same for the frontend and the backend: its tables, views, composite types and enums and its SQL functions, from the local database, its backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`), to `unobase.yaml`'s `types.out` (one file, or a list of copies; or `--out <file>`, repeated) ([types.md](../database/types.md)); `--check` fails if a file is not up to date (CI) |
 | `unobase flyway install` | Downloads Flyway's command line (the open-source release of the image's version, with its own Java), checks its sha256 and keeps it once for this machine, in the user's cache folder (Windows: `%LOCALAPPDATA%\unobase\flyway`, macOS: `~/Library/Caches/unobase/flyway`, else `~/.cache/unobase/flyway`); prints its path. What an interrupted download left is removed by the next one; an older version's folder stays, delete it when no project uses it. Run anywhere, no project needed: for a CI cache, or before working offline. Already there: nothing downloaded |
 | `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings (`local` by default), and the variables its backend and its migrations run with; refuses when something they require is missing, or when a deployment's address is still an example's ([configuration.md](configuration.md#who-reads-it)) |
 | `unobase backend-config [--env <name>]` | Writes the backend's `config.yaml` in `backend.config-dir`, from the Unobase folder: one environment's settings, as `unobase.yaml` and its own file write them (default `local`), `${…}` kept (the backend fills them in at startup: no secret in the file), this machine's services and the migrations' account left out. **`--env` says whose settings are read, not where they go:** always that file, whose first lines name the environment. After `--env production` on your machine, run it again without. The backend reads it, and nothing else: `mountUnobase` finds it one folder above its main script (`backend/config.yaml` for `backend/src/main.ts`; a `config-dir` elsewhere: `mountUnobase(app, { config })` names it); run it before starting the backend, and again after changing `unobase.yaml` ([backend.md](backend.md#its-settings-configyaml)); start it with `UB_ENV` and `UB_DEV_MODE` as always. A deployment whose address is still an example's (`example.com`) is refused |
@@ -94,7 +94,7 @@ A project has one Unobase folder: one with a `unobase.yaml` already, whatever it
 | `up`, `down`, `migrate`, `db-reset` | `unobase up`, `down`, `migrate`, `db-reset` |
 | `config` | `unobase config` |
 | `backend-config` | `unobase backend-config`. A backend's `serve` and `dev` can run it first: `"dependsOn": ["shop-unobase:backend-config"]` (this repository's example projects do) |
-| `types`, `types-check` | `unobase types`, `--check`: only when `unobase.yaml` has `types` with `out` and `name` |
+| `types`, `types-check` | `unobase types`, `--check`: only when `unobase.yaml` has `types.out` |
 | `frontend-config` | `unobase frontend-config`: only when `unobase.yaml` has `frontend.config-dir`. A frontend's `serve` and `build` can run it first: `"dependsOn": ["^build", "shop-unobase:frontend-config"]` (this repository's example projects do; `^build` keeps Nx's default) |
 
 - **Its name and tags:** `<project>-unobase` (`unobase.yaml`'s `project`), tagged `project:<project>` and `type:unobase`. Nothing is cached: each target acts on the database or Docker.
@@ -156,21 +156,19 @@ Each command creates a file with the next number ([database-structure.md](../dat
 
 ## The commands' own settings
 
-In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase types --out ../frontend/src/app/types.ts --name ShopFunctions`).
+In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase types --out ../frontend/src/app/types.ts`).
 
 ```yaml
 types:
   out: ../shared/types.ts         # or a list: [../frontend/src/app/types.ts, ../backend/src/types.ts]
-  name: AppFunctions
   endpoints: AppEndpoints
   spec: ../backend/openapi.yaml
 ```
 
 | Key | Used by |
 |---|---|
-| `types.out`, `types.name` | `types`: the file to write, or a list of files with the same content (a standalone frontend and backend each get a copy), and the name of the function map. Flags `--out` (repeated) and `--name` win |
-| `types.endpoints`, `types.spec` | `types`: the name of the endpoint map, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
-| `types.names` | `types`: your own TypeScript names for some tables, views, composite types and enums (`public.ticket: Ticket`, [types.md](../database/types.md)) |
+| `types.out` | `types`: the file to write, or a list of files with the same content (a standalone frontend and backend each get a copy). The flag `--out` (repeated) wins |
+| `types.endpoints`, `types.spec` | `types`: the name of your endpoints' type, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
 
 Their paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
 

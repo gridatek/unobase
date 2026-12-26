@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { createClient } from '@unobase/client';
-import { type DemoFunctions, values } from '../../../shared/types';
+import type { Database } from '../../../shared/types';
 import { baseURL, loginWith, PASSWORD, uniqueEmail } from '../helpers';
 
 test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
@@ -101,7 +101,7 @@ test('the project list updates live when a project is created elsewhere', async 
   await expect(page.getByTestId('projects')).toContainText('No projects yet');
 
   // The same user on another device (the TypeScript client in Node, token mode).
-  const elsewhere = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
+  const elsewhere = createClient<Database>({ backendUrl: baseURL() });
   await loginWith(elsewhere, email);
   await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
 
