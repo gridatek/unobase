@@ -58,7 +58,7 @@ if (data && 'twoFactorRedirect' in data) {
 
 ## Requiring it
 
-`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/api/auth/get-session`, `/api/auth/config`, logging out, confirming the address (`/api/auth/send-verification-email`, `/api/auth/verify-email`) and `/api/auth/two-factor/*`. [Realtime](../features/realtime.md) too: the live channels' socket closes with `4403`, and a connection open when the user gets the role closes within 30 seconds.
+`auth.two-factor.required-roles: [admin, finance]`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/api/auth/get-session`, `/api/auth/config`, logging out, confirming the address (`/api/auth/send-verification-email`, `/api/auth/verify-email`) and `/api/auth/two-factor/*`. [Realtime](../features/realtime.md) too: the connection closes with `4403`, within 30 seconds for one open when the user gets the role.
 
 - **Without it set up:** they log in, confirm their address if they haven't, then set it up before anything else; after the first code, the session is allowed everywhere.
 - **With it, after a social login or on a trusted device:** `verifyTotp({ code })` on the session.

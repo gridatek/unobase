@@ -5,8 +5,8 @@ docs/auth/external-auth.md), and the shop gives its own roles. An example projec
 accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
 - **Its SQL**: products with a picture (a public file, docs/features/storage.md), orders, with their row-level security
-  (`unobase/db/migrations`); placing an order sends an email, and an admin changing its status tells the buyer at once (a realtime
-  event) and by email (`unobase/db/functions`).
+  (`unobase/db/migrations`); placing an order sends an email, and an admin changing its status tells the buyer at once (realtime)
+  and by email (`unobase/db/functions`).
 - **Its page** (`frontend/`): log in, the products, my orders with their live status, and for its admins, adding
   products and changing orders.
 - **Logged out on the login server**: its backend hears at once (back-channel logout), and refuses the session's token.

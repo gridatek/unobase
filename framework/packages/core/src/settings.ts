@@ -332,7 +332,7 @@ export const SETTINGS: readonly Setting[] = [
   s('storage.s3.path-style', 'boolean', 'Bucket in the path (most S3 services), not in the host name.', S3),
   s('storage.s3.create-bucket', 'boolean', "s3: create the buckets when they don't exist. Not written: off."),
 
-  s('realtime.retention-hours', 'integer', 'How long events are kept for clients to resume.', {
+  s('realtime.retention-hours', 'integer', 'How long saved messages are kept, for apps that come back after a disconnect.', {
     ...ALWAYS,
     minimum: 1,
     maximum: 24 * 365,

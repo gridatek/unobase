@@ -183,7 +183,7 @@ export interface UnobaseConfig {
     origins: string[];
   };
   realtime: {
-    /** `realtime.retention-hours`: how long events are kept for clients to resume (docs/features/realtime.md). */
+    /** `realtime.retention-hours`: how long saved messages are kept for apps that come back (docs/features/realtime.md). */
     retentionHours: number;
   };
   jobs: {

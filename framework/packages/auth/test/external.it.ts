@@ -298,17 +298,4 @@ describe('realtime with short tokens', () => {
     assert.equal((await next()).code, 'unauthorized');
     assert.equal(await closed, 4401);
   });
-
-  test('the event stream opens with an access token', async () => {
-    const abort = new AbortController();
-    const response = await fetch(`http://localhost:${server.port}/api/realtime/events`, {
-      headers: { Authorization: `Bearer ${provider.accessToken(person())}`, Accept: 'text/event-stream' },
-      signal: abort.signal,
-    });
-    assert.equal(response.status, 200);
-    const reader = response.body!.getReader();
-    let text = '';
-    while (!text.includes('event: ready')) text += new TextDecoder().decode((await reader.read()).value);
-    abort.abort();
-  });
 });

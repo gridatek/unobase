@@ -2,10 +2,10 @@
 -- commits, never if it rolls back. The payload goes to everyone in the channel: keep it small (an id is usually enough;
 -- the client re-reads through its own rpc call).
 --
--- Stored, for what nobody may miss (events):
+-- Saved, for what nobody may miss: who was away gets it when they come back.
 --   PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
 --   PERFORM ub.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
--- Not stored, for who is there now (live channels):
+-- Not saved, for who is there now:
 --   PERFORM ub.broadcast('room:' || NEW.room_id, 'moved', jsonb_build_object('x', NEW.x));
 
 -- Refuses a wrong channel, event name or payload.
@@ -60,7 +60,7 @@ BEGIN
 END
 $$;
 
--- To everyone in the live channel now, on every backend instance.
+-- To everyone in the channel now, on every backend instance.
 CREATE OR REPLACE FUNCTION ub.broadcast(channel text, event text, payload jsonb DEFAULT '{}')
 RETURNS void
 LANGUAGE plpgsql

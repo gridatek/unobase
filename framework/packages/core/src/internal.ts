@@ -23,7 +23,6 @@ export { sendResponse } from './http/node.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { requestState, runAs } from './running.ts';
-export { streamSSE } from './http/sse.ts';
 export { blockedByHistory, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, uncalledFunctions } from './migrations/check.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
 export { cookieCounts, hashToken, plainToken, readToken, sessionKey } from './tokens.ts';

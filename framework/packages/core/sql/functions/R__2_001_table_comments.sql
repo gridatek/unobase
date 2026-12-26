@@ -8,11 +8,11 @@ COMMENT ON TABLE ub.deleted_files
 COMMENT ON COLUMN ub.deleted_files.remove_at IS 'Not before: a minute later each time the storage fails.';
 
 COMMENT ON TABLE ub.events
-    IS 'Realtime events, delivered over SSE (GET /api/realtime/events). See docs/features/realtime.md.';
+    IS 'Realtime messages kept for apps that come back (ub.publish). See docs/features/realtime.md.';
 COMMENT ON COLUMN ub.events.tx
     IS 'The publishing transaction: delivery order, and only finished transactions are read.';
 
-COMMENT ON TABLE ub.presence IS 'Who is in each live channel (WebSocket). See docs/features/realtime.md.';
+COMMENT ON TABLE ub.presence IS 'Who is in each realtime channel. See docs/features/realtime.md.';
 
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';

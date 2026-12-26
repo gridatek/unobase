@@ -51,7 +51,7 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 
 | Action | What happens |
 |---|---|
-| **Ban**, for a time or until lifted | Logged out everywhere at once: open pages, live connections, the apps of a [login server](../auth/login-server.md) (those without back-channel logout: within 5 minutes). Every login is refused, on every backend of the project (`BANNED_USER`) |
+| **Ban**, for a time or until lifted | Logged out everywhere at once: open pages, realtime connections, the apps of a [login server](../auth/login-server.md) (those without back-channel logout: within 5 minutes). Every login is refused, on every backend of the project (`BANNED_USER`) |
 | **End a session**, or all | The same, without the ban |
 | **Create a user** | With a password, or without: they choose one with "forgot password" |
 | **Set a password** | The user gets the `password-changed` email; reset links asked before stop working. Their sessions stay: end them too if someone else has the account |

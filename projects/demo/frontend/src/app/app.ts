@@ -1,5 +1,5 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
-import type { LiveChannel } from '@unobase/client';
+import type { Channel } from '@unobase/client';
 import { toDataURL } from 'qrcode';
 
 import {
@@ -42,7 +42,7 @@ const LOGIN_ERRORS: Record<string, string> = {
 /** Where the links that confirm an address come back to. */
 const CONFIRMED_PAGE = '/?confirmed';
 
-/** A lobby message: a live broadcast, not stored. */
+/** A lobby message: not saved. */
 interface LobbyMessage {
   name: string;
   text: string;
@@ -125,11 +125,11 @@ export class App implements OnInit {
 
   protected readonly lobby = signal<LobbyMessage[]>([]);
   protected readonly lobbyMessage = signal('');
-  /** Who is in the lobby now (presence), by email. */
+  /** Who is in the lobby now, by email. */
   protected readonly lobbyHere = signal<string[]>([]);
 
   private listening = false;
-  private lobbyChannel: LiveChannel | null = null;
+  private lobbyChannel: Channel | null = null;
 
   async ngOnInit(): Promise<void> {
     // Back from a provider with an error (/login?error=…): shown once loaded, the address bar goes back to /.
@@ -567,7 +567,7 @@ export class App implements OnInit {
 
   /**
    * Realtime (docs/features/realtime.md): my projects created or deleted elsewhere (another tab, another device) appear here
-   * without reloading. Registered once: the client closes the stream on logout and reopens it on the next login.
+   * without reloading. Once: the client closes the connection on logout and opens it again on the next login.
    */
   private listen(): void {
     if (this.listening) return;
@@ -575,21 +575,21 @@ export class App implements OnInit {
     const reload = () => {
       if (this.user()) void this.run(() => this.loadProjects());
     };
-    this.client.realtime.on('user', 'project_created', reload);
-    this.client.realtime.on('user', 'project_deleted', reload);
-    // Events were possibly missed (away too long): reload everything.
-    this.client.realtime.onResync(() => {
+    const mine = this.client.channel('user');
+    mine.on('project_created', reload);
+    mine.on('project_deleted', reload);
+    // Something was possibly missed (away too long): reload everything.
+    mine.onResync(() => {
       if (this.user()) void this.run(() => this.loadData());
     });
 
-    // The lobby: a live channel (WebSocket) for every logged-in user. Messages are not stored: you see those sent
-    // while you are here.
-    this.lobbyChannel = this.client.realtime.channel('room:lobby');
-    this.lobbyChannel.on<LobbyMessage>('message', ({ payload }) => {
-      this.lobby.update((messages) => [...messages, payload].slice(-50));
+    // The lobby: a channel for every logged-in user. Messages are not saved: you see those sent while you are here.
+    this.lobbyChannel = this.client.channel('room:lobby');
+    this.lobbyChannel.on<LobbyMessage>('message', (message) => {
+      this.lobby.update((messages) => [...messages, message].slice(-50));
     });
-    // Presence: each tab tracks its user's email; a user with two tabs is shown once.
-    this.lobbyChannel.onPresence<{ name: string }>((members) => {
+    // Each tab shows its user's email; a user with two tabs is shown once.
+    this.lobbyChannel.onMembers<{ name: string }>((members) => {
       this.lobbyHere.set([...new Set(members.map((m) => m.state.name))].sort());
     });
   }
@@ -599,8 +599,8 @@ export class App implements OnInit {
     const user = this.user();
     if (!text || !user || !this.lobbyChannel) return;
     const message: LobbyMessage = { name: user.email, text };
-    // Others receive it; the sender doesn't get its own broadcast back, so it is shown here.
-    if (this.lobbyChannel.broadcast('message', message)) {
+    // The others receive it; the sender doesn't get its own message back, so it is shown here.
+    if (this.lobbyChannel.send('message', message)) {
       this.lobby.update((messages) => [...messages, message].slice(-50));
       this.lobbyMessage.set('');
     } else {

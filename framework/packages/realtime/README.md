@@ -1,6 +1,6 @@
 # @unobase/realtime
 
-Events over SSE and live channels over WebSocket. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+Channels: an app gets what your backend and the others send, and sees who is there, over one WebSocket. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createServer } from 'node:http';

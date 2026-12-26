@@ -43,7 +43,7 @@ npm install -D wrangler
 ```js
 // frontend/worker.js
 export default {
-  /** /api only (run_worker_first): the same request, sent to the backend; its answer as it comes, events and WebSockets too. */
+  /** /api only (run_worker_first): the same request, sent to the backend; its answer as it comes, WebSockets too. */
   fetch(request, env) {
     const { pathname, search } = new URL(request.url);
     return fetch(new Request(env.BACKEND + pathname + search, request));

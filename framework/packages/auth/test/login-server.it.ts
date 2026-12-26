@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { totp } from './totp.ts';
 
@@ -329,22 +329,18 @@ describe('the login server', () => {
     await refresh(phone);
   });
 
-  test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
+  test('back-channel logout: logging out at the login server cuts the app at once, open connections included', async () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);
     assert.equal(await shopAccepts(tokens.access_token), 200);
-    const stream = await shop('/api/realtime/events', tokens.access_token);
-    assert.equal(stream.status, 200);
-    const reader = stream.body!.getReader();
-    const ended = (async () => {
-      for (;;) if ((await reader.read()).done) return true;
-    })();
+    const socket = await openSocket(app.port, { token: tokens.access_token });
+    assert.equal(socket.ready.type, 'ready');
 
     assert.equal((await frontend('POST', '/api/auth/sign-out', user.token, {})).status, 200);
-    // Long before the token expires (5 minutes) or the stream's next check (30 seconds).
+    // Long before the token expires (5 minutes) or the connection's next check (30 seconds).
     assert.equal(await shopAccepts(tokens.access_token), 401);
-    const closed = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
-    assert.equal(closed, true);
+    const closed = await Promise.race([socket.closed, new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000))]);
+    assert.equal(closed?.code, 4401);
     const [row] =
       await appDb.owner`SELECT count(*)::int AS n FROM ub.ended_sessions WHERE sid = ${claims(tokens.access_token).sid}`;
     assert.equal(row!.n, 1);

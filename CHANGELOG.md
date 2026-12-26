@@ -4,16 +4,54 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### Realtime: one `channel` object, one connection
+
+`client.channel('room:42')` gives your app everything about a channel: what your backend and the others send, what it sends, and who is there ([guide](docs/features/realtime.md)). It was two connections and two APIs, one for what is saved and one for what isn't.
+
+```ts
+const channel = client.channel('room:42');
+channel.on('moved', ({ x, y }: Moved) => move(x, y));
+channel.send('move', { x: 3, y: 5 });
+channel.members; // who is here
+```
+
+- **`ub.publish` and `ub.broadcast` arrive in the same `channel.on`.** Only your backend chooses what is kept for who is away.
+- **After a lost connection,** the app is back in its channels, and gets what was saved meanwhile. `channel.onJoined` says when, to load its data.
+- **`channel.onMembers`** says who came and who left, with their last state, and `me` which one is this app.
+
+**What changes for a project:**
+
+| Before | Now |
+|---|---|
+| `client.realtime.on('user', 'order', ({ payload }) => …)` | `client.channel('user').on('order', (payload) => …)` |
+| `client.realtime.channel('room:42')` | `client.channel('room:42')` |
+| `channel.on('typing', ({ payload, from }) => …)` | `channel.on('typing', (payload, { from }) => …)` |
+| `channel.broadcast(…)` | `channel.send(…)` |
+| `channel.presence`, `channel.onPresence(…)` | `channel.members`, `channel.onMembers(…)` |
+| `client.realtime.connectionId` | `member.me` |
+| `client.realtime.onError`, `client.realtime.onResync` | `channel.onError`, `channel.onResync` |
+
+- **`GET /api/realtime/events` is gone,** with its stream: everything goes through `GET /api/realtime/socket`. On a host or a network that blocks WebSockets, there is no realtime.
+- **Without `@unobase/client`:** on the socket, `broadcast` is `send` from the app and `message` from the backend; `join` takes a `position` ([the messages](docs/features/realtime.md#the-socket)). Their schemas are `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
+- **In Node, `ub.live` is gone:** `ub.realtime`.
+
+**Fixed:**
+
+- An app that came back with many channels could be left out of some of them: joining counted in the limit of 30 messages a second, and what was over it was lost.
+- A phone or a computer asleep held up the backend's stop for up to 30 seconds.
+- A slow database made connections close: their pings waited behind it.
+- A channel the backend failed to open is asked again after 5 seconds. It never was.
+
 ### `ub` in Node: the names of SQL, in every framework
 
 `mountUnobase` gives you one object, `ub`, which knows who is calling and has the functions of SQL's `ub`: `ub.send_email(…)` in SQL is `ub.sendEmail(…)` in Node, with the same arguments ([guide](docs/get-started/backend.md#ub-in-node)).
 
 - **New:** `sendEmail`, `sendEmailToUser`, `enqueueJob`, `publish`, `notifyUser`, `scheduleJob`, `unscheduleJob`, `grantRole`, `revokeRole`. Inside `ub.db.transaction`, they are kept with the change, or not at all. They were SQL to write in a string.
 - **New: who may join a realtime channel, and what a member shows the others, in Node:** `realtime({ authorize: (channel, ub) => ub.hasRole('agent') })` and `realtime({ presenceState: (channel, state, ub) => … })`, in place of `ub.realtime_authorize` and `ub.realtime_presence_state` ([guide](docs/features/realtime.md#channels)).
-- **New: your backend in the live channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the room now, without storing it. `realtime({ onMessage })` gets what the app sends, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-the-app-sends-onmessage)).
-- **New: `ub.recheckChannel('room:42', userId)`,** in SQL too: someone you removed from a room is out at once, not within 30 seconds.
-- **`from` may be null** in a live channel's message: the backend sent it.
-- **Fixed: `ub.has_role_or_throw` in `ub.realtime_authorize` refuses the channel.** It was an error in the log, and someone who lost the role stayed in the live channels they had joined.
+- **New: your backend in the channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the channel now, without saving it. `realtime({ onMessage })` gets what the app sends, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-the-app-sends-onmessage)).
+- **New: `ub.recheckChannel('room:42', userId)`,** in SQL too: someone you removed from a channel is out at once, not within 30 seconds.
+- **`from` may be null** in a channel's message: the backend sent it.
+- **Fixed: `ub.has_role_or_throw` in `ub.realtime_authorize` refuses the channel.** It was an error in the log, and someone who lost the role stayed in the channels they had joined.
 
 **What changes for a project:**
 

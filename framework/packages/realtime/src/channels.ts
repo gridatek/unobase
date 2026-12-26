@@ -2,7 +2,7 @@
 const CHANNEL = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$/;
 /** Same rule as event names in `ub.publish()`. */
 const EVENT = /^[A-Za-z][A-Za-z0-9_.-]{0,99}$/;
-/** Channels per SSE stream, and per WebSocket. */
+/** Channels per connection. */
 export const MAX_CHANNELS = 20;
 /** Largest payload, in bytes of JSON (the same as `ub.publish()`). */
 export const MAX_PAYLOAD_BYTES = 4096;

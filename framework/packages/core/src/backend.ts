@@ -87,7 +87,7 @@ export interface Feature {
   ready?(backend: FeatureContext): void | Promise<void>;
   /** Attach to the application's HTTP server before it listens. */
   listening?(backend: FeatureContext, server: HttpServer): void | Promise<void>;
-  /** Stops what the feature started: streams, workers. Requests in progress still run. */
+  /** Stops what the feature started: sockets, workers. Requests in progress still run. */
   stop?(backend: FeatureContext): void | Promise<void>;
   /** Releases what requests in progress still used (its own connections), just before the database closes. */
   close?(backend: FeatureContext): void | Promise<void>;
@@ -182,7 +182,7 @@ export interface Unobase extends FeatureContext {
   /** Validate routes and start features without listening or taking ownership of the application's server. */
   start(server?: HttpServer): Promise<void>;
   /**
-   * Stops the features' streams and workers, which would keep the server open, and refuses new requests (503). The
+   * Stops the features' sockets and workers, which would keep the server open, and refuses new requests (503). The
    * database stays, for the requests in progress. An application-owned server stays open.
    */
   stop(): Promise<void>;

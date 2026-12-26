@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
-import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { allFeatures, type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { codeFor, Device, emailsTo, enableTwoFactor } from './device.ts';
+import { codeFor, Device, emailsTo, enableTwoFactor, socketOf } from './device.ts';
 
 const PASSWORD = 'correct-horse-battery';
 const NEW_PASSWORD = 'another-horse-battery';
@@ -141,13 +141,12 @@ describe('banning', () => {
     for (const token of tokens) {
       // Signed, as a login gives it: the one of the database opens nothing.
       const signature = createHmac('sha256', db.env()['auth.secret']!).update(token).digest('base64');
-      const headers = { Authorization: `Bearer ${encodeURIComponent(`${token}.${signature}`)}` };
-      const stream = await fetch(`http://localhost:${server.port}/api/realtime/events`, { headers });
-      assert.equal(stream.status, 200);
-      void stream.text().finally(() => closed++);
+      const socket = await openSocket(server.port, { token: encodeURIComponent(`${token}.${signature}`) });
+      assert.equal(socket.ready.type, 'ready');
+      void socket.closed.then(() => closed++);
     }
     assert.equal(await code(admin.auth.admin.banUser({ userId: id })), null);
-    // Long before the streams' next check (30 seconds).
+    // Long before the connections' next check (30 seconds).
     for (let i = 0; i < 50 && closed < tokens.length; i++) await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal(closed, tokens.length);
   });
@@ -156,17 +155,14 @@ describe('banning', () => {
     const { id, email, browser } = await newUser();
     // Confirmed: else the code below, the first proof of the address, would take the password away.
     await admin.auth.admin.updateUser({ userId: id, data: { emailVerified: true } });
-    const stream = await browser.fetch('/api/realtime/events');
-    assert.equal(stream.status, 200);
-    const reader = stream.body!.getReader();
-    const closed = (async () => {
-      for (;;) if ((await reader.read()).done) return true;
-    })();
+    const socket = socketOf(browser);
+    assert.equal((await socket.next()).type, 'ready');
 
     assert.equal(await code(admin.auth.admin.banUser({ userId: id, banReason: 'Spam' })), null);
     assert.equal(await rpc(browser), 401);
-    // Long before the stream's next check (30 seconds).
-    assert.equal(await Promise.race([closed, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]), true);
+    // Long before the connection's next check (30 seconds).
+    const closed = await Promise.race([socket.closed, new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000))]);
+    assert.equal(closed?.code, 4401);
 
     assert.equal(await code(signIn(email)), 'BANNED_USER');
     // A wrong password says nothing of the ban.

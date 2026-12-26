@@ -66,7 +66,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   assert.equal(await (await call(rpcOnly, '/api/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/api/me')).status, 401);
   // No other feature: their paths don't exist.
-  for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session', '/api/storage/files', '/api/realtime/events', '/api/admin/overview']) {
+  for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session', '/api/storage/files', '/api/realtime/socket', '/api/admin/overview']) {
     assert.equal((await call(rpcOnly, path)).status, 404, path);
   }
   // A token means nothing without auth: refused, so a client knows.
@@ -126,7 +126,7 @@ test('publicRoutes: each must be a route of the project, never one of the framew
   try {
     assert.ok(lines.includes('Unobase: routes without a login: [/:area/:name]'), lines.join('\n'));
     assert.equal(await (await call(server, '/shop/tea')).json(), 'tea');
-    for (const path of ['/api/storage/files', '/api/realtime/events', '/api/rpc/list_my_projects']) {
+    for (const path of ['/api/storage/files', '/api/rpc/list_my_projects']) {
       assert.equal((await call(server, path)).status, 401, path);
     }
   } finally {

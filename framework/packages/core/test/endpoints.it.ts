@@ -741,7 +741,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     assert.equal(ok.status, 204);
     assert.equal(ok.headers.get('access-control-allow-origin'), APP);
     assert.equal(ok.headers.get('access-control-allow-methods'), 'GET, QUERY, POST, PUT, PATCH, DELETE');
-    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response');
+    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, X-Captcha-Response');
     assert.equal(ok.headers.get('access-control-max-age'), '3600');
 
     const refused = await preflight(OTHER);

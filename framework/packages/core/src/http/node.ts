@@ -69,7 +69,7 @@ function lazyBody(req: IncomingMessage): ReadableStream<Uint8Array> {
   );
 }
 
-/** Writes a standard `Response` to a Node response, streaming its body (Server-Sent Events) until it ends. */
+/** Writes a standard `Response` to a Node response, streaming its body (a file) until it ends. */
 export async function sendResponse(res: ServerResponse, response: Response, method = 'GET'): Promise<void> {
   res.statusCode = response.status;
   const cookies = response.headers.getSetCookie();
