@@ -10,6 +10,7 @@ project: accounts
 
 frontend:
   url: https://accounts.company.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://accounts.company.com
   port: ${PORT:3000}

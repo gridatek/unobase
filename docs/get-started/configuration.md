@@ -148,7 +148,7 @@ The CLI defaults to `local`, which uses `unobase-local.yaml` for local ports, Do
 npx unobase config --env staging
 ```
 
-Generate the backend configuration with `npx unobase backend-config --env staging`: `backend/config-staging.yaml`, beside this machine's `config.yaml`. Set `UB_ENV=staging` when running migrations and starting the backend. Each deployment supplies its own secrets. The CLI uses the database you configure for each environment.
+Generate the backend configuration with `npx unobase backend-config --env staging`. Set `UB_ENV=staging` when running migrations and starting the backend. Each deployment supplies its own secrets. The CLI uses the database you configure for each environment.
 
 All environments use the same migrations. Put sample data for staging in `db/seeds/staging/`. Local development and staging each run the shared seeds followed by their own. **Production skips all seed files.**
 
@@ -162,13 +162,13 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 ### Who reads it
 
-**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default; another's file is `config-<name>.yaml`), `${…}` kept, without the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`, or with `UB_ENV=production` `backend/config-production.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
 
 | Where | How it gets the settings |
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The deploy workflow writes `config-production.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
+| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment's settings, then the variables its backend starts with and those `unobase migrate` runs with (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server; or when an address is still an example's (`example.com`, as `unobase init` writes them). So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 
@@ -191,14 +191,14 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | Key | Required | What |
 |---|---|---|
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
-| `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder: this machine's in unobase-local.yaml, e.g. ../frontend/public; a deployment's, the build, e.g. ../frontend/dist. |
+| `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `backend.function-timeout-seconds` | Yes | How long a SQL function called at /api/rpc may run, in seconds: past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
-| `backend.config-dir` |  | Where unobase backend-config writes the backend's settings, from unobase.yaml's folder, e.g. ../backend: config.yaml for this machine, config-&lt;environment&gt;.yaml for a deployment. |
+| `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
 | `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already. A list. |
 | `db.host` | Yes | The database server's host. |

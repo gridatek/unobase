@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
-import { existsSync, readdirSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { connectionProblem } from './connection.ts';
@@ -13,7 +13,7 @@ import { type RouteInfo, Router } from './http/router.ts';
 import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
-import { backendConfigFile, codeSettingsProblems, ENVIRONMENT_NAME, fileSettings, runtimeVariables } from './settings.ts';
+import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
@@ -125,9 +125,9 @@ export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
-   * Not given (nor `settings`): the file one folder above the script that started the process, where
+   * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
    * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
-   * `backend/dist/main.js`), wherever it runs from; with `UB_ENV=production`, `backend/config-production.yaml`.
+   * `backend/dist/main.js`), wherever it runs from.
    */
   config?: string;
   /**
@@ -209,8 +209,14 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   const env = options.env ?? process.env;
   let file = options.config;
   if (file === undefined && options.settings === undefined) {
-    file = defaultConfigFile(env['UB_ENV'] || 'local');
-    if (!existsSync(file)) throw new ConfigError([noConfigFile(file, env['UB_ENV'] || 'local')]);
+    file = defaultConfigFile();
+    if (!existsSync(file)) {
+      const environment = env['UB_ENV'] || 'local';
+      const command = `npx unobase backend-config${environment === 'local' ? '' : ` --env ${environment}`}`;
+      throw new ConfigError([
+        `createUnobase: no config.yaml at ${file}, one folder above the backend's main script: ${command} writes it (or config names another)`,
+      ]);
+    }
   }
   // By key, as unobase.yaml writes them: a typo is refused, not ignored.
   const named = [
@@ -477,23 +483,11 @@ function log(message: string): void {
 }
 
 /**
- * The backend's file when createUnobase names none: one folder above the script that started the process
+ * The backend's config.yaml when createUnobase names none: one folder above the script that started the process
  * (`backend/src/main.ts`, or a build's `backend/dist/main.js`), where `unobase backend-config` writes it
  * (`backend.config-dir: ../backend`). Without a script (a REPL): the working directory's.
  */
-function defaultConfigFile(environment: string): string {
+function defaultConfigFile(): string {
   const main = process.argv[1];
-  return join(main ? dirname(dirname(resolve(main))) : process.cwd(), backendConfigFile(environment));
-}
-
-/** No such file: what writes it; or the environment this server is, when only another's is there. */
-function noConfigFile(file: string, environment: string): string {
-  const [name, folder] = [basename(file), dirname(file)];
-  const others = existsSync(folder) ? readdirSync(folder).flatMap((entry) => /^config-(.+)\.yaml$/.exec(entry)?.[1] ?? []) : [];
-  const written = `npx unobase backend-config${environment === 'local' ? '' : ` --env ${environment}`} writes it (or config names another)`;
-  const forgotten = environment === 'local' && others.find((other) => ENVIRONMENT_NAME.test(other));
-  return (
-    `createUnobase: no ${name} at ${file}, one folder above the backend's main script: ${written}` +
-    (forgotten ? `. ${backendConfigFile(forgotten)} is there: UB_ENV=${forgotten} starts the backend with it` : '')
-  );
+  return main ? join(dirname(dirname(resolve(main))), 'config.yaml') : join(process.cwd(), 'config.yaml');
 }

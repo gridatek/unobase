@@ -40,10 +40,7 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
         `In ${place}:\n  frontend:\n    config-dir: ../frontend/public`,
     );
   }
-  if (name !== 'local') {
-    checkAddresses(variables, place, [...FRONTEND_KEYS]);
-    checkFolder(project, name, variables['frontend.config-dir'], place);
-  }
+  if (name !== 'local') checkAddresses(variables, place, [...FRONTEND_KEYS]);
   const problems: string[] = [];
   const value = (variable: string): string => {
     const resolved = resolvePlaceholders(variables[variable] ?? '', env);
@@ -63,24 +60,6 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(config, null, 2) + '\n');
   return out;
-}
-
-/**
- * Another environment's config.json never goes where this machine's is: the browser reads one name, so it would replace
- * it, and the next build here would call that environment.
- */
-function checkFolder(project: Project, name: string, folder: string, place: string): void {
-  let local: string | undefined;
-  try {
-    local = environmentSettings(project.config, 'local', null)['frontend.config-dir'];
-  } catch {
-    return; // No local environment (a deployment's checkout without it).
-  }
-  if (local === undefined || resolve(project.unobase, local) !== resolve(project.unobase, folder)) return;
-  throw new CliError(
-    `frontend.config-dir: ${folder} is this machine's config.json's folder too (local), which ${name}'s would replace. In ${place}, ` +
-      `the build's folder, and write it there after the build:\n  frontend:\n    config-dir: ../frontend/dist`,
-  );
 }
 
 /** UB_DEV_MODE, as the backend reads it: true or false, not set: false; anything else a problem. */

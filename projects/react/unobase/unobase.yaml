@@ -13,6 +13,7 @@ types:
 
 frontend:
   url: https://react.example.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://react.example.com     # the frontend's: its host forwards /api
   port: ${PORT:3000}                # the platform's PORT, if it gives one

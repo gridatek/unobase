@@ -113,7 +113,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'frontend.config-dir',
     'string',
-    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder: this machine's in unobase-local.yaml, e.g. ../frontend/public; a deployment's, the build, e.g. ../frontend/dist.",
+    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
   ),
   s(
     'frontend.auth-client-id',
@@ -152,7 +152,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.config-dir',
     'string',
-    "Where unobase backend-config writes the backend's settings, from unobase.yaml's folder, e.g. ../backend: config.yaml for this machine, config-<environment>.yaml for a deployment.",
+    "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
   s(
     'migrate.runner',
@@ -739,11 +739,7 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
 }
 
 /** The backend's own file, written by unobase backend-config: one environment's settings, without unobase.yaml's keys. */
-const BACKEND_CONFIG_FILE = /^config(-[a-z][a-z0-9-]*)?\.ya?ml$/;
-
-/** The backend's file for an environment, as `unobase backend-config` writes it: this machine's, or a deployment's own. */
-export const backendConfigFile = (environment: string): string =>
-  environment === 'local' ? 'config.yaml' : `config-${environment}.yaml`;
+const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
 /**
@@ -787,7 +783,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
 }
 
 /**
- * The settings of the backend's file, its config.yaml (or config-<environment>.yaml), written by unobase backend-config: one
+ * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
  * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {

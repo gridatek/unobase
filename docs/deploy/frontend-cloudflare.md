@@ -56,15 +56,7 @@ export default {
 
 ## 2. `config.json`
 
-One build for every environment: the app reads its settings at startup from `config.json` ([deployment.md](README.md#the-frontend)). The deploy job writes it in the build, with `npx unobase frontend-config --env production`. In `unobase/unobase.yaml`, uncomment the folder:
-
-```yaml
-# unobase/unobase.yaml
-frontend:
-  config-dir: ../frontend/dist   # the build, from the Unobase folder
-```
-
-This machine's stays in `frontend/public`, as `unobase-local.yaml` says.
+The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (`frontend.config-dir`, uncommented in the quick start). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
 
 So that a change applies on the next page load, a `_headers` file, copied into the build with the rest of `public/`, turns caching off for it:
 
@@ -95,14 +87,14 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
         with:
           node-version: 26
       - run: npm ci   # the unobase command
+      - name: This environment's config.json, from unobase.yaml (backend.url, storage.public-url)
+        working-directory: unobase
+        run: npx unobase frontend-config --env production
       - name: The frontend's build
         working-directory: frontend
         run: |
           npm ci
           npm run build
-      - name: This environment's config.json, in the build, from unobase.yaml (backend.url, storage.public-url)
-        working-directory: unobase
-        run: npx unobase frontend-config --env production
       - name: Deploy it, with worker.js
         working-directory: frontend
         run: npx wrangler deploy
@@ -112,8 +104,8 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
 ```
 
 - **`storageUrl`**: `storage.public-url`, the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../features/storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
-- **Staging**: the same build, another `config.json` (`--env staging`) and another Worker (an `env` section in `wrangler.jsonc`, with its own `BACKEND` and route).
-- **In a monorepo** with one `package.json`, the build and Wrangler run from its root (`npx nx build shop-frontend`, `npx wrangler deploy --config <its folder>/wrangler.jsonc`).
+- **Staging**: the same job with `--env staging`, and another Worker (an `env` section in `wrangler.jsonc`, with its own `BACKEND` and route).
+- **In a monorepo** with one `package.json`, the build and Wrangler run from its root (`npx nx build shop-frontend`, `npx wrangler deploy --config <its folder>/wrangler.jsonc`). When Nx's build writes `config.json` first, this machine's, write production's after it, in the build ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 
 ## 4. Check
 

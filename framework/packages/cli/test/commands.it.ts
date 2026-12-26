@@ -233,33 +233,27 @@ describe('up, migrate and db-reset', () => {
     ...more,
   });
 
-  test("a deployment's files: beside this machine's, without the owner's account; who starts with which variable", () => {
+  test("--env chooses the settings read, not the file written; the owner's account in none; who starts with which variable", () => {
     const folder = deployed('deployed');
-    const file = (...path: string[]) => join(folder, '..', ...path);
-    const read = (...path: string[]) => readFileSync(file(...path), 'utf8');
+    const read = (...path: string[]) => readFileSync(join(folder, '..', ...path), 'utf8');
     succeeds(folder, ['backend-config']);
     const local = read('backend', 'config.yaml');
-    assert.match(succeeds(folder, ['backend-config', '--env', 'production']), /config-production\.yaml/);
-    assert.equal(read('backend', 'config.yaml'), local);
-    const written = read('backend', 'config-production.yaml');
-    assert.match(written, new RegExp(`url: https://${DEPLOYED}\\.unobase\\.test`));
+    succeeds(folder, ['backend-config', '--env', 'production']);
+    const production = read('backend', 'config.yaml');
+    assert.match(local, /url: http:\/\/localhost:/);
+    assert.match(production, new RegExp(`url: https://${DEPLOYED}\\.unobase\\.test`));
     // The owner isn't bound by row-level security: the backend never needs its password, here neither.
-    for (const text of [local, written]) assert.doesNotMatch(text, /migration/i);
+    for (const text of [local, production]) assert.doesNotMatch(text, /migration/i);
     const said = succeeds(folder, ['config', '--env', 'production']);
     const list = (what: string) => new RegExp(`^${what}.* with: UB_ENV=production, (.*)\\.$`, 'm').exec(said)?.[1];
     assert.equal(list('Its backend starts'), `PORT (default 3000), ${NAME}_DB_APP_PASSWORD, ${NAME}_AUTH_SECRET`);
     assert.equal(list('unobase migrate runs'), `${NAME}_DB_APP_PASSWORD, ${NAME}_DB_MIGRATION_PASSWORD`);
 
-    // The frontend reads one name, config.json: a deployment's goes in the build, not where this machine's is.
-    edit(folder, 'unobase.yaml', (text) => text.replace('# config-dir: ../frontend/dist', 'config-dir: ../frontend/dist'));
-    edit(folder, 'unobase-local.yaml', (text) => text.replace('# config-dir: ../frontend/public', 'config-dir: ../frontend/public'));
-    succeeds(folder, ['frontend-config']);
-    const mine = read('frontend', 'public', 'config.json');
-    succeeds(folder, ['frontend-config', '--env', 'production']);
-    assert.equal(JSON.parse(read('frontend', 'dist', 'config.json')).backendUrl, `https://${DEPLOYED}.unobase.test`);
-    edit(folder, 'unobase.yaml', (text) => text.replace('config-dir: ../frontend/dist', 'config-dir: ../frontend/public'));
-    assert.match(refusal(folder, ['frontend-config', '--env', 'production']), /frontend\.config-dir.*this machine's.*\.\.\/frontend\/dist/s);
-    assert.equal(read('frontend', 'public', 'config.json'), mine);
+    edit(folder, 'unobase.yaml', (text) => text.replace('# config-dir: ../frontend/public', 'config-dir: ../frontend/public'));
+    for (const [environment, url] of [['local', /^http:\/\/localhost:/], ['production', /^https:/]] as const) {
+      succeeds(folder, ['frontend-config', '--env', environment]);
+      assert.match(JSON.parse(read('frontend', 'public', 'config.json')).backendUrl, url);
+    }
   });
 
   test("a deployment still with init's example.com addresses: refused, each named; this machine isn't concerned", () => {

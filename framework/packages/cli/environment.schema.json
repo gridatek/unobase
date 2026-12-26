@@ -15,7 +15,7 @@
           "type": ["string", "number", "boolean"]
         },
         "config-dir": {
-          "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder: this machine's in unobase-local.yaml, e.g. ../frontend/public; a deployment's, the build, e.g. ../frontend/dist.",
+          "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
           "type": ["string", "number", "boolean"]
         },
         "auth-client-id": {
@@ -61,7 +61,7 @@
           "type": ["string", "number", "boolean"]
         },
         "config-dir": {
-          "description": "Where unobase backend-config writes the backend's settings, from unobase.yaml's folder, e.g. ../backend: config.yaml for this machine, config-<environment>.yaml for a deployment.",
+          "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
           "type": ["string", "number", "boolean"]
         }
       }

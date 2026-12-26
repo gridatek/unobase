@@ -5,7 +5,6 @@
 
 frontend:
   url: http://localhost:10100 # the frontend
-  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: http://localhost:10100 # the same: the frontend forwards /api
   port: 10101

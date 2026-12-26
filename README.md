@@ -102,7 +102,7 @@ UB_DEV_MODE=true
 # .gitignore
 node_modules/
 backend/.env
-backend/config*.yaml
+backend/config.yaml
 frontend/public/config.json
 ```
 
@@ -113,7 +113,7 @@ cd ..
 node --env-file=backend/.env --watch backend/src/main.ts    # in its own terminal; Node runs TypeScript as it is
 ```
 
-The backend never reads `unobase.yaml`: after changing it, run `npx unobase backend-config` again and restart the backend (`--env <name>` for a deployment).
+The backend never reads `unobase.yaml`: after changing it, run `npx unobase backend-config` again and restart the backend (`--env <name>`: a deployment's settings, in the same file).
 
 **4. Your frontend**, here with Vite; with Angular or anything else, only [the dev server](docs/get-started/client.md#the-dev-server-its-port-and-its-proxy) differs:
 
@@ -135,7 +135,7 @@ export default defineConfig({
 });
 ```
 
-In `unobase/unobase-local.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
+In `unobase/unobase.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
 
 ```bash
 cd ../unobase

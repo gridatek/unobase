@@ -43,9 +43,9 @@ test('init writes the backend section: its URL and its config folder, in unobase
     assert.match(text, /^backend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^backend-url:/m, file);
   }
-  // The project's folder, every environment's: each has its own file there. A value: the backend reads only that file.
+  // The project's folder, every environment's: --env says whose settings are read, not where they go.
   assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}max-body-size-kb: 1024 .*\n {2}function-timeout-seconds: 30 .*\n {2}config-dir: \.\.\/backend +#/m);
-  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir: \.\.\/backend/);
+  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 
 test("local: config.yaml in backend.config-dir, the environment's settings, as unobase.yaml writes them", () => {
@@ -137,7 +137,7 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   set(join(folder, 'unobase.yaml'), ['backend', 'config-dir'], '../deploy');
   const written = unobase(folder, ['backend-config', '--env', 'production']);
   assert.equal(written.status, 0, written.stderr);
-  const text = readFileSync(join(dir, 'helpdesk', 'deploy', 'config-production.yaml'), 'utf8');
+  const text = readFileSync(join(dir, 'helpdesk', 'deploy', 'config.yaml'), 'utf8');
   assert.match(text, /UB_ENV=production/);
   const config = parse(text);
   assert.equal(config.auth.secret, '${HELPDESK_AUTH_SECRET}');

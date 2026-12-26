@@ -15,6 +15,7 @@ types:
 
 frontend:
   url: https://demo.example.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://demo.example.com
   port: ${PORT:3000}

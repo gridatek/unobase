@@ -10,8 +10,6 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 
 **What changes for a project:**
 
-- **`unobase backend-config --env production` writes `config-production.yaml`**, beside this machine's `config.yaml`. The backend reads it with `UB_ENV=production`, and refuses to start without the file of its environment. In `.gitignore`: `backend/config*.yaml`.
-- **The frontend's folder for this machine goes in `unobase-local.yaml`** (`frontend.config-dir: ../frontend/public`), and a deployment's, the build, in `unobase.yaml` (`../frontend/dist`). The same folder for both is refused.
 - **The backend no longer needs the owner's password:** `backend-config` leaves `db.migration-user` and `db.migration-password` out. `unobase config --env production` lists the variables of the backend and of the migration apart; in its JSON, each says which with `for`.
 - **A deployment without a mail server sends no email**, and its log no longer has their text, with links and codes that log in. Each email becomes a failed job.
 - **Stop your backend on `SIGTERM`**, as [the new lines of the README's backend](docs/get-started/backend.md#stopping) do: without them, a container is killed with its requests in progress.

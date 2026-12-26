@@ -283,9 +283,9 @@ try {
   // The backend as the guide wants it: its own account, a folder it can write in, nothing of the owner's, nothing to warn of.
   assert.notEqual(succeeds(compose('exec -T backend id -u'), to).trim(), '0');
   succeeds(compose('exec -T backend touch unobase/data/storage/file'), to);
-  const inside = succeeds(compose('exec -T backend sh -c "env; cat backend/config*.yaml; ls backend"'), to);
+  const inside = succeeds(compose('exec -T backend sh -c "env; cat backend/config.yaml"'), to);
   assert.doesNotMatch(inside, /migration|owner-secret/i);
-  assert.doesNotMatch(inside, /^config\.yaml$/m);
+  assert.match(inside, new RegExp(`url: https://${APP}$`, 'm'));
   const log = succeeds(compose('logs backend'), to);
   assert.match(log, /environment = production/);
   assert.doesNotMatch(log, /warning/i);

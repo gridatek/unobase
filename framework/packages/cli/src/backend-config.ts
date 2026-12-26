@@ -1,9 +1,8 @@
 /**
- * `unobase backend-config` (docs/get-started/cli.md): the backend's settings, in the file it reads (`createUnobase()`
- * finds it one folder above its main script; `config` names another), written in the environment's `backend.config-dir`,
- * from the Unobase folder: `config.yaml` for this machine, `config-<environment>.yaml` for a deployment. One environment's
- * settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in at startup, so no
- * secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
+ * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads (`createUnobase()` finds
+ * it one folder above its main script; `config` names another), written in `backend.config-dir`, from the Unobase folder.
+ * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
+ * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -11,7 +10,6 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { stringify } from 'yaml';
 
 import {
-  backendConfigFile,
   environmentPlace,
   environmentSettings,
   readEmailTemplates,
@@ -38,7 +36,7 @@ const CLI_KEYS = new Set([
 /** Whether the backend's file has this setting. */
 export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(key);
 
-/** Writes the environment's file; returns its path. */
+/** Writes config.yaml, with the environment's settings; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
@@ -46,7 +44,7 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   const written = variables['backend.config-dir'];
   if (!written) {
     throw new CliError(
-      `backend.config-dir is not set for ${name}: where the backend's ${backendConfigFile(name)} goes, from the Unobase folder. ` +
+      `backend.config-dir is not set for ${name}: where the backend's config.yaml goes, from the Unobase folder. ` +
         `In ${place}:\n  backend:\n    config-dir: ../backend`,
     );
   }
@@ -54,7 +52,7 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   if (dir.missing.length > 0) {
     throw new CliError(`backend.config-dir: \${${dir.missing[0]}} is not set (${place})`);
   }
-  const out = resolve(project.unobase, dir.value, backendConfigFile(name));
+  const out = resolve(project.unobase, dir.value, 'config.yaml');
   const comment =
     name === 'local'
       ? '# ${…} come from the variables the backend starts with.'
