@@ -692,6 +692,7 @@ paths:
               schema: { $ref: '#/components/schemas/AdminOverview' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/users:
     get:
@@ -711,6 +712,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/users/{id}/roles:
     parameters:
@@ -718,7 +720,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminSetRole
-      summary: Gives or takes away a role (ub.grant_role, ub.revoke_role)
+      summary: Gives or takes away one role (ub.grant_role, ub.revoke_role); the others stay
       requestBody:
         required: true
         content:
@@ -730,20 +732,35 @@ paths:
                 granted: { type: boolean, description: 'true: give it; false: take it away' }
               required: [role, granted]
       responses:
-        '204': { description: Given, or taken away }
+        '200':
+          description: Given, or taken away
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles: { type: array, items: { type: string }, description: Those they have now }
+                required: [roles]
+                additionalProperties: false
         '400':
-          description: '`invalid_id` (not a UUID) or `invalid_body`'
+          description: '`invalid_id` (not a UUID), `invalid_body`, or `invalid_input` (not a role''s name)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
         '404':
-          description: '`not_found`: no such user, or no such app'
+          description: '`not_found`: no such user'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`conflict`: the last admin stays one; or the roles are in the login server''s tokens (auth.external.roles-claim)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/jobs:
     get:
@@ -754,19 +771,55 @@ paths:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/JobStatus' } }
         - { name: kind, in: query, description: Only this kind, schema: { type: string } }
         - { name: exclude, in: query, description: All but this kind, schema: { type: string } }
+        - { name: to, in: query, description: "The emails to this address, or a part of it", schema: { type: string } }
+        - name: before
+          in: query
+          description: 'The older ones: the `older` of the answer before, as it is'
+          schema: { type: string }
       responses:
         '200':
           description: The jobs
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/AdminJob' } }
+              schema:
+                type: object
+                properties:
+                  jobs: { type: array, items: { $ref: '#/components/schemas/AdminJob' } }
+                  older: { type: [string, 'null'], description: 'For the older ones: `before`. Null: these are the last' }
+                required: [jobs, older]
+                additionalProperties: false
         '400':
-          description: '`invalid_status`: not one of pending, running, done, failed'
+          description: '`invalid_status`: not one of pending, running, done, failed; `invalid_before`: not an answer''s `older`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
+
+  /api/admin/jobs/retry:
+    post:
+      tags: [admin]
+      operationId: adminRetryJobs
+      summary: Runs all the failed jobs asked for again, now; of those with one unique key, the newest, unless another waits
+      parameters:
+        - { name: kind, in: query, description: Only this kind, schema: { type: string } }
+        - { name: exclude, in: query, description: All but this kind, schema: { type: string } }
+        - { name: to, in: query, description: "The emails to this address, or a part of it", schema: { type: string } }
+      responses:
+        '200':
+          description: How many
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  retried: { type: integer, minimum: 0 }
+                required: [retried]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/jobs/{id}/retry:
     parameters:
@@ -789,6 +842,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`conflict`: another job with its unique key is already waiting'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/schedules:
     get:
@@ -803,20 +862,39 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/AdminSchedule' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
   /api/admin/files:
     get:
       tags: [admin]
       operationId: adminFiles
       summary: The files, the newest first (100 at most), with their owner's address; not their content
+      parameters:
+        - { name: owner, in: query, description: "Of this address, or a part of it", schema: { type: string } }
+        - name: before
+          in: query
+          description: 'The older ones: the `older` of the answer before, as it is'
+          schema: { type: string }
       responses:
         '200':
           description: The files
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/AdminFile' } }
+              schema:
+                type: object
+                properties:
+                  files: { type: array, items: { $ref: '#/components/schemas/AdminFile' } }
+                  older: { type: [string, 'null'], description: 'For the older ones: `before`. Null: these are the last' }
+                required: [files, older]
+                additionalProperties: false
+        '400':
+          description: '`invalid_before`: not an answer''s `older`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
 
 components:
   securitySchemes:
@@ -874,6 +952,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
       description: '`forbidden`: logged in, without the admin role'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminTimeout:
+      description: '`timeout`: a query took more than `backend.function-timeout-seconds`; it was stopped'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1020,6 +1103,7 @@ components:
         - invalid_input
         - invalid_request
         - invalid_status
+        - invalid_before
         - method_not_allowed
         - missing_argument
         - missing_file
@@ -1252,8 +1336,15 @@ components:
         createdAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
         lastError: { type: [string, 'null'] }
-        payload: { description: "The job's payload; an email's recipient and subject only" }
-      required: [id, kind, status, runAs, userEmail, attempts, maxAttempts, runAt, createdAt, finishedAt, lastError, payload]
+        email:
+          type: [object, 'null']
+          description: "An email's recipient and subject (kind send_email). A job's payload isn't given: it may be large, or private"
+          properties:
+            to: { type: string }
+            subject: { type: string }
+          required: [to, subject]
+          additionalProperties: false
+      required: [id, kind, status, runAs, userEmail, attempts, maxAttempts, runAt, createdAt, finishedAt, lastError, email]
       additionalProperties: false
 
     AdminSchedule:

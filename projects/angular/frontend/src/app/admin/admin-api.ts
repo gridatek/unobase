@@ -27,8 +27,12 @@ export interface Job {
 
 /** A job of kind `send_email`: who gets it and its subject, never its text. */
 export interface EmailJob extends Job {
-  payload: { to: string; subject: string };
+  email: { to: string; subject: string };
 }
+
+/** The newest 100 of a list, or those from `before` on; `older` is the `before` of the next ones, if any. */
+type Page<Name extends string, Row> = Record<Name, Row[]> & { older: string | null };
+type Asked<Name extends string> = Record<Name, string>;
 
 export interface Schedule {
   name: string;
@@ -49,14 +53,25 @@ export interface AnyFile {
 
 const EMAIL = 'send_email';
 
+const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
+
+/** `signal`: a resource's, so that the backend stops what the page no longer waits for. */
 export const adminApi = {
-  overview: () => unobase.get<Overview>('/api/admin/overview'),
-  jobs: (status: string) => unobase.get<Job[]>(`/api/admin/jobs?${new URLSearchParams({ status, exclude: EMAIL })}`),
-  emails: (status: string) =>
-    unobase.get<EmailJob[]>(`/api/admin/jobs?${new URLSearchParams({ status, kind: EMAIL })}`),
+  overview: (signal: AbortSignal) => unobase.get<Overview>('/api/admin/overview', { signal }),
+  /** One role, given or taken away: the others stay, whoever gave them meanwhile. Those they have now. */
+  setRole: (userId: string, role: string, granted: boolean) =>
+    unobase.post<{ roles: string[] }>(`/api/admin/users/${userId}/roles`, { role, granted }),
+  jobs: (asked: Asked<'status' | 'before'>, signal: AbortSignal) =>
+    unobase.get<Page<'jobs', Job>>(`/api/admin/jobs${query({ ...asked, exclude: EMAIL })}`, { signal }),
+  emails: (asked: Asked<'status' | 'to' | 'before'>, signal: AbortSignal) =>
+    unobase.get<Page<'jobs', EmailJob>>(`/api/admin/jobs${query({ ...asked, kind: EMAIL })}`, { signal }),
   retry: (job: Job) => unobase.post<void>(`/api/admin/jobs/${job.id}/retry`),
-  schedules: () => unobase.get<Schedule[]>('/api/admin/schedules'),
-  files: () => unobase.get<AnyFile[]>('/api/admin/files'),
+  retryJobs: () => unobase.post<{ retried: number }>(`/api/admin/jobs/retry${query({ exclude: EMAIL })}`),
+  retryEmails: (to: string) =>
+    unobase.post<{ retried: number }>(`/api/admin/jobs/retry${query({ kind: EMAIL, to })}`),
+  schedules: (signal: AbortSignal) => unobase.get<Schedule[]>('/api/admin/schedules', { signal }),
+  files: (asked: Asked<'owner' | 'before'>, signal: AbortSignal) =>
+    unobase.get<Page<'files', AnyFile>>(`/api/admin/files${query(asked)}`, { signal }),
 };
 
 /** A resource's value, kept while it loads the next one: the table stays when a filter changes. */

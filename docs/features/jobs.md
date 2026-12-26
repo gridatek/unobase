@@ -104,7 +104,7 @@ features: [
 - **Lease:** a running job belongs to its instance, which says so again while it runs. If the instance crashes, another takes the job again after 5 minutes at most (counting an attempt).
 - A job no instance can handle (no code handler, no SQL function) **waits**: during a rolling deploy, the new instances take the new kinds. After a minute, an instance without a handler says it in its log, once per kind: `Unobase: jobs of kind send_welcom wait: this instance has no handler for them`.
 
-Look at the queue (as the owner or application account):
+An app's admins see the queue, and run the failed jobs again, one or all, by the [admin's routes](admin.md#the-admin-api). In SQL (as the owner or application account):
 
 ```sql
 SELECT id, kind, status, attempts, last_error, run_at FROM ub.jobs WHERE status IN ('pending', 'failed') ORDER BY id;

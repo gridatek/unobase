@@ -10,6 +10,7 @@ import {
 } from '@semantic-components/ui';
 import { SiChevronDownIcon } from '@semantic-icons/lucide-icons';
 
+import { ConfirmDialog } from '../layout/confirm-dialog';
 import { adminApi, type Job, JOB_STATUSES } from './admin-api';
 
 /** The jobs of one status, or of any (empty). */
@@ -74,6 +75,43 @@ export class JobState {
     try {
       await adminApi.retry(this.job());
       this.retried.emit();
+    } catch (e) {
+      this.toaster.show({ variant: 'error', title: (e as Error).message });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+
+/** All the failed ones again at once, after a mail server's outage for example. */
+@Component({
+  selector: 'app-retry-all',
+  imports: [ConfirmDialog, ScButton],
+  template: `
+    <button scButton variant="outline" [disabled]="busy()" (click)="sure.set(true)">Retry all failed</button>
+    <app-confirm-dialog
+      heading="Retry all that failed?"
+      confirm="Retry all"
+      [description]="description()"
+      [(open)]="sure"
+      (confirmed)="retry()"
+    />
+  `,
+})
+export class RetryAll {
+  readonly description = input.required<string>();
+  readonly action = input.required<() => Promise<{ retried: number }>>();
+  readonly done = output<void>();
+  protected readonly sure = signal(false);
+  protected readonly busy = signal(false);
+  private readonly toaster = inject(ScToaster);
+
+  protected async retry(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const { retried } = await this.action()();
+      this.toaster.show({ variant: 'success', title: `${retried} ${retried === 1 ? 'runs' : 'run'} again` });
+      this.done.emit();
     } catch (e) {
       this.toaster.show({ variant: 'error', title: (e as Error).message });
     } finally {

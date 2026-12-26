@@ -135,12 +135,16 @@ test('users: search, and give and take away a role', async () => {
 
   const role = (body: unknown) =>
     call(`/api/admin/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
-  assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
+  const answer = await role({ role: 'moderator', granted: true });
+  assert.deepEqual([answer.status, await answer.json()], [200, { roles: ['moderator', 'user'] }]);
   const [granted] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, ['moderator', 'user']);
   const [{ role: given }] = await db.owner`SELECT role FROM ub.users WHERE id = ${user.id}`;
   assert.equal(given, 'moderator,user');
-  assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
+  // The others stay, whoever gave them in between.
+  await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'support')`;
+  assert.deepEqual(await (await role({ role: 'moderator', granted: false })).json(), { roles: ['support', 'user'] });
+  await db.owner`SELECT ub.revoke_role(${user.id}::uuid, 'support')`;
   const [revoked] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(revoked.roles, ['user']);
 
@@ -155,6 +159,24 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await call('/api/admin/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
   // Over backend.max-body-size-kb.
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
+});
+
+test('roles: the last admin stays one', async () => {
+  const { id, token } = await signup();
+  await db.owner`SELECT ub.grant_role(${id}::uuid, 'admin')`;
+  const leave = () =>
+    call(`/api/admin/users/${id}/roles`, { method: 'POST', body: JSON.stringify({ role: 'admin', granted: false }) }, token);
+  await db.owner`UPDATE ub.users SET banned = true WHERE id <> ${id} AND 'admin' = ANY (string_to_array(role, ','))`;
+  try {
+    const refused = await leave();
+    assert.equal(refused.status, 409);
+    assert.match(((await refused.json()) as { message: string }).message, /last admin/);
+    assert.equal((await call('/api/admin/overview', {}, token)).status, 200);
+  } finally {
+    await db.owner`UPDATE ub.users SET banned = false WHERE banned`;
+  }
+  assert.equal((await leave()).status, 200, 'not the last');
+  assert.equal((await call('/api/admin/overview', {}, token)).status, 403);
 });
 
 test("users: one of external mode has roles here too, or null when the login server's tokens have them", async () => {
@@ -184,8 +206,14 @@ test("users: one of external mode has roles here too, or null when the login ser
     try {
       const sub = randomUUID();
       const claims = { sub, aud: 'api', email: `${sub}@example.com`, email_verified: true, groups: ['admin'] };
-      const [inTokens] = (await (await call(path, {}, provider.accessToken(claims), external)).json()) as { roles: unknown }[];
+      const token = provider.accessToken(claims);
+      const [inTokens] = (await (await call(path, {}, token, external)).json()) as { roles: unknown }[];
       assert.equal(inTokens!.roles, null);
+      // Given here, it would count for nothing.
+      const body = JSON.stringify({ role: 'moderator', granted: true });
+      const refused = await call(`/api/admin/users/${found.id}/roles`, { method: 'POST', body }, token, external);
+      assert.equal(refused.status, 409);
+      assert.match(((await refused.json()) as { message: string }).message, /auth\.external\.roles-claim/);
     } finally {
       await external.close();
     }
@@ -219,14 +247,15 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
     INSERT INTO ub.jobs (kind, payload, run_as)
     VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
 
-  const jobs = await json('/api/admin/jobs?exclude=send_email');
-  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.lastError === 'it broke'));
+  const { jobs } = await json('/api/admin/jobs?exclude=send_email');
+  // Without its payload: it may be large, or private.
+  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.lastError === 'it broke' && j.email === null && !('payload' in j)));
   assert.ok(!jobs.some((j: any) => j.kind === 'send_email'));
-  const emails = await json('/api/admin/jobs?kind=send_email');
+  const { jobs: emails } = await json('/api/admin/jobs?kind=send_email');
   const sent = emails.find((j: any) => j.id === Number(email));
-  assert.deepEqual(sent.payload, { to: 'a@example.com', subject: 'Hello' });
+  assert.deepEqual(sent.email, { to: 'a@example.com', subject: 'Hello' });
   assert.deepEqual(
-    (await json('/api/admin/jobs?status=failed')).map((j: any) => j.status).filter((s: string) => s !== 'failed'),
+    (await json('/api/admin/jobs?status=failed')).jobs.map((j: any) => j.status).filter((s: string) => s !== 'failed'),
     [],
   );
   assert.equal((await call('/api/admin/jobs?status=lost')).status, 400);
@@ -239,6 +268,69 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
   assert.equal((await call('/api/admin/jobs/abc/retry', { method: 'POST' })).status, 400);
 });
 
+/** Every page of a list, from the newest: the ids of each. */
+async function pages(path: string, rows: string): Promise<unknown[][]> {
+  const found: unknown[][] = [];
+  for (let before = ''; ; ) {
+    const page = await json(`${path}&before=${encodeURIComponent(before)}`);
+    found.push(page[rows].map(({ id }: { id: unknown }) => id));
+    if (page.older === null) return found;
+    before = page.older;
+  }
+}
+
+test('jobs: the newest 100, then the older ones; the emails to an address', async () => {
+  const added = await db.owner<{ id: number }[]>`
+    INSERT INTO ub.jobs (kind, run_as) SELECT 'paged', 'system' FROM generate_series(1, 200) RETURNING id`;
+  const found = await pages('/api/admin/jobs?kind=paged', 'jobs');
+  assert.deepEqual(found.map((page) => page.length), [100, 100]);
+  assert.deepEqual(found.flat(), added.map(({ id }) => Number(id)).sort((a, b) => b - a));
+  assert.equal((await call('/api/admin/jobs?before=yesterday')).status, 400);
+
+  await db.owner`
+    INSERT INTO ub.jobs (kind, payload, run_as)
+    SELECT 'send_email', jsonb_build_object('to', who || '@example.com', 'subject', 'Hi', 'text', ''), 'system'
+    FROM unnest(ARRAY['grace', 'g_ace', 'linus']) who`;
+  const to = async (part: string) => (await json(`/api/admin/jobs?kind=send_email&to=${part}`)).jobs.map((j: any) => j.email.to);
+  assert.deepEqual(await to('GRACE@'), ['grace@example.com']);
+  assert.deepEqual(await to('g_ace'), ['g_ace@example.com'], 'a character, not a wildcard');
+});
+
+test('jobs: all the failed ones run again, of a kind, all but one, or to an address', async () => {
+  await db.owner`DELETE FROM ub.jobs`;
+  const add = (kind: string, status: string, key: string | null = null, to = 'a@example.com') => db.owner`
+    INSERT INTO ub.jobs (kind, payload, run_as, status, attempts, unique_key, finished_at)
+    VALUES (${kind}, jsonb_build_object('to', ${to}::text), 'system', ${status}, 5, ${key}, CASE WHEN ${status} = 'failed' THEN now() END)`;
+  for (let i = 0; i < 3; i++) await add('report', 'failed');
+  await add('report', 'done');
+  // One key: only one can wait. The newest of them, or the one that waits already.
+  for (let i = 0; i < 2; i++) await add('sync', 'failed', 'sync:1');
+  await add('sync', 'failed', 'sync:2');
+  await add('sync', 'pending', 'sync:2');
+  await add('send_email', 'failed');
+  await add('send_email', 'failed', null, 'b@example.com');
+
+  const retry = async (query: string) => {
+    const answer = await call(`/api/admin/jobs/retry?${query}`, { method: 'POST' });
+    assert.equal(answer.status, 200);
+    return ((await answer.json()) as { retried: number }).retried;
+  };
+  const states = async () =>
+    (await db.owner`SELECT kind, status, count(*)::int AS n FROM ub.jobs GROUP BY 1, 2 ORDER BY 1, 2`).map((r) => `${r['n']} ${r['kind']} ${r['status']}`);
+  assert.equal(await retry('kind=send_email&to=b@'), 1);
+  assert.equal(await retry('exclude=send_email'), 4);
+  assert.deepEqual(await states(), ['1 report done', '3 report pending', '1 send_email failed', '1 send_email pending', '2 sync failed', '2 sync pending']);
+  assert.equal(await retry('kind=send_email'), 1);
+  assert.equal(await retry('kind=send_email'), 0);
+  assert.equal((await db.owner`SELECT 1 FROM ub.jobs WHERE status = 'pending' AND kind <> 'sync' AND attempts <> 0`).length, 0);
+
+  // Alone: said in words.
+  const [{ id }] = await db.owner`SELECT id FROM ub.jobs WHERE unique_key = 'sync:2' AND status = 'failed'`;
+  const waiting = await call(`/api/admin/jobs/${id}/retry`, { method: 'POST' });
+  assert.equal(waiting.status, 409);
+  assert.deepEqual(await waiting.json(), { error: 'conflict', message: 'Another job with its unique key is already waiting: that one runs' });
+});
+
 test('schedules and files', async () => {
   await db.owner`SELECT ub.schedule_job('admin_nightly', '0 3 * * *', 'admin_test')`;
   const schedules = await json('/api/admin/schedules');
@@ -247,8 +339,60 @@ test('schedules and files', async () => {
   const user = await signup();
   await db.owner`INSERT INTO ub.files (owner_id, name, path, size, content_type)
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
-  const files = await json('/api/admin/files');
-  const file = files.find((f: any) => f.ownerEmail === user.email);
-  assert.equal(file.name, 'report.pdf');
-  assert.equal(file.size, 2048);
+  const { files } = await json(`/api/admin/files?owner=${user.email.toUpperCase()}`);
+  assert.deepEqual(files.map((f: any) => [f.ownerEmail, f.name, f.size]), [[user.email, 'report.pdf', 2048]]);
+});
+
+test('files: the newest 100, then the older ones, those of one instant too', async () => {
+  const user = await signup();
+  const added = await db.owner<{ id: string }[]>`
+    INSERT INTO ub.files (owner_id, name, path, size, content_type, created_at)
+    SELECT ${user.id}, n || '.txt', ${user.id} || '/' || n, 1, 'text/plain', now() - make_interval(days => n / 150)
+    FROM generate_series(1, 250) n RETURNING id`;
+  const found = await pages(`/api/admin/files?owner=${user.email}`, 'files');
+  assert.deepEqual(found.map((page) => page.length), [100, 100, 50]);
+  assert.deepEqual(new Set(found.flat()), new Set(added.map(({ id }) => id)));
+  for (const before of ['x', '2026-01-01T00:00:00Z_x', 'x_00000000-0000-0000-0000-000000000000']) {
+    assert.equal((await call(`/api/admin/files?before=${before}`)).status, 400, before);
+  }
+});
+
+/** While a migration holds a table, say. */
+async function whileLocked(table: string, work: () => Promise<void>): Promise<void> {
+  const lock = await db.owner.reserve();
+  try {
+    await lock.unsafe(`BEGIN; LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
+    await work();
+  } finally {
+    await lock`ROLLBACK`;
+    lock.release();
+  }
+}
+
+test('what an admin left stops: the others go on', async () => {
+  await whileLocked('ub.files', async () => {
+    const left = new AbortController();
+    const headers = { Authorization: `Bearer ${admin}` };
+    // More than the pool has connections.
+    const asked = Array.from({ length: 15 }, () =>
+      fetch(`http://localhost:${server.port}/api/admin/overview`, { headers, signal: left.signal }).catch(() => null),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    left.abort();
+    await Promise.all(asked);
+    const began = Date.now();
+    assert.equal((await call('/api/admin/users')).status, 200);
+    assert.ok(Date.now() - began < 2000, `${Date.now() - began} ms`);
+  });
+});
+
+test('at most backend.function-timeout-seconds, then a 504', async () => {
+  const hasty = await start({ env: { ...db.env(), 'jobs.concurrency': '0', 'backend.function-timeout-seconds': '1' } });
+  try {
+    await whileLocked('ub.files', async () => {
+      for (const path of ['overview', 'files']) assert.equal((await call(`/api/admin/${path}`, {}, admin, hasty)).status, 504, path);
+    });
+  } finally {
+    await hasty.close();
+  }
 });

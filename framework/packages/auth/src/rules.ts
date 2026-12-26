@@ -7,7 +7,7 @@ import type { Db, UnobaseConfig } from '@unobase/core';
 import { DOCS, hashToken, plainToken } from '@unobase/core/internal';
 import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
-import { deleteSessionCookie } from 'better-auth/cookies';
+import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
 import { providerList } from './providers.ts';
 
@@ -205,6 +205,12 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     }
   };
 
+  /** Without an admin, nobody could give the role but from SQL. */
+  const keepAnAdmin = async (userId: string): Promise<void> => {
+    const [user] = await db.sql<{ last: boolean }[]>`SELECT ub.is_last_admin(${userId}) AS last`;
+    if (user!.last) throw refused('CONFLICT', 'LAST_ADMIN', 'This is the last admin: make someone else an admin first');
+  };
+
   /** Whether the user can still log in once this one is removed: an account at a provider now off opens nothing. */
   const keepsAWay = async (ctx: GenericEndpointContext, user: User, removed: string): Promise<boolean> => {
     const { passwordLogin, emailLogin, passkeys } = config.auth;
@@ -295,13 +301,22 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         },
         // By the user or by an admin.
         delete: {
-          before: async (user) => checkDeletable(user.id),
+          before: async (user) => {
+            await keepAnAdmin(user.id);
+            await checkDeletable(user.id);
+          },
           after: async (user) => {
             await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
           },
         },
         update: {
-          before: async (user) => withRoles(user),
+          before: async (user, ctx) => {
+            const { role } = user as { role?: string | null };
+            // By an admin (/admin/set-role, /admin/update-user), who names the user.
+            const { userId } = (ctx?.body ?? {}) as { userId?: string };
+            if (userId && role !== undefined && !role?.split(',').includes('admin')) await keepAnAdmin(userId);
+            return withRoles(user);
+          },
           after: async (user, ctx) => {
             const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;
             if (ctx?.path === '/two-factor/verify-totp' && on) {
@@ -351,6 +366,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           // A new code replaces the previous one: none is made that isn't sent.
           if (!(await maySend(`email-login:${input['email'].toLowerCase()}`))) return ctx.json({ success: true });
         }
+        // Better Auth's own default, which better-auth.ts raises for the rest.
+        if (ctx.path === '/admin/list-users') return { context: { query: { limit: 100, ...ctx.query } } };
         const [field, given] = DEFAULT_PAGES[ctx.path] ?? [];
         const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
         const pages = PAGE_FIELDS.filter((name) => typeof body[name] === 'string');
@@ -362,7 +379,24 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         const returned = ctx.context.returned as { token?: string; user?: User } | Error | undefined;
         const account = isRightPassword(returned) && (await passwordLogin(ctx));
         if (account) await forgetPasswordTries(account);
+        if (ctx.path === '/admin/impersonate-user' && (returned as APIError | undefined)?.body?.code === 'BANNED_USER') {
+          // Better Auth's text is for whoever is banned.
+          throw refused('FORBIDDEN', 'BANNED_USER', 'This user is banned: lift the ban first');
+        }
         if (!returned || returned instanceof Error) return;
+        // Better Auth answers an empty list, without its limit, whatever the database says.
+        if (ctx.path === '/admin/list-users' && !('limit' in returned)) {
+          throw refused('INTERNAL_SERVER_ERROR', 'FAILED_TO_LIST_USERS', "The users couldn't be read");
+        }
+        if (ctx.path === '/sign-out') {
+          // While acting as a user: the admin's own session too, kept to go back to it.
+          const cookie = ctx.context.createAuthCookie('admin_session');
+          const own = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+          if (own) {
+            await ctx.context.internalAdapter.deleteSession(own.split(':')[0]!);
+            expireCookie(ctx, cookie);
+          }
+        }
         const { user } = returned;
         if (SECOND_STEPS.has(ctx.path)) {
           const token = ctx.context.newSession?.session.token ?? returned.token;

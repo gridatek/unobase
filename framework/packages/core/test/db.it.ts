@@ -226,12 +226,34 @@ test('a transaction in one of another caller is refused: it would wait for a sec
 });
 
 test('timeoutSeconds: the limit of each query, which the transaction may change for its own', async () => {
-  const limited = (work: (sql: TransactionSql) => Promise<unknown>) => db.asUser(null, work, { timeoutSeconds: 1 });
-  await assert.rejects(limited((sql) => sql`SELECT pg_sleep(5)`), { code: '57014' });
-  await limited(async (sql) => {
-    await sql`SET LOCAL statement_timeout = '3s'`;
-    await sql`SELECT pg_sleep(1.2)`;
-  });
+  const as = [
+    (work: (sql: TransactionSql) => Promise<unknown>) => db.asUser(null, work, { timeoutSeconds: 1 }),
+    (work: (sql: TransactionSql) => Promise<unknown>) => db.asSystem(work, { timeoutSeconds: 1 }),
+  ];
+  for (const limited of as) {
+    await assert.rejects(limited((sql) => sql`SELECT pg_sleep(5)`), { code: '57014' });
+    await limited(async (sql) => {
+      await sql`SET LOCAL statement_timeout = '3s'`;
+      await sql`SELECT pg_sleep(1.2)`;
+    });
+  }
+});
+
+test('signal: once it aborts, the query in progress stops, and one still waiting for a connection never starts', async () => {
+  for (const as of [
+    (work: (sql: TransactionSql) => Promise<unknown>, signal: AbortSignal) => db.asUser(null, work, { signal }),
+    (work: (sql: TransactionSql) => Promise<unknown>, signal: AbortSignal) => db.asSystem(work, { signal }),
+  ]) {
+    const left = new AbortController();
+    const began = Date.now();
+    // More than the pool has connections.
+    const all = Array.from({ length: 15 }, () => as((sql) => sql`SELECT pg_sleep(5)`, left.signal));
+    setTimeout(() => left.abort(), 200);
+    for (const { status, reason } of (await Promise.allSettled(all)) as PromiseRejectedResult[]) {
+      assert.deepEqual([status, reason.status, reason.message], ['rejected', 499, 'The caller left before the answer']);
+    }
+    assert.ok(Date.now() - began < 3000, `${Date.now() - began} ms`);
+  }
 });
 
 test('what a transaction started and that ends after it has its own', async () => {

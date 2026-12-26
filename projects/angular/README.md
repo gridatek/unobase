@@ -13,9 +13,12 @@ An Angular app on Unobase, with **settings and admin pages of its own**, made wi
   [turn on](../../docs/auth/social-login.md#providers), and the settings link and unlink them. None is on here.
 - **Its admin pages** at `/admin`, for the `admin` role (`frontend/src/app/admin/`): on this machine, log in as
   `admin@angular.localhost`, password `correct-horse-battery`.
-  - **Users:** search, create, ban, make an admin, end a session, set a password, act as them, delete: Better Auth's admin
-    endpoints.
-  - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)).
+  - **Users:** search, create, ban, end a session, set a password, act as them, delete: Better Auth's admin endpoints. Make
+    one an admin: Unobase's.
+  - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)):
+    100 at a time, with a search, and all the failed jobs or emails run again at once.
+  - **A session that ends elsewhere** (logged out, banned, too old): the first refused call shows the login, then the same page
+    (`session.ts`).
   - The backend has the `admin()` feature: the endpoints. It checks each call; the frontend only hides the pages from the others, who never load them.
 - **Each user's notes and files:** SQL functions and a table's policies (`unobase/db`), and the
   [storage](../../docs/features/storage.md).

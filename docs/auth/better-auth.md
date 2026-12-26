@@ -31,7 +31,8 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
 | A role | A lowercase word (`INVALID_ROLE`) |
-| An admin's actions | Served where the [admin feature](../features/admin.md#the-users) is; the user is told by email of a new password or a deleted account |
+| An admin's actions | Served where the [admin feature](../features/admin.md#the-users) is; the user is told by email of a new password or a deleted account. The last admin stays one (`LAST_ADMIN`); a list of users that can't be read is an error, not an empty list |
+| Logging out while [acting as a user](../features/admin.md#the-users) | Ends the admin's own session too |
 | Signing up again with an address never confirmed | The new link gives the account the new password: whoever came first can't log in with theirs |
 | A password reset by its link | Confirms the address; the other reset links stop working |
 | Login providers | Linked by themselves to an account only when both emails are confirmed ([social-login.md](social-login.md#linking-accounts)). `auth.require-verified-email` is for them too |

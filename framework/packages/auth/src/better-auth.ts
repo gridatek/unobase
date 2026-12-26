@@ -85,7 +85,8 @@ export function createBetterAuth(
     // A sign-up that fails halfway leaves nothing: Better Auth's own choice when it opens the PostgreSQL connection itself.
     database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub', transaction: true },
     advanced: {
-      database: { generateId: 'uuid' },
+      // Better Auth reads 100 rows at most, all it then ends of a user's sessions: their open connections would stay a while.
+      database: { generateId: 'uuid', defaultFindManyLimit: 10_000 },
       // The cookies' names as written: over HTTPS, Better Auth adds `__Secure-` to them, and the backend reads the
       // session's by its name. Secure as the setting says, all of them.
       useSecureCookies: false,

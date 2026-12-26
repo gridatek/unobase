@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
 import { ADMIN, addNote, button, field, logIn, logOut, notes, PASSWORD, signUp, someoneElse, uniqueEmail } from './pages';
@@ -23,6 +25,23 @@ async function openUser(page: Page, email: string) {
 async function signedUp(browser: Browser) {
   const { page, email } = await someoneElse(browser);
   return { phone: page, email };
+}
+
+/** A call by the page's own user, past the page. */
+const send = (page: Page, path: string, data = {}) =>
+  page.request.post(path, { data, headers: { Origin: new URL(page.url()).origin } });
+
+/** Accounts made by the admin, in the order of their addresses: what these have in common, and each. */
+async function made(page: Page, many: number, start = 'b') {
+  const tag = randomUUID().slice(0, 8);
+  const make = async (name: string) => {
+    const email = `${tag}-${name}@example.com`;
+    expect((await send(page, '/api/auth/admin/create-user', { email, name: 'Ada Lovelace' })).ok()).toBe(true);
+    return email;
+  };
+  const emails: string[] = [];
+  for (let i = 1; i <= many; i++) emails.push(await make(`${start}${String(i).padStart(2, '0')}`));
+  return { tag, emails, make };
 }
 
 test('for admins only', async ({ page }) => {
@@ -59,6 +78,89 @@ test('a user: banned, back, made an admin', async ({ page, browser }) => {
   await phone.getByRole('link', { name: 'Users' }).click();
   await expect(phone.getByRole('heading', { name: 'Users' })).toBeVisible();
   await phone.context().close();
+});
+
+test('one\'s own admin role: asked first, then the app without the admin', async ({ page, browser }) => {
+  const { phone, email } = await signedUp(browser);
+  const user = await manage(page, email);
+  await user.getByRole('switch', { name: 'Admin' }).check();
+  await expect(page.getByText(`${email} is an admin`)).toBeVisible();
+
+  await phone.goto('/admin/users');
+  const own = await openUser(phone, email);
+  const admin = own.getByRole('switch', { name: 'Admin' });
+  const sure = phone.getByRole('alertdialog');
+  await admin.click();
+  await sure.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sure).toHaveCount(0);
+  await expect(admin).toBeChecked();
+  await admin.click();
+  await sure.getByRole('button', { name: 'Leave the admins' }).click();
+  await expect(phone).toHaveURL(/:\d+\/$/);
+  await expect(phone.getByRole('link', { name: 'Users' })).toHaveCount(0);
+  await phone.context().close();
+});
+
+test('what fails is said: a refusal, no connection, sessions that can\'t be read', async ({ page }) => {
+  await logIn(page, ADMIN);
+  await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
+  const { emails } = await made(page, 1);
+  await page.route('**/api/auth/admin/list-user-sessions', (route) => route.fulfill({ status: 500, json: { message: 'Broken' } }));
+  await page.getByRole('link', { name: 'Users' }).click();
+  const user = await openUser(page, emails[0]!);
+  await expect(user.getByRole('alert')).toHaveText('Broken');
+  await expect(user.getByText('Logged in nowhere')).toHaveCount(0);
+
+  await page.route('**/api/admin/users/*/roles', (route) => route.fulfill({ status: 409, json: { error: 'conflict', message: 'Not now' } }));
+  await user.getByRole('switch', { name: 'Admin' }).click();
+  await expect(page.getByText('Not now')).toBeVisible();
+  await expect(user.getByRole('switch', { name: 'Admin' })).not.toBeChecked();
+
+  await page.route('**/api/auth/admin/ban-user', (route) => route.abort());
+  await user.getByLabel('Reason').fill('Spam');
+  await user.getByRole('button', { name: 'Ban', exact: true }).click();
+  await expect(page.getByText('No connection to the server')).toBeVisible();
+  await expect(user.getByLabel('Reason')).toHaveValue('Spam');
+});
+
+test('the session ended elsewhere: the login, then the same page', async ({ page }) => {
+  await logIn(page, ADMIN);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await expect(page.getByRole('row')).not.toHaveCount(0);
+  expect((await send(page, '/api/auth/sign-out')).ok()).toBe(true);
+  await field(page, 'Search by email').fill('ada');
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Fadmin%2Fusers$/);
+  await field(page, 'Email').fill(ADMIN);
+  await field(page, 'Password').fill(PASSWORD);
+  await button(page, 'Log in').click();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+});
+
+test('users by address, a page at a time: the panel stays while the list moves, and no page is left empty', async ({ page }) => {
+  await logIn(page, ADMIN);
+  await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
+  const { tag, emails, make } = await made(page, 20);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await field(page, 'Search by email').fill(tag);
+  await expect(page.getByText('20 in all')).toBeVisible();
+  await expect(page.getByRole('row').nth(1)).toContainText(emails[0]!);
+
+  // The last of this page: someone new, before them, moves them to the next one.
+  await button(page, `Manage ${emails[19]}`).click();
+  const user = page.getByRole('dialog', { name: 'Ada Lovelace' });
+  await make('a');
+  await user.getByRole('button', { name: 'Ban', exact: true }).click();
+  await expect(user.getByText('Banned until an admin lifts it')).toBeVisible();
+  await expect(page.getByText('21 in all')).toBeVisible();
+  await expect(user).toContainText(emails[19]!);
+  await user.getByRole('button', { name: 'Close' }).click();
+
+  await button(page, 'Next').click();
+  await button(page, `Manage ${emails[19]}`).click();
+  await user.getByRole('button', { name: 'Delete the account' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('20 in all')).toBeVisible();
+  await expect(page.getByRole('row').nth(1)).toContainText(`${tag}-a@example.com`);
 });
 
 test('a user: logged out, a new password, deleted', async ({ page, browser }) => {
@@ -128,6 +230,8 @@ test('the overview, the emails, the schedule and the files', async ({ page, brow
   await expect(page.getByTestId('files')).toHaveText(/^[1-9]\d*$/);
 
   await admin.getByRole('link', { name: 'Emails' }).click();
+  await field(page, 'Search by address').fill(email);
+  await expect(page.getByRole('row')).toHaveCount(2);
   await expect(row(page, email)).toContainText('Confirm your email address');
   await expect(row(page, email)).toContainText('done');
 
@@ -135,6 +239,8 @@ test('the overview, the emails, the schedule and the files', async ({ page, brow
   await expect(row(page, 'delete_unconfirmed_accounts')).toContainText('0 3 * * *');
 
   await admin.getByRole('link', { name: 'All files' }).click();
+  await field(page, "Search by owner's address").fill(email);
+  await expect(page.getByRole('row')).toHaveCount(2);
   await expect(row(page, email)).toContainText('report.txt');
 });
 
@@ -151,9 +257,9 @@ test('a failed job runs again', async ({ page }) => {
     runAt: '2026-12-25T10:00:00Z',
     createdAt: '2026-12-25T08:00:00Z',
     lastError: 'No table reports',
-    payload: {},
+    email: null,
   };
-  await page.route('**/api/admin/jobs?*', (route) => route.fulfill({ json: [job] }));
+  await page.route('**/api/admin/jobs?*', (route) => route.fulfill({ json: { jobs: [job], older: null } }));
   await page.route('**/api/admin/jobs/42/retry', (route) => {
     job.status = 'pending';
     return route.fulfill({ status: 204 });
@@ -164,4 +270,49 @@ test('a failed job runs again', async ({ page }) => {
   await button(page, 'Retry job 42').click();
   await expect(row(page, 'rebuild_report')).toContainText('pending');
   await expect(button(page, 'Retry job 42')).toHaveCount(0);
+});
+
+// Nor can hundreds of them, which the backend's own tests have.
+test('the older jobs; all the failed ones run again, once confirmed', async ({ page }) => {
+  const job = (id: number, status: string) => ({
+    id,
+    kind: `report_${id}`,
+    status,
+    runAs: 'system',
+    userEmail: null,
+    attempts: 1,
+    maxAttempts: 5,
+    runAt: '2026-12-25T10:00:00Z',
+    createdAt: '2026-12-25T08:00:00Z',
+    finishedAt: null,
+    lastError: null,
+    email: null,
+  });
+  let failed = [job(7, 'failed'), job(6, 'failed')];
+  await page.route('**/api/admin/jobs?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    if (asked.get('status') === 'failed') return route.fulfill({ json: { jobs: failed, older: null } });
+    const older = asked.get('before') === '102';
+    return route.fulfill({ json: older ? { jobs: [job(1, 'done')], older: null } : { jobs: [job(102, 'done')], older: '102' } });
+  });
+  await page.route('**/api/admin/jobs/retry?*', (route) => {
+    failed = [];
+    return route.fulfill({ json: { retried: 2 } });
+  });
+  await logIn(page, ADMIN);
+  await page.getByRole('link', { name: 'Jobs' }).click();
+  await expect(row(page, 'report_102')).toBeVisible();
+  await button(page, 'Older').click();
+  await expect(row(page, 'report_1')).toHaveCount(1);
+  await expect(row(page, 'report_102')).toHaveCount(0);
+  await expect(button(page, 'Older')).toBeDisabled();
+  await button(page, 'Newest').click();
+  await expect(row(page, 'report_102')).toBeVisible();
+
+  await expect(button(page, 'Retry all failed')).toHaveCount(0);
+  await page.getByLabel('Status').selectOption('failed');
+  await button(page, 'Retry all failed').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Retry all' }).click();
+  await expect(page.getByText('2 run again')).toBeVisible();
+  await expect(page.getByText('No jobs')).toBeVisible();
 });

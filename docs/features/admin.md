@@ -56,8 +56,10 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 | **Create a user** | With a password, or without: they choose one with "forgot password" |
 | **Set a password** | The user gets the `password-changed` email; reset links asked before stop working. Their sessions stay: end them too if someone else has the account |
 | **Delete** | As when the user does it ([account.md](../auth/account.md#deleting-the-account)): refused with `ACCOUNT_IN_USE` while a table of yours keeps them; their files go; an email says it is done |
-| **Act as a user** | The admin's browser becomes that user, for SQL too, an hour at most; then back to the admin. Never as another admin. In `getSession()`, `session.impersonatedBy` is the admin's id: your app can show it |
-| **Roles** | `setRole`, by Better Auth's client; the same roles as `ub.grant_role` ([authentication.md](../auth/authentication.md#roles)) |
+| **Act as a user** | The admin's browser becomes that user, for SQL too, an hour at most; then back to the admin. Logging out meanwhile ends both. Never as another admin, nor as a banned user. In `getSession()`, `session.impersonatedBy` is the admin's id: your app can show it |
+| **Roles** | `setRole` writes the whole list. To give or take away one, `POST /api/admin/users/{id}/roles` ([below](#the-admin-api)): the others stay, those another admin gave meanwhile too. The same roles as `ub.grant_role` ([authentication.md](../auth/authentication.md#roles)) |
+| **The last admin** | Stays one: their role can't be taken away, nor their account deleted (`LAST_ADMIN`). A banned admin doesn't count. In SQL, `ub.revoke_role` still does it |
+| **List the users** | Sort by `email`: by `createdAt`, users imported together are on two pages, or on none. A list that can't be read is an error, `FAILED_TO_LIST_USERS`, where Better Auth answers an empty one |
 
 - **At `/api/auth/admin/*`, only where the admin feature is:** a backend without `admin()` answers 404 there.
 - **In external mode, the login server has the users:** ban them and set their passwords there. Their roles here are yours to give, with `/api/admin/users/{id}/roles`, unless `auth.external.roles-claim` takes them from the tokens.
@@ -69,12 +71,16 @@ Under `/api/admin/` (`framework/packages/admin/src/routes.ts`), JSON:
 | Route | Answers |
 |---|---|
 | `GET overview` | The users (and the new ones of the last 7 days), the jobs and the emails by status, the files, the schedules, the framework's version, the last migrations |
-| `GET jobs` | The newest 100, by `status`, `kind` or all but a kind (`exclude`), with their last error. The emails are the jobs of kind `send_email` ([email.md](email.md)): recipient, subject, status, error, never the body |
-| `POST jobs/{id}/retry` | Runs a failed job again, now, its attempts back to zero |
+| `GET jobs` | `{ jobs, older }`: by `status`, `kind` or all but a kind (`exclude`), with their last error, never what they were given (it may be large, or private). The emails are the jobs of kind `send_email` ([email.md](email.md)), with their recipient and subject in `email`; `to` searches an address |
+| `POST jobs/{id}/retry` | Runs a failed job again, now, its attempts back to zero. 409 when another job with its unique key already waits |
+| `POST jobs/retry` | The same for all the failed ones, chosen as in the list (`kind`, `exclude`, `to`): after a mail server's outage, `?kind=send_email`. Answers how many, `{ retried }` |
 | `GET schedules` | The recurring jobs, their next and last run ([jobs.md](jobs.md)) |
-| `GET files` | The newest 100: name, type, size, owner, uploaded |
-| `GET users`, `POST users/{id}/roles` | The newest 100 users, or a `search`, with their roles; gives or takes away a role. For external mode, where Better Auth's routes are off |
+| `GET files` | `{ files, older }`: name, type, size, owner, uploaded; `owner` searches an address |
+| `GET users` | In external mode, where Better Auth's routes are off: the newest 100, or a `search`, with their roles |
+| `POST users/{id}/roles` | Gives or takes away one role, `{ role, granted }`, in every mode; answers those they have now. 409 for the last admin, and when the roles are in the login server's tokens |
 
+- **The jobs and the files come 100 at a time, the newest first:** for the next ones, pass the answer's `older` as `before`, as it is. `null`: these are the last.
+- **A slow query doesn't block the app:** it is stopped when the admin leaves the page, or after `backend.function-timeout-seconds` (a 504).
 - **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)).
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
 - **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.

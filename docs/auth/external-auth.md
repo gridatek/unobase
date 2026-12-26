@@ -67,7 +67,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 **Or from the token**, when the login server has the roles: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them: functions and policies are the same. Then:
 
-- `ub.users.role` is not used: a role given with `ub.grant_role` changes nothing.
+- `ub.users.role` is not used: a role given with `ub.grant_role` changes nothing, and the admin's route refuses to give one (409).
 - A role change applies at the next token (within 5 minutes).
 - **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/api/rpc` does.
 - **Jobs** run as their user without a token: the token's roles aren't there.

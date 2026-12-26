@@ -4,7 +4,7 @@
  * the demo's db/ folder. Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -103,7 +103,55 @@ test('roles: several at once, read by SQL; a name that is no role is refused', a
   assert.deepEqual([...(await db.owner`SELECT role FROM ub.users WHERE id = ${id}`)], [{ role: '' }]);
 });
 
+test('the last admin stays one: with their role, and their account', async () => {
+  const { id, browser } = await newAdmin();
+  const setRole = (role: string | string[]) => browser.auth.admin.setRole({ userId: id, role: role as 'admin' });
+  // Banned, the others can't help.
+  await db.owner`UPDATE ub.users SET banned = true WHERE id <> ${id} AND 'admin' = ANY (string_to_array(role, ','))`;
+  try {
+    assert.equal(await code(setRole('user')), 'LAST_ADMIN');
+    assert.equal(await code(browser.auth.admin.updateUser({ userId: id, data: { role: 'user' } })), 'LAST_ADMIN');
+    assert.equal(await code(browser.auth.deleteUser({ password: PASSWORD })), 'LAST_ADMIN');
+    assert.equal(await code(setRole(['admin', 'editor'])), null, 'still one');
+  } finally {
+    await db.owner`UPDATE ub.users SET banned = false WHERE banned`;
+  }
+  assert.equal(await code(setRole('editor')), null, 'not the last');
+});
+
+test("a list that can't be read is an error, not an empty one", async () => {
+  const list = (query: object) => admin.auth.admin.listUsers({ query });
+  assert.equal(await code(list({ sortBy: 'nope' })), 'FAILED_TO_LIST_USERS');
+  assert.equal(await code(list({ filterField: 'id', filterValue: 'not a uuid' })), 'FAILED_TO_LIST_USERS');
+  const nobody = await list({ searchValue: 'nobody@nowhere' });
+  assert.deepEqual([nobody.error, nobody.data?.users, nobody.data?.total], [null, [], 0]);
+  // Better Auth's own default.
+  assert.equal(((await list({})).data as { limit?: number }).limit, 100);
+});
+
 describe('banning', () => {
+  test('someone logged in 150 times: all listed, and out at once', async () => {
+    const { id } = await newUser();
+    const tokens = Array.from({ length: 150 }, () => randomUUID());
+    await db.owner`
+      INSERT INTO ub.sessions (user_id, token, expires_at, updated_at)
+      SELECT ${id}, token, now() + interval '30 days', now() FROM unnest(${tokens}::text[]) AS token`;
+    assert.equal((await admin.auth.admin.listUserSessions({ userId: id })).data!.sessions.length, 151);
+    let closed = 0;
+    for (const token of tokens) {
+      // Signed, as a login gives it: the one of the database opens nothing.
+      const signature = createHmac('sha256', db.env()['auth.secret']!).update(token).digest('base64');
+      const headers = { Authorization: `Bearer ${encodeURIComponent(`${token}.${signature}`)}` };
+      const stream = await fetch(`http://localhost:${server.port}/api/realtime/events`, { headers });
+      assert.equal(stream.status, 200);
+      void stream.text().finally(() => closed++);
+    }
+    assert.equal(await code(admin.auth.admin.banUser({ userId: id })), null);
+    // Long before the streams' next check (30 seconds).
+    for (let i = 0; i < 50 && closed < tokens.length; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(closed, tokens.length);
+  });
+
   test('ends the sessions and the open connections at once, and refuses every login, until unbanned', async () => {
     const { id, email, browser } = await newUser();
     // Confirmed: else the code below, the first proof of the address, would take the password away.
@@ -236,6 +284,26 @@ describe('acting as a user', () => {
     assert.equal(await code(staff.auth.admin.stopImpersonating()), null);
     assert.equal(await me(staff), staffId);
     assert.equal(await code(staff.auth.admin.impersonateUser({ userId: adminId })), 'YOU_CANNOT_IMPERSONATE_ADMINS');
+  });
+
+  test('logging out while acting: both sessions end', async () => {
+    const { browser: staff } = await newAdmin();
+    const { id } = await newUser();
+    const before = device();
+    for (const [name, value] of staff.cookies) before.cookies.set(name, value);
+    await staff.auth.admin.impersonateUser({ userId: id });
+    assert.notEqual(await me(before), undefined, 'kept, to go back to');
+    assert.equal(await code(staff.auth.signOut()), null);
+    assert.deepEqual([await me(staff), await me(before)], [undefined, undefined]);
+    assert.deepEqual([...staff.cookies.keys()], []);
+  });
+
+  test('never as a banned one: the answer is about them, not about the admin', async () => {
+    const { id } = await newUser();
+    await admin.auth.admin.banUser({ userId: id });
+    const { error } = await admin.auth.admin.impersonateUser({ userId: id });
+    assert.deepEqual([error?.code, error?.message], ['BANNED_USER', 'This user is banned: lift the ban first']);
+    assert.equal(await me(admin), adminId);
   });
 
   test('as one whose role requires two-factor: nothing is open, but going back is', async () => {
