@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { createAuthClient } from 'better-auth/client';
-import { twoFactorClient } from 'better-auth/client/plugins';
+import { anonymousClient, twoFactorClient } from 'better-auth/client/plugins';
 
 // The compiled package, as apps have it (`build` first).
 import { type ClientOptions, createClient, type WebSocketLike } from '../dist/index.js';
@@ -23,6 +23,8 @@ function setup(options: ClientOptions = {}) {
       Response.json({ token: 'raw', user: { id: '1' } }, { headers: { 'set-auth-token': 'raw.signature' } }),
     '/api/auth/get-session': () => Response.json({ user: { id: '1', roles: ['admin'] }, session: {} }),
     '/api/auth/sign-out': () => Response.json({ success: true }),
+    '/api/auth/sign-in/anonymous': () => Response.json({ token: 'guest', user: { id: '2' } }, { headers: { 'set-auth-token': 'guest.signature' } }),
+    '/api/auth/delete-anonymous-user': () => Response.json({ success: true }),
     '/api/auth/change-password': () => Response.json({ code: 'INVALID_PASSWORD' }, { status: 400 }),
   };
   const client = createClient({
@@ -64,6 +66,22 @@ test('token mode: a login gives this client its session, sent by both; a logout 
   await authClient.signOut();
   assert.equal(client.token, null);
   assert.deepEqual(sessions, [true, false]);
+});
+
+test('a guest: a login as any other; signing up gives the new session, and leaving takes it back', async () => {
+  const { client, calls, sessions } = setup();
+  const authClient = createAuthClient({ ...client.authOptions, plugins: [anonymousClient()] });
+  await authClient.signIn.anonymous();
+  assert.equal(client.token, 'guest.signature');
+  await authClient.signIn.email({ email: 'ada@example.com', password: 'secret' });
+  assert.equal(client.token, 'raw.signature');
+  // The guest's session went with it: that is how Better Auth knows whose place it is.
+  assert.equal(calls.at(-1)!.authorization, 'Bearer guest.signature');
+
+  await authClient.signIn.anonymous();
+  await authClient.deleteAnonymousUser();
+  assert.equal(client.token, null);
+  assert.deepEqual(sessions, [true, true, true, false]);
 });
 
 test('cookie mode: the cookie only, no token kept; the realtime connections still follow', async () => {

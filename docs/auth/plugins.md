@@ -73,7 +73,7 @@ CREATE POLICY members_read ON public.organization_notes FOR SELECT
 
 `projects/react` has all of it: the plugin, its tables, its invitations by email, [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s pages for it, and the notes of an organization. It has usernames too, a plugin that adds a column to `ub.users`.
 
-In your backend's code, call Better Auth itself: `unobase.auth.betterAuth.api`.
+In your backend's code, call Better Auth itself: `ub.auth.betterAuth.api`.
 
 ## API keys
 
@@ -95,6 +95,71 @@ The key is its user everywhere: your SQL functions and policies, your routes, fi
 - **A wrong or expired key** is refused with the plugin's own error (`401`, `invalid_api_key`), on a public function too. A banned user's key is nobody's on your functions and routes, but Better Auth's own endpoints (`/api/auth/*`) still take it: delete the key too.
 - **No second step:** `ub.two_factor()` is false for a key, and a [role that requires two-factor](two-factor.md#requiring-it) can't use one on your functions and routes.
 - **No realtime:** a channel needs a session.
+
+## Guests
+
+Someone plays or tries your app without an account, with Better Auth's [`anonymous`](https://better-auth.com/docs/plugins/anonymous) plugin. A guest is a user like the others, only without an email and a password: they have an id, a session, rows of their own, and [realtime channels](../features/realtime.md#guests).
+
+```ts
+import { anonymous } from 'better-auth/plugins';
+
+auth({
+  plugins: [
+    anonymous({
+      // The guest signs up, or logs in: what is theirs goes to that user, but where the user has it already.
+      onLinkAccount: async ({ anonymousUser: { user: guest }, newUser: { user } }) => {
+        await ub.db.asSystem((sql) => sql`
+          UPDATE public.players p SET user_id = ${user.id}
+          WHERE p.user_id = ${guest.id}
+            AND NOT EXISTS (SELECT 1 FROM public.players own WHERE own.room_id = p.room_id AND own.user_id = ${user.id})`);
+      },
+    }),
+  ],
+});
+```
+
+```sql
+-- unobase/db/migrations/V7__guests.sql
+ALTER TABLE ub.users ADD COLUMN is_anonymous boolean DEFAULT false;
+```
+
+```ts
+// The app
+import { anonymousClient } from 'better-auth/client/plugins';
+
+const authClient = createAuthClient({ ...client.authOptions, plugins: [anonymousClient()] });
+
+const { data: session } = await authClient.getSession();
+if (!session) await authClient.signIn.anonymous(); // a guest, until they sign up or log in
+```
+
+- **Signing up gives them another id,** and so does logging in: the guest is deleted just after `onLinkAccount`, with the rows it didn't move (`REFERENCES ub.users (id) ON DELETE CASCADE`). An error in `onLinkAccount` refuses the login, so think of what the user has already, as above. With `auth.require-verified-email`, they stay a guest until they have confirmed their address and log in.
+- **A guest is logged in.** `ub.is_authenticated()` is true, and `ub.is_anonymous()` false: that one is for a visitor, who has no session. In the app, `session.user.isAnonymous`. In SQL, for what guests may not do, a function of yours:
+
+  ```sql
+  CREATE OR REPLACE FUNCTION public.is_guest() RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+      SELECT coalesce((SELECT is_anonymous FROM ub.users WHERE id = ub.user_id()), false)
+  $$;
+  ```
+
+- **Their session is all they have:** once logged out, or on another device, nothing logs a guest back in. To leave, `authClient.deleteAnonymousUser()` deletes them too.
+- **No emails:** their address is made up, and `ub.sendEmailToUser` sends nothing to it.
+- **Limits:** a guest is a login, so `auth.rate-limit.login` a minute from one address (10 in the files of `unobase init`), [as the others](login-server.md#limits-per-address). For a class that starts a game together behind one address, raise it.
+- **Those who don't come back** stay in `ub.users`. A [job](../features/jobs.md#schedules) deletes the ones whose session is over:
+
+  ```sql
+  CREATE OR REPLACE FUNCTION ub.job_delete_guests(payload jsonb) RETURNS void
+  LANGUAGE sql
+  AS $$
+      DELETE FROM ub.users u
+      WHERE u.is_anonymous
+        AND NOT EXISTS (SELECT 1 FROM ub.sessions s WHERE s.user_id = u.id AND s.expires_at > now())
+  $$;
+
+  SELECT ub.schedule_job('delete_guests', '0 4 * * *', 'delete_guests');
+  ```
 
 ## What changes in your app
 

@@ -27,6 +27,8 @@ SELECT ub.publish_changes('public.moves', 'room:{room_id}', columns => ARRAY['id
 
 The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>) => …)`.
 
+**New: guests.** Someone plays without an account, with Better Auth's `anonymous` plugin, and keeps their place when they sign up ([guide](docs/auth/plugins.md#guests)).
+
 **What changes for a project:**
 
 | Before | Now |
@@ -45,6 +47,7 @@ The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>)
 
 **Fixed:**
 
+- A guest who left with `authClient.deleteAnonymousUser()` was still logged in for `@unobase/client`.
 - An app that came back with many channels could be left out of some of them: joining counted in the limit of 30 messages a second, and what was over it was lost.
 - A phone or a computer asleep held up the backend's stop for up to 30 seconds.
 - A slow database made connections close: their pings waited behind it.

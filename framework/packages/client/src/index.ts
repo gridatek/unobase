@@ -302,7 +302,7 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
           const path = new URL(request.url, 'http://localhost').pathname;
           // Logged in before this page was loaded.
           if (path.endsWith('/api/auth/get-session')) this.#session ??= sessionOf(data?.session?.token);
-          if (path.endsWith('/api/auth/sign-out') || path.endsWith('/api/auth/delete-user')) this.setSession(null);
+          if (LOGOUTS.some((logout) => path.endsWith(logout))) this.setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
           if (token) this.setSession(token);
@@ -461,6 +461,9 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
   }
 
 }
+
+/** Better Auth's endpoints after which nobody is logged in; the last one, a guest's (docs/auth/plugins.md). */
+const LOGOUTS = ['/api/auth/sign-out', '/api/auth/delete-user', '/api/auth/delete-anonymous-user'];
 
 /** Calls the app's handlers, each on its own: one that throws stops neither the others nor the client. */
 function callHandlers<A extends unknown[]>(handlers: Iterable<(...args: A) => void>, ...args: A): void {

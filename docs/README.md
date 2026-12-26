@@ -26,7 +26,7 @@ Unobase is the PostgreSQL-first backend framework for Node.js. Follow the [quick
 - [Two-factor authentication](auth/two-factor.md) — authenticator app codes, recovery codes, required for some roles
 - [The user's account](auth/account.md) — name and picture, change password, change email, sessions, delete account
 - [Social login](auth/social-login.md) — Google, Facebook, Apple, Microsoft, GitHub, 30 others, any OpenID Connect provider
-- [Better Auth's plugins](auth/plugins.md) — organizations, usernames, API keys… in your backend
+- [Better Auth's plugins](auth/plugins.md) — organizations, usernames, guests, API keys… in your backend
 - [External authentication](auth/external-auth.md) — one Keycloak account for several apps (`auth.mode: external`)
 - [Login server](auth/login-server.md) — a Unobase app as the company's login server, instead of Keycloak (`auth.login-server: true`)
 - [Authentication on Better Auth](auth/better-auth.md) — how the backend's auth is built on Better Auth
