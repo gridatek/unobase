@@ -119,7 +119,7 @@ export const details: EventDetails = await client.get<EventDetails>('/api/events
   }
 });
 
-test('declared once, they type ub.rpc: the names, the arguments and the results', () => {
+test('declared once, they type ub.db.fn: the names, the arguments and the results', () => {
   const backend = `
 import type { Unobase } from '@unobase/core';
 import type { CompositeTypes, Database, Tables } from './types.ts';
@@ -131,15 +131,15 @@ declare module '@unobase/core' {
 declare const ub: Unobase;`;
   assert.deepEqual(
     errors(`${backend}
-export const events: Tables<'events'>[] = await ub.rpc('list_events');
-export const some = await ub.rpc('list_events', { since: '2026-12-18' });
+export const events: Tables<'events'>[] = await ub.db.fn.list_events();
+export const some = await ub.db.fn.list_events({ since: '2026-12-18' });
 export const at: string = some[0]!.at;
 export const day: string | null = some[0]!.day;
-export const nothing: undefined = await ub.rpc('clear_events');
-export const summary: CompositeTypes<'summary'> = await ub.rpc('summarize', { event_id: 1 });`),
+export const nothing: undefined = await ub.db.fn.clear_events();
+export const summary: CompositeTypes<'summary'> = await ub.db.fn.summarize({ event_id: 1 });`),
     [],
   );
-  for (const wrong of [`ub.rpc('nothing')`, `ub.rpc('summarize')`, `ub.rpc('summarize', { event_id: 'a' })`, `ub.rpc('clear_events', { all: true })`]) {
+  for (const wrong of ['ub.db.fn.nothing()', 'ub.db.fn.summarize()', `ub.db.fn.summarize({ event_id: 'a' })`, 'ub.db.fn.clear_events({ all: true })']) {
     assert.equal(errors(`${backend}\nvoid ${wrong};`).length, 1, wrong);
   }
 });

@@ -72,7 +72,7 @@ class ProjectController {
   }
 
   taken() {
-    return this.ub.rpc('taken');
+    return this.ub.db.fn.taken();
   }
 
   admin() {

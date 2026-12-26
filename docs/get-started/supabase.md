@@ -88,7 +88,7 @@ There is no migration tool. The ideas carry over, the names change:
 | A policy `TO anon` | No `TO`, and `ub.is_anonymous()` in its condition if it's only for visitors |
 | `auth.users` | `ub.users` |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
-| `supabase.rpc('name', args)` | `client.rpc('name', args)`; in your backend, `ub.rpc('name', args)` |
+| `supabase.rpc('name', args)` | `client.rpc('name', args)`; in your backend, `ub.db.fn.name(args)` |
 | An Edge Function | A route in your backend |
 | Tables in `public` | The same; the functions you expose are in `fn`, the only schema of the API |
 

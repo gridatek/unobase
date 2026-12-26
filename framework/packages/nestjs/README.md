@@ -23,7 +23,7 @@ class OrdersService {
   constructor(private readonly ub: Unobase) {}
 
   list() {
-    return this.ub.rpc('all_orders');
+    return this.ub.db.fn.all_orders();
   }
 }
 

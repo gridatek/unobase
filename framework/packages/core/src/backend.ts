@@ -14,7 +14,6 @@ import { type CurrentUserFunctions, currentUserFunctions, runAsCaller } from './
 import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
-import type { Rpc } from './rpc.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
 import { callerState, type Sessions } from './sessions.ts';
@@ -29,11 +28,6 @@ import { hasBearer, readToken } from './tokens.ts';
 export interface FeatureContext extends CurrentUserFunctions, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
-  /**
-   * Calls a SQL function of `fn`, with its arguments by name, as `client.rpc` does in the app: as the caller, or part of
-   * the open transaction. Typed by {@link ProjectTypes}. The rpc feature's. (docs/get-started/backend.md)
-   */
-  rpc: Rpc;
   /** The names of the backend's features: what one serves may depend on another being there. */
   features: ReadonlySet<string>;
   /**
@@ -259,7 +253,6 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     ...sqlFunctions(db),
     config,
     db,
-    rpc: () => Promise.reject(new Error('Unobase: ub.rpc() needs the rpc feature: add rpc() to the features')),
     features: new Set(features.map((feature) => feature.name)),
     app: new Router(),
     sessions: NO_SESSIONS,

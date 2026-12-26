@@ -65,7 +65,7 @@ frameworkTests('Express', startDatabase, async (options) => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
   app.get('/custom/taken', async (_req, res) => {
-    res.json(await ub.rpc('taken'));
+    res.json(await ub.db.fn.taken());
   });
   app.get('/custom/admin', roleGuard('admin'), (_req, res) => {
     res.json('admin');

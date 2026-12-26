@@ -1,6 +1,6 @@
 /**
  * The calls of the SQL functions (docs/get-started/backend.md, "Endpoints"): how their arguments are read and refused,
- * what comes back, how long they may run; and `ub.rpc`, the same calls from Node. A real server, on PostgreSQL migrated by
+ * what comes back, how long they may run; and `ub.db.fn`, the same calls from Node. A real server, on PostgreSQL migrated by
  * Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -11,8 +11,8 @@ import { type Database, type RunningServer, start, startDatabase, type StartOpti
 
 let db: Database;
 let server: RunningServer;
-/** `ub.rpc` with any function: its types are tested with those of a database (framework/packages/cli/test/types.it.ts). */
-let fromNode: (name: string, args?: object) => Promise<unknown>;
+/** `ub.db.fn.<name>(args)`. Its types are tested with those of a database (framework/packages/cli/test/types.it.ts). */
+const fromNode = (name: string, args?: object, at = server): Promise<unknown> => at.db.fn[name](args);
 /** What the backend wrote in its log while it started, before any call. */
 let startup: string[];
 
@@ -97,9 +97,8 @@ before(async () => {
   token = await signup(server);
 });
 
-/** `/api/node/<name>` and, for visitors, `/api/open/<name>`: routes that call the function with `ub.rpc`. */
+/** `/api/node/<name>` and, for visitors, `/api/open/<name>`: routes that call the function with `ub.db.fn`. */
 const nodeRoutes: StartOptions['configure'] = (app, ub) => {
-  fromNode = ub.rpc as typeof fromNode;
   for (const path of ['node', 'open']) {
     app.post(`/api/${path}/:name`, async (c) => c.json((await fromNode(c.req.param('name'), await c.req.json())) ?? null));
   }
@@ -334,7 +333,7 @@ describe('how long a function may run', () => {
   });
 });
 
-describe('ub.rpc: the same functions, from Node', () => {
+describe('ub.db.fn: the same functions, from Node', () => {
   /** The status and JSON answer of a route of the project's. */
   const route = async (path: string, body: unknown = {}, init: RequestInit = {}): Promise<[status: number, body: any]> => {
     const response = await send(path, { method: 'POST', body: JSON.stringify(body), ...init });
@@ -389,7 +388,7 @@ describe('ub.rpc: the same functions, from Node', () => {
     assert.equal((await request('caller', { method: 'POST', body: '{}', headers: { Authorization: '' } })).status, 401);
     assert.deepEqual(await route('/api/open/caller', {}, { headers: { Authorization: '' } }), [200, { id: null, role: 'ub_caller' }]);
     assert.deepEqual(await server.db.asSystem(() => fromNode('caller')), { id: null, role: 'none' });
-    await assert.rejects(fromNode('caller'), /ub\.rpc\(\) .*nobody is calling.*ub\.db\.asSystem/);
+    await assert.rejects(fromNode('caller'), /ub\.db\.fn\.caller\(\) .*nobody is calling.*ub\.db\.asSystem/);
   });
 
   test('in a transaction: part of it, kept with the change or not at all', async () => {
@@ -410,7 +409,7 @@ describe('ub.rpc: the same functions, from Node', () => {
       // As a migration does: its row in the history.
       await db.owner`UPDATE public.flyway_schema_history SET installed_on = now()`;
       await sleep(1100);
-      assert.equal(await dev.db.asUser(null, () => (dev.rpc as typeof fromNode)('added')), 42);
+      assert.equal(await dev.db.asUser(null, () => fromNode('added', {}, dev)), 42);
     } finally {
       await dev.close();
     }
@@ -418,14 +417,14 @@ describe('ub.rpc: the same functions, from Node', () => {
 
   test("a function that isn't there: a mistake of the code, a 500 whose log names it", async () => {
     const lines = await logged(async () => assert.equal((await route('/api/node/nothing'))[0], 500));
-    assert.match(lines.join('\n'), /ub\.rpc\('nothing'\): .*fn\.nothing/);
+    assert.match(lines.join('\n'), /ub\.db\.fn\.nothing\(\): there is no fn\.nothing/);
   });
 
   test('without the rpc feature: which one it needs', async () => {
     const { 'auth.secret': _secret, ...env } = db.env();
     const without = await start({ env, features: [] });
     try {
-      await assert.rejects((without.rpc as typeof fromNode)('caller'), /ub\.rpc\(\) needs the rpc feature/);
+      await assert.rejects(fromNode('caller', {}, without), /ub\.db\.fn\.caller\(\) needs the rpc feature/);
     } finally {
       await without.close();
     }

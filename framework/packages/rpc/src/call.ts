@@ -1,5 +1,5 @@
 import { ApiError, type TransactionSql } from '@unobase/core';
-import type { PoolDb } from '@unobase/core/internal';
+import { databaseFunctions, type PoolDb } from '@unobase/core/internal';
 
 import { argumentProblem, isVoid, querySql, readingSql, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
@@ -16,14 +16,15 @@ export type DatabaseError = Error & { code?: string; routine?: string; where?: s
 /** Runs a call in a transaction: whose it is and how long it may take are the caller's. */
 type Transaction = <T>(work: (sql: TransactionSql) => Promise<T>) => Promise<T>;
 
-/** `ub.rpc`: a call from the backend's code, part of the open transaction, else as who is calling. */
-export function rpcFromNode(functions: FunctionRegistry, db: PoolDb): (name: string, args?: object) => Promise<unknown> {
-  return async (name, args = {}) => {
+/** `ub.db.fn`: calls from the backend's code, part of the open transaction, else as who is calling. */
+export function functionsFromNode(functions: FunctionRegistry, db: PoolDb): PoolDb['fn'] {
+  return databaseFunctions(async (name, args = {}) => {
+    const asks = `ub.db.fn.${name}()`;
     const fn = await functions.find(name);
-    if (!fn) throw new Error(`Unobase: ub.rpc('${name}'): there is no fn.${name}, or the startup's log says why it isn't exposed`);
-    const result = await callFunction((work) => db.joined('ub.rpc()', work), fn, jsonArguments(JSON.stringify(args)));
+    if (!fn) throw new Error(`Unobase: ${asks}: there is no fn.${name}, or the startup's log says why it isn't exposed`);
+    const result = await callFunction((work) => db.joined(asks, work), fn, jsonArguments(JSON.stringify(args)));
     return isVoid(fn) ? undefined : JSON.parse(result ?? 'null');
-  };
+  });
 }
 
 /** Calls the function: its result as PostgreSQL writes it in JSON, null for a void one. */

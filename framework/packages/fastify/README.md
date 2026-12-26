@@ -16,7 +16,7 @@ const { ub } = app;
 app.setErrorHandler(unobaseErrorHandler(ub)); // errors as the framework's JSON
 app.setNotFoundHandler(unobaseNotFoundHandler()); // 404 {"error": "not_found"}
 await app.register(async orders => {
-  orders.get('/', { preHandler: roleGuard('admin') }, () => ub.rpc('all_orders'));
+  orders.get('/', { preHandler: roleGuard('admin') }, () => ub.db.fn.all_orders());
 }, { prefix: '/orders' });
 await app.listen({ port: ub.config.port });
 ```
