@@ -412,7 +412,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   }
   for (const feature of features) feature.guard?.(backend);
 
-  app.get(HEALTH, async (c) => {
+  app.get('/api/health', async (c) => {
     // Not only refused: a database that stopped answering too. Its limit also cancels a check waiting for a connection.
     const limit = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
     const late = new Promise<false>((resolve) => limit.addEventListener('abort', () => resolve(false), { once: true }));
