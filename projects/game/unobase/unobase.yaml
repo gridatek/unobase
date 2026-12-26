@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# game: the app as it runs, every environment's settings. A deployment provides the ${…} variables (unobase config
+# --env production lists them): never a secret in this file. An environment's own file next to this one,
+# unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this machine). Your editor completes and checks
+# it (the schema above; VS Code: the YAML extension).
+# https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md
+
+project: game
+
+# Where unobase types writes the project's TypeScript types (docs/database/types.md).
+types:
+  out: ../shared/types.ts
+
+frontend:
+  url: https://game.example.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
+backend:
+  url: https://game.example.com
+  port: ${PORT:3000}                # the platform's PORT, if it gives one
+  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
+  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads
+db:
+  host: db.example.com
+  port: 5432
+  name: game
+  app-user: game_app
+  app-password: ${GAME_DB_APP_PASSWORD}
+  migration-user: game_owner
+  migration-password: ${GAME_DB_MIGRATION_PASSWORD}
+  ssl: verify-full             # the server's certificate is checked (https://github.com/gridatek/unobase/blob/main/docs/deploy/hosted-postgres.md)
+  pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;
+                                # or docker (its image, where Flyway has no download: Linux on arm64)
+auth:
+  mode: default
+  secret: ${GAME_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit:                   # requests a minute per address
+    enabled: true
+    login: 10                     # login attempts
+    signup: 5                     # accounts made and emails asked
+    authorize: 30                 # an app's logins (the login server)
+    token: 20                     # tokens made and refreshed
+    userinfo: 60                  # the user read by apps
+  password-login: true
+email:                             # a real SMTP server: its variables
+  from: ${GAME_EMAIL_FROM}
+  smtp:
+    host: ${GAME_SMTP_HOST}
+    port: ${GAME_SMTP_PORT:587}
+    username: ${GAME_SMTP_USERNAME}
+    password: ${GAME_SMTP_PASSWORD}
+    security: ${GAME_SMTP_SECURITY:starttls}
+storage:
+  type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
+  max-file-size-mb: 10
+  local:
+    path: data/storage           # from this folder: unobase/data/storage (keep data/ out of Git)
+realtime:
+  retention-hours: 24          # saved messages kept for apps that come back
+jobs:
+  concurrency: 2               # jobs run at once by each backend
+  retention-days: 7            # done and failed jobs kept

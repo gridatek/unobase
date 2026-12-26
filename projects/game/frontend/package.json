@@ -1,0 +1,14 @@
+{
+  "name": "game-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The game's frontend: TypeScript and Vite, with Unobase's client and Better Auth's.",
+  "type": "module",
+  "dependencies": {
+    "@unobase/client": "*",
+    "better-auth": "*"
+  },
+  "devDependencies": {
+    "vite": "*"
+  }
+}

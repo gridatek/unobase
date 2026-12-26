@@ -49,6 +49,9 @@ before(async () => {
         score   integer NOT NULL DEFAULT 0,
         PRIMARY KEY (room_id, user_id)
     );
+    ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY own_players ON public.players USING (user_id = ub.user_id()) WITH CHECK (user_id = ub.user_id());
+    CREATE POLICY backend_players ON public.players USING (NOT ub.is_authenticated() AND NOT ub.is_anonymous());
     GRANT SELECT, INSERT, UPDATE ON public.players TO ub_caller, ${db.env()['db.app-user']};
     CREATE FUNCTION fn.enter(room integer) RETURNS void LANGUAGE sql
       AS $$ INSERT INTO public.players (room_id, user_id) VALUES (room, ub.user_id()) $$;

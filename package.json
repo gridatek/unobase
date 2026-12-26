@@ -35,7 +35,9 @@
     "projects/partner/backend",
     "projects/react/backend",
     "projects/react/frontend",
-    "projects/angular/backend"
+    "projects/angular/backend",
+    "projects/game/backend",
+    "projects/game/frontend"
   ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",

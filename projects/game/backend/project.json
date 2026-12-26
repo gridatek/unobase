@@ -1,0 +1,52 @@
+{
+  "name": "game-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/game/backend/src",
+  "tags": ["project:game", "type:backend"],
+  "implicitDependencies": [
+    "core",
+    "auth",
+    "rpc",
+    "jobs",
+    "email",
+    "realtime",
+    "hono",
+    "game-unobase"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/game/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["game-unobase:backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/game/backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["game-unobase:up", "game-unobase:backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/game/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

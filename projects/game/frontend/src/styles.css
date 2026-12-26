@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+[hidden] {
+  display: none !important;
+}
+main {
+  max-width: 30rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+#board {
+  display: grid;
+  grid-template: repeat(10, 1fr) / repeat(10, 1fr);
+  aspect-ratio: 1;
+  margin-bottom: 1rem;
+  border: 2px solid;
+  border-radius: 0.5rem;
+}
+.player,
+.coin {
+  display: grid;
+  place-items: center;
+  margin: 10%;
+  border-radius: 50%;
+}
+.player {
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+.me {
+  background: #15803d;
+}
+.coin {
+  margin: 25%;
+  background: #eab308;
+}
+form,
+#arrows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+label {
+  display: grid;
+}
+input,
+button {
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+}
+#problem {
+  color: #dc2626;
+}

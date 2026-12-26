@@ -35,6 +35,8 @@ The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>)
 realtime({ publicChannels: ['scores', 'game:*'] });
 ```
 
+**New: a game to read** (`projects/game`), in plain TypeScript: guests play, anyone watches, and the backend checks each move.
+
 **What changes for a project:**
 
 | Before | Now |

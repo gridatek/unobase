@@ -123,7 +123,7 @@ test("every user's rows, for an admin: asSystem reads them only if the table's p
   assert.ok((await call('/api/rpc/admin_overview', {}, admin)).body.projects > 0);
   // The policy hides every row from the backend's own account too.
   assert.equal((await call('/api/project-count', undefined, admin)).body, 0);
-  await db.owner`CREATE POLICY backend_reads ON public.projects FOR SELECT TO demo_app USING (true)`;
+  await db.owner`CREATE POLICY backend_reads ON public.projects FOR SELECT USING (NOT ub.is_authenticated() AND NOT ub.is_anonymous())`;
   assert.ok((await call('/api/project-count', undefined, admin)).body > 0);
   // Only for asSystem: a user still sees their own.
   const other = await enter('sign-up/email', { email: `node-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' });

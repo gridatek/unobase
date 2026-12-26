@@ -413,6 +413,10 @@ jobs:
             project: angular
             ports: 107
             built: dist/projects/angular/frontend/browser
+          - name: A game, its guests who play and its visitors who watch
+            project: game
+            ports: 108
+            built: dist/projects/game/frontend
     steps:
       - uses: actions/checkout@v7
 

@@ -1,0 +1,39 @@
+{
+  "name": "game-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/game/frontend/src",
+  "tags": ["project:game", "type:frontend"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["^build", "game-unobase:frontend-config"],
+      "inputs": ["production", "^production"],
+      "outputs": ["{workspaceRoot}/dist/projects/game/frontend"],
+      "options": {
+        "command": "vite build",
+        "cwd": "projects/game/frontend"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["^build", "game-unobase:frontend-config"],
+      "options": {
+        "command": "vite",
+        "cwd": "projects/game/frontend"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/game/frontend"
+      }
+    }
+  }
+}

@@ -180,10 +180,10 @@ app.get('/api/project-count', async (c) => {
 });
 ```
 
-**On a table with a policy, this finds no row, without an error:** the policy applies to the backend's account too (`db.app-user`), and no user is logged in. Let that account read, in a migration; a user's own queries aren't concerned:
+**On a table with a policy, this finds no row, without an error:** the policy applies to the backend's own work too, and no user is logged in there. Let it read, in a migration: outside a request, there is neither a user nor a visitor.
 
 ```sql
-CREATE POLICY backend_reads ON public.projects FOR SELECT TO ${app_user} USING (true);
+CREATE POLICY backend_reads ON public.projects FOR SELECT USING (NOT ub.is_authenticated() AND NOT ub.is_anonymous());
 ```
 
 ## Authentication emails
