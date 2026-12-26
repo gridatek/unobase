@@ -580,6 +580,7 @@ const JOIN_RETRY_MS = 5_000;
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
   channel_forbidden: 403,
+  listen_only: 403,
   forbidden: 403,
   payload_too_large: 413,
   rate_limited: 429,
@@ -699,6 +700,8 @@ class Shared {
   state: 'away' | 'joining' | 'joined' | 'refused' = 'away';
   /** Its last join's `ref`: the answer to one before (left, then joined again) isn't its answer. */
   ref = '';
+  /** Visitors may listen to it too: it is worth a connection after a logout. */
+  isPublic = false;
   /** Of the last saved message received: what came after it arrives when it is joined again. */
   position: string | undefined;
   readonly members = new Map<string, ChannelMember>();
@@ -763,7 +766,7 @@ export class Realtime {
     this.#transport = transport;
   }
 
-  /** True while the connection is open and logged in. */
+  /** True while the connection is open, and the backend knows who it is for. */
   get connected(): boolean {
     return this.#ready;
   }
@@ -837,7 +840,7 @@ export class Realtime {
       shared.position = undefined; // and from now, not from where the other one was
     }
     this.#refused = true;
-    if (loggedIn) this.reopen();
+    if (loggedIn || [...this.#channels.values()].some(({ isPublic }) => isPublic)) this.reopen();
   }
 
   #join(shared: Shared): void {
@@ -916,6 +919,7 @@ export class Realtime {
         shared.change(joins, [...shared.members.keys()].filter((key) => !here.has(key)));
         if (!answer) return;
         shared.position = message['position'];
+        shared.isPublic = message['public'] === true;
         if (shared.states.size > 0) this.show(shared);
         if (message['resync']) shared.tell('resync');
         shared.tell('joined');
@@ -929,7 +933,7 @@ export class Realtime {
   }
 
   #failed({ code, message, ref, channel: name }: Record<string, any>): void {
-    if (code === 'unauthorized') return; // the connection closes, and says so
+    if (code === 'unauthorized' && ref === undefined) return; // the connection closes, and says so
     const error = new UnobaseError(ERROR_STATUS[code] ?? 400, code, message);
     if (ref === undefined) {
       const shared = this.#channels.get(name);

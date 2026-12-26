@@ -3,8 +3,15 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { FeatureContext, Sql, TransactionSql } from '@unobase/core';
 import { ApiError, type RequestState, runAsCaller } from '@unobase/core/internal';
 
+import { isPublicChannel } from './channels.ts';
+
 /** The project's code for its channels (docs/features/realtime.md). `ub` answers for the user. */
 export interface RealtimeOptions {
+  /**
+   * The channels anyone may listen to, visitors too: `['scores', 'game:*']`, where `*` is any one part of the name. To send
+   * there, or to be shown, someone needs `authorize`, as in the other channels.
+   */
+  publicChannels?: readonly string[];
   /** Who may join a channel: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
   authorize?: (channel: string, ub: FeatureContext) => Promise<boolean> | boolean;
   /**
@@ -31,6 +38,16 @@ export class ChannelRules {
   constructor(backend: FeatureContext, options: RealtimeOptions) {
     this.#backend = backend;
     this.#options = options;
+  }
+
+  /** Visitors have something to listen to. */
+  get forVisitors(): boolean {
+    return !!this.#options.publicChannels?.length;
+  }
+
+  /** Anyone may listen to it. */
+  isPublic(name: string): boolean {
+    return isPublicChannel(this.#options.publicChannels ?? [], name);
   }
 
   /** Whether the user may use a channel: `user` always, `user:<id>` never (only through `user`), others by the rule. */

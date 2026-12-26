@@ -466,7 +466,8 @@ paths:
       summary: Realtime (WebSocket)
       description: |
         A WebSocket upgrade (`Upgrade: websocket`): an app's one connection, for all its channels. Logs in with the session
-        cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first message. Its JSON
+        cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first message. Without a
+        login, only the project's public channels, to listen. Its JSON
         messages: RealtimeClientMessage from the client, RealtimeServerMessage from the backend, whose `error` messages
         have a RealtimeErrorCode (components.schemas). See docs/features/realtime.md, "The socket".
       security: []
@@ -1082,6 +1083,7 @@ components:
         - internal_error
         - invalid_channel
         - invalid_message
+        - listen_only
         - not_joined
         - payload_too_large
         - presence_forbidden
@@ -1112,8 +1114,8 @@ components:
       oneOf:
         - type: object
           description: >-
-            Logs in with a token (the first message, or a new token of the same user). Without one: with the cookie, or
-            the connection closes at once
+            Logs in with a token (the first message, or a new token of the same user). Without one: with the cookie, or as
+            a visitor where the project has public channels, or the connection closes at once
           properties: { type: { const: auth }, token: { type: string }, ref: { $ref: '#/components/schemas/RealtimeRef' } }
           required: [type]
         - type: object
@@ -1159,10 +1161,10 @@ components:
       description: A JSON message the backend sends on GET /api/realtime/socket; an answer to a message with a `ref` carries it
       oneOf:
         - type: object
-          description: Logged in
+          description: Logged in, or a visitor of the public channels
           properties:
             type: { const: ready }
-            user: { type: object, properties: { id: { type: string, format: uuid } }, required: [id] }
+            user: { type: [object, 'null'], properties: { id: { type: string, format: uuid } }, required: [id], description: 'Null: a visitor' }
             connection: { type: string, description: This connection's id, its key in presence }
           required: [type, user, connection]
         - type: object
@@ -1177,6 +1179,7 @@ components:
             type: { const: joined }
             channel: { $ref: '#/components/schemas/RealtimeChannel' }
             presence: { type: array, items: { $ref: '#/components/schemas/PresenceMember' } }
+            public: { const: true, description: 'A public channel: visitors may listen to it too' }
             position: { type: string, description: 'Where the channel is, to give back in a later `join`. In the answer to a `join`' }
             resync: { const: true, description: 'The position given is unknown or too old: something may have been missed' }
             ref: { $ref: '#/components/schemas/RealtimeRef' }

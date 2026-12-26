@@ -1,6 +1,7 @@
 import type { Feature } from '@unobase/core';
 import { checkOptions } from '@unobase/core/internal';
 
+import { checkPublicChannels } from './channels.ts';
 import { Connections } from './connections.ts';
 import { ChannelRules, type RealtimeOptions } from './rules.ts';
 import { SavedMessages } from './saved.ts';
@@ -20,7 +21,8 @@ const RECHECK_CHANNEL = 'unobase_realtime_recheck';
  * them.
  */
 export function realtime(options: RealtimeOptions = {}): Feature {
-  checkOptions('realtime', options, { authorize: true, presenceState: true, onMessage: true });
+  checkOptions('realtime', options, { publicChannels: true, authorize: true, presenceState: true, onMessage: true });
+  checkPublicChannels(options.publicChannels);
   let saved: SavedMessages;
   let unlisten: (() => Promise<void>) | undefined;
   return {
@@ -35,7 +37,8 @@ export function realtime(options: RealtimeOptions = {}): Feature {
       sessionEvents.onEnded(() => void connections.recheckAll());
       backend.realtime = connections;
     },
-    async start({ db, realtime }) {
+    async start({ db, log, realtime }) {
+      if (options.publicChannels?.length) log('channels without a login: [' + options.publicChannels.join(', ') + ']');
       await saved.start();
       const listener = await db.sql.listen(RECHECK_CHANNEL, (text) => {
         const { channel, user } = JSON.parse(text) as { channel: string; user: string | null };
