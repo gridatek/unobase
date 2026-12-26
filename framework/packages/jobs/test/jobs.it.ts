@@ -112,7 +112,7 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
   );
 });
 
-test('a code handler gets the job, and job.db runs as its user (RLS)', async () => {
+test('a code handler gets the job, and db.transaction runs as its user (RLS)', async () => {
   const alice = await newUser();
   const bob = await newUser();
   const aliceProject = await createProject(alice, 'Alice');
@@ -121,7 +121,7 @@ test('a code handler gets the job, and job.db runs as its user (RLS)', async () 
 
   const got: { job: Job; visible: string[]; userId: string }[] = [];
   const w = worker().handle('inspect', async (j) => {
-    const rows = await j.db(
+    const rows = await db.transaction(
       (sql) => sql<{ name: string; me: string }[]>`SELECT name, ub.user_id() AS me FROM public.projects`,
     );
     got.push({ job: j, visible: rows.map((r) => r.name), userId: rows[0]?.me ?? '' });
@@ -396,15 +396,15 @@ test('jobs() refuses an option it does not know: ignored, the handlers would nev
   assert.throws(() => jobs(options), /jobs: unknown option "handler" \(its options: handlers\)/);
 });
 
-test("a handler gets the backend too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {
+test("a handler gets ub too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {
   const got: { kind: string; same: boolean; port: number }[] = [];
   const server = await start({
     env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
     features: [
       jobs({
         handlers: {
-          with_backend: (j, backend) => {
-            got.push({ kind: j.kind, same: backend.jobs instanceof JobWorker, port: backend.config.port });
+          with_backend: (j, ub) => {
+            got.push({ kind: j.kind, same: ub.jobs instanceof JobWorker, port: ub.config.port });
           },
         },
       }),

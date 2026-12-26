@@ -13,15 +13,13 @@ Organizations, usernames, phone numbers, magic links, API keys, single sign-onâ€
 ```ts
 import { organization } from 'better-auth/plugins';
 
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [
     auth({
       plugins: [
         organization({
           sendInvitationEmail: async ({ id, email }) => {
-            await unobase.db.asSystem(
-              (sql) => sql`SELECT ub.send_email(${email}, 'Join us', ${`https://app.example.com/join/${id}`})`,
-            );
+            await ub.sendEmail(email, 'Join us', `https://app.example.com/join/${id}`);
           },
         }),
       ],

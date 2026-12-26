@@ -11,12 +11,12 @@ import { realtime } from '@unobase/realtime';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [auth(), realtime()],
 });
 const server = createServer(getRequestListener(app.fetch));
-await unobase.start(server);
-server.listen(unobase.config.port);
+await ub.start(server);
+server.listen(ub.config.port);
 ```
 
-On `SIGTERM` ([the lines to add](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#stopping)), call `server.close(() => void unobase.close())`, then `void unobase.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [realtime](https://github.com/gridatek/unobase/blob/main/docs/features/realtime.md).
+On `SIGTERM` ([the lines to add](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#stopping)), call `server.close(() => void ub.close())`, then `void ub.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [realtime](https://github.com/gridatek/unobase/blob/main/docs/features/realtime.md).

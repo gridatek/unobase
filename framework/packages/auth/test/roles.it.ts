@@ -19,9 +19,9 @@ before(async () => {
   db = await startDatabase();
   server = await start({
     env: db.env(),
-    configure: (app) => {
+    configure: (app, ub) => {
       // A project route for one role.
-      app.get('/custom/moderation', (c) => c.json({ moderator: c.var.unobase.requireRole('moderator').email }));
+      app.get('/custom/moderation', (c) => c.json({ moderator: ub.requireRole('moderator').email }));
     },
   });
 });

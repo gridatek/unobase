@@ -24,9 +24,9 @@ before(async () => {
   rpcOnly = await start({
     env: { ...env, 'backend.port': '0' },
     features: [rpc()],
-    configure: (app) => {
+    configure: (app, ub) => {
       app.get('/api/ping', (c) => c.json('pong'));
-      app.get('/api/me', (c) => c.json(c.var.unobase.requireUser().email));
+      app.get('/api/me', (c) => c.json(ub.requireUser().email));
     },
   });
   withAuth = await start({

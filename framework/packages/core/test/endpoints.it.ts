@@ -91,14 +91,14 @@ before(async () => {
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     publicRoutes: ['/custom/open'],
-    configure: (app) => {
+    configure: (app, ub) => {
       app.post('/custom/broken', () => {
         throw new Error('connection lost');
       });
-      app.post('/custom/open', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
+      app.post('/custom/open', async (c) => c.json({ user: ub.user?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
-        const [row] = await c.var.unobase.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);
+        const [row] = await ub.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);
         return c.json({ id: row!.id });
       });
     },

@@ -72,7 +72,7 @@ IF NOT ub.two_factor() THEN
 END IF;
 ```
 
-The backend sets it per request from the session (`app.two_factor`, as `app.user_id`, [authentication.md](authentication.md#what-the-framework-sets-on-each-request)) for `/api/rpc/*`. A project route passes it: `c.var.unobase.db.transaction(work)`.
+The backend sets it per request from the session (`app.two_factor`, as `app.user_id`, [authentication.md](authentication.md#what-the-framework-sets-on-each-request)) for `/api/rpc/*`. A project route passes it: `ub.db.transaction(work)`. In its code, `ub.twoFactor()` answers the same.
 
 ## Lost phone
 

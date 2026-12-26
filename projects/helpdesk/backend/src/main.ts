@@ -22,8 +22,8 @@ await app.register(unobasePlugin, {
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 // Unknown paths and the project's errors as the framework's JSON.
-app.setErrorHandler(unobaseErrorHandler(app.unobase));
+app.setErrorHandler(unobaseErrorHandler(app.ub));
 app.setNotFoundHandler(unobaseNotFoundHandler());
 
-await app.listen({ port: app.unobase.config.port, host: '0.0.0.0' });
+await app.listen({ port: app.ub.config.port, host: '0.0.0.0' });
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void app.close());

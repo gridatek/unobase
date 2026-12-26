@@ -7,10 +7,9 @@ import { test } from 'node:test';
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
 import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
-import { requestContext } from '../src/context.ts';
+import type { CurrentUser } from '../src/context.ts';
+import { runAs } from '../src/running.ts';
 import type { RouteInfo } from '../src/http/router.ts';
-
-const request = { timeoutSeconds: 30, name: 'GET /' };
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
   const calls: string[] = [];
@@ -50,7 +49,7 @@ test('native startup validates routes, needs a server for HTTP features and unwi
   const options = { settings, publicRoutes: ['/public'], features: [feature] };
   const make = () => createRuntime(options, () => [{ method: 'GET', path: '/public' }]);
   await assert.rejects((await createUnobase(options)).start(), /no route/);
-  await assert.rejects((await make()).start(), /sockets needs the HTTP server: .*unobase\.start\(server\).*docs\/get-started\/backend\.md#native-startup/);
+  await assert.rejects((await make()).start(), /sockets needs the HTTP server: .*ub\.start\(server\).*docs\/get-started\/backend\.md#native-startup/);
   await assert.rejects((await make()).start(createServer()), /attach failed/);
   assert.equal(stopped, 3);
 });
@@ -163,7 +162,7 @@ test('a request before start(): the log says what is missing, once', async (t) =
   const ub = await createUnobase({ settings });
   const answer = async () => (await ub.handle(new Request('http://localhost/'))).response?.status;
   assert.deepEqual([await answer(), await answer()], [503, 503]);
-  const said = () => warned.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('unobase.start('));
+  const said = () => warned.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('ub.start('));
   assert.equal(said().length, 1);
   // Once it stops, that is why.
   await ub.close();
@@ -205,18 +204,24 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
   const ub = await createUnobase({ settings });
   try {
     const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
-    const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false }, request);
-    assert.deepEqual([ada.isAuthenticated(), ada.isAnonymous(), ada.hasRole('moderator'), ada.hasRole('admin')], [true, false, true, false]);
-    // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.
-    assert.equal(ada.isAuthenticated() && ada.user.id, user.id);
-    assert.equal(ada.isAuthenticated() && !(ada.hasRole('admin') || ada.hasRole('agent')) && ada.user.id, user.id);
-    assert.equal(ada.requireRole('moderator').id, user.id);
-    assert.throws(() => ada.requireRole('admin'), { status: 403, message: 'This needs the admin role' });
-
-    const visitor = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false }, request);
-    assert.deepEqual([visitor.isAuthenticated(), visitor.isAnonymous(), visitor.hasRole('moderator')], [false, true, false]);
-    assert.throws(() => visitor.requireRole('moderator'), { status: 401 });
-    assert.equal('asSystem' in visitor.db, false);
+    const as = (user: CurrentUser | null, work: () => void) =>
+      runAs({ pool: ub.db.sql, state: { user, tokenRoles: null, twoFactorPassed: user !== null, twoFactorMissing: false }, transaction: ub.db.transaction }, work);
+    as(user, () => {
+      assert.deepEqual([ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.hasRole('admin'), ub.twoFactor()], [true, false, true, false, true]);
+      // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.
+      assert.equal(ub.isAuthenticated() && ub.user.id, user.id);
+      assert.equal(ub.isAuthenticated() && !(ub.hasRole('admin') || ub.hasRole('agent')) && ub.user.id, user.id);
+      assert.equal(ub.requireRole('moderator').id, user.id);
+      assert.throws(() => ub.requireRole('admin'), { status: 403, message: 'This needs the admin role' });
+    });
+    as(null, () => {
+      assert.deepEqual([ub.user, ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.twoFactor()], [null, false, true, false, false]);
+      assert.throws(() => ub.requireRole('moderator'), { status: 401 });
+    });
+    // Another backend's request, in the same process, isn't this one's.
+    const other = await createUnobase({ settings });
+    as(user, () => assert.throws(() => other.user, /ub\.user outside a request/));
+    await other.close();
   } finally {
     await ub.close();
   }

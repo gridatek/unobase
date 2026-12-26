@@ -6,7 +6,7 @@ NestJS can run Unobase directly on Node’s HTTP server. The example uses [Nest�
 npm install @unobase/nestjs @unobase/core @unobase/auth @unobase/rpc @nestjs/common @nestjs/core @nestjs/platform-node reflect-metadata rxjs
 ```
 
-Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and services can inject `UnobaseDb` for transactions as the current user.
+Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and controllers and services inject `Unobase`, which knows who is calling.
 
 Generate the backend’s `config.yaml` with `npx unobase backend-config` in your Unobase folder.
 
@@ -15,15 +15,15 @@ import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { auth } from '@unobase/auth';
-import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
+import { CurrentUser, Roles, Unobase, UnobaseModule } from '@unobase/nestjs';
 import { rpc } from '@unobase/rpc';
 
 @Injectable()
 class OrdersService {
-  constructor(private readonly db: UnobaseDb) {}
+  constructor(private readonly ub: Unobase) {}
 
   list() {
-    return this.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+    return this.ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   }
 }
 
@@ -61,8 +61,8 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 - Register `forRoot` once. The module installs middleware before body parsing and uses Nest's startup and shutdown hooks. In tests, await `app.close()`.
 - `@Roles('admin')` includes its guard. All listed roles are required. `@CurrentUser()` requires a session.
 - An `ApiError` and a PostgreSQL error answer as in `/api/rpc`, `{error, message}` (a constraint: 409 `conflict`). Your own exception filters get them as Nest's `HttpException`, with the same status and answer. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs.
-- Inject `UnobaseDb` into a service for the current request. Each `transaction()` call runs as whoever is calling, carrying external roles and two-factor status. A service that calls another one inside its transaction shares it: both are kept or undone together. A route needs a login unless `publicRoutes` lists it.
-- For application-level work, inject the singleton with `@Inject(UNOBASE) unobase: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
+- Inject `Unobase`, a singleton, in any controller or service: `ub.requireUser()`, `ub.sendEmail(…)`, and `ub.db.transaction()`, which runs as whoever is calling, carrying external roles and two-factor status. A service that calls another one inside its transaction shares it: both are kept or undone together. A route needs a login unless `publicRoutes` lists it.
+- For application-level work, `ub.db.asSystem()`: check the caller's role first.
 - Unobase endpoints run in middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
 
 ## Choosing a NestJS HTTP adapter

@@ -9,7 +9,7 @@ no page: an admin is part of your app, in your framework and your design.
 ```ts
 import { admin } from '@unobase/admin';
 
-const unobase = await mountUnobase(app, { features: [auth(), rpc(), jobs(), email(), admin()] });
+const ub = await mountUnobase(app, { features: [auth(), rpc(), jobs(), email(), admin()] });
 ```
 
 | For | Routes | Called with |

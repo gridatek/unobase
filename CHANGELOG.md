@@ -4,6 +4,19 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### `ub` in Node: the names of SQL, in every framework
+
+`mountUnobase` gives you one object, `ub`, which knows who is calling and has the functions of SQL's `ub`: `ub.send_email(…)` in SQL is `ub.sendEmail(…)` in Node, with the same arguments ([guide](docs/get-started/backend.md#ub-in-node)).
+
+- **New:** `sendEmail`, `sendEmailToUser`, `enqueueJob`, `publish`, `notifyUser`, `scheduleJob`, `unscheduleJob`, `grantRole`, `revokeRole`. Inside `ub.db.transaction`, they are kept with the change, or not at all. They were SQL to write in a string.
+
+**What changes for a project:**
+
+- **`c.var.unobase`, `req.unobase` and `request.unobase` are `ub`,** the one `mountUnobase` returns: `ub.requireUser()`, `ub.db.transaction(…)`. In Fastify, `app.unobase` is `app.ub`. `twoFactorPassed` is `ub.twoFactor()`.
+- **NestJS: inject `Unobase`,** `constructor(private readonly ub: Unobase) {}`, in place of `UnobaseDb` and `@Inject(UNOBASE)`. It is a singleton: your services no longer have to be made again for each request.
+- **In a job handler, `job.db(work)` is `ub.db.transaction(work)`,** with `ub` the second argument: `async (job, ub) => …`.
+- **The types `RequestDb` and `UnobaseRequestContext` are gone:** a service takes `ub: Unobase`.
+
 ### Your own routes: no `openapi.yaml` anymore
 
 Your routes are your framework's: you no longer describe them a second time in a YAML file. Unobase doesn't read it, check their calls with it, or write types from it. `/api/docs` still shows the SQL functions and the framework's routes in dev mode, with nothing to write.
@@ -72,7 +85,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - Acting as a banned user, and running again a job whose unique key already waits, say why they are refused.
 - `projects/angular`: a refusal or a lost connection is always shown, a session that ended leads to the login, one's own admin role is asked first, and a user's panel stays open while the list moves.
 
-`unobase.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
+`ub.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
 
 ### Your own routes: Hono, Express, Fastify and NestJS
 
@@ -80,7 +93,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 
 - **`db.transaction` runs as whoever is calling, visitors included,** in a route of `publicRoutes`: `ub.user_id()` is then `NULL`. It answered a 401. Routes that aren't listed still need a login.
 - **A query of `db.transaction` runs `backend.function-timeout-seconds` at most** (30 in a new project), then a 504. A `GET` whose caller leaves is stopped; a change goes on to its end. For a longer one: `SET LOCAL statement_timeout = '5min'` in the transaction.
-- **A transaction inside another is part of it:** services that call each other are kept or undone together. `unobase.db.asSystem` inside one is now an error: run it before or after. Both could block the backend for good once every connection waited.
+- **A transaction inside another is part of it:** services that call each other are kept or undone together. `ub.db.asSystem` inside one is now an error: run it before or after. Both could block the backend for good once every connection waited.
 - **Express: `express.json()` before `mountUnobase` stops the startup,** with the line to move. Functions lost their arguments, silently.
 
 **Fixed:**
@@ -90,7 +103,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - NestJS: your own filter for every error gets Unobase's with their status (401, 409…), not as a 500.
 - Fastify: errors go to the app's logger.
 - An error with a 5xx status, a 503 for example, keeps it.
-- Said instead of silent: `unobase.start()` forgotten.
+- Said instead of silent: `ub.start()` forgotten.
 - Odd requests of scanners (`TRACE`, a wrong `Host`) get a 4xx and no longer fill the log as bugs.
 
 ### Deploying: the guides work word for word, and mistakes are said

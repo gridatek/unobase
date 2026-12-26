@@ -7,12 +7,12 @@ import { createUnobase } from '@unobase/core';
 import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
 
-const unobase = await createUnobase({
+const ub = await createUnobase({
   features: [jobs(), email()],
 });
-await unobase.start();
+await ub.start();
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => void unobase.close());
+  process.once(signal, () => void ub.close());
 }
 ```
 

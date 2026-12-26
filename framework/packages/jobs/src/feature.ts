@@ -11,14 +11,14 @@ declare module '@unobase/core' {
 }
 
 /**
- * A code handler given to `jobs({ handlers })`: the job, and the backend, for another feature's part (`backend.storage`,
- * `backend.realtime`…) without a closure on the variable being declared.
+ * A code handler given to `jobs({ handlers })`: the job, and `ub`, which runs as who the job runs as (`ub.db.transaction`,
+ * `ub.sendEmail`…), without a closure on the variable being declared.
  */
-export type BackendJobHandler = (job: Job, backend: FeatureContext) => Promise<void> | void;
+export type BackendJobHandler = (job: Job, ub: FeatureContext) => Promise<void> | void;
 
 export interface JobsOptions {
   /**
-   * The project's code handlers, by job kind (docs/features/jobs.md): `{ send_welcome_email: async (job, backend) => { … } }`.
+   * The project's code handlers, by job kind (docs/features/jobs.md): `{ send_welcome_email: async (job, ub) => { … } }`.
    * A kind is lowercase letters, digits and _, starting with a letter.
    */
   handlers?: Readonly<Record<string, BackendJobHandler>>;

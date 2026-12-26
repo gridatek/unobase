@@ -10,52 +10,48 @@ import {
   Module,
   type NestInterceptor,
   RequestMethod,
-  Scope,
   UseGuards,
 } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR, HttpAdapterHost, REQUEST } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, HttpAdapterHost } from '@nestjs/core';
 import type { MiddlewareBuilder } from '@nestjs/core/middleware/builder';
 import { catchError } from 'rxjs';
 import {
   ApiError,
   type CurrentUser as User,
-  type RequestDb,
-  type Unobase,
+  type Unobase as Backend,
   type UnobaseOptions,
-  type UnobaseRequestContext,
 } from '@unobase/core';
-import { errorJson, mountRuntime, nodeMiddleware, type RouteInfo, unavailable } from '@unobase/core/internal';
+import {
+  errorJson,
+  mountRuntime,
+  nodeMiddleware,
+  requestState,
+  requireRole,
+  requireUser,
+  type RouteInfo,
+  unavailable,
+} from '@unobase/core/internal';
 
-/** Inject the application runtime in a singleton, or UnobaseDb for just the caller's transactions. */
-export const UNOBASE = Symbol('Unobase');
-export abstract class UnobaseDb implements RequestDb {
-  abstract transaction: RequestDb['transaction'];
-}
+/**
+ * The backend, in any controller or provider: `constructor(private readonly ub: Unobase) {}`. It knows who is calling in
+ * each request (`this.ub.requireUser()`), so the provider can be a singleton.
+ */
+export abstract class Unobase {}
+export interface Unobase extends Backend {}
 
 const lifecycle = Symbol('Unobase lifecycle');
 const routes = Symbol('Unobase controller routes');
 
-type NodeRequest = { unobase: UnobaseRequestContext };
-type NestRequest = NodeRequest | { raw: NodeRequest };
-
-// Nest middleware receives Node's request. Fastify wraps it for controllers and providers.
-function caller(request: NestRequest): UnobaseRequestContext {
-  return ('raw' in request ? request.raw : request).unobase;
-}
-
 /** One import for the parameter decorator and its TypeScript type. */
 export type CurrentUser = User;
-export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionContext): CurrentUser =>
-  caller(ctx.switchToHttp().getRequest<NestRequest>()).requireUser(),
-);
+export const CurrentUser = createParamDecorator((): CurrentUser => requireUser(requestState('@CurrentUser()')));
 
 /** Each listed role is required. The decorator installs its own guard, including at the controller level. */
 export function Roles(role: string, ...more: string[]) {
   return UseGuards({
     canActivate(ctx: ExecutionContext) {
-      const context = caller(ctx.switchToHttp().getRequest<NestRequest>());
       try {
-        for (const required of [role, ...more]) context.requireRole(required);
+        for (const required of [role, ...more]) requireRole(requestState('@Roles()'), required);
       } catch (error) {
         throw asNests(error, false, ctx);
       }
@@ -82,7 +78,7 @@ function asNests(error: unknown, devMode: boolean, context: ExecutionContext): u
 }
 
 /** What a controller, its services and its parameters throw. A guard's errors never reach an interceptor. */
-function errorsAsNests(unobase: Unobase): NestInterceptor {
+function errorsAsNests(unobase: Backend): NestInterceptor {
   return {
     intercept: (context, next) =>
       next.handle().pipe(
@@ -99,8 +95,8 @@ function errorsAsNests(unobase: Unobase): NestInterceptor {
  */
 class UnobaseFilter implements ExceptionFilter {
   private readonly host: HttpAdapterHost;
-  private readonly unobase: Unobase;
-  constructor(host: HttpAdapterHost, unobase: Unobase) {
+  private readonly unobase: Backend;
+  constructor(host: HttpAdapterHost, unobase: Backend) {
     this.host = host;
     this.unobase = unobase;
   }
@@ -116,7 +112,7 @@ class UnobaseFilter implements ExceptionFilter {
 }
 Catch(ApiError, DatabaseError)(UnobaseFilter);
 Inject(HttpAdapterHost)(UnobaseFilter, undefined, 0);
-Inject(UNOBASE)(UnobaseFilter, undefined, 1);
+Inject(Unobase)(UnobaseFilter, undefined, 1);
 
 function mount(host: HttpAdapterHost, options: UnobaseOptions, controllers: RouteInfo[]) {
   const adapter = host.httpAdapter;
@@ -148,14 +144,14 @@ export class UnobaseModule {
       providers: [
         { provide: routes, useFactory: () => [] },
         {
-          provide: UNOBASE,
+          provide: Unobase,
           inject: [HttpAdapterHost, routes],
           useFactory: (host: HttpAdapterHost, controllers: RouteInfo[]) => mount(host, options, controllers),
         },
         {
           provide: lifecycle,
-          inject: [UNOBASE, HttpAdapterHost],
-          useFactory: (unobase: Unobase, { httpAdapter }: HttpAdapterHost) => ({
+          inject: [Unobase, HttpAdapterHost],
+          useFactory: (unobase: Backend, { httpAdapter }: HttpAdapterHost) => ({
             onApplicationBootstrap: () => unobase.start(httpAdapter.getHttpServer()),
             // Streams end before Nest closes the server, which waits for the requests in progress: they keep the
             // database until then. close() reports what stop() could not: thrown here, it would end Nest's shutdown.
@@ -163,16 +159,10 @@ export class UnobaseModule {
             onApplicationShutdown: () => unobase.close(),
           }),
         },
-        {
-          provide: UnobaseDb,
-          scope: Scope.REQUEST,
-          inject: [REQUEST],
-          useFactory: (request: NestRequest) => caller(request).db,
-        },
         { provide: APP_FILTER, useClass: UnobaseFilter },
-        { provide: APP_INTERCEPTOR, inject: [UNOBASE], useFactory: errorsAsNests },
+        { provide: APP_INTERCEPTOR, inject: [Unobase], useFactory: errorsAsNests },
       ],
-      exports: [UNOBASE, UnobaseDb],
+      exports: [Unobase],
     };
   }
 }

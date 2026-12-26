@@ -17,6 +17,7 @@
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
  * - `GET /custom/crash`: throws `new Error('secret detail')`;
  * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;
+ * - `POST /custom/stream`: `{ email, bytes }`, a `text/raw` body read by the route itself (`readStream`);
  * - `GET /custom/nested`: `{ same }`, whether a transaction in another one is the same (`nestedTransactions`);
  * - `GET` and `POST /custom/work/:seconds`: `fn.work(seconds)` in the caller's transaction;
  * - `GET /custom/busy`: a 503 as the framework writes it, with the message `Back in 5 minutes`.
@@ -31,25 +32,41 @@ import { Agent, request as httpRequest, type RequestOptions } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { after, before, test } from 'node:test';
 
 import { auth } from '@unobase/auth';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
-import type { RequestDb, UnobaseOptions } from '@unobase/core';
+import type { Db, Unobase, UnobaseOptions } from '@unobase/core';
 import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
 
 /** `GET /custom/nested`: a service that opens a transaction, called by another one from its own. */
-export function nestedTransactions(db: RequestDb): Promise<{ same: boolean }> {
+export function nestedTransactions(db: Pick<Db, 'transaction'>): Promise<{ same: boolean }> {
   return db.transaction(async (sql) => {
     // Long enough for every request of the test to hold its connection.
     const [outer] = await sql`SELECT pg_current_xact_id()::text AS id, pg_sleep(0.3)`;
     const [inner] = await db.transaction((again) => again`SELECT pg_current_xact_id()::text AS id`);
     return { same: outer!.id === inner!.id };
+  });
+}
+
+/** `POST /custom/stream`: a route that listens to its request's events, and asks who is calling in one. */
+export function readStream(body: Readable, ub: Unobase): Promise<{ email: string; bytes: number }> {
+  return new Promise((resolve, reject) => {
+    let bytes = 0;
+    body.on('data', (chunk: Uint8Array) => (bytes += chunk.length));
+    body.on('end', () => {
+      try {
+        resolve({ email: ub.requireUser().email, bytes });
+      } catch (error) {
+        reject(error as Error);
+      }
+    });
   });
 }
 
@@ -333,6 +350,28 @@ export function frameworkTests(
   test(`${framework}: db.transaction runs as whoever is calling: a visitor too, on a public route`, async () => {
     assert.deepEqual(await json(await call('/custom/who', { auth: false })), { id: null });
     assert.match((await json(await call('/custom/who'))).id, /^[0-9a-f-]{36}$/);
+  });
+
+  test(`${framework}: who is calling: each request its own, many at once, once its body is read`, async () => {
+    const callers: { email: string; token: string }[] = [];
+    for (const name of ['ada', 'bob']) {
+      const email = `${name}-${Date.now()}@example.com`;
+      const body = JSON.stringify({ email, password: 'correct-horse-battery', name });
+      const signup = await call('/api/auth/sign-up/email', { method: 'POST', auth: false, headers: jsonType, body });
+      callers.push({ email, token: signup.headers.get('set-auth-token')! });
+    }
+    const wrong: unknown[] = [];
+    await Promise.all(
+      Array.from({ length: 40 }, async (_, i) => {
+        const { email, token } = callers[i % 2]!;
+        const [path, type] = i % 4 < 2 ? ['/custom/echo', 'application/json'] : ['/custom/stream', 'text/raw'];
+        const headers = { 'Content-Type': type, Authorization: `Bearer ${token}` };
+        const body = JSON.stringify({ text: 'x'.repeat(i % 8 < 4 ? 60_000 : 10) });
+        const answer = await json(await call(path, { method: 'POST', auth: false, headers, body }));
+        if (answer.email !== email) wrong.push([path, answer]);
+      }),
+    );
+    assert.deepEqual(wrong, []);
   });
 
   test(`${framework}: a function's own limit, larger or smaller: @max-body-size-kb`, async () => {

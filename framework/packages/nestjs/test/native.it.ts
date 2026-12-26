@@ -17,7 +17,7 @@ import Fastify from 'fastify';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { ApiError, type RequestDb, type UnobaseOptions } from '@unobase/core';
+import { ApiError, type Db, type UnobaseOptions } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import * as hono from '@unobase/hono';
 import * as connect from '@unobase/express';
@@ -26,7 +26,7 @@ import { rpc } from '@unobase/rpc';
 import { realtime } from '@unobase/realtime';
 import { type Database, startDatabase } from '@unobase/testing';
 import type { Tables } from '../../../../projects/demo/shared/types.ts';
-import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '../src/index.ts';
+import { CurrentUser, Roles, Unobase, UnobaseModule } from '../src/index.ts';
 
 let database: Database;
 before(async () => {
@@ -36,7 +36,7 @@ after(async () => {
   await database?.stop();
 });
 
-async function identity(db: RequestDb) {
+async function identity(db: Db) {
   const [row] = await db.transaction(
     (sql) => sql`
     SELECT ub.user_id() AS id, ub.has_role('admin') AS admin,
@@ -47,7 +47,7 @@ async function identity(db: RequestDb) {
 
 /** A request between two transactions when the shutdown starts: the second needs the database still. */
 let slow: { entered: PromiseWithResolvers<void>; stopping: PromiseWithResolvers<void> };
-async function twoTransactions(db: RequestDb) {
+async function twoTransactions(db: Db) {
   await identity(db);
   slow.entered.resolve();
   await slow.stopping.promise;
@@ -80,39 +80,40 @@ async function listen(
 
 async function startHono(options: UnobaseOptions) {
   const app = new Hono();
-  const runtime = await hono.mountUnobase(app, options);
+  const ub = await hono.mountUnobase(app, options);
   const orders = new Hono();
-  orders.get('/me', async (c) => c.json(await identity(c.var.unobase.db)));
-  orders.get('/slow', async (c) => c.json(await twoTransactions(c.var.unobase.db)));
-  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(c.var.unobase.requireUser().id));
+  orders.get('/me', async (c) => c.json(await identity(ub.db)));
+  orders.get('/slow', async (c) => c.json(await twoTransactions(ub.db)));
+  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(ub.requireUser().id));
   app.route('/orders', orders);
   app.post('/api/echo', async (c) => c.json(await c.req.json()));
-  return listen(createServer(getRequestListener(app.fetch)), runtime);
+  return listen(createServer(getRequestListener(app.fetch)), ub);
 }
 
 async function startExpress(options: UnobaseOptions) {
   const app = express();
-  const runtime = await connect.mountUnobase(app, options);
+  const ub = await connect.mountUnobase(app, options);
   app.use(express.json());
   const orders = express.Router();
-  orders.get('/me', async (req, res) => res.json(await identity(req.unobase.db)));
-  orders.get('/slow', async (req, res) => res.json(await twoTransactions(req.unobase.db)));
-  orders.get('/admin', connect.roleGuard('admin'), (req, res) => res.json(req.unobase.requireUser().id));
+  orders.get('/me', async (_req, res) => res.json(await identity(ub.db)));
+  orders.get('/slow', async (_req, res) => res.json(await twoTransactions(ub.db)));
+  orders.get('/admin', connect.roleGuard('admin'), (_req, res) => res.json(ub.requireUser().id));
   app.use('/orders', orders);
   app.post('/api/echo', (req, res) => res.json(req.body));
   app.use(((error, _req, res, _next) =>
     res.status(error.status).json({ message: error.message })) as express.ErrorRequestHandler);
-  return listen(createServer(app), runtime);
+  return listen(createServer(app), ub);
 }
 
 async function startFastify(options: UnobaseOptions) {
   const app = Fastify();
   await app.register(unobasePlugin, options);
+  const { ub } = app;
   app.register(
     async (orders) => {
-      orders.get('/me', (req) => identity(req.unobase.db));
-      orders.get('/slow', (req) => twoTransactions(req.unobase.db));
-      orders.get('/admin', { preHandler: roleGuard('admin') }, async (req) => req.unobase.requireUser().id);
+      orders.get('/me', () => identity(ub.db));
+      orders.get('/slow', () => twoTransactions(ub.db));
+      orders.get('/admin', { preHandler: roleGuard('admin') }, async () => ub.requireUser().id);
     },
     { prefix: '/orders' },
   );
@@ -123,18 +124,18 @@ async function startFastify(options: UnobaseOptions) {
 
 // Apply decorators as functions so Node can run the test without compilation.
 class OrdersService {
-  readonly db: UnobaseDb;
-  constructor(db: UnobaseDb) {
-    this.db = db;
+  readonly ub: Unobase;
+  constructor(ub: Unobase) {
+    this.ub = ub;
   }
   me() {
-    return identity(this.db);
+    return identity(this.ub.db);
   }
   slow() {
-    return twoTransactions(this.db);
+    return twoTransactions(this.ub.db);
   }
 }
-Inject(UnobaseDb)(OrdersService, undefined, 0);
+Inject(Unobase)(OrdersService, undefined, 0);
 class OrdersController {
   readonly orders: OrdersService;
   constructor(orders: OrdersService) {
@@ -268,7 +269,7 @@ for (const [name, start] of Object.entries(apps)) {
 // The other frameworks' routes of docs/get-started/sql-to-node.md (Hono's: core's sql-to-node.it.ts), and one that
 // answers a text or null, its argument optional.
 const NewProject = z.object({ name: z.string().trim() });
-const insertProject = (db: RequestDb, name: string) =>
+const insertProject = (db: Db, name: string) =>
   db.transaction(
     (sql) => sql<Tables<'projects'>[]>`
       INSERT INTO public.projects (owner_id, name)
@@ -278,15 +279,15 @@ const insertProject = (db: RequestDb, name: string) =>
 const nickname = ({ known = true }: { known?: boolean }) => JSON.stringify(known ? 'Ada' : null);
 
 class ProjectsController {
-  readonly db: UnobaseDb;
-  constructor(db: UnobaseDb) {
-    this.db = db;
+  readonly ub: Unobase;
+  constructor(ub: Unobase) {
+    this.ub = ub;
   }
 
   async create(body: unknown) {
     const given = NewProject.safeParse(body);
     if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
-    const [project] = await insertProject(this.db, given.data.name);
+    const [project] = await insertProject(this.ub.db, given.data.name);
     return project;
   }
 
@@ -294,7 +295,7 @@ class ProjectsController {
     return nickname(body ?? {});
   }
 }
-Inject(UnobaseDb)(ProjectsController, undefined, 0);
+Inject(Unobase)(ProjectsController, undefined, 0);
 for (const [name, ...decorators] of [
   ['create', Post('projects')],
   ['nickname', Post('nickname'), HttpCode(200), Header('Content-Type', 'application/json')],
@@ -308,25 +309,25 @@ Controller('api')(ProjectsController);
 const rewritten: Record<string, (options: UnobaseOptions) => Promise<App>> = {
   async Express(options) {
     const app = express();
-    const runtime = await connect.mountUnobase(app, options);
+    const ub = await connect.mountUnobase(app, options);
     app.use(express.json());
     app.post('/api/projects', async (req, res) => {
       const given = NewProject.safeParse(req.body);
       if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
-      const [project] = await insertProject(req.unobase.db, given.data.name);
+      const [project] = await insertProject(ub.db, given.data.name);
       res.status(201).json(project);
     });
     app.post('/api/nickname', (req, res) => void res.type('json').send(nickname(req.body ?? {})));
-    app.use(connect.unobaseErrorHandler(runtime));
-    return listen(createServer(app), runtime);
+    app.use(connect.unobaseErrorHandler(ub));
+    return listen(createServer(app), ub);
   },
   async Fastify(options) {
     const app = Fastify();
     await app.register(unobasePlugin, options);
-    app.setErrorHandler(unobaseErrorHandler(app.unobase));
+    app.setErrorHandler(unobaseErrorHandler(app.ub));
     const body = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] };
     app.post<{ Body: { name: string } }>('/api/projects', { schema: { body } }, async (request, reply) => {
-      const [project] = await insertProject(request.unobase.db, request.body.name);
+      const [project] = await insertProject(app.ub.db, request.body.name);
       return reply.code(201).send(project);
     });
     app.post<{ Body?: { known?: boolean } }>('/api/nickname', async (request, reply) =>

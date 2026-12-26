@@ -1,15 +1,7 @@
 /** Native Express integration. Install before application routes. */
-import type { Unobase, UnobaseOptions, UnobaseRequestContext } from '@unobase/core';
+import type { Unobase, UnobaseOptions } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
-
-declare global {
-  namespace Express {
-    interface Request {
-      unobase: UnobaseRequestContext;
-    }
-  }
-}
 
 /** Install before body parsers and routers. The application owns its HTTP server. */
 export async function mountUnobase(app: Express, options: UnobaseOptions = {}): Promise<Unobase> {
@@ -26,14 +18,14 @@ export async function mountUnobase(app: Express, options: UnobaseOptions = {}): 
 }
 
 export function roleGuard(role: string): RequestHandler {
-  return (req, _res, next) => {
-    req.unobase.requireRole(role);
+  return (_req, _res, next) => {
+    core.requireRole(core.requestState('roleGuard()'), role);
     next();
   };
 }
 
 /**
- * Last in the app, `app.use(unobaseErrorHandler(unobase))`: the project's errors as the framework's JSON,
+ * Last in the app, `app.use(unobaseErrorHandler(ub))`: the project's errors as the framework's JSON,
  * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409
  * `conflict`), Express's own client errors (a body it can't parse, too large) theirs, a bug is a 500 `internal_error`,
  * logged, its message only in dev mode.

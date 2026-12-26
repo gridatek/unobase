@@ -22,7 +22,7 @@ test('each HTTP adapter exposes a single integration API', () => {
     hono: ['mountUnobase', 'roleGuard', 'unobaseErrorHandler', 'unobaseNotFoundHandler'],
     express: ['mountUnobase', 'roleGuard', 'unobaseErrorHandler', 'unobaseNotFoundHandler'],
     fastify: ['roleGuard', 'unobaseErrorHandler', 'unobaseNotFoundHandler', 'unobasePlugin'],
-    nestjs: ['CurrentUser', 'Roles', 'UNOBASE', 'UnobaseDb', 'UnobaseModule'],
+    nestjs: ['CurrentUser', 'Roles', 'Unobase', 'UnobaseModule'],
   };
   for (const [name, expected] of Object.entries(adapters)) {
     const entry = resolve(REPO, 'framework/packages', name, 'src/index.ts');

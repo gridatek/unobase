@@ -27,18 +27,18 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    import { Hono } from 'hono';
 
    const app = new Hono();
-   const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
-   app.onError(unobaseErrorHandler(unobase));
+   const ub = await mountUnobase(app, { features: [auth(), rpc()] });
+   app.onError(unobaseErrorHandler(ub));
    app.notFound(unobaseNotFoundHandler());
-   app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+   app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
 
-   await unobase.start();
-   const { port } = unobase.config;
+   await ub.start();
+   const { port } = ub.config;
    const server = serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
    for (const signal of ['SIGINT', 'SIGTERM']) {
      process.once(signal, () => {
-       server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
-       void unobase.stop();
+       server.close(() => void ub.close()); // the requests in progress are answered, then the database closes
+       void ub.stop();
      });
    }
    ```
@@ -148,7 +148,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 **A route of your backend needs a login too:** without one, the call gets a 401 before your code runs. The routes for visitors (a webhook, a public page's data) are listed in one place:
 
 ```ts
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [auth(), rpc()],
   publicRoutes: ['/api/stripe-webhook', '/api/products/:id'],
 });
@@ -222,7 +222,7 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
-- **Your own routes:** each query of `db.transaction` has the same limit, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
+- **Your own routes:** each query of `db.transaction` has the same limit, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `ub.db.asSystem` has no limit.
 
 ### What is exposed
 
@@ -264,17 +264,17 @@ The [native startup](#native-startup) examples use the same request API as the d
 
 ```ts
 app.get('/api/project-stats', async (c) => {
-  const [stats] = await c.var.unobase.db.transaction(sql =>
+  const [stats] = await ub.db.transaction(sql =>
     sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
   return c.json({ projectCount: Number(stats!.count) });
 });
 ```
 
-- **`c.var.unobase.db.transaction(work)`** runs `work` in one transaction, as whoever is calling: SQL receives the user's ID, two-factor status and external roles. In a route of [`publicRoutes`](#your-routes-publicroutes), a visitor's `ub.user_id()` is `NULL`, as in a `@public` function.
+- **`ub.db.transaction(work)`** runs `work` in one transaction, as whoever is calling: SQL receives the user's ID, two-factor status and external roles. In a route of [`publicRoutes`](#your-routes-publicroutes), a visitor's `ub.user_id()` is `NULL`, as in a `@public` function.
 - **One inside another is part of it,** so a service can call another one: what they change is kept or undone together. An error of the inner one, if you catch it, undoes only the inner one's changes. Inside a transaction, query with the `sql` it gives.
-- **`unobase.db.asSystem(work)`** is only for explicitly privileged work. Run it before or after a request's transaction: inside it, it is refused, as it would wait for a second connection while holding the first, and the backend would stop once every connection waits. Its queries have no time limit, unless you give one: `asSystem(work, { timeoutSeconds: 30, signal: c.req.raw.signal })` also stops them when the caller leaves.
-- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
+- **`ub.db.asSystem(work)`** is only for explicitly privileged work. Run it before or after a request's transaction: inside it, it is refused, as it would wait for a second connection while holding the first, and the backend would stop once every connection waits. Its queries have no time limit, unless you give one: `asSystem(work, { timeoutSeconds: 30, signal: c.req.raw.signal })` also stops them when the caller leaves.
+- `ub.requireUser()` requires a login (401). `ub.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). It is the same `ub` in every framework ([below](#ub-in-node)).
 - **Check what a route receives:** nothing does it for you, and a TypeScript type checks nothing when the code runs. Use what you know: [zod](https://zod.dev) in Hono or Express, a JSON schema on the route in Fastify, a `ValidationPipe` in NestJS. An `ApiError` gives the client the same `{"error", "message"}` as the framework's routes:
 
   ```ts
@@ -288,14 +288,48 @@ app.get('/api/project-stats', async (c) => {
   ```
 - **Its type in the frontend:** `client.get<ProjectStats>('/api/project-stats')` ([client.md](client.md#your-own-routes)).
 
+### `ub` in Node
+
+`mountUnobase` gives you `ub`: `app.ub` in Fastify, an injected `Unobase` in [NestJS](#nestjs). It has the names of SQL's `ub`, written as TypeScript does, with the same arguments in the same order.
+
+| In SQL | In Node |
+|---|---|
+| `ub.user_id()` | `ub.user`, null for a visitor; `ub.requireUser()` |
+| `ub.is_authenticated()`, `ub.is_anonymous()` | `ub.isAuthenticated()`, `ub.isAnonymous()` |
+| `ub.has_role('admin')`, `ub.require_role('admin')` | `ub.hasRole('admin')`, `ub.requireRole('admin')` |
+| `ub.two_factor()` | `ub.twoFactor()` |
+| `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
+| `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
+| `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#publishing-from-sql)) |
+| `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
+| `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
+
+```ts
+app.post('/api/orders', async (c) => {
+  const user = ub.requireUser();
+  await ub.db.transaction(async (sql) => {
+    await sql`INSERT INTO public.orders (user_id) VALUES (${user.id})`;
+    await ub.sendEmailToUser(user.id, 'Your order', 'Thank you!');
+  });
+  return c.json({ ok: true });
+});
+```
+
+- **It knows who is calling,** in a route and in everything the route calls and awaits: a service in another file takes `ub: Unobase` (the type is in `@unobase/core`), not the request. In a [job](../features/jobs.md#handlers), it runs as who the job runs as.
+- **Inside a transaction, a function is part of it:** the email leaves with the order, or not at all. On its own, it is its own transaction.
+- **A wrong argument** is PostgreSQL's error, with its message: a 400 in a route. TypeScript checks the types before.
+- **Schedules and roles are the application's:** those four functions run as it, whoever is calling. In a route, check first: `ub.requireRole('admin')`.
+- **Outside a request and a job** (a script, the startup), nobody is calling, and `ub` says so instead of guessing. Say that the application does it: `await ub.db.asSystem(() => ub.sendEmail(…))`.
+- **A callback that a library keeps for later** (an event of a connection your requests share) isn't in your request either: read `ub.user` before.
+
 ### Typed queries: `types`
 
-Your backend's own queries (`db.transaction`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
+Your backend's own queries (`ub.db.transaction`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
 
 ```ts
 import type { Tables } from '../../shared/types.ts';
 
-const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`);
+const [project] = await ub.db.transaction((sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`);
 ```
 
 - **Every table, view, composite type and enum,** as core's pool gives them: dates and times are texts, `bigint` and `numeric` numbers; the columns keep their SQL names (`created_at`).
@@ -329,18 +363,18 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
 });
-app.onError(unobaseErrorHandler(unobase));
+app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
 
-await unobase.start();
-const server = serve({ fetch: app.fetch, port: unobase.config.port }); // then the lines of "Stopping"
+await ub.start();
+const server = serve({ fetch: app.fetch, port: ub.config.port }); // then the lines of "Stopping"
 ```
 
-- **`unobase`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `live`, `auth`. A field is there when its feature is.
+- **`ub`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `live`, `auth`. A field is there when its feature is.
 - **A misspelled option is refused** when the backend starts (`createUnobase: unknown option "feature"`), in `jobs({ … })` and `admin({ … })` too: Node doesn't check types, and a backend that lost its features would be open to everyone.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
 - **The example projects** use every feature: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every feature too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
@@ -356,7 +390,7 @@ import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 ```
 
-**Hono** uses a typed context variable. Add routes directly or mount a sub-app.
+**Hono:** add routes directly or mount a sub-app.
 
 ```ts
 import { Hono } from 'hono';
@@ -364,48 +398,48 @@ import { serve } from '@hono/node-server';
 import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
-app.onError(unobaseErrorHandler(unobase));
+const ub = await mountUnobase(app, { features: [auth(), rpc()] });
+app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
 const orders = new Hono();
 orders.get('/', roleGuard('admin'), async c => {
-  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+  const rows = await ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   return c.json(rows);
 });
 app.route('/orders', orders);
-await unobase.start();
-const server = serve({ fetch: app.fetch, port: unobase.config.port });
+await ub.start();
+const server = serve({ fetch: app.fetch, port: ub.config.port });
 ```
 
-**Express** uses the request object and ordinary router middleware.
+**Express:** add routes to the app or to an `express.Router`.
 
 ```ts
 import express from 'express';
 import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 
 const app = express();
-const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
+const ub = await mountUnobase(app, { features: [auth(), rpc()] });
 app.use(express.json());
 const orders = express.Router();
-orders.get('/', roleGuard('admin'), async (req, res) => {
-  const rows = await req.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+orders.get('/', roleGuard('admin'), async (_req, res) => {
+  const rows = await ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   res.json(rows);
 });
 app.use('/orders', orders);
 app.use(unobaseNotFoundHandler()); // last: after the routes
-app.use(unobaseErrorHandler(unobase));
-await unobase.start();
-const server = app.listen(unobase.config.port);
+app.use(unobaseErrorHandler(ub));
+await ub.start();
+const server = app.listen(ub.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can check them and `publicRoutes`, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers (`/api/rpc/hello`, `/api/health`) would never run: it stops the startup, with its name. Add the lines of [Stopping](#stopping) after both examples.
+Call `ub.start()` after registering routes so Unobase can check them and `publicRoutes`, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers (`/api/rpc/hello`, `/api/health`) would never run: it stops the startup, with its name. Add the lines of [Stopping](#stopping) after both examples.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 
 ```ts
 const server = createServer(app); // Express
-await unobase.start(server);
-server.listen(unobase.config.port);
+await ub.start(server);
+server.listen(ub.config.port);
 ```
 
 **Fastify** uses a plugin. Registration must finish before routes are added. Fastify starts Unobase in `onReady` and shuts it down with `app.close()`, including realtime.
@@ -416,17 +450,18 @@ import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin }
 
 const app = Fastify();
 await app.register(unobasePlugin, { features: [auth(), rpc()] });
-app.setErrorHandler(unobaseErrorHandler(app.unobase));
+const { ub } = app;
+app.setErrorHandler(unobaseErrorHandler(ub));
 app.setNotFoundHandler(unobaseNotFoundHandler());
 await app.register(async orders => {
-  orders.get('/', { preHandler: roleGuard('admin') }, request =>
-    request.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`),
+  orders.get('/', { preHandler: roleGuard('admin') }, () =>
+    ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`),
   );
 }, { prefix: '/orders' });
-await app.listen({ port: app.unobase.config.port });
+await app.listen({ port: ub.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction runs as the caller, a visitor in a route of `publicRoutes` ([custom endpoints](#custom-endpoints)). Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. `ub` knows who is calling in each request ([`ub` in Node](#ub-in-node)), and each `ub.db.transaction` runs as them, a visitor in a route of `publicRoutes` ([custom endpoints](#custom-endpoints)). Keep related statements in one callback for atomicity. A service can take `ub: Unobase`, from `@unobase/core`, without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
@@ -441,7 +476,7 @@ await app.listen({ port: app.unobase.config.port });
 
 The errors are written in the console; in Fastify, by the app's logger when it has one (`Fastify({ logger: true })`).
 
-**Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
+**Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const ub = await createUnobase({ features: [jobs()] })`, then `await ub.start()` and `await ub.close()` on shutdown.
 
 ### Stopping
 
@@ -450,8 +485,8 @@ A deployment stops the old backend with `SIGTERM`, and as a container's main pro
 ```ts
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
-    void unobase.stop();
+    server.close(() => void ub.close()); // the requests in progress are answered, then the database closes
+    void ub.stop();
   });
 }
 ```
@@ -460,9 +495,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 ### Request handling
 
-- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
+- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts the CORS headers on its response, and lets the framework route it, while `ub` knows who is calling.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers, but for one of a path of yours (`app.use('/webhook', express.raw(…))`); in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
-- **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
+- **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: ub.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
 - **One route with a larger body:** raise your framework's limit for it. In Hono, there is none unless you add one. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **CORS:** the origins of `cors-origins` are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
@@ -476,7 +511,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 npm install @unobase/nestjs @unobase/core @unobase/auth @unobase/rpc @nestjs/common @nestjs/core @nestjs/platform-node reflect-metadata rxjs
 ```
 
-Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and services can inject `UnobaseDb` for transactions as the current user.
+Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and controllers and services inject `Unobase`, the [`ub`](#ub-in-node) of the other frameworks.
 
 ```ts
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
@@ -484,14 +519,14 @@ import { NestFactory } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
-import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
+import { CurrentUser, Roles, Unobase, UnobaseModule } from '@unobase/nestjs';
 
 @Injectable()
 class OrdersService {
-  constructor(private readonly db: UnobaseDb) {}
+  constructor(private readonly ub: Unobase) {}
 
   list() {
-    return this.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
+    return this.ub.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   }
 }
 
@@ -526,7 +561,7 @@ async function bootstrap() {
 void bootstrap();
 ```
 
-`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/api/rpc` (`{"error", "message"}`), on the three platforms. Your own exception filters get them as Nest's `HttpException`, with the same status and answer, the original in its `cause`. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
+`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/api/rpc` (`{"error", "message"}`), on the three platforms. Your own exception filters get them as Nest's `HttpException`, with the same status and answer, the original in its `cause`. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs. `Unobase` is a singleton, injected in any module. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
 Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
 
@@ -544,7 +579,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 
 ## Versions
 
-**What a version promises your backend:** `@unobase/core`'s names (`createUnobase`, `ApiError`, `ConfigError`, and the types `Unobase`, `UnobaseRequestContext`, `RequestDb`, `FeatureContext`, `UnobaseOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
+**What a version promises your backend:** `@unobase/core`'s names (`createUnobase`, `ApiError`, `ConfigError`, and the types `Unobase`, `CurrentUser`, `FeatureContext`, `UnobaseOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 

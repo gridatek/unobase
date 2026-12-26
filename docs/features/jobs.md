@@ -29,6 +29,20 @@ PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
 
 `ub.enqueue_job` returns the job's id. Requests can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
 
+### Enqueue from Node
+
+```ts
+await ub.enqueueJob('send_welcome_email', { user_id: user.id });
+
+await ub.enqueueJob('rebuild_report', { project_id: id }, {
+  runAt: new Date(Date.now() + 10 * 60_000),
+  uniqueKey: `report:${id}`,
+  maxAttempts: 3,
+});
+```
+
+The same function, with the same rules. Inside a `ub.db.transaction`, the job is kept with the change, or not at all ([`ub` in Node](../get-started/backend.md#ub-in-node)).
+
 ### One job per key
 
 With a `unique_key`, a report changed ten times is rebuilt once, and always with the last change:
@@ -79,9 +93,9 @@ Given to the feature, by kind, in the backend's `mountUnobase` (the demo's: `pro
 features: [
   jobs({
     handlers: {
-      announce_order: async (job) => {
+      announce_order: async (job, ub) => {
         const { id } = job.payload as { id: string };
-        const [order] = await job.db((sql) => sql`SELECT total FROM public.orders WHERE id = ${id} AND user_id = ub.user_id()`); // run as the job's user
+        const [order] = await ub.db.transaction((sql) => sql`SELECT total FROM public.orders WHERE id = ${id} AND user_id = ub.user_id()`); // run as the job's user
         await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
       },
     },
@@ -92,8 +106,7 @@ features: [
 - A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
 
 - `job`: `id`, `kind`, `payload` (parsed JSON: a number past 2^53 is rounded, so send it as text; a SQL handler gets it exact), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
-- `job.db(work)` runs SQL as the job's identity, in a transaction.
-- `backend`, the handler's second argument: what the features made (`backend.storage`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
+- `ub`, the handler's second argument, is [your backend's](../get-started/backend.md#ub-in-node), and runs as who the job runs as: `ub.db.transaction(work)`, `ub.sendEmail(…)`, `ub.enqueueJob(…)`. It also has what the features made (`ub.storage`, `ub.realtime`…). A job has no session: `ub.user` and `ub.requireUser()` throw, its user is `job.userId`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
 - Throw to fail the attempt (it is retried). When another one can't work either, throw `NoRetry`, from `@unobase/jobs`: `throw new NoRetry('no such customer')`. The job is `failed` at once.
 - A handler can take as long as it needs, but one that never ends keeps its place until the backend restarts: give your calls a limit (`fetch(url, { signal: AbortSignal.timeout(30_000) })`).
@@ -121,6 +134,8 @@ SELECT ub.schedule_job('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
 SELECT ub.schedule_job('report_refresh', '*/15 * * * *', 'rebuild_report', '{"all": true}');
 SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove the schedule
 ```
+
+In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_drafts')` and `await ub.unscheduleJob('report_refresh')`, at startup for example: they run as the application, wherever they are called.
 
 - **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs; when one starts with `*` (`*/2` too), a day must match both.
 - Each run is one job, run as system, on whichever instance takes it. Instances never create the same run twice.

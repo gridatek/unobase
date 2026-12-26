@@ -69,12 +69,12 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 - `ub.users.role` is not used: a role given with `ub.grant_role` changes nothing, and the admin's route refuses to give one (409).
 - A role change applies at the next token (within 5 minutes).
-- **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/api/rpc` does.
+- **Project routes** pass the request's roles to SQL with `ub.db.transaction(work)`, as `/api/rpc` does.
 - **Jobs** run as their user without a token: the token's roles aren't there.
 
 In both:
 
-- `client.external.user()` shows the roles; `c.var.unobase.requireRole('admin')` checks them.
+- `client.external.user()` shows the roles; `ub.requireRole('admin')` checks them.
 - Bans are not used ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
 - `ub.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 
