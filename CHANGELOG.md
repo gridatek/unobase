@@ -19,6 +19,14 @@ channel.members; // who is here
 - **After a lost connection,** the app is back in its channels, and gets what was saved meanwhile. `channel.onJoined` says when, to load its data.
 - **`channel.onMembers`** says who came and who left, with their last state, and `me` which one is this app.
 
+**New: the changes of a table go to a channel,** without a trigger to write ([guide](docs/features/realtime.md#following-a-table)). One line in a migration:
+
+```sql
+SELECT ub.publish_changes('public.moves', 'room:{room_id}', columns => ARRAY['id', 'x', 'y']);
+```
+
+The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>) => …)`.
+
 **What changes for a project:**
 
 | Before | Now |

@@ -233,6 +233,8 @@ mine.on('project_created', () => reload());
 mine.onResync(() => reload()); // away too long: something may be missing
 ```
 
+The changes of a table can come to a channel by themselves, with [one line of SQL](../features/realtime.md#following-a-table).
+
 One connection for all the channels. It comes back by itself, with what your backend saved meanwhile, closes on logout and opens again on login.
 
 ## In the workspace
