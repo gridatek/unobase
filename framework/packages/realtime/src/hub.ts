@@ -20,6 +20,7 @@ export interface RealtimeEvent extends Position {
 export interface Subscriber {
   /** Stored channel names (`user:<id>`, `project:42`). */
   readonly channels: ReadonlySet<string>;
+  readonly userId: string;
   /** The SHA-256 of the session token, to close the stream on logout. */
   readonly tokenHash: string;
   /** Called in delivery order, once per event after the subscriber's position. */
@@ -188,6 +189,13 @@ export class RealtimeHub {
   recheckAll(): void {
     for (const registration of [...this.#registrations]) {
       registration.subscriber.recheck?.();
+    }
+  }
+
+  /** Asks the rule of a channel again now, for one user's streams or for everyone's (`ub.recheck_channel()`). */
+  recheckChannel(channel: string, userId: string | null): void {
+    for (const { subscriber } of [...(this.#byChannel.get(channel) ?? [])]) {
+      if (!userId || subscriber.userId === userId) subscriber.recheck?.();
     }
   }
 

@@ -141,7 +141,7 @@ Then run `unobase types`: `client.rpc` no longer knows the name, and your type c
 | At most `backend.function-timeout-seconds` | The same, for each query of `ub.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `ub.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.two_factor()` | `ub.twoFactor()` |
-| `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`… ([below](#events-jobs-and-emails)) |
+| `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`, `ub.broadcast(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`, `ub.broadcast(…)`… ([below](#events-jobs-and-emails)) |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job, ub) => … } })` ([jobs](../features/jobs.md)) |
 | `ub.realtime_authorize(channel)` | `realtime({ authorize: async (channel, ub) => … })` ([channels](../features/realtime.md#channels)) |
 | `ub.realtime_presence_state(channel, state)` | `realtime({ presenceState: (channel, state, ub) => … })` ([presence](../features/realtime.md#presence)) |

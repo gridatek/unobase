@@ -139,6 +139,10 @@ test('channels, event names and payloads are checked (22023: invalid input)', as
     "SELECT ub.publish('bad channel!', 'e')",
     "SELECT ub.publish('room:a', '1bad')",
     "SELECT ub.publish('room:a', 'e', jsonb_build_object('big', repeat('x', 5000)))",
+    "SELECT ub.broadcast('bad channel!', 'e')",
+    "SELECT ub.broadcast('room:a', '1bad')",
+    "SELECT ub.broadcast('room:a', 'e', jsonb_build_object('big', repeat('x', 5000)))",
+    "SELECT ub.recheck_channel('bad channel!')",
   ]) {
     await assert.rejects(
       db.asUser(user, (sql) => sql.unsafe(statement)),

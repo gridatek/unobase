@@ -301,6 +301,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#publishing-from-sql)) |
+| `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([live channels](../features/realtime.md#sending-from-the-backend)) |
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
 
@@ -319,7 +320,7 @@ app.post('/api/orders', async (c) => {
 - **Inside a transaction, a function is part of it:** the email leaves with the order, or not at all. On its own, it is its own transaction.
 - **A wrong argument** is PostgreSQL's error, with its message: a 400 in a route. TypeScript checks the types before.
 - **Schedules and roles are the application's:** those four functions run as it, whoever is calling. In a route, check first: `ub.hasRoleOrThrow('admin')`.
-- **Outside a request and a job** (a script, the startup), nobody is calling, and `ub` says so instead of guessing. Say that the application does it: `await ub.db.asSystem(() => ub.sendEmail(…))`.
+- **Outside a request and a job** (a script, the startup), nobody is calling, and `ub` says so instead of guessing. Say that the application does it: `await ub.db.asSystem(() => ub.sendEmail(…))`. `ub.broadcast` and `ub.recheckChannel` work anywhere.
 - **A callback that a library keeps for later** (an event of a connection your requests share) isn't in your request either: read `ub.getCurrentUser()` before.
 
 ### Typed queries: `types`

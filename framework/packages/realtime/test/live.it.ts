@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 
 import { auth } from '@unobase/auth';
+import { ApiError } from '@unobase/core';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { realtime, type RealtimeOptions } from '../src/index.ts';
@@ -356,6 +357,141 @@ test('a rule in Node that fails, or never ends: an error, not a refusal; the soc
     a.send({ type: 'join', channel: 'room:fine' });
     assert.equal((await a.next()).type, 'joined');
   }, { 'backend.function-timeout-seconds': '1' });
+});
+
+test('ub.broadcast: to everyone in the channel, on every instance, once each, and nobody else; nothing is stored', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const a = await connect(alice, [channel]);
+  const b = await connect(await signup(), [channel], other);
+  const outside = await connect(await signup(), [room()], other);
+
+  // From anywhere: nobody is calling here (a game's clock).
+  await server.broadcast(channel, 'tick', { n: 1 });
+  // In SQL. The same twice in a transaction: two messages, where PostgreSQL would keep one notification.
+  await database.owner.begin(async (sql) => {
+    for (let i = 0; i < 2; i++) await sql`SELECT ub.broadcast(${channel}, 'tick', '{"n": 2}')`;
+  });
+  // Undone with its transaction.
+  const undone = server.db.asSystem(async () => {
+    await server.broadcast(channel, 'tick', { n: 3 });
+    throw new Error('undone');
+  });
+  await assert.rejects(undone, /undone/);
+  await server.db.asSystem(() => server.broadcast(channel, 'tick'));
+  for (const socket of [a, b]) {
+    for (const payload of [{ n: 1 }, { n: 2 }, { n: 2 }, {}]) {
+      assert.deepEqual(await socket.next(), { type: 'broadcast', channel, event: 'tick', payload, from: null });
+    }
+    await socket.quiet(200);
+  }
+  await outside.quiet(200);
+  const [stored] = await database.owner`SELECT count(*)::int AS n FROM ub.events WHERE channel = ${channel}`;
+  assert.equal(stored!.n, 0);
+
+  // A user's own devices.
+  const mine = await connect(alice, ['user'], other);
+  await server.broadcast(`user:${alice.id}`, 'hello');
+  assert.deepEqual(await mine.next(), { type: 'broadcast', channel: 'user', event: 'hello', payload: {}, from: null });
+});
+
+test('onMessage: what a page sends goes to the project, as the user, and the room gets what it broadcasts', async () => {
+  const alice = await signup();
+  const channel = 'room:game';
+  const seen: unknown[] = [];
+  const onMessage: RealtimeOptions['onMessage'] = async (on, event, payload, ub) => {
+    const player = ub.getCurrentUserOrThrow().id;
+    const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS sql`);
+    seen.push({ on, event, payload, player, ...row });
+    const { x } = payload as { x: number };
+    if (x > 100) throw ApiError.badRequest('too_far', 'One step at a time');
+    await ub.broadcast(on, 'moved', { player, x });
+  };
+  await withRules({ authorize: () => true, onMessage }, async (on) => {
+    const a = await connect(alice, [channel, 'user'], on);
+    const b = await connect(await signup(), [channel], on);
+    const moved = (x: number) => ({ type: 'broadcast', channel, event: 'moved', payload: { player: alice.id, x }, from: null });
+    const move = (payload: object, ref?: string) => a.send({ type: 'broadcast', channel, event: 'move', payload, ref });
+
+    move({ x: 1, points: 1000 });
+    assert.deepEqual(await a.next(), moved(1));
+    assert.deepEqual(await b.next(), moved(1));
+    assert.deepEqual(seen, [{ on: channel, event: 'move', payload: { x: 1, points: 1000 }, player: alice.id, sql: alice.id }]);
+
+    // Refused: only the player who sent it is told, and why.
+    move({ x: 1000 }, 'r1');
+    assert.deepEqual(await a.next(), { type: 'error', code: 'too_far', message: 'One step at a time', channel, ref: 'r1' });
+    // One player's messages keep their order.
+    for (let x = 2; x <= 15; x++) move({ x });
+    for (let x = 2; x <= 15; x++) assert.deepEqual(await b.next(), moved(x));
+
+    // Between a user's own devices: directly, as who may join it isn't asked either.
+    const phone = await connect(alice, ['user'], on);
+    seen.length = 0;
+    phone.send({ type: 'broadcast', channel: 'user', event: 'theme', payload: 'dark' });
+    let message = await a.next();
+    while (message.event === 'moved') message = await a.next();
+    assert.deepEqual([message.event, message.from, seen], ['theme', alice.id, []]);
+  });
+});
+
+test("onMessage: its errors are a route's, for the sender; the socket goes on", async () => {
+  const onMessage: RealtimeOptions['onMessage'] = async (channel, event, _payload, ub) => {
+    if (event === 'role') ub.hasRoleOrThrow('admin');
+    if (event === 'raise') await ub.db.transaction((sql) => sql.unsafe(`DO $$ BEGIN RAISE EXCEPTION 'Sold out'; END $$`));
+    if (event === 'mistake') throw new TypeError('a mistake in the code');
+    if (event === 'endless') await new Promise(() => {});
+    await ub.broadcast(channel, event);
+  };
+  await withRules({ authorize: () => true, onMessage }, async (on) => {
+    const a = await connect(await signup(), ['room:game'], on);
+    const answer = async (event: string) => {
+      a.send({ type: 'broadcast', channel: 'room:game', event });
+      const { code, message, type } = await a.next();
+      return code ? [code, message] : type;
+    };
+    assert.deepEqual(await answer('role'), ['forbidden', 'This needs the admin role']);
+    assert.deepEqual(await answer('raise'), ['function_error', 'Sold out']);
+    assert.equal((await answer('mistake'))[0], 'internal_error');
+    assert.equal((await answer('endless'))[0], 'internal_error');
+    assert.equal(await answer('fine'), 'broadcast');
+  }, { 'backend.function-timeout-seconds': '1' });
+});
+
+test('ub.recheckChannel: whoever the rule refuses now is out at once, whatever their instance; the others stay', async () => {
+  const [alice, bob] = [await signup(), await signup()];
+  const channel = 'room:game';
+  const players = new Set([alice.id, bob.id]);
+  const asked: string[] = [];
+  const authorize: RealtimeOptions['authorize'] = (_channel, ub) => {
+    const { id } = ub.getCurrentUserOrThrow();
+    asked.push(id);
+    return players.has(id);
+  };
+  await withRules({ authorize }, async (on) => {
+    const a = await connect(alice, [channel], on);
+    const b = await connect(bob, [channel], on);
+    const [alices, bobs] = [await eventsOf(alice, channel, on), await eventsOf(bob, channel, on)];
+    const out = { type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel };
+
+    // Asked through another instance, for this player only.
+    asked.length = 0;
+    players.delete(bob.id);
+    await server.recheckChannel(channel, bob.id);
+    assert.deepEqual(await b.next(), out);
+    await bobs.text(); // it ends
+    assert.deepEqual(asked, [bob.id, bob.id]);
+    await server.broadcast(channel, 'next');
+    assert.equal((await a.next()).event, 'next');
+    await b.quiet(200);
+
+    // For everyone, in SQL.
+    players.clear();
+    await database.owner`SELECT ub.recheck_channel(${channel})`;
+    assert.deepEqual(await a.next(), out);
+    await alices.text();
+  });
 });
 
 test('an option realtime() does not know is refused: the channels would be closed, or open, without a word', () => {

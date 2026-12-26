@@ -3,7 +3,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 
 import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
-import { callerState, cookieCounts, type FoundSession, logError, type RequestState, sessionKey, type Sessions } from '@unobase/core/internal';
+import { callerState, cookieCounts, errorJson, type FoundSession, logError, type RequestState, sessionKey, type Sessions } from '@unobase/core/internal';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import {
@@ -57,10 +57,11 @@ type Leave = Omit<Member, 'state'>;
 
 /**
  * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a broadcast, or a
- * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections.
+ * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections; none for
+ * `ub.broadcast()`, which has no sender either (`f` is null).
  */
 type Relay =
-  | { i: string; t?: undefined; c: string; e: string; p: unknown; f: string }
+  | { i?: string; t?: undefined; c: string; e: string; p: unknown; f: string | null }
   | { i: string; t: 'p'; c: string; j: Member[]; l: Leave[] };
 
 /** Below PostgreSQL's 8000 bytes, with room for the rest of the relay. */
@@ -389,6 +390,13 @@ export class LiveHub {
           error('payload_too_large', `Payloads are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
           return;
         }
+        try {
+          if (await this.#rules.onMessage(connection.caller, name, event, payload)) return;
+        } catch (e) {
+          const { body } = errorJson(e, this.#config.devMode, { method: 'onMessage', url: name });
+          error(body.error, body.message, name);
+          return;
+        }
         this.#deliver(stored, event, payload, user.id, connection);
         const relay: Relay = { i: this.#instance, c: stored, e: event, p: payload, f: user.id };
         await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
@@ -442,7 +450,7 @@ export class LiveHub {
   }
 
   /** To this instance's connections in the channel, except the sender. */
-  #deliver(stored: string, event: string, payload: unknown, from: string, except: Connection | null): void {
+  #deliver(stored: string, event: string, payload: unknown, from: string | null, except: Connection | null): void {
     for (const connection of this.#byChannel.get(stored) ?? []) {
       if (connection === except) continue;
       connection.send({ type: 'broadcast', channel: connection.channels.get(stored), event, payload, from });
@@ -593,25 +601,29 @@ export class LiveHub {
     return this.#checkAll();
   }
 
-  /** Still logged in, and still allowed on each channel? */
+  /** Asks the rule of a channel again now, for one user's connections or for everyone's (`ub.recheck_channel()`). */
+  async recheckChannel(stored: string, userId: string | null): Promise<void> {
+    for (const connection of [...(this.#byChannel.get(stored) ?? [])]) {
+      if (!userId || connection.user?.id === userId) await this.#check(connection, [stored]);
+    }
+  }
+
   async #checkAll(): Promise<void> {
-    for (const connection of [...this.#connections]) {
-      try {
-        if (!(await this.#isLoggedIn(connection))) continue;
-        for (const [stored, name] of [...connection.channels]) {
-          if (!(await this.#rules.mayUse(connection.caller, name))) {
-            this.#leave(connection, stored);
-            connection.send({
-              type: 'error',
-              code: 'channel_forbidden',
-              message: 'No longer allowed in this channel',
-              channel: name,
-            });
-          }
-        }
-      } catch (e) {
-        logError('realtime socket check', e);
+    for (const connection of [...this.#connections]) await this.#check(connection, [...connection.channels.keys()]);
+  }
+
+  /** Still logged in, and still allowed on these channels? */
+  async #check(connection: Connection, channels: string[]): Promise<void> {
+    try {
+      if (!(await this.#isLoggedIn(connection))) return;
+      for (const stored of channels) {
+        const channel = connection.channels.get(stored);
+        if (channel === undefined || (await this.#rules.mayUse(connection.caller, channel))) continue;
+        this.#leave(connection, stored);
+        connection.send({ type: 'error', code: 'channel_forbidden', message: 'No longer allowed in this channel', channel });
       }
+    } catch (e) {
+      logError('realtime socket check', e);
     }
   }
 }

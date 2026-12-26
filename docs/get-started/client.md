@@ -220,7 +220,7 @@ client.realtime.onResync(() => reloadEverything()); // events may be missing: re
 
 It reconnects and resumes by itself, closes on logout and reopens on login.
 
-Live channels (WebSocket) carry messages that only matter now, to whoever is in the channel:
+Live channels (WebSocket) carry messages that only matter now, to whoever is in the channel. Your backend can send too, and check what pages send ([how](../features/realtime.md#sending-from-the-backend)):
 
 ```ts
 const lobby = client.realtime.channel('room:lobby');

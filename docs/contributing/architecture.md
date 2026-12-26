@@ -80,6 +80,7 @@ The rule: **any piece of SQL logic can be rewritten in the backend's code, one a
 | An endpoint | `fn.<name>()` at `/api/rpc/<name>` | A route of the backend, at an address of its own (see below) |
 | A background job | `ub.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
 | A realtime event | `ub.publish()` in a function or trigger | `ub.publish()` in Node, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
+| A live message | `ub.broadcast()` in a function or trigger | `ub.broadcast()` in Node, and `realtime({ onMessage })` for what pages send |
 | A job | `ub.enqueue_job()` in a function or trigger | The backend calls `ub.enqueue_job()` in the same transaction as its change |
 
 What stays in the database whichever language the logic is in:

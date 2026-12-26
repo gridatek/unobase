@@ -1175,7 +1175,7 @@ components:
             ref: { $ref: '#/components/schemas/LiveRef' }
           required: [type, channel]
         - type: object
-          description: To the others in the channel, not stored
+          description: To the others in the channel, or to the project's `onMessage` if it has one; not stored
           properties:
             type: { const: broadcast }
             channel: { $ref: '#/components/schemas/LiveChannel' }
@@ -1234,7 +1234,7 @@ components:
             channel: { $ref: '#/components/schemas/LiveChannel' }
             event: { type: string }
             payload: {}
-            from: { type: string, format: uuid, description: The sender's user id }
+            from: { type: [string, 'null'], format: uuid, description: 'The user whose page sent it, or null: the backend (`ub.broadcast`)' }
           required: [type, channel, event, payload, from]
         - type: object
           description: Members who came, and who left (by key)
@@ -1252,7 +1252,10 @@ components:
         - type: object
           properties:
             type: { const: error }
-            code: { $ref: '#/components/schemas/LiveErrorCode' }
+            code:
+              anyOf:
+                - { $ref: '#/components/schemas/LiveErrorCode' }
+                - { type: string, description: 'An error of the project''s `onMessage`, as in the answer of a route' }
             message: { type: string }
             channel: { $ref: '#/components/schemas/LiveChannel' }
             ref: { $ref: '#/components/schemas/LiveRef' }

@@ -82,6 +82,7 @@ export function realtimeRoutes(
       };
       const subscriber: Subscriber = {
         channels: new Set(stored.keys()),
+        userId: user.id,
         tokenHash: sessionKey(token),
         recheck: () => checkNow(),
         deliver: (event: RealtimeEvent) => {
