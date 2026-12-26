@@ -54,6 +54,22 @@ function isReserved(path: string): boolean {
   return FRAMEWORK_PATHS.some((p) => path === p || path.startsWith(p + '/'));
 }
 
+/** A type of the database, as the document names it: `public.projects`. No schema of a spec has a dot. */
+const DATABASE_TYPE = /^#\/components\/schemas\/([^/.]+\.[^/]+)$/;
+
+/** The database's tables, views, composite types and enums the spec refers to: `public.projects`. */
+export function databaseTypesOf(spec: ProjectSpec): string[] {
+  return [...new Set(refs(spec).flatMap((ref) => DATABASE_TYPE.exec(ref)?.[1] ?? []))];
+}
+
+/** Refuses a type that the database doesn't have. `found`: the schemas made from it. */
+export function checkDatabaseTypes(file: string, spec: ProjectSpec, found: Record<string, unknown>): void {
+  const problems = databaseTypesOf(spec)
+    .filter((name) => found[name] === undefined)
+    .map((name) => `$ref "#/components/schemas/${name}" is no table, view, composite type or enum of the database`);
+  if (problems.length > 0) throw new ProjectSpecError(file, problems);
+}
+
 /** Every `$ref` in a value. */
 function refs(value: unknown, out: string[] = []): string[] {
   if (Array.isArray(value)) value.forEach((v) => refs(v, out));
@@ -136,6 +152,8 @@ export function loadProjectSpec(file: string, framework: Document): ProjectSpec 
   }
 
   for (const ref of new Set(refs(spec))) {
+    // Checked once there is a database (checkDatabaseTypes).
+    if (DATABASE_TYPE.test(ref)) continue;
     const match = /^#\/components\/(schemas|responses)\/([^/]+)$/.exec(ref);
     const exists =
       match &&
@@ -153,7 +171,8 @@ const RPC_OPERATIONS = ['get', 'query', 'post', 'put', 'patch', 'delete'];
 
 /**
  * An `/api/rpc/<name>` path describes one function, like the generated ones: operations of its methods, each tagged
- * `functions`, one of them (its main method) with the function's name as operationId.
+ * `functions`, with the function's name as operationId for its main method, `<name>.<method>` for the others. The main
+ * one may be missing: it stays in SQL.
  */
 function rpcOverrideProblems(path: string, name: string, item: unknown): string[] {
   if (!isObject(item)) return [];
@@ -167,10 +186,12 @@ function rpcOverrideProblems(path: string, name: string, item: unknown): string[
     if (others.length > 0) return problems;
     return [...problems, `path "${path}" is an RPC function: it needs an operation (${RPC_OPERATIONS.join(', ')})`];
   }
-  if (!operations.some(([, op]) => op['operationId'] === name)) {
-    problems.push(`path "${path}": one operation, its main method, must have operationId "${name}"`);
-  }
+  const main = operations.filter(([, op]) => op['operationId'] === name).map(([method]) => method);
+  if (main.length > 1) problems.push(`path "${path}": ${main.join(' and ')} have the same operationId "${name}": only its main method`);
   for (const [method, op] of operations) {
+    if (op['operationId'] !== name && op['operationId'] !== `${name}.${method}`) {
+      problems.push(`path "${path}": ${method}: operationId must be "${name}" (its main method) or "${name}.${method}"`);
+    }
     if (!Array.isArray(op['tags']) || !op['tags'].includes('functions')) {
       problems.push(`path "${path}": ${method}: tags must include "functions"`);
     }
@@ -178,9 +199,23 @@ function rpcOverrideProblems(path: string, name: string, item: unknown): string[
   return problems;
 }
 
-/** Adds the project's paths, components and tags to the document (after the fixed spec and the functions). */
+/**
+ * Adds the project's paths, components and tags to the document (after the fixed spec and the functions). A function
+ * keeps its methods that the project doesn't describe: they are still SQL's.
+ */
 export function mergeProjectSpec(document: Document, project: ProjectSpec): void {
-  document.paths = { ...document.paths, ...project.paths };
+  const paths = Object.entries(project.paths).map(([path, item]) => {
+    const name = rpcOverrideName(path);
+    const inSql = document.paths?.[path];
+    if (!name || !isObject(inSql)) return [path, item];
+    const takesName = Object.values(item).some((op) => isObject(op) && op['operationId'] === name);
+    const others = Object.entries(inSql).map(([method, op]) => [
+      method,
+      takesName && isObject(op) && op['operationId'] === name ? { ...op, operationId: `${name}.${method}` } : op,
+    ]);
+    return [path, { ...Object.fromEntries(others), ...item }];
+  });
+  document.paths = { ...document.paths, ...Object.fromEntries(paths) };
   const components = (document.components ??= {});
   components['schemas'] = { ...components['schemas'], ...project.components.schemas };
   components['responses'] = { ...components['responses'], ...project.components.responses };

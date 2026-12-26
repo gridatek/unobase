@@ -87,7 +87,8 @@ export function streamSSE(c: Context, run: (stream: SSEStream) => Promise<void>)
   });
   return new Response(body, {
     status: 200,
-    headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+    // no-transform: a middleware that compresses (Express's compression) would keep the events until its buffer is full.
+    headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform' },
   });
 }
 

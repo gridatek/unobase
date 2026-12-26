@@ -14,7 +14,7 @@ export interface RouteInfo {
   path: string;
   /** A route given as a regular expression: `path` is only its text. */
   pattern?: RegExp;
-  /** Stands for routes an adapter can't list (those inside an `express.Router`). */
+  /** Stands for routes an adapter can't list (those of another Express app, mounted in the project's). */
   unlisted?: true;
   /** Runs before the routes it matches, and isn't one. */
   middleware?: true;
@@ -67,6 +67,11 @@ export class Router {
   /** The routes added (middleware as `ALL`). */
   get routes(): RouteInfo[] {
     return this.#entries.map((entry) => ({ method: entry.method ?? 'ALL', path: entry.path }));
+  }
+
+  /** Whether one of the routes (not a middleware) answers a request of this method, or of any for `ALL`, at this path. */
+  answers(method: string, path: string): boolean {
+    return this.#entries.some((entry) => entry.method !== null && (method === 'ALL' || entry.method === method) && entry.match(path));
   }
 
   #add(method: string | null, path: string, handlers: Handler[]): this {

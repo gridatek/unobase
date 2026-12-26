@@ -7,13 +7,13 @@
 import 'reflect-metadata';
 import { describe } from 'node:test';
 
-import { Controller, Delete, Get, Header, HttpCode, Module, Param, Post, Req } from '@nestjs/common';
+import { Controller, Delete, Get, Header, HttpCode, Module, Param, Post, Req, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { json } from 'express';
 
-import { frameworkTests, startDatabase } from '@unobase/testing';
+import { frameworkTests, nestedTransactions, startDatabase } from '@unobase/testing';
 
 import { ApiError, type UnobaseRequestContext } from '@unobase/core';
 import { Roles, UnobaseModule } from '../src/index.ts';
@@ -83,6 +83,35 @@ class ProjectController {
   crash() {
     throw new Error('secret detail');
   }
+
+  async who(req: Request) {
+    return (await req.unobase.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0];
+  }
+
+  nested(req: Request) {
+    return nestedTransactions(req.unobase.db);
+  }
+
+  async work(req: Request, seconds: string) {
+    await req.unobase.db.transaction((sql) => sql`SELECT fn.work(${Number(seconds)})`);
+    return { done: true };
+  }
+
+  change(req: Request, seconds: string) {
+    return this.work(req, seconds);
+  }
+
+  plain(req: Request) {
+    return { body: req.body };
+  }
+
+  busy() {
+    throw new ServiceUnavailableException('Back in 5 minutes');
+  }
+
+  shelf() {
+    return JSON.stringify('shelf');
+  }
 }
 
 /** `@decorator` on a method of the controller. */
@@ -108,6 +137,15 @@ on('boom', Get('/custom/boom'));
 on('taken', Get('/custom/taken'));
 on('admin', Get('/custom/admin'), Roles('admin'), Header('Content-Type', 'application/json'));
 on('crash', Get('/custom/crash'));
+on('who', Get('/custom/who'));
+on('nested', Get('/custom/nested'));
+on('work', Get('/custom/work/:seconds'));
+on('change', Post('/custom/work/:seconds'));
+on('plain', Post('/custom/plain'));
+on('busy', Get('/custom/busy'));
+on('shelf', Get('/api/rpc/shelf'), Header('Content-Type', 'application/json'));
+for (const method of ['who', 'nested', 'work', 'change', 'plain'] as const) Req()(ProjectController.prototype, method, 0);
+for (const method of ['work', 'change'] as const) Param('seconds')(ProjectController.prototype, method, 1);
 Req()(ProjectController.prototype, 'me', 0);
 Req()(ProjectController.prototype, 'taken', 0);
 Req()(ProjectController.prototype, 'echo', 0);

@@ -1,3 +1,6 @@
+import { STATUS_CODES } from 'node:http';
+
+import { DOCS } from './docs.ts';
 import type { Context } from './http/context.ts';
 
 /** An error returned to the client as `{"error": code, "message": message}`. */
@@ -63,6 +66,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`; not `22012` (a division by zero):
  *   the SQL's mistake, not the caller's
  * - a code of the project's own (`USING ERRCODE = 'SH001'`, in a class PostgreSQL doesn't use): 400, the code itself
+ * - `57014` from PostgreSQL's own check (statement_timeout): 504 `timeout`, logged with its query
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
  * A constraint's error (`23…`) has its name in `constraint`, when PostgreSQL gives one (not for not null). Never the
@@ -76,11 +80,12 @@ export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) =
 }
 
 /**
- * The status and body of an error, as {@link createErrorHandler} answers it: for the adapters' error handlers too. A
- * framework's own client errors (a body it can't parse, too large: their `status` or `statusCode` is 4xx) keep their
- * status.
+ * The status and body of an error, as {@link createErrorHandler} answers it: for the adapters' error handlers too. The
+ * errors of a framework and its packages keep their `status` (or `statusCode`): 4xx, the caller's mistake (a body that
+ * isn't JSON, too large), with their message; 5xx, logged, with their message only when they say that it is for the
+ * caller (`expose`, Hono's HTTPException). `log`: the app's own logger, if it has one.
  */
-export function errorJson(error: unknown, devMode: boolean): { status: number; body: ErrorBody } {
+export function errorJson(error: unknown, devMode: boolean, log: ErrorLog = console): { status: number; body: ErrorBody } {
   const e = error instanceof Error ? error : new Error(String(error));
   const json = (status: number, code: string, message: string) => ({ status, body: { error: code, message } });
   if (e instanceof ApiError) {
@@ -108,30 +113,48 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
   if (state !== null && isOwnCode(state)) {
     return json(400, state, e.message);
   }
-  const status = clientStatus(e);
-  if (status !== null) {
-    const code = CLIENT_CODES[status] ?? 'http_error';
-    return json(status, code, e.message || (status === 413 ? 'The request body is too large' : 'Bad request'));
+  // PostgreSQL's own check, not a function's RAISE.
+  const { routine, query, expose, syscall } = e as { routine?: unknown; query?: unknown; expose?: unknown; syscall?: unknown };
+  if (state === '57014' && routine === 'ProcessInterrupts') {
+    log.warn(
+      `Unobase: a query took too long and was stopped: ${String(query)}\n` +
+        `  (backend.function-timeout-seconds, or its own statement_timeout): make it faster, or a background job (${DOCS}/features/jobs.md)`,
+    );
+    return json(504, 'timeout', 'The query took too long: it was stopped, and changed nothing');
   }
-  console.error('Unobase: request failed', e);
+  const status = httpStatus(e) ?? 500;
+  const text = status === 413 ? 'The request body is too large' : (STATUS_CODES[status] ?? 'Error');
+  if (status < 500) {
+    // A file that isn't there: its message is its path on the server.
+    const internal = typeof syscall === 'string' || expose === false;
+    return json(status, CODES[status] ?? 'http_error', (internal && !devMode ? '' : e.message) || text);
+  }
+  log.error('Unobase: request failed', e);
   // Dev mode shows the cause to help debugging; otherwise internals are never sent to the client.
-  return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
+  if (status === 500) return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
+  const exposed = devMode || expose === true || 'getResponse' in e;
+  return json(status, CODES[status] ?? 'http_error', (exposed ? e.message : '') || text);
 }
 
-/** The codes of the frameworks' own client errors, by status. */
-const CLIENT_CODES: Record<number, string> = {
+/** Where errors are written. */
+export type ErrorLog = { error(message: string, error: Error): void; warn(message: string): void };
+
+/** The codes of the frameworks' own errors, by status. */
+const CODES: Record<number, string> = {
   400: 'bad_request',
   401: 'unauthorized',
   403: 'forbidden',
   404: 'not_found',
   413: 'payload_too_large',
+  503: 'unavailable',
+  504: 'timeout',
 };
 
-/** The 4xx status of a framework's error (`status` or `statusCode`), or null. */
-function clientStatus(e: Error): number | null {
+/** The status of a framework's error (`status` or `statusCode`, 4xx or 5xx), or null. */
+function httpStatus(e: Error): number | null {
   const { status, statusCode } = e as { status?: unknown; statusCode?: unknown };
   const value = typeof status === 'number' ? status : statusCode;
-  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 500 ? value : null;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 600 ? value : null;
 }
 
 /**

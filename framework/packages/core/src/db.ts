@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import postgres from 'postgres';
 
 import type { UnobaseConfig } from './config.ts';
@@ -25,8 +27,12 @@ export type DriverSql = postgres.Sql;
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
  * Settings are transaction-local: they are wiped at commit or rollback, before the connection returns to the pool.
+ *
+ * One of them inside another is part of it, for the same caller (a service that calls another one): they are kept or
+ * undone together. For another caller it is refused: it would hold a connection while waiting for a second one, and
+ * once every connection waits, the backend is stuck for good.
  */
-/** What SQL knows of the request's session, besides its user; and whether its caller is still there. */
+/** What SQL knows of the request's session, besides its user; and the limits of its queries. */
 export interface AsUserOptions {
   /** The session passed a second step, for `ub.two_factor()` (docs/auth/two-factor.md). */
   twoFactor?: boolean;
@@ -35,8 +41,10 @@ export interface AsUserOptions {
    * (`app.roles`, a JSON array). Null or absent: the roles of `ub.users`.
    */
   roles?: readonly string[] | null;
-  /** The request's: once it aborts, work still waiting for a connection doesn't start. */
+  /** Once it aborts, the query in progress is stopped, and work still waiting for a connection doesn't start. */
   signal?: AbortSignal;
+  /** How long each query may run, in seconds: past it, PostgreSQL stops it (57014). None: no limit. */
+  timeoutSeconds?: number;
 }
 
 export interface Db {
@@ -175,28 +183,108 @@ export function createDriverPool(config: UnobaseConfig['db']): DriverSql {
   return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
 }
 
+/** The transaction that the running code is in: whose it is, and the last one started inside it. */
+interface OpenTransaction {
+  sql: TransactionSql;
+  caller: string;
+  last: Promise<unknown>;
+  state: 'open' | 'done' | 'failed';
+}
+
+type Work<T> = (sql: TransactionSql) => Promise<T>;
+
 /** Wraps an existing pool (for example one created by tests). */
 export function dbFor(sql: Sql): Db {
-  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>, signal?: AbortSignal): Promise<T> =>
-    sql.begin(work).signal(signal) as Promise<T>;
+  const current = new AsyncLocalStorage<OpenTransaction>();
+
+  const run = async <T>(tx: TransactionSql, caller: string, work: Work<T>): Promise<T> => {
+    const open: OpenTransaction = { sql: tx, caller, last: Promise.resolve(), state: 'open' };
+    try {
+      const result = await current.run(open, () => work(tx));
+      // Those inside that it didn't wait for: still part of it.
+      for (let last; last !== open.last; ) await (last = open.last);
+      open.state = 'done';
+      return result;
+    } catch (error) {
+      open.state = 'failed';
+      // The one in progress ends before the connection is given back; those after it are refused.
+      await open.last;
+      throw error;
+    }
+  };
+
+  /** `caller`: whose transaction it is; `first`: its settings, unless it is part of another one, which has them. */
+  const transaction = <T>(caller: string, work: Work<T>, first?: (tx: TransactionSql) => Promise<unknown>, signal?: AbortSignal): Promise<T> => {
+    const open = current.getStore();
+    if (!open || open.state === 'done') {
+      return sql
+        .begin(async (tx) => {
+          await first?.(tx);
+          return run(signal ? stoppedBy(signal, tx) : tx, caller, work);
+        })
+        .signal(signal) as Promise<T>;
+    }
+    if (open.caller !== caller) {
+      const name = caller === SYSTEM ? 'asSystem' : 'a transaction as a user';
+      return Promise.reject(
+        new Error(
+          `Unobase: ${name} inside a transaction of another caller would wait for a second connection, and the backend stops ` +
+            'once every connection waits: run it before or after it',
+        ),
+      );
+    }
+    // Each in its savepoint, one after the other: two at once would undo each other's changes.
+    const result = open.last.then(() => {
+      // On its own, it would keep a part of what was to be undone.
+      if (open.state === 'failed') throw new Error("Unobase: this transaction didn't run: the transaction it was in has failed");
+      return open.sql.begin((tx) => run(tx, caller, work));
+    }) as Promise<T>;
+    open.last = result.catch(() => {});
+    return result;
+  };
 
   return {
     sql,
-    asUser: (userId, work, options) =>
-      transaction(async (tx) => {
-        await tx`SET LOCAL ROLE ub_caller`;
-        if (userId !== null) {
-          await tx`SELECT set_config('app.user_id', ${userId}, true)`;
-          if (options?.twoFactor) {
-            await tx`SELECT set_config('app.two_factor', 'true', true)`;
-          }
-          if (options?.roles) {
-            await tx`SELECT set_config('app.roles', ${JSON.stringify(options.roles)}, true)`;
-          }
-        }
-        return work(tx);
-      }, options?.signal),
-    asSystem: (work) => transaction(work),
+    asUser: (userId, work, options = {}) => {
+      const { twoFactor = false, roles = null, timeoutSeconds, signal } = options;
+      const first = async (tx: TransactionSql) => {
+        await tx.unsafe(`SET LOCAL ROLE ub_caller${timeoutSeconds ? `; SET LOCAL statement_timeout = '${Number(timeoutSeconds)}s'` : ''}`);
+        if (userId === null) return;
+        await tx`SELECT set_config('app.user_id', ${userId}, true)`;
+        if (twoFactor) await tx`SELECT set_config('app.two_factor', 'true', true)`;
+        if (roles) await tx`SELECT set_config('app.roles', ${JSON.stringify(roles)}, true)`;
+      };
+      return transaction(JSON.stringify([userId, twoFactor, roles]), work, first, signal);
+    },
+    asSystem: (work) => transaction(SYSTEM, work),
     close: () => sql.end({ timeout: 5 }),
   };
+}
+
+const SYSTEM = 'system';
+
+/** The same `sql`, each query of which is stopped once the signal aborts, those of its savepoints too. */
+function stoppedBy(signal: AbortSignal, sql: TransactionSql): TransactionSql {
+  // A query (postgres.js' own class, not exported) has `signal()`; an identifier or a list of values doesn't.
+  const stop = (value: unknown): unknown => {
+    const query = value as { signal?: (signal: AbortSignal) => unknown } | null | undefined;
+    if (typeof query?.signal === 'function') query.signal(signal);
+    return value;
+  };
+  return new Proxy(sql, {
+    apply: (target, _this, args) => stop(Reflect.apply(target, undefined, args)),
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name);
+      if (name === 'begin' || name === 'savepoint') {
+        return (...args: unknown[]) =>
+          Reflect.apply(
+            value as () => unknown,
+            target,
+            args.map((arg) => (typeof arg === 'function' ? (inner: TransactionSql) => arg(stoppedBy(signal, inner)) : arg)),
+          );
+      }
+      if (name === 'unsafe' || name === 'file') return (...args: unknown[]) => stop(Reflect.apply(value as () => unknown, target, args));
+      return value;
+    },
+  });
 }

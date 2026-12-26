@@ -26,6 +26,47 @@ test('Express: a route or a router added before mountUnobase, which would skip t
   await assert.rejects(pending, before);
 });
 
+test("Express: a body parser before mountUnobase, which would take the bodies of Unobase's routes, is refused", async () => {
+  const parsers = { json: express.json(), urlencoded: express.urlencoded(), text: express.text(), raw: express.raw() };
+  for (const [name, parser] of Object.entries(parsers)) {
+    for (const path of ['/', '/api', '/api/auth']) {
+      const app = express();
+      app.use(path, parser);
+      await assert.rejects(
+        mountUnobase(app, { settings }),
+        (e: Error) => /must come before the body parsers/.test(e.message) && e.message.includes(`express.${name}()`),
+        `${name} ${path}`,
+      );
+    }
+  }
+  // On a path of the project's own, it takes nothing of Unobase's.
+  const app = express();
+  app.use('/webhook', parsers.raw);
+  await (await mountUnobase(app, { settings })).close();
+});
+
+test('Express: publicRoutes and the routes of a Router: a misspelled one stops the startup', async () => {
+  const start = async (publicRoutes: string[], mounted: 'router' | 'app' | 'expression' = 'router') => {
+    const app = express();
+    const unobase = await mountUnobase(app, { settings, publicRoutes });
+    const items = express.Router().get(['/', '/:id'], (_req, res) => res.json('item'));
+    const shop = express.Router().use(['/items', '/things'], items);
+    if (mounted === 'router') app.use('/shop', shop);
+    else if (mounted === 'expression') app.use(['/shop', /^\/store/], shop);
+    else app.use('/shop', express().use(shop));
+    try {
+      await unobase.start();
+    } finally {
+      await unobase.close();
+    }
+  };
+  await start(['/shop/items', '/shop/items/:id', '/shop/things/:id']);
+  await assert.rejects(start(['/shop/itmes']), /"\/shop\/itmes" is no route of this backend \(its routes: \/shop\/items, \/shop\/things, \/shop\/items\/:id, \/shop\/things\/:id\)/);
+  // Another Express app says nothing of its routes, an expression nothing of its paths: it may be one of them.
+  await start(['/shop/itmes'], 'app');
+  await start(['/store/items'], 'expression');
+});
+
 test('Express: middleware before mountUnobase is allowed, and the routes after it', async () => {
   const app = express();
   app.use((_req, _res, next) => next());

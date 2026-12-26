@@ -5,9 +5,11 @@ import { type AddressInfo, createServer as createTcpServer } from 'node:net';
 import { test } from 'node:test';
 
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
-import { createUnobase, type Sql } from '../src/index.ts';
+import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
-import { requestContext } from '../src/request.ts';
+import { requestContext } from '../src/context.ts';
+
+const request = { timeoutSeconds: 30 };
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
   const calls: string[] = [];
@@ -124,15 +126,42 @@ test('stop() ends streams and workers and leaves the database, which close() clo
   }
 });
 
-test('the request database requires a user even on public routes', async () => {
+test('a request before start(): the log says what is missing, once', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
   const ub = await createUnobase({ settings });
+  const answer = async () => (await ub.handle(new Request('http://localhost/'))).response?.status;
+  assert.deepEqual([await answer(), await answer()], [503, 503]);
+  const said = () => warned.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('unobase.start('));
+  assert.equal(said().length, 1);
+  // Once it stops, that is why.
+  await ub.close();
+  assert.equal(await answer(), 503);
+  assert.equal(said().length, 1);
+});
+
+test("a route on an address of the framework's never runs: said at startup", async (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const feature = {
+    name: 'files',
+    routes: ({ app }: FeatureContext) => void app.get('/api/storage/files/:id', (c) => c.json(null)).post('/api/rpc/:name', (c) => c.json(null)),
+  };
+  const ub = await createRuntime({ settings, features: [feature] }, () => [
+    { method: 'ALL', path: '*', middleware: true },
+    { method: 'GET', path: '/api/health' },
+    { method: 'ALL', path: '/api/storage/files/:file' },
+    // Its own: another method, another address, a function moved to code.
+    { method: 'POST', path: '/api/health' },
+    { method: 'GET', path: '/api/storage/mine' },
+    { method: 'POST', path: '/api/rpc/hello' },
+    { method: 'GET', path: '/api/:page' },
+  ]);
   try {
-    const caller = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
-    await assert.rejects(
-      caller.db.transaction(async () => 'never'),
-      { status: 401 },
-    );
-    assert.equal('asSystem' in caller.db, false);
+    await ub.start();
+    const warnings = log.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('never runs'));
+    assert.deepEqual(warnings, [
+      'Unobase: warning: your route GET /api/health never runs: the framework answers there. Give it another path',
+      'Unobase: warning: your route ALL /api/storage/files/:file never runs: the framework answers there. Give it another path',
+    ]);
   } finally {
     await ub.close();
   }
@@ -142,7 +171,7 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
   const ub = await createUnobase({ settings });
   try {
     const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
-    const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
+    const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false }, request);
     assert.deepEqual([ada.isAuthenticated(), ada.isAnonymous(), ada.hasRole('moderator'), ada.hasRole('admin')], [true, false, true, false]);
     // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.
     assert.equal(ada.isAuthenticated() && ada.user.id, user.id);
@@ -150,9 +179,10 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
     assert.equal(ada.requireRole('moderator').id, user.id);
     assert.throws(() => ada.requireRole('admin'), { status: 403, message: 'This needs the admin role' });
 
-    const visitor = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
+    const visitor = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false }, request);
     assert.deepEqual([visitor.isAuthenticated(), visitor.isAnonymous(), visitor.hasRole('moderator')], [false, true, false]);
     assert.throws(() => visitor.requireRole('moderator'), { status: 401 });
+    assert.equal('asSystem' in visitor.db, false);
   } finally {
     await ub.close();
   }

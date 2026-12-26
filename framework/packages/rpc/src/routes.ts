@@ -37,14 +37,15 @@ export function rpcRoutes(
     const name = c.req.param('name');
     // HEAD is answered as GET, without its body.
     const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
-    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/api/rpc/${name}`)) {
-      await next();
-      return undefined;
-    }
-    // A GET answer may be cached, an error too: never a user's by a shared cache, and apart by session.
+    // A GET answer may be cached, an error too: never a user's by a shared cache, and apart by session. One of a
+    // function moved to code too, which may give its own Cache-Control.
     if (method === 'GET') {
       c.header('Vary', 'Cookie, Authorization', { append: true });
       if (c.get('user')) c.header('Cache-Control', 'private');
+    }
+    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/api/rpc/${name}`)) {
+      await next();
+      return undefined;
     }
     const fn = await registry.find(name);
     if (!fn) {
@@ -77,10 +78,10 @@ export function rpcRoutes(
       db.asUser(
         c.get('user')?.id ?? null,
         async (sql) => {
-          await sql.unsafe(`${reading ? 'SET TRANSACTION READ ONLY; ' : ''}SET LOCAL statement_timeout = '${timeoutSeconds}s'`);
-          return work(async (text, params) => (await sql.unsafe(text, params).values().signal(signal)) as unknown as unknown[][]);
+          if (reading) await sql`SET TRANSACTION READ ONLY`;
+          return work(async (text, params) => (await sql.unsafe(text, params).values()) as unknown as unknown[][]);
         },
-        { ...sqlOptions(c), signal },
+        { ...sqlOptions(c), signal, timeoutSeconds },
       );
     const names = new Set(Object.keys(given));
     let result: string | null;

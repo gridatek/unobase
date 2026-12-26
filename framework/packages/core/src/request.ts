@@ -1,51 +1,52 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { createRuntime, type UnobaseOptions, type Unobase } from './backend.ts';
-import { type CurrentUser, hasRole, requireRole, requireUser, sqlOptions } from './context.ts';
-import type { Db, TransactionSql } from './db.ts';
-import type { RequestState } from './http/context.ts';
+import { createRuntime, type Handled, type UnobaseOptions, type Unobase } from './backend.ts';
+import type { UnobaseRequestContext } from './context.ts';
+import { ApiError, type ErrorBody } from './errors.ts';
 import { sendResponse, toRequest } from './http/node.ts';
 import type { RouteInfo } from './http/router.ts';
 
-/** A transaction as the signed-in caller. The application pool is deliberately absent. */
-export interface RequestDb {
-  transaction<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
+/** {@link Unobase.handle} for a Node request. One that nothing can read (a wrong `Host`, TRACE) is answered here. */
+export async function handleNode(
+  unobase: Unobase,
+  req: IncomingMessage & { originalUrl?: string },
+  res: ServerResponse,
+  remoteAddress: string | undefined,
+): Promise<Handled> {
+  let request: Request;
+  try {
+    request = toRequest(req, res);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return { response: Response.json({ error: error.code, message: error.message } satisfies ErrorBody, { status: error.status }) };
+  }
+  return unobase.handle(request, { remoteAddress, sent: req.originalUrl ?? req.url });
 }
 
-export interface UnobaseRequestContext extends RequestState {
-  /** A user is logged in. `ub.is_authenticated()` in SQL. */
-  isAuthenticated(): this is { user: CurrentUser };
-  /** A visitor: nobody is logged in. `ub.is_anonymous()` in SQL. */
-  isAnonymous(): boolean;
-  /**
-   * The logged-in user has this role; false for a visitor. `ub.has_role()` in SQL. A boolean, not `this is` as above:
-   * after a no, TypeScript would conclude that nobody is logged in. For the user too: `requireRole`.
-   */
-  hasRole(role: string): boolean;
-  /** The logged-in user; refuses a visitor (401). */
-  requireUser(): CurrentUser;
-  /** The logged-in user, with this role; refuses anyone else (401, 403). `ub.require_role()` in SQL. */
-  requireRole(role: string): CurrentUser;
-  readonly db: RequestDb;
+/** A response of the project's framework, to {@link addHeaders} to. */
+interface ProjectResponse {
+  get(name: string): string | null | undefined;
+  set(name: string, value: string): void;
+  append(name: string, value: string): void;
 }
 
-export function requestContext(db: Db, state: RequestState): UnobaseRequestContext {
-  return {
-    ...state,
-    // A method, not an arrow function: TypeScript wants it for `this is`. It reads `state`, so it works on its own too.
-    isAuthenticated(): this is { user: CurrentUser } {
-      return state.user !== null;
-    },
-    isAnonymous: () => state.user === null,
-    hasRole: (role) => hasRole(state, role),
-    requireUser: () => requireUser(state),
-    requireRole: (role) => requireRole(state, role),
-    db: {
-      async transaction(work) {
-        return db.asUser(requireUser(state).id, work, sqlOptions(state));
-      },
-    },
-  };
+/**
+ * The framework's headers on the project's response, with those it has: the CORS ones once, whatever its own `cors()` put
+ * (a browser refuses two), `Vary` together with its own, a renewed cookie besides its own; any other one is the project's.
+ */
+export function addHeaders(headers: Headers, response: ProjectResponse): void {
+  for (const [name, value] of headers) {
+    const own = response.get(name);
+    if (name === 'set-cookie') response.append(name, value);
+    else if (name === 'vary') response.set(name, joined(own, value));
+    else if (!own || name.startsWith('access-control-')) response.set(name, value);
+  }
+}
+
+/** The names of two `Vary` headers, each once. */
+function joined(own: string | null | undefined, more: string): string {
+  const names = `${own ?? ''},${more}`.split(',').map((name) => name.trim()).filter(Boolean);
+  return names.filter((name, i) => names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === i).join(', ');
 }
 
 /** Node middleware shared by Express and Nest. Leave the body untouched for application routes. */
@@ -56,16 +57,17 @@ export function nodeMiddleware(unobase: Unobase) {
     next: (error?: unknown) => void,
   ) => {
     try {
-      const handled = await unobase.handle(toRequest(req, res), {
-        remoteAddress: req.socket.remoteAddress,
-        sent: req.originalUrl ?? req.url,
-      });
+      const handled = await handleNode(unobase, req, res, req.socket.remoteAddress);
       if (handled.response) {
         await sendResponse(res, handled.response, req.method);
         return;
       }
-      req.unobase = requestContext(unobase.db, handled.state);
-      for (const [name, value] of handled.headers) res.appendHeader(name, value);
+      req.unobase = handled.caller;
+      addHeaders(handled.headers, {
+        get: (name) => res.getHeader(name)?.toString(),
+        set: (name, value) => res.setHeader(name, value),
+        append: (name, value) => res.appendHeader(name, value),
+      });
     } catch (error) {
       next(error);
       return;

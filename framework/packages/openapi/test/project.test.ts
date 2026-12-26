@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { compareRoutes, loadProjectSpec, mergeProjectSpec, ProjectSpecError } from '../../openapi/src/project.ts';
+import { compareRoutes, databaseTypesOf, loadProjectSpec, mergeProjectSpec, ProjectSpecError } from '../../openapi/src/project.ts';
 import { fixedSpec } from '../../openapi/src/routes.ts';
 
 const folders: string[] = [];
@@ -97,6 +97,15 @@ components:
   }
 });
 
+test("a reference to a type of the database, by its SQL name: checked once there is a database", () => {
+  const spec = loadProjectSpec(
+    project(VALID.replace('$ref: \'#/components/schemas/Thing\'', "$ref: '#/components/schemas/public.things'")),
+    fixedSpec(),
+  )!;
+  assert.deepEqual(databaseTypesOf(spec), ['public.things']);
+  assert.deepEqual(databaseTypesOf(loadProjectSpec(project(VALID), fixedSpec())!), []);
+});
+
 test('/api/rpc/<name>: an RPC function moved to code, described like the generated ones', () => {
   const spec = loadProjectSpec(
     project(`
@@ -112,6 +121,14 @@ paths:
   const document = fixedSpec();
   mergeProjectSpec(document, spec);
   assert.ok(document.paths!['/api/rpc/hello'], 'it replaces the generated path of the SQL function');
+  // Only one of its methods, copied from the document: the others stay as the SQL function's, and one is the main one.
+  const post = (operationId: string) =>
+    loadProjectSpec(project(`paths: { /api/rpc/hello: { post: { tags: [functions], operationId: ${operationId}, responses: {} } } }`), fixedSpec())!;
+  for (const [operationId, get] of [['hello.post', 'hello'], ['hello', 'hello.get']] as const) {
+    const generated: Parameters<typeof mergeProjectSpec>[0] = { paths: { '/api/rpc/hello': { get: { operationId: 'hello' }, post: { operationId: 'hello.post' } } } };
+    mergeProjectSpec(generated, post(operationId));
+    assert.deepEqual(generated.paths!['/api/rpc/hello'], { get: { operationId: get }, post: { tags: ['functions'], operationId, responses: {} } });
+  }
   loadProjectSpec(
     project(`
 paths:
@@ -130,15 +147,17 @@ paths:
   /api/rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
   /api/rpc/four: { head: { operationId: four, tags: [functions], responses: {} } }
   /api/rpc/five: { summary: nothing }
+  /api/rpc/six: { get: { operationId: six, tags: [functions], responses: {} }, post: { operationId: six, tags: [functions], responses: {} } }
 `);
   for (const expected of [
-    'path "/api/rpc/one": one operation, its main method, must have operationId "one"',
+    'path "/api/rpc/one": get: operationId must be "one" (its main method) or "one.get"',
     'path "/api/rpc/one": get: tags must include "functions"',
-    'path "/api/rpc/two": one operation, its main method, must have operationId "two"',
+    'path "/api/rpc/two": post: operationId must be "two" (its main method) or "two.post"',
     'path "/api/rpc/two": post: tags must include "functions"',
     'path "/api/rpc/three": post: tags must include "functions"',
     'path "/api/rpc/four" is an RPC function: its methods are get, query, post, put, patch, delete, not head',
     'path "/api/rpc/five" is an RPC function: it needs an operation (get, query, post, put, patch, delete)',
+    'path "/api/rpc/six": get and post have the same operationId "six": only its main method',
   ]) {
     assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
   }

@@ -19,7 +19,7 @@ $$;
 
 ## 1. Write the route
 
-In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await unobase.start()` in [the Hono example](backend.md#your-backend), add the route below. Express and Fastify have the [same request API](backend.md#frameworks).
+In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await unobase.start()` in [the Hono example](backend.md#your-backend), add the route below. [Express, Fastify and NestJS](#in-express-fastify-and-nestjs) follow.
 
 ```ts
 app.post('/api/rpc/create_project', async (c) => {
@@ -37,12 +37,54 @@ app.post('/api/rpc/create_project', async (c) => {
 
 Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono) to map database errors and `ApiError` from `@unobase/core` to the same responses as `/api/rpc`. The route replaces the SQL function, which can stay while you compare.
 
-- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.transaction` still requires a login: query for them with `unobase.db.asUser(null, work)`.
+- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes): `db.transaction` runs as whoever calls, and a visitor's `ub.user_id()` is `NULL`, as in SQL.
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
-- **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
+- **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` refuses it (a 400). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does. In the other frameworks, take `body ?? {}`.
 - **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/api/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
+- **A row or none** (`@nullable`): `return c.json(row?.project ?? null)`.
+- **A `bigint` over 9007199254740991** is rounded once JavaScript has read the row. To keep it exact, never read it: `to_json(…)::text AS project`, then `return c.body(row!.project, 200, { 'Content-Type': 'application/json' })`.
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
+
+### In Express, Fastify and NestJS
+
+The query is the same. In Express, after `app.use(express.json())`:
+
+```ts
+app.post('/api/rpc/create_project', async (req, res) => {
+  const { project_name } = req.body as { project_name: string };
+  const [row] = await req.unobase.db.transaction((sql) => sql`…`);
+  res.json(row!.project);
+});
+```
+
+In Fastify:
+
+```ts
+app.post<{ Body: { project_name: string } }>('/api/rpc/create_project', async (request) => {
+  const { project_name } = request.body;
+  const [row] = await request.unobase.db.transaction((sql) => sql`…`);
+  return row!.project;
+});
+```
+
+In NestJS:
+
+```ts
+@Controller('api/rpc')
+export class ProjectsController {
+  constructor(private readonly db: UnobaseDb) {}
+
+  @Post('create_project')
+  @HttpCode(200) // Nest's own is 201
+  async createProject(@Body() { project_name }: { project_name: string }) {
+    const [row] = await this.db.transaction((sql) => sql`…`);
+    return row!.project;
+  }
+}
+```
+
+**A text or a `null` as the result** isn't sent as JSON by NestJS, nor a text by Fastify, and the client can't read it. Send the JSON yourself: `return JSON.stringify(text)` with `@Header('Content-Type', 'application/json')` in NestJS, `reply.type('application/json').send(JSON.stringify(text))` in Fastify.
 
 ## 2. Describe it
 
@@ -70,13 +112,17 @@ paths:
           description: The project
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Project' }   # describe it under components, in this file
+              schema: { $ref: '#/components/schemas/public.projects' }   # the table, by its SQL name: nothing to describe
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/InternalError' }
 ```
 
-The quickest way to get it right: before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function. Then run `unobase types` ([types.md](../database/types.md)).
+**The quickest way to get it right:** before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function, as it is. Then run `unobase types` ([types.md](../database/types.md)): the function's types don't change.
+
+- **A table, a view, a composite type or an enum of the database** is `#/components/schemas/<schema>.<name>`. The backend refuses to start with one the database doesn't have.
+- **A result that may be null** (`@nullable`) is `x-nullable: true`, next to `operationId`: its type is then `ProjectRow | null`.
+- **A function with several methods** (`@method get, post`) moves one at a time if you like: those you don't describe stay SQL's. The main one has the function's name as `operationId`, the others `<name>.<method>`.
 
 ## 3. Compare
 
@@ -107,11 +153,12 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
+| `@nullable` | `x-nullable: true` in its description (step 2) |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
-| At most `backend.function-timeout-seconds` | No limit: `SET LOCAL statement_timeout` in your transaction gives one to its queries |
+| At most `backend.function-timeout-seconds` | The same, for each query of `c.var.unobase.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
-| `SECURITY DEFINER`, for everyone's rows | `unobase.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |
+| `SECURITY DEFINER`, for everyone's rows | `unobase.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)), never inside `c.var.unobase.db.transaction` |
 
 ## Events, jobs and emails
 
@@ -157,4 +204,4 @@ Move one email at a time to [templates in `unobase.yaml`](../features/email.md#a
 
 - **Who may subscribe to a realtime channel**, and what a member shows the others: only `ub.realtime_authorize` and `ub.realtime_presence_state` ([realtime](../features/realtime.md)).
 
-The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.
+The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` (Hono) and `framework/packages/nestjs/test/native.it.ts` (the others) send the same calls to the SQL function and to the route.

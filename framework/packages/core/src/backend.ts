@@ -8,8 +8,9 @@ import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
 import { DOCS, OWN_AUTHORITY } from './docs.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
-import { Context, type RequestState } from './http/context.ts';
+import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
+import { requestContext, type UnobaseRequestContext } from './context.ts';
 import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
@@ -158,12 +159,12 @@ const OPTIONS: Record<keyof UnobaseOptions, true> = {
 };
 
 /** Where a request goes: the framework's response, or the project's app with who is calling. */
-type Handled =
+export type Handled =
   | { response: Response }
   | {
       response: null;
       /** Who is calling: for the project's routes (`requireUser`…). */
-      state: RequestState;
+      caller: UnobaseRequestContext;
       /** Headers for the project's response (CORS). */
       headers: Headers;
     };
@@ -307,14 +308,25 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
 
   const onError = createErrorHandler(config.devMode);
   let ready = false;
+  let forgotten = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
     if (!ready || stopping) {
+      if (!starting && !stopping && !forgotten) {
+        forgotten = true;
+        console.warn(
+          `Unobase: a request came before \`await unobase.start()\`: every one gets a 503 until then. It goes after the routes, before listening (${DOCS}/get-started/backend.md#native-startup)`,
+        );
+      }
       return { response: Response.json({ error: 'unavailable', message: 'Backend is not running' }, { status: 503 }) };
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
     const response = await backend.app.dispatch(c, onError);
-    return response ? { response } : { response: null, state: c.state, headers: c.headers };
+    if (response) return { response };
+    // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
+    const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
+    const caller = requestContext(db, c.state, { timeoutSeconds: config.functionTimeoutSeconds, signal });
+    return { response: null, caller, headers: c.headers };
   };
 
   const start: Unobase['start'] = async (server) => {
@@ -323,6 +335,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     starting = (async () => {
       checkPublicRoutesExist(publicRoutes, projectRoutes());
       if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
+      for (const { method, path } of projectRoutes().filter((route) => isFrameworks(route.path) && backend.app.answers(route.method, route.path))) {
+        log(`warning: your route ${method} ${path} never runs: the framework answers there. Give it another path`);
+      }
       for (const feature of features) await feature.start?.(backend);
       const needsServer = features.find((feature) => feature.listening);
       if (!server && needsServer) {

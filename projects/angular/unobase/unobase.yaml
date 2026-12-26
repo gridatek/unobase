@@ -18,7 +18,7 @@ backend:
   url: https://angular.example.com     # the frontend's: its host forwards /api
   port: ${PORT:3000}                # the platform's PORT, if it gives one
   max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
-  function-timeout-seconds: 30       # how long a SQL function (/api/rpc) may run; longer work: a background job
+  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
   config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads
 db:
   host: db.example.com

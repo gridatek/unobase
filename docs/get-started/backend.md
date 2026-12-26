@@ -161,8 +161,8 @@ const unobase = await mountUnobase(app, {
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
 - **Only your routes.** The framework's paths (`/api/auth`, `/api/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
-- **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
-- **Routes added before `mountUnobase(app, options)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobasePlugin, options)` comes first, with its `await`, and only plugins without routes may come before.
+- **Another Express app mounted in yours** (`app.use('/shop', otherApp)`), or a path written as a regular expression, hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens those it matches. Put visitors' routes on the app itself, or in an `express.Router`: write its whole path, `/shop/items/:id`.
+- **Your routes come after `mountUnobase(app, options)`**, or `await app.register(unobasePlugin, options)`, each with its `await`: one added before would be outside all this, so it stops the backend at startup, with its name.
 
 ### Methods: `@method`
 
@@ -180,7 +180,7 @@ COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@meth
 
 - **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed, and the backend's log names the function.
 - **Anything else on that line** (`@methods get`, no method, spaces before it) isn't the hint, nor is the hint written twice: the function answers `POST`, and the backend warns at startup.
-- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
+- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may. The answer of a function moved to code has the same headers, unless your route writes its own `Cache-Control`.
 - **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method, `QUERY`'s too (OpenAPI 3.2, [openapi.md](../database/openapi.md)).
 - **Moved to code:** a route on the same method and path replaces the function for that method.
@@ -223,7 +223,7 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
-- **Your own routes** have no limit from Unobase, functions moved to code included. In a transaction, `SET LOCAL statement_timeout = '30s'` gives one to its queries.
+- **Your own routes:** each query of `db.transaction` has the same limit, functions moved to code included, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
 
 ### What is exposed
 
@@ -272,7 +272,9 @@ app.get('/api/project-stats', async (c) => {
 });
 ```
 
-- Use `c.var.unobase.db.transaction(work)` for a transaction as the signed-in user. SQL receives the caller's ID, two-factor status and external roles. Use `unobase.db.asSystem(work)` only for explicitly privileged work.
+- **`c.var.unobase.db.transaction(work)`** runs `work` in one transaction, as whoever is calling: SQL receives the user's ID, two-factor status and external roles. In a route of [`publicRoutes`](#your-routes-publicroutes), a visitor's `ub.user_id()` is `NULL`, as in a `@public` function.
+- **One inside another is part of it,** so a service can call another one: what they change is kept or undone together. An error of the inner one, if you catch it, undoes only the inner one's changes. Inside a transaction, query with the `sql` it gives.
+- **`unobase.db.asSystem(work)`** is only for explicitly privileged work. Run it before or after a request's transaction: inside it, it is refused, as it would wait for a second connection while holding the first, and the backend would stop once every connection waits.
 - `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/api/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
@@ -337,7 +339,7 @@ const server = serve({ fetch: app.fetch, port: unobase.config.port }); // then t
 
 ### Native startup
 
-Keep your application's `listen()`, routing and dependency injection. Install Unobase before application routes and body parsers: a route added before it would run without it, so the backend refuses to start and names the route. The Hono, Express and Fastify adapters have an error handler and a not-found handler that answer like the framework's routes: install them, or your framework answers your routes' errors in its own format (an HTML page in Express, with the stack trace outside production). The examples below assume the generated [backend settings](#its-settings-configyaml) and these imports.
+Keep your application's `listen()`, routing and dependency injection. Install Unobase before application routes and body parsers. A route added before it would run without it, and a body parser would leave its routes an empty body: the backend refuses to start and names the one to move. The Hono, Express and Fastify adapters have an error handler and a not-found handler that answer like the framework's routes: install them, or your framework answers your routes' errors in its own format (an HTML page in Express, with the stack trace outside production). The examples below assume the generated [backend settings](#its-settings-configyaml) and these imports.
 
 ```ts
 import { auth } from '@unobase/auth';
@@ -386,7 +388,7 @@ await unobase.start();
 const server = app.listen(unobase.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. Add the lines of [Stopping](#stopping) after both examples.
+Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers itself (`/api/health`) never runs: a warning names it. Add the lines of [Stopping](#stopping) after both examples.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 
@@ -414,9 +416,20 @@ await app.register(async orders => {
 await app.listen({ port: app.unobase.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction runs as the caller, a visitor in a route of `publicRoutes` ([custom endpoints](#custom-endpoints)). Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
-**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
+**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
+
+| Thrown in your route | The answer of `unobaseErrorHandler` |
+|---|---|
+| `ApiError` | Its status, code and message |
+| PostgreSQL's | As in `/api/rpc` ([SQL errors](#sql-errors)); a query over [its time](#how-long-a-function-may-run): 504 `timeout`, and the log has the query |
+| Your framework's or a package's, with a 4xx status: a body that isn't JSON (400), too large (413), a missing file (404) | The same status and its message, never a path of the server |
+| The same with a 5xx status, 503 for example | The same status, logged. Its message only if it is meant for the caller: Hono's `HTTPException`, `expose: true` |
+| Hono's `HTTPException` with its own response (`basicAuth`) | That response |
+| Anything else: a bug | 500 `internal_error`, logged, its message only in dev mode |
+
+The errors are written in the console; in Fastify, by the app's logger when it has one (`Fastify({ logger: true })`).
 
 **Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
 
@@ -438,9 +451,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 ### Request handling
 
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
-- **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
+- **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers, but for one of a path of yours (`app.use('/webhook', express.raw(…))`); in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
 - **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
+- **CORS:** the origins of `cors-origins` are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
@@ -502,7 +516,7 @@ async function bootstrap() {
 void bootstrap();
 ```
 
-`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/api/rpc` (`{"error", "message"}`), on the three platforms. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs, or your own exception filters. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
+`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/api/rpc` (`{"error", "message"}`), on the three platforms. Your own exception filters get them as Nest's `HttpException`, with the same status and answer, the original in its `cause`. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
 Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
 

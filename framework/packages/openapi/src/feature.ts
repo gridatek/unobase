@@ -4,7 +4,7 @@ import '@unobase/rpc';
 import { argumentsCheck } from './arguments.ts';
 import { ambiguousRoutes, compareRoutes, loadProjectSpec, ProjectSpecError } from './project.ts';
 import { resultsCheck } from './results.ts';
-import { fixedSpec, openApiRoutes } from './routes.ts';
+import { databaseSchemas, fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
  * The openapi feature (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/api/openapi.json` and
@@ -12,14 +12,17 @@ import { fixedSpec, openApiRoutes } from './routes.ts';
  * arguments of the project's routes are checked against its spec before their code runs.
  */
 export function openapi(): Feature {
+  /** The database's types in the project's spec, for the check of the arguments. */
+  let types: Record<string, unknown> = {};
   return {
     name: 'openapi',
     needs: ['rpc'],
     // Dev mode only; open so that outside dev mode it answers 404 to everyone.
     isOpen: (path) => path === '/api/openapi.json' || path === '/api/docs',
-    setup(backend) {
+    async setup(backend) {
       // The project's own spec: refuse to start when it breaks a rule, in both modes.
-      loadProjectSpec(backend.config.api.spec, fixedSpec());
+      const project = loadProjectSpec(backend.config.api.spec, fixedSpec());
+      if (project) types = await databaseSchemas(backend.db, backend.config.api.spec, project);
       if (backend.config.devMode) backend.checkResult = resultsCheck(backend.db, backend.functions!);
     },
     routes(backend) {
@@ -29,7 +32,8 @@ export function openapi(): Feature {
       const framework = fixedSpec();
       const project = loadProjectSpec(config.api.spec, framework);
       if (!project) return;
-      const check = argumentsCheck(config.api.spec, project, framework);
+      const components = { ...framework.components, schemas: { ...framework.components?.['schemas'], ...types } };
+      const check = argumentsCheck(config.api.spec, project, { components });
       app.use(async (c, next) => {
         await check(c.req);
         await next();
