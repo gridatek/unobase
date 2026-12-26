@@ -41,7 +41,7 @@ before(async () => {
       });
       // With its events, jobs and emails, in the same transaction.
       app.post('/api/announcements', async (c) => {
-        const user = ub.requireUser();
+        const user = ub.getCurrentUserOrThrow();
         const { fail } = await c.req.json<{ fail: boolean }>();
         await ub.db.transaction(async (sql) => {
           await sql`UPDATE public.projects SET name = 'Announced' WHERE owner_id = ${user.id}`;
@@ -54,7 +54,7 @@ before(async () => {
       });
       // Every user's rows, for an admin: SECURITY DEFINER in SQL.
       app.get('/api/project-count', async (c) => {
-        ub.requireRole('admin');
+        ub.hasRoleOrThrow('admin');
         const [row] = await ub.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
         return c.json(row!.projects);
       });

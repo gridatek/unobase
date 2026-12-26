@@ -12,7 +12,17 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 **What changes for a project:**
 
-- **`c.var.unobase`, `req.unobase` and `request.unobase` are `ub`,** the one `mountUnobase` returns: `ub.requireUser()`, `ub.db.transaction(…)`. In Fastify, `app.unobase` is `app.ub`. `twoFactorPassed` is `ub.twoFactor()`.
+- **`c.var.unobase`, `req.unobase` and `request.unobase` are `ub`,** the one `mountUnobase` returns: `ub.db.transaction(…)`, `ub.isAuthenticated()`, `ub.hasRole('admin')`. In Fastify, `app.unobase` is `app.ub`. `twoFactorPassed` is `ub.twoFactor()`.
+- **`OrThrow` in a name means it stops the request,** in SQL too. They only answer without it:
+
+  | Before | Now |
+  |---|---|
+  | `user` | `ub.getCurrentUser()`, null for a visitor |
+  | `requireUser()` | `ub.getCurrentUserOrThrow()`, or a 401 |
+  | `requireRole('admin')` | `ub.hasRoleOrThrow('admin')`, or a 401 or 403. It returns nothing: for the user too, `ub.getCurrentUserOrThrow()` |
+  | `PERFORM ub.require_role('admin')` in SQL | `PERFORM ub.has_role_or_throw('admin')` |
+
+  Rename it in your SQL files. A database that already exists keeps the old function, and `unobase migrate` names it: reset your local one, or drop it with `DROP FUNCTION IF EXISTS ub.require_role(text)` in a migration.
 - **NestJS: inject `Unobase`,** `constructor(private readonly ub: Unobase) {}`, in place of `UnobaseDb` and `@Inject(UNOBASE)`. It is a singleton: your services no longer have to be made again for each request.
 - **In a job handler, `job.db(work)` is `ub.db.transaction(work)`,** with `ub` the second argument: `async (job, ub) => …`.
 - **The types `RequestDb` and `UnobaseRequestContext` are gone:** a service takes `ub: Unobase`.

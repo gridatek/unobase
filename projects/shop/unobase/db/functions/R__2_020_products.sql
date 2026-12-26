@@ -34,7 +34,7 @@ DECLARE
     product_id uuid;
     created public.catalog;
 BEGIN
-    PERFORM ub.require_role('admin');
+    PERFORM ub.has_role_or_throw('admin');
     IF image_file_id IS NOT NULL AND NOT ub.is_my_public_file(image_file_id) THEN
         RAISE EXCEPTION 'The picture must be a public file you uploaded';
     END IF;

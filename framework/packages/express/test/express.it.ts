@@ -29,10 +29,10 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
   app.get('/custom/me', (_req, res) => {
-    res.json({ email: ub.requireUser().email });
+    res.json({ email: ub.getCurrentUserOrThrow().email });
   });
   app.post('/custom/echo', (req, res) => {
-    res.json({ email: ub.requireUser().email, body: req.body });
+    res.json({ email: ub.getCurrentUserOrThrow().email, body: req.body });
   });
   app.post('/custom/stream', async (req, res) => {
     res.json(await readStream(req, ub));
@@ -109,7 +109,7 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.get('/express/left', (_req, res) => {
     res.on('close', () => {
       try {
-        left.asked.resolve(ub.user?.id ?? 'a visitor');
+        left.asked.resolve(ub.getCurrentUser()?.id ?? 'a visitor');
       } catch (error) {
         left.asked.reject(error);
       }

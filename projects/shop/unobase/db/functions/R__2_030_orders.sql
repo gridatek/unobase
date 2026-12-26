@@ -56,7 +56,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    PERFORM ub.require_role('admin');
+    PERFORM ub.has_role_or_throw('admin');
     RETURN QUERY SELECT * FROM public.order_lines l ORDER BY l.created_at DESC LIMIT 200;
 END;
 $$;
@@ -72,7 +72,7 @@ DECLARE
     changed public.orders;
     line public.order_lines;
 BEGIN
-    PERFORM ub.require_role('admin');
+    PERFORM ub.has_role_or_throw('admin');
     UPDATE public.orders o SET status = set_order_status.status, updated_at = now()
     WHERE o.id = order_id
     RETURNING * INTO changed;

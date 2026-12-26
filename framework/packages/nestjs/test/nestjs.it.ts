@@ -28,11 +28,11 @@ class ProjectController {
   }
 
   me() {
-    return { email: this.ub.requireUser().email };
+    return { email: this.ub.getCurrentUserOrThrow().email };
   }
 
   echo(req: Request) {
-    return { email: this.ub.requireUser().email, body: req.body as unknown };
+    return { email: this.ub.getCurrentUserOrThrow().email, body: req.body as unknown };
   }
 
   stream(req: Request) {

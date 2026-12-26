@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type Db } from '@unobase/core';
-import { BodyTooLargeError, requireUser, type Router } from '@unobase/core/internal';
+import { BodyTooLargeError, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
 
 import type { DeletedFiles } from './deleted-files.ts';
 import type { FileStore } from './store.ts';
@@ -54,7 +54,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
   app.post('/api/storage/files', async (c) => {
-    const owner = requireUser(c).id;
+    const owner = getCurrentUserOrThrow(c).id;
     // The whole request: the file plus the multipart framing and the other fields.
     const form = await c.req.formData(maxBytes + 1024 * 1024).catch((e: unknown) => {
       throw e instanceof BodyTooLargeError ? tooLarge() : e;
@@ -94,7 +94,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   });
 
   app.get('/api/storage/files', async (c) => {
-    const owner = requireUser(c).id;
+    const owner = getCurrentUserOrThrow(c).id;
     const rows = await db.sql.unsafe<FileRow[]>(
       `SELECT ${COLUMNS} FROM ub.files WHERE owner_id = $1 ORDER BY ub.files.created_at DESC`,
       [owner],
@@ -103,7 +103,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   });
 
   app.get('/api/storage/files/:id', async (c) => {
-    const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
+    const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
     return new Response(await storeOf(row).get(row.path), {
       status: 200,
       headers: {
@@ -131,7 +131,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   });
 
   app.delete('/api/storage/files/:id', async (c) => {
-    const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
+    const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
     await db.sql`DELETE FROM ub.files WHERE id = ${row.id}`;
     return c.body(null, 204);
   });

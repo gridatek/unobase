@@ -4,7 +4,7 @@
 -- token instead: the backend sets app.roles (a JSON array) for the transaction, and ub.users.role is not used.
 
 -- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and conditions; to
--- refuse everyone else, ub.require_role.
+-- refuse everyone else, ub.has_role_or_throw.
 -- SECURITY DEFINER: requests can't read ub.users.
 CREATE OR REPLACE FUNCTION ub.has_role(role_name text)
 RETURNS boolean
@@ -21,11 +21,11 @@ AS $$
     END
 $$;
 
--- Refuses a caller without this role: the error of requireRole in the backend's code, 403 forbidden. Outside a request
+-- Refuses a caller without this role: the error of hasRoleOrThrow in the backend's code, 403 forbidden. Outside a request
 -- too: the backend's own account has no roles. First in a function, whoever calls it:
---   PERFORM ub.require_role('admin');  (LANGUAGE sql: SELECT)
+--   PERFORM ub.has_role_or_throw('admin');  (LANGUAGE sql: SELECT)
 -- A statement of its own, never in a WITH: PostgreSQL doesn't run one that nothing reads.
-CREATE OR REPLACE FUNCTION ub.require_role(role_name text)
+CREATE OR REPLACE FUNCTION ub.has_role_or_throw(role_name text)
 RETURNS void
 LANGUAGE plpgsql
 STABLE

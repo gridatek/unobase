@@ -106,7 +106,7 @@ features: [
 - A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
 
 - `job`: `id`, `kind`, `payload` (parsed JSON: a number past 2^53 is rounded, so send it as text; a SQL handler gets it exact), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
-- `ub`, the handler's second argument, is [your backend's](../get-started/backend.md#ub-in-node), and runs as who the job runs as: `ub.db.transaction(work)`, `ub.sendEmail(…)`, `ub.enqueueJob(…)`. It also has what the features made (`ub.storage`, `ub.realtime`…). A job has no session: `ub.user` and `ub.requireUser()` throw, its user is `job.userId`.
+- `ub`, the handler's second argument, is [your backend's](../get-started/backend.md#ub-in-node), and runs as who the job runs as: `ub.db.transaction(work)`, `ub.sendEmail(…)`, `ub.enqueueJob(…)`. It also has what the features made (`ub.storage`, `ub.realtime`…). A job has no session: `ub.getCurrentUser()` throws, its user is `job.userId`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
 - Throw to fail the attempt (it is retried). When another one can't work either, throw `NoRetry`, from `@unobase/jobs`: `throw new NoRetry('no such customer')`. The job is `failed` at once.
 - A handler can take as long as it needs, but one that never ends keeps its place until the backend restarts: give your calls a limit (`fetch(url, { signal: AbortSignal.timeout(30_000) })`).

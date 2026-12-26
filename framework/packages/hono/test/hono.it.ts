@@ -28,8 +28,8 @@ frameworkTests('Hono', startDatabase, async (options) => {
     ...options,
     publicRoutes: [...options.publicRoutes!, '/hono/raw', '/hono/own-cache', '/hono/basic', '/hono/teapot', '/hono/bug'],
   });
-  app.get('/custom/me', (c) => c.json({ email: ub.requireUser().email }));
-  app.post('/custom/echo', async (c) => c.json({ email: ub.requireUser().email, body: await c.req.json() }));
+  app.get('/custom/me', (c) => c.json({ email: ub.getCurrentUserOrThrow().email }));
+  app.post('/custom/echo', async (c) => c.json({ email: ub.getCurrentUserOrThrow().email, body: await c.req.json() }));
   app.post('/custom/stream', async (c) => c.json(await readStream(Readable.fromWeb(c.req.raw.body as ReadableStream), ub)));
   app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
   app.get('/custom/open/private', (c) => c.json('private'));

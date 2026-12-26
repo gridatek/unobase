@@ -9,7 +9,7 @@ export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig
 export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
 export { OAUTH_PROVIDERS, oauthProviders } from './login-providers.ts';
 export { addHeaders, handleNode, mountRuntime, nodeMiddleware } from './request.ts';
-export { requireRole, requireUser, sqlOptions } from './context.ts';
+export { hasRoleOrThrow, getCurrentUserOrThrow, sqlOptions } from './context.ts';
 export { openCors } from './cors.ts';
 export { connectionProblem } from './connection.ts';
 export { DOCS, OWN_AUTHORITY } from './docs.ts';

@@ -11,7 +11,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    PERFORM ub.require_role('admin');
+    PERFORM ub.has_role_or_throw('admin');
     RETURN jsonb_build_object(
         'users', (SELECT count(*) FROM ub.users),
         'projects', (SELECT count(*) FROM public.projects));

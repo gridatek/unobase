@@ -24,41 +24,35 @@ export interface CurrentUser {
  * calls. Elsewhere (a job, a script, the startup) there is no session, and they throw.
  */
 export interface Caller {
-  /** The logged-in user, or null for a visitor, who only reaches the routes of `publicRoutes`. */
-  readonly user: CurrentUser | null;
   /** A user is logged in. */
-  isAuthenticated(): this is { user: CurrentUser };
+  isAuthenticated(): boolean;
   /** A visitor: nobody is logged in. */
   isAnonymous(): boolean;
-  /**
-   * The logged-in user has this role; false for a visitor. A boolean, not `this is` as above: after a no, TypeScript
-   * would conclude that nobody is logged in. For the user too: `requireRole`.
-   */
-  hasRole(role: string): boolean;
   /** The session passed a second step: a two-factor code, or a passkey (docs/auth/two-factor.md). */
   twoFactor(): boolean;
-  /** The logged-in user; refuses a visitor (401). */
-  requireUser(): CurrentUser;
-  /** The logged-in user, with this role; refuses anyone else (401, 403). */
-  requireRole(role: string): CurrentUser;
+
+  /** The logged-in user, or null for a visitor, who only reaches the routes of `publicRoutes`. */
+  getCurrentUser(): CurrentUser | null;
+  /** The logged-in user; a visitor gets a 401. */
+  getCurrentUserOrThrow(): CurrentUser;
+
+  /** The logged-in user has this role; false for a visitor. */
+  hasRole(role: string): boolean;
+  /** Stops anyone without this role: a 401 for a visitor, a 403 for a user. */
+  hasRoleOrThrow(role: string): void;
 }
 
 /** Who calls the request being answered by the backend of this pool. */
 export function caller(pool: Sql): Caller {
   const state = (asks: string) => requestState(`ub.${asks}`, pool);
   return {
-    get user() {
-      return state('user').user;
-    },
-    // A method, not an arrow function: TypeScript wants it for `this is`.
-    isAuthenticated(): this is { user: CurrentUser } {
-      return state('isAuthenticated()').user !== null;
-    },
+    isAuthenticated: () => state('isAuthenticated()').user !== null,
     isAnonymous: () => state('isAnonymous()').user === null,
-    hasRole: (role) => hasRole(state('hasRole()'), role),
     twoFactor: () => state('twoFactor()').twoFactorPassed,
-    requireUser: () => requireUser(state('requireUser()')),
-    requireRole: (role) => requireRole(state('requireRole()'), role),
+    getCurrentUser: () => state('getCurrentUser()').user,
+    getCurrentUserOrThrow: () => getCurrentUserOrThrow(state('getCurrentUserOrThrow()')),
+    hasRole: (role) => hasRole(state('hasRole()'), role),
+    hasRoleOrThrow: (role) => hasRoleOrThrow(state('hasRoleOrThrow()'), role),
   };
 }
 
@@ -68,7 +62,7 @@ export function sqlOptions(state: RequestState): AsUserOptions {
 }
 
 /** The logged-in user, or a 401 `unauthorized` error. */
-export function requireUser(state: RequestState): CurrentUser {
+export function getCurrentUserOrThrow(state: RequestState): CurrentUser {
   if (!state.user) {
     throw ApiError.unauthorized();
   }
@@ -81,13 +75,12 @@ export function hasRole(state: RequestState, role: string): boolean {
 }
 
 /**
- * The logged-in user if they have this role: else a 401 `unauthorized` (not logged in) or 403 `forbidden` error. For
- * project routes, like `ub.require_role()` in SQL (docs/auth/authentication.md, "Roles").
+ * Nothing for a user with this role: else a 401 `unauthorized` (not logged in) or 403 `forbidden` error. For project
+ * routes, like `ub.has_role_or_throw()` in SQL (docs/auth/authentication.md, "Roles").
  */
-export function requireRole(state: RequestState, role: string): CurrentUser {
-  const user = requireUser(state);
+export function hasRoleOrThrow(state: RequestState, role: string): void {
+  getCurrentUserOrThrow(state);
   if (!hasRole(state, role)) {
     throw new ApiError(403, 'forbidden', `This needs the ${role} role`);
   }
-  return user;
 }

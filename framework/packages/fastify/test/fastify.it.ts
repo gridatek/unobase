@@ -21,8 +21,8 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   const { ub } = app;
   app.setErrorHandler(unobaseErrorHandler(ub));
   app.setNotFoundHandler(unobaseNotFoundHandler());
-  app.get('/custom/me', async () => ({ email: ub.requireUser().email }));
-  app.post('/custom/echo', async (request) => ({ email: ub.requireUser().email, body: request.body }));
+  app.get('/custom/me', async () => ({ email: ub.getCurrentUserOrThrow().email }));
+  app.post('/custom/echo', async (request) => ({ email: ub.getCurrentUserOrThrow().email, body: request.body }));
   app.addContentTypeParser('text/raw', (_request, _body, done) => done(null));
   app.post('/custom/stream', (request) => readStream(request.raw, ub));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));

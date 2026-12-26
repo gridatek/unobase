@@ -249,7 +249,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
 
   const healthPool = createHealthPool(config.db);
   const unwatch = watchConnections(config);
-  const backend: FeatureContext = Object.assign(caller(db.sql), sqlFunctions(db), {
+  const backend: FeatureContext = {
+    ...caller(db.sql),
+    ...sqlFunctions(db),
     config,
     db,
     features: new Set(features.map((feature) => feature.name)),
@@ -257,7 +259,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
     log,
-  });
+  };
   const started: Feature[] = [];
   let starting: Promise<void> | undefined;
   let stopping: Promise<void> | undefined;

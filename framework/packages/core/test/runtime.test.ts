@@ -200,7 +200,7 @@ test("a route on an address the framework answers would never run: it stops the 
   );
 });
 
-test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole; requireRole refuses with the same answer', async () => {
+test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole; OrThrow refuses with the same answer', async () => {
   const ub = await createUnobase({ settings });
   try {
     const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
@@ -208,19 +208,18 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
       runAs({ pool: ub.db.sql, state: { user, tokenRoles: null, twoFactorPassed: user !== null, twoFactorMissing: false }, transaction: ub.db.transaction }, work);
     as(user, () => {
       assert.deepEqual([ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.hasRole('admin'), ub.twoFactor()], [true, false, true, false, true]);
-      // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.
-      assert.equal(ub.isAuthenticated() && ub.user.id, user.id);
-      assert.equal(ub.isAuthenticated() && !(ub.hasRole('admin') || ub.hasRole('agent')) && ub.user.id, user.id);
-      assert.equal(ub.requireRole('moderator').id, user.id);
-      assert.throws(() => ub.requireRole('admin'), { status: 403, message: 'This needs the admin role' });
+      assert.deepEqual([ub.getCurrentUser(), ub.getCurrentUserOrThrow()], [user, user]);
+      assert.equal(ub.hasRoleOrThrow('moderator'), undefined);
+      assert.throws(() => ub.hasRoleOrThrow('admin'), { status: 403, message: 'This needs the admin role' });
     });
     as(null, () => {
-      assert.deepEqual([ub.user, ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.twoFactor()], [null, false, true, false, false]);
-      assert.throws(() => ub.requireRole('moderator'), { status: 401 });
+      assert.deepEqual([ub.getCurrentUser(), ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.twoFactor()], [null, false, true, false, false]);
+      assert.throws(() => ub.getCurrentUserOrThrow(), { status: 401 });
+      assert.throws(() => ub.hasRoleOrThrow('moderator'), { status: 401 });
     });
     // Another backend's request, in the same process, isn't this one's.
     const other = await createUnobase({ settings });
-    as(user, () => assert.throws(() => other.user, /ub\.user outside a request/));
+    as(user, () => assert.throws(() => other.getCurrentUser(), /ub\.getCurrentUser\(\) outside a request/));
     await other.close();
   } finally {
     await ub.close();

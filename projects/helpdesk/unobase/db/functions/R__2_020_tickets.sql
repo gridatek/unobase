@@ -59,7 +59,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    PERFORM ub.require_role('agent');
+    PERFORM ub.has_role_or_throw('agent');
     RETURN QUERY
         SELECT * FROM public.ticket_details t
         ORDER BY t.status = 'closed', t.updated_at DESC

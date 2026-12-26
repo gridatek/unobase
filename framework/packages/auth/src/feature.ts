@@ -65,7 +65,7 @@ export function auth(options: AuthOptions = {}): Feature {
   checkPlugins(plugins);
   return {
     name: 'auth',
-    // Better Auth's endpoints check the session themselves; ours, with requireUser.
+    // Better Auth's endpoints check the session themselves; ours, with getCurrentUserOrThrow.
     isOpen: (path) => path.startsWith('/api/auth/'),
     // Logging in again must work with a token that was refused.
     allowsRefusedToken: (path) => path.startsWith('/api/auth/'),

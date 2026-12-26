@@ -78,7 +78,7 @@ test('one way to check a login or a role, in the SQL of the framework, the examp
   ];
   for (const file of all) {
     const text = readFileSync(file, 'utf8');
-    // ub.is_authenticated(), ub.is_anonymous(); PERFORM ub.require_role('admin').
+    // ub.is_authenticated(), ub.is_anonymous(); PERFORM ub.has_role_or_throw('admin').
     for (const [old] of text.matchAll(/ub\.user_id\(\) IS (?:NOT )?NULL|IF NOT ub\.has_role\([^)]*\)(?: THEN|`)/g)) found.push(`${file}: ${old}`);
   }
   assert.deepEqual(found, []);

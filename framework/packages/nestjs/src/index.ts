@@ -26,15 +26,15 @@ import {
   mountRuntime,
   nodeMiddleware,
   requestState,
-  requireRole,
-  requireUser,
+  hasRoleOrThrow,
+  getCurrentUserOrThrow,
   type RouteInfo,
   unavailable,
 } from '@unobase/core/internal';
 
 /**
  * The backend, in any controller or provider: `constructor(private readonly ub: Unobase) {}`. It knows who is calling in
- * each request (`this.ub.requireUser()`), so the provider can be a singleton.
+ * each request (`this.ub.getCurrentUserOrThrow()`), so the provider can be a singleton.
  */
 export abstract class Unobase {}
 export interface Unobase extends Backend {}
@@ -44,14 +44,14 @@ const routes = Symbol('Unobase controller routes');
 
 /** One import for the parameter decorator and its TypeScript type. */
 export type CurrentUser = User;
-export const CurrentUser = createParamDecorator((): CurrentUser => requireUser(requestState('@CurrentUser()')));
+export const CurrentUser = createParamDecorator((): CurrentUser => getCurrentUserOrThrow(requestState('@CurrentUser()')));
 
 /** Each listed role is required. The decorator installs its own guard, including at the controller level. */
 export function Roles(role: string, ...more: string[]) {
   return UseGuards({
     canActivate(ctx: ExecutionContext) {
       try {
-        for (const required of [role, ...more]) requireRole(requestState('@Roles()'), required);
+        for (const required of [role, ...more]) hasRoleOrThrow(requestState('@Roles()'), required);
       } catch (error) {
         throw asNests(error, false, ctx);
       }
