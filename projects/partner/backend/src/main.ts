@@ -4,7 +4,6 @@
  * here and in package.json. Run: npx nx dev partner-backend (unobase up, then this backend in dev mode)
  */
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
 
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 import { auth } from '@unobase/auth';
@@ -21,11 +20,6 @@ const app = express();
 const unobase = await mountUnobase(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
-  defaults: {
-    // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
-    'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
-  },
-
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 

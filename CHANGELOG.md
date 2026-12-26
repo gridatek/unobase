@@ -4,13 +4,26 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+### Your own routes: no `openapi.yaml` anymore
+
+Your routes are your framework's: you no longer describe them a second time in a YAML file. Unobase doesn't read it, check their calls with it, or write types from it. `/api/docs` still shows the SQL functions and the framework's routes in dev mode, with nothing to write.
+
+**What changes for a project:**
+
+- **Delete `openapi.yaml`,** the `defaults: { 'openapi.file': … }` of `mountUnobase` (the option `defaults` is gone: `settings` stays), and `endpoints` and `spec` under `types` in `unobase.yaml`. Until then, the backend and the commands stop and name them. `ajv-formats` can be uninstalled.
+- **Check what your routes receive:** the file did it, nothing does now. With zod, a JSON schema in Fastify, a `ValidationPipe` in NestJS ([backend.md](docs/get-started/backend.md#custom-endpoints)).
+- **`createClient<Database>()`** has one type. For a route of yours, give the call its answer's: `client.get<ProjectStats>('/api/project-stats')` ([client.md](docs/get-started/client.md#your-own-routes)).
+- **`/api/rpc` is only for the SQL functions:** a route of yours at `/api/rpc/<name>` no longer takes the place of the function, it stops the backend at startup. Give it an address of its own and call it with `client.post<…>('/api/projects', …)`: the guide [Rewrite a SQL function in Node](docs/get-started/sql-to-node.md) shows it in Hono, Express, Fastify and NestJS.
+- **A route on another address the framework answers** (`/api/health`) stops the startup too: it never ran.
+- **The size of a body** sent to your routes is limited by your framework only: `x-max-body-size-kb` and `backend.max-body-size-kb` no longer count there. Hono has no limit unless you add its `bodyLimit`.
+
 ### The types: written by Supabase's generator
 
-`unobase types` now runs [Supabase's generator](docs/database/types.md) on your database, instead of one of our own: `Database`, `Tables<'projects'>`, `Enums<'…'>`, as in a Supabase project. Your own endpoints' types still come from your `openapi.yaml`.
+`unobase types` now runs [Supabase's generator](docs/database/types.md) on your database, instead of one of our own: `Database`, `Tables<'projects'>`, `Enums<'…'>`, as in a Supabase project.
 
 **What changes for a project:** run `npx unobase types`, then follow your type check.
 
-- **`createClient<Database, MyEndpoints>()`,** without `values`. In `unobase.yaml`, take `name` and `names` out of `types`; the command has no `--name` anymore.
+- **`createClient<Database>()`,** without `values`. In `unobase.yaml`, take `name` and `names` out of `types`; the command has no `--name` anymore.
 - **`ProjectRow` is `Tables<'projects'>`,** for a view too; a composite type is `CompositeTypes<'…'>`.
 - **Dates are texts, in the frontend and the backend,** the same as in the API's JSON (`2026-12-18T14:32:40.038123+00:00`): `new Date(project.created_at)`. They were Temporal values. No polyfill is needed.
 - **`numeric` is a number.** It was a text in the backend's queries.
@@ -70,21 +83,14 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - **A transaction inside another is part of it:** services that call each other are kept or undone together. `unobase.db.asSystem` inside one is now an error: run it before or after. Both could block the backend for good once every connection waited.
 - **Express: `express.json()` before `mountUnobase` stops the startup,** with the line to move. Functions lost their arguments, silently.
 
-**Moving a SQL function to code** ([guide](docs/get-started/sql-to-node.md)):
-
-- What `/api/openapi.json` says of the function can be copied as it is, and its types stay the same. `openapi.yaml` may name the database's tables and types: `$ref: '#/components/schemas/public.projects'`.
-- One method of a function can move alone: the others stay SQL's, in the types and the document too.
-- A route in an `express.Router` replaces its function, and `publicRoutes` knows its paths. The SQL function still answered.
-- The guide has Express, Fastify and NestJS examples.
-
 **Fixed:**
 
 - Hono: a route that makes its own `Response` keeps the CORS headers, and your own `cors()` no longer doubles them. `mountUnobase` takes a `Hono<Env>`. A body that isn't JSON is a 400, not a 500. `basicAuth` makes the browser ask for the password.
-- Express: realtime's events arrive with `compression()`. A missing file's answer no longer has its path on the server.
+- Express: `publicRoutes` knows the paths of an `express.Router`. Realtime's events arrive with `compression()`. A missing file's answer no longer has its path on the server.
 - NestJS: your own filter for every error gets Unobase's with their status (401, 409…), not as a 500.
 - Fastify: errors go to the app's logger.
 - An error with a 5xx status, a 503 for example, keeps it.
-- Said instead of silent: `unobase.start()` forgotten, and a route on an address the framework answers itself (`/api/health`).
+- Said instead of silent: `unobase.start()` forgotten.
 - Odd requests of scanners (`TRACE`, a wrong `Host`) get a 4xx and no longer fill the log as bugs.
 
 ### Deploying: the guides work word for word, and mistakes are said
@@ -123,7 +129,6 @@ CI now deploys the README's project as [the guides](docs/deploy/README.md) say: 
 
 **Fixed:**
 
-- An endpoint under another (`/api/projects/{id}/members`) has its own types, not a mix of both; a wrong body doesn't compile, with a path built from an id too.
 - A page answered instead of the API's JSON is a `UnobaseError` with the code `not_json`, which names the call and what to check.
 - `unobase types` says in a line why it can't: no stack trace.
 

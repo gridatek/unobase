@@ -36,14 +36,6 @@ class ProjectController {
     return { length: (req.body as { text: string }).text.length };
   }
 
-  hello() {
-    return JSON.stringify('Hello from NestJS');
-  }
-
-  closed() {
-    return JSON.stringify('closed');
-  }
-
   private_() {
     return JSON.stringify('private');
   }
@@ -101,16 +93,9 @@ class ProjectController {
     return this.work(req, seconds);
   }
 
-  plain(req: Request) {
-    return { body: req.body };
-  }
 
   busy() {
     throw new ServiceUnavailableException('Back in 5 minutes');
-  }
-
-  shelf() {
-    return JSON.stringify('shelf');
   }
 }
 
@@ -125,8 +110,6 @@ function on(method: keyof ProjectController, ...decorators: MethodDecorator[]): 
 on('me', Get('/custom/me'));
 on('echo', Post('/custom/echo'), HttpCode(200));
 on('import_', Post('/custom/import'), HttpCode(200));
-on('hello', Post('/api/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
-on('closed', Post('/api/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
 on('list', Get(['/custom/open/export', '/custom/open/all', '/custom/open/report-1']), Header('Content-Type', 'application/json'));
 on('pages', Get('/custom/open/pages{/*rest}'), Header('Content-Type', 'application/json'));
@@ -141,10 +124,8 @@ on('who', Get('/custom/who'));
 on('nested', Get('/custom/nested'));
 on('work', Get('/custom/work/:seconds'));
 on('change', Post('/custom/work/:seconds'));
-on('plain', Post('/custom/plain'));
 on('busy', Get('/custom/busy'));
-on('shelf', Get('/api/rpc/shelf'), Header('Content-Type', 'application/json'));
-for (const method of ['who', 'nested', 'work', 'change', 'plain'] as const) Req()(ProjectController.prototype, method, 0);
+for (const method of ['who', 'nested', 'work', 'change'] as const) Req()(ProjectController.prototype, method, 0);
 for (const method of ['work', 'change'] as const) Param('seconds')(ProjectController.prototype, method, 1);
 Req()(ProjectController.prototype, 'me', 0);
 Req()(ProjectController.prototype, 'taken', 0);

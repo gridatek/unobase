@@ -31,7 +31,7 @@ const blob = await client.storage.download(file.id);
 const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
 const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for an <img src>
 
-const stats = await client.get('/api/project-stats'); // custom endpoint, typed by the project spec
+const stats = await client.get<ProjectStats>('/api/project-stats'); // a route of your own
 
 try {
   await client.rpc('create_project', { project_name: '' });
@@ -189,20 +189,25 @@ Dates are the text PostgreSQL gives in JSON, `'2026-12-18T14:32:40.038123+00:00'
 
 Without types, `createClient()` calls any function, and its result is `unknown`.
 
-## Typed custom endpoints
+## Your own routes
 
-A second type is for `get`, `post`, `put`, `patch` and `delete`: the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `types` command:
+`get`, `post`, `put`, `patch` and `delete` call any path of the backend, with the user's session. Give the call the type of its answer; without one, it is `unknown`:
 
 ```ts
-const client = createClient<Database, DemoEndpoints>();
-const stats = await client.get('/api/project-stats'); // ProjectStats
-const project = await client.get(`/api/projects/${id}`); // ProjectSummary: path parameters accept any string
-client.post('/api/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
+// shared/routes.ts: written once, for the backend and the frontend
+export interface ProjectStats {
+  projectCount: number;
+}
+
+// backend
+return c.json<ProjectStats>({ projectCount: Number(row!.count) });
+
+// frontend
+const stats = await client.get<ProjectStats>('/api/project-stats');
+await client.post('/api/notes', { text: 'Hello' });
 ```
 
-- A path it has gets its body and result types, those of the closest one (`/api/projects/latest` before `/api/projects/{id}`); the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
-- Another path works as before: `client.get<{ status: string }>('/api/health')`.
-- Without the second type argument, every path is untyped.
+The type is your word: nothing checks that the route answers it. In a monorepo, one shared file keeps both sides the same, as the demo's `projects/demo/shared/routes.ts`. For a row of a table, use the generated types: `client.get<Tables<'projects'>[]>(…)`.
 
 ## Realtime
 
@@ -248,6 +253,6 @@ Published as **`@unobase/client`** (MIT), **with every other package and the sam
 
 The client is tested against the real backend, with no mocks:
 
-- **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, cancelled calls, custom endpoints and storage (text and binary files), and cookie mode's session that ended elsewhere.
+- **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, cancelled calls, the backend's own routes and storage (text and binary files), and cookie mode's session that ended elsewhere.
 - **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser. The React example's (`projects/react/e2e/tests/client.spec.ts`): `config.json` from any page, and a web worker.
 - **CI typecheck:** `nx run-many -t typecheck` also checks the `@ts-expect-error` lines, which prove that wrong function names and arguments fail to compile.

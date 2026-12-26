@@ -64,67 +64,23 @@ test('an untyped client: any function, its result unknown', () => {
   assert.equal(errors(`${DATABASE}export const result: string = await createClient().rpc('any');`).length, 1);
 });
 
-test('a function moved to code, in the endpoint map: called as before, typed by its description', () => {
-  const moved = `
-interface Api {
-  'POST /api/rpc/hello': { path: '/api/rpc/hello'; body: { name?: string }; returns: { text: string } };
-  'GET /api/rpc/now': { path: '/api/rpc/now'; body: never; returns: string };
-}
-const client = createClient<Database, Api>();`;
-  assert.deepEqual(
-    errors(`${DATABASE}${moved}
-    export const greeting: { text: string } = await client.rpc('hello', { name: 'x' });
-    export const now: string = await client.rpc('now', {}, { method: 'GET' });
-    await client.rpc('now'); await client.rpc('find', { id: 1 });`),
-    [],
-  );
-});
-
-const ENDPOINTS = `
-import { createClient } from '../src/index.ts';
-interface Project { id: string }
-interface Member { email: string }
-interface Latest { day: string }
-interface Api {
-  'GET /api/projects/latest': { path: '/api/projects/latest'; body: never; returns: Latest };
-  'GET /api/projects/{id}': { path: \`/api/projects/\${string}\` | \`/api/projects/\${string}?\${string}\`; body: never; returns: Project };
-  'GET /api/projects/{id}/members': { path: \`/api/projects/\${string}/members\`; body: never; returns: Member[] };
-  'PUT /api/projects/{id}': { path: \`/api/projects/\${string}\`; body: { name: string }; returns: Project };
-  'PUT /api/projects/{id}/members': { path: \`/api/projects/\${string}/members\`; body: { emails: string[] }; returns: void };
-  'POST /api/projects/{id}/archive': { path: \`/api/projects/\${string}/archive\`; body: never; returns: Project };
-}
-const client = createClient<{}, Api>();
-const id = '1' as string;
-const signal = new AbortController().signal;
-`;
-
-test('an endpoint under another, or next to its parameter: its own result and body, not both', () => {
-  const right = `
-    export const project: Project = await client.get(\`/api/projects/\${id}\`);
-    export const asked: Project = await client.get(\`/api/projects/\${id}?full=true\`);
-    export const members: Member[] = await client.get(\`/api/projects/\${id}/members\`);
-    export const latest: Latest = await client.get('/api/projects/latest');
-    await client.put(\`/api/projects/\${id}\`, { name: 'x' });
-    await client.put(\`/api/projects/\${id}/members\`, { emails: [] });`;
-  assert.deepEqual(errors(ENDPOINTS + right), []);
-  for (const wrong of ['`/api/projects/${id}/members`, { name: 1 }', '`/api/projects/${id}`, { nme: 1 }', "'/api/projects/1', { nme: 1 }"]) {
-    assert.equal(errors(`${ENDPOINTS}await client.put(${wrong});`).length, 1, wrong);
-  }
-});
-
-test('a signal on every call, after its arguments or its body', () => {
+test("the project's own routes: any path, with the type given to the call; a signal on every call", () => {
   const calls = `
-    client.get('/api/projects/latest', { signal });
-    client.put(\`/api/projects/\${id}\`, { name: 'x' }, { signal });
-    client.post(\`/api/projects/\${id}/archive\`);
-    client.post(\`/api/projects/\${id}/archive\`, undefined, { signal });
-    client.get<string>('/elsewhere', { signal });
-    client.delete('/elsewhere', undefined, { signal });
+    interface Project { id: string }
+    const client = createClient<Database>();
+    const signal = new AbortController().signal;
+    export const project: Project = await client.get<Project>('/api/projects/1');
+    export const made: Project = await client.post<Project>('/api/projects', { name: 'x' }, { signal });
+    export const unknown: unknown = await client.get('/api/projects/1', { signal });
+    await client.put<Project>('/api/projects/1', { name: 'x' }); await client.patch('/api/projects/1', new FormData());
+    await client.delete('/api/projects/1', undefined, { signal });
     client.request('GET', '/elsewhere', undefined, { signal });
     client.storage.upload(new Blob([]), { name: 'a.txt', signal });
     client.storage.list({ signal });
     client.storage.download('1', { signal });
     createClient().rpc('any', { a: 1 }, { signal, method: 'QUERY' });`;
-  assert.deepEqual(errors(ENDPOINTS + calls), []);
+  assert.deepEqual(errors(DATABASE + calls), []);
+  for (const wrong of ["const answer = await createClient<Database>().get('/api/projects/1'); export const id: string = answer;", 'export const client = createClient<Database, {}>();']) {
+    assert.equal(errors(DATABASE + wrong).length, 1, wrong);
+  }
 });
-

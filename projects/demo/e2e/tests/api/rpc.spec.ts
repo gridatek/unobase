@@ -10,24 +10,10 @@ test('a @public function is callable without logging in, with SQL defaults', asy
 
   const withArgument = await anon.post('/api/rpc/hello', { data: { name: 'Unobase' } });
   expect(await withArgument.json()).toBe('Hello, Unobase!');
-  await anon.dispose();
-});
-
-test('hello moved to code: the backend route answers instead of the SQL function, the same way', async () => {
-  // docs/contributing/architecture.md, "Where the logic lives": backend/openapi.yaml, backend/src/main.ts.
-  const anon = await anonymousClient();
-  const hello = await anon.post('/api/rpc/hello', { data: {} });
-  expect(hello.headers()['x-demo-implementation']).toBe('node');
-  expect(await hello.json()).toBe('Hello, world!');
 
   const notAString = await anon.post('/api/rpc/hello', { data: { name: 42 } });
   expect(notAString.status()).toBe(400);
   expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be string' });
-  // The other functions still answer from SQL.
-  const user = await signup();
-  const projects = await user.api.post('/api/rpc/list_my_projects', { data: {} });
-  expect(projects.status()).toBe(200);
-  expect(projects.headers()['x-demo-implementation']).toBeUndefined();
   await anon.dispose();
 });
 
@@ -40,7 +26,7 @@ test('unknown functions and functions outside public are not found', async () =>
 
 test('unknown and missing arguments are rejected', async () => {
   const user = await signup();
-  expect((await user.api.post('/api/rpc/hello', { data: { nope: 1 } })).status()).toBe(400);
+  expect((await user.api.post('/api/rpc/create_project', { data: { project_name: 'x', nope: 1 } })).status()).toBe(400);
   expect((await user.api.post('/api/rpc/create_project', { data: {} })).status()).toBe(400);
 });
 

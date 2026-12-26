@@ -23,12 +23,7 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   app.get('/custom/me', async (request) => ({ email: request.unobase.requireUser().email }));
   app.post('/custom/echo', async (request) => ({ email: request.unobase.requireUser().email, body: request.body }));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
-  // A string is sent as text by Fastify: the JSON of the string, like the SQL function's answer.
-  app.post('/api/rpc/hello', async (_request, reply) =>
-    reply.type('application/json').send(JSON.stringify('Hello from Fastify')),
-  );
-  app.post('/api/rpc/closed', async (_request, reply) => reply.type('application/json').send(JSON.stringify('closed')));
-  // In a plugin: Fastify adds its routes when the app is ready.
+  // In a plugin: Fastify adds its routes when the app is ready. A string is sent as text by Fastify: here, its JSON.
   app.register(async (child) => {
     child.get('/custom/open/private', async (_request, reply) => reply.type('application/json').send(JSON.stringify('private')));
     const closed = async (_request: unknown, reply: FastifyReply) => reply.type('application/json').send(JSON.stringify('private'));
@@ -55,11 +50,9 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   };
   app.get('/custom/work/:seconds', work);
   app.post('/custom/work/:seconds', work);
-  app.post('/custom/plain', async (request) => ({ body: request.body }));
   app.get('/custom/busy', async () => {
     throw Object.assign(new Error('Back in 5 minutes'), { statusCode: 503 });
   });
-  app.get('/api/rpc/shelf', async (_request, reply) => reply.type('application/json').send(JSON.stringify('shelf')));
   const address = await app.listen({ port: 0, host: '::' });
   return { port: Number(new URL(address).port), close: () => app.close() };
 });

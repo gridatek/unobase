@@ -1,6 +1,6 @@
 # OpenAPI
 
-> Status: built: the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, your own endpoints' spec, and generated TypeScript types.
+> Status: built: the fixed spec checked by the API tests, and the function spec, with Swagger UI in dev mode.
 
 **Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/api/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /api/auth/sign-up/email` or `/api/auth/sign-in/email` in Swagger UI: the session cookie is set and the next calls are logged in.
 
@@ -21,18 +21,19 @@ The API comes from places that are not route code, so the document comes from th
 | **Fixed** | `/api/auth/*`, `/api/storage/*`, `/api/realtime/*`, `/api/admin/*`, `/api/health` | A hand-written spec in the framework: `framework/packages/openapi/spec/openapi.yaml` |
 | **Better Auth's others** | The rest of `/api/auth/*`: passkeys, two-factor, sessions… and your [plugins](../auth/plugins.md)' | Better Auth's own description of them |
 | **Functions** | `POST /api/rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
-| **Custom endpoints** | The project's own routes, e.g. `/api/...` | A hand-written spec in the backend: `backend/openapi.yaml` |
+
+**Your own routes aren't in it:** your framework's tools describe them if you want it (`@hono/zod-openapi`, `@fastify/swagger`, `@nestjs/swagger`…), at an address of yours.
 
 ## The fixed spec: `framework/packages/openapi/spec/openapi.yaml`
 
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
-- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; a project's own endpoints may add theirs. The live channels' protocol (`GET /api/realtime/socket`, which OpenAPI doesn't describe) is there as JSON Schemas: `LiveClientMessage`, `LiveServerMessage` and `LiveErrorCode`.
+- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; your own routes may add theirs. The live channels' protocol (`GET /api/realtime/socket`, which OpenAPI doesn't describe) is there as JSON Schemas: `LiveClientMessage`, `LiveServerMessage` and `LiveErrorCode`.
 - **Checked against the code:** `framework/packages/openapi/test/contract.test.ts` fails when a feature serves a route the spec doesn't have, sends an error code `ErrorCode` doesn't list (or the list has one nothing sends), or the socket gets a message or a code its schemas don't have.
 - **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.
   - The status code must be documented for that path and method, a JSON body must match its schema (objects allow no extra fields), and a response documented without a body must be empty.
-  - A path the spec doesn't describe must answer a JSON error, 401 or 404. The project's own routes (`/api/...`) are not checked.
+  - A path the spec doesn't describe must answer a JSON error, 401 or 404.
   - `tests/api/contract.spec.ts` tests the checker itself with made-up responses: it must reject an extra field, a wrong format, an undocumented status, a non-JSON body and so on.
 - **Every error is `{"error", "message"}`,** also for errors that happen before an endpoint is chosen: an unknown path (404 `not_found`), a malformed JSON body (400 `invalid_body`), a file id that isn't a UUID (400 `invalid_input`), an upload without a file (400 `missing_file`) and an upload that is too large (413 `payload_too_large`).
 
@@ -151,116 +152,7 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 
 ## TypeScript types
 
-The project's types come from its database, not from this document: `unobase types` ([types.md](types.md)). Your own endpoints' come from your spec, [below](#typed-calls-in-the-client).
-
-## Custom endpoints: the project's own spec
-
-> An RPC function moved to code is described here too, at `/api/rpc/<name>`: see [sql-to-node.md](../get-started/sql-to-node.md#2-describe-it).
-
-A project's own routes (like `/api/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/packages/openapi/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
-
-```yaml
-# projects/demo/backend/openapi.yaml
-paths:
-  /api/project-stats:
-    get:
-      tags: [custom]
-      operationId: projectStats
-      summary: How many projects I have
-      responses:
-        '200':
-          description: The counts
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ProjectStats' }
-        '401': { $ref: '#/components/responses/Unauthorized' }   # the framework's responses can be used
-components:
-  schemas:
-    ProjectStats:
-      type: object
-      properties: { projectCount: { type: integer } }
-      required: [projectCount]
-      additionalProperties: false
-```
-
-- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `openapi.file` (its `main.ts` sets it: `defaults` of `mountUnobase`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
-- **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…), to its own, and to the database's tables, views, composite types and enums, by their SQL names: `#/components/schemas/public.projects`.
-- **Merged into `/api/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
-- **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
-  - Paths must not be the framework's: nothing under `/api/auth`, `/api/rpc`, `/api/storage`, `/api/realtime` or `/api/admin`, nor `/api/health`, `/api/openapi.json` or `/api/docs`. A path of the fixed spec can't be redefined.
-  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`public.projects`).
-  - Every `$ref` must point to a component that exists (the project's or the framework's), or to a type the database has.
-- **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.
-
-### Arguments, checked
-
-**The backend checks every call to a described route against the file, before your code runs**, in both modes: what you wrote for the types also protects the route, as PostgreSQL's types do for a SQL function. A wrong call gets a 400:
-
-```json
-{ "error": "invalid_input", "message": "quantity must be integer" }
-```
-
-| The call | The 400's `error` |
-|---|---|
-| A required one is absent | `missing_argument` |
-| One the description doesn't have, with `additionalProperties: false` | `unknown_argument` |
-| A wrong type, format, minimum, `enum`…, or a body that isn't valid JSON | `invalid_input` |
-| A body that isn't an object | `invalid_body` |
-
-A body sent as another type than the described ones is a 415 `unsupported_type`.
-
-- **What is checked:** the JSON body, the query string and the parts of the path (`{id}`), by their schemas (JSON Schema, `format`s included). The headers, the cookies and the other bodies (a form, a file) are your route's to check.
-- **Your route reads the body as usual,** whole, as it was sent. Nothing is converted, no `default` is filled in: a query parameter is still a text.
-- **A JSON body is sent as JSON:** `Content-Type: application/json`, in UTF-8 and not compressed (no `Content-Encoding`). Your framework would read another one in its own way, which the check can't know.
-- **The address is written as the file writes it.** `/api/./orders` or `/api/orders#x` get a 400; so does one that two described paths could answer, `/api/orders/LAST` next to `/api/orders/{id}`.
-- **The login comes first:** a visitor gets a 401 and learns nothing of the arguments.
-- **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/api/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
-- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/api/orders/export` left out next to a described `/api/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of another Express app, mounted in yours, are hidden from this.)
-- **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
-- **The body's size:** a JSON body over `backend.max-body-size-kb` gets a 413 `payload_too_large`, as at `/api/rpc`. A route can have its own limit, larger or smaller, next to its `operationId`; a wrong one stops the startup. Your framework's own limit comes after, and a larger one must be raised there too ([backend.md](../get-started/backend.md#frameworks)).
-
-```yaml
-paths:
-  /api/import-orders:
-    post:
-      operationId: importOrders
-      x-max-body-size-kb: 10240   # 10 MB
-```
-
-### Typed calls in the client
-
-With `types.endpoints` and `types.spec` in `unobase.yaml`, `unobase types` also reads the file, and writes its endpoints after the database's types ([types.md](types.md)):
-
-```ts
-// types.ts (generated)
-export interface ProjectStats {
-  projectCount: number;
-}
-
-/** The project's own endpoints (the backend's openapi.yaml), to type the client: createClient<Database, …>. */
-export interface DemoEndpoints {
-  'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
-  'GET /api/projects/{id}': { path: `/api/projects/${string}`; body: never; returns: ProjectSummary };
-}
-```
-
-```ts
-const client = createClient<Database, DemoEndpoints>();
-const stats = await client.get('/api/project-stats');        // ProjectStats
-const project = await client.get(`/api/projects/${id}`);      // ProjectSummary: path parameters match ${string}
-await client.post('/api/other', { … });                       // the body is typed too
-await client.get<Other>('/anything/else');                       // paths not in the map: as before
-```
-
-- **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
-- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`), one to a table (`#/components/schemas/public.projects`) the database's.
-- **A function moved to code** (`/api/rpc/<name>`) stays a function of `client.rpc`, typed as the file says.
-- **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
-- **CI:** `types-check` covers the endpoints too.
-
-### Contract tests
-
-The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the project's file into the spec it checks against: `/api/...` responses are checked like the framework's. A path described nowhere still has to answer a JSON 401 or 404.
+The project's types come from its database, not from this document: `unobase types` ([types.md](types.md)).
 
 ## Tests of the document
 

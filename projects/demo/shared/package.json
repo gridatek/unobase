@@ -1,6 +1,6 @@
 {
   "name": "demo-shared",
   "private": true,
-  "description": "What the demo's frontend and backend share: the project's types (types.ts, written by unobase types).",
+  "description": "What the demo's frontend and backend share: the project's types (types.ts, written by unobase types) and what the backend's own routes answer (routes.ts).",
   "type": "module"
 }

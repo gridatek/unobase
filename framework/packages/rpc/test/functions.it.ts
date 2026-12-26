@@ -157,7 +157,7 @@ describe('arguments', () => {
     assert.deepEqual(await call('nulls'), [200, [false, false, true, true]]);
   });
 
-  test('another JSON type than its own: refused, with its name, as a described route does', async () => {
+  test('another JSON type than its own: refused, with its name', async () => {
     const refusals: [args: object, message: string][] = [
       [{ name: { first: 'Ada' } }, 'name must be string'],
       [{ name: ['Ada'] }, 'name must be string'],

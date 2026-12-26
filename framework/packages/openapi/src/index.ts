@@ -1,2 +1,2 @@
-/** @unobase/openapi: `/api/openapi.json`, `/api/docs` and the TypeScript types of the API (docs/database/openapi.md). */
+/** @unobase/openapi: `/api/openapi.json` and `/api/docs` (docs/database/openapi.md). */
 export { openapi } from './feature.ts';

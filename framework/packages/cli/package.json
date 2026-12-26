@@ -14,7 +14,6 @@
   "dependencies": {
     "@supabase/typegen": "*",
     "@unobase/core": "*",
-    "@unobase/openapi": "*",
     "oxfmt": "*",
     "package-manager-detector": "*",
     "postgres": "*",

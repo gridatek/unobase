@@ -1,12 +1,14 @@
 import type { Db } from '@unobase/core';
 import { DOCS } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
-import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
+import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 
-import { absolute, messageOf, pathOf, schemas } from './arguments.ts';
 import { openApiDocument } from './routes.ts';
 
 type Say = (name: string, json: string) => void;
+
+/** The document's id, for the references to its schemas. */
+const ID = 'unobase';
 
 /**
  * The results of the SQL functions, checked against the schemas their types are made from (docs/database/openapi.md,
@@ -31,7 +33,9 @@ export function resultsCheck(db: Db, functions: FunctionRegistry): (name: string
 async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
   const { paths, components } = await openApiDocument(db, functions);
   // Not the formats: PostgreSQL's own values (`infinity`, a time without a zone) are right, and no JSON Schema format.
-  const ajv = schemas({ components }, { validateFormats: false });
+  // The document has more than schemas (`strict`), and an error names the value it refused (`verbose`).
+  const ajv = new Ajv2020({ strict: false, verbose: true, validateFormats: false });
+  ajv.addSchema({ components }, ID);
   const said = new Set<string>();
   const sayOnce = (problem: string, text: string) => {
     if (said.has(problem)) return;
@@ -66,6 +70,32 @@ async function readHints(db: Db, functions: FunctionRegistry): Promise<Say> {
 
 interface Operation {
   responses: { '200': { content: { 'application/json': { schema: object } } } };
+}
+
+/** `#/components/schemas/Order`, as seen from a schema outside the document. */
+function absolute(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(absolute);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) => [
+      key,
+      key === '$ref' && typeof v === 'string' && v.startsWith('#/components/') ? `${ID}${v}` : absolute(v),
+    ]),
+  );
+}
+
+/** `/address/city` → `address`, `city`. */
+const pathOf = (error: ErrorObject): string[] =>
+  error.instancePath
+    .split('/')
+    .slice(1)
+    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'));
+
+function messageOf(error: ErrorObject): string {
+  const message = error.message ?? 'is not valid';
+  if (error.keyword === 'enum') return `${message}: ${(error.schema as unknown[]).join(', ')}`;
+  if (error.keyword === 'type') return `must be ${[error.schema].flat().join(' or ')}`;
+  return message;
 }
 
 const typeOf = ({ data }: ErrorObject): string => (data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data);

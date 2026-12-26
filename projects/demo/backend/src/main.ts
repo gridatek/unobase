@@ -5,7 +5,6 @@
  * Run: nx run demo-backend:serve (after unobase up)
  */
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
 
 import { ApiError } from '@unobase/core';
 import { getRequestListener } from '@hono/node-server';
@@ -20,18 +19,14 @@ import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
-// The project's types, shared with the frontend (shared/types.ts): unobase types.
+// The types shared with the frontend: the database's, by unobase types, and what the routes below answer.
+import type { ProjectStats, ProjectSummary } from '../../shared/routes.ts';
 import type { Tables } from '../../shared/types.ts';
 
 const app = new Hono();
 const unobase = await mountUnobase(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
-  defaults: {
-    // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
-    'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
-  },
-
   features: [
     auth(),
     rpc(),
@@ -53,29 +48,17 @@ const unobase = await mountUnobase(app, {
     openapi(),
     admin(),
   ],
-  // This backend's own routes visitors may call; any other needs a login.
-  publicRoutes: ['/api/rpc/hello'],
 });
 
 app.onError(unobaseErrorHandler(unobase));
 app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
-
-// An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
-// replaces the SQL function fn.hello, with the same request and response (../openapi.yaml). Visitors
-// may call it (publicRoutes, above), as the function's @public said.
-app.post('/api/rpc/hello', async (c) => {
-  // Checked against ../openapi.yaml before it gets here. Every argument has a default: the body may be empty.
-  const { name = 'world' } = JSON.parse((await c.req.text()).trim() || '{}') as { name?: string };
-  c.header('X-Demo-Implementation', 'node');
-  return c.json(`Hello, ${name}!`);
-});
 
 // Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/api/project-stats', async (c) => {
   const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
-  return c.json({ projectCount: Number(row!.count) });
+  return c.json<ProjectStats>({ projectCount: Number(row!.count) });
 });
 
 // A path parameter. Another user's project: the same 404 as a project that doesn't exist.
@@ -86,7 +69,7 @@ app.get('/api/projects/:id', async (c) => {
       WHERE id::text = ${c.req.param('id')} AND owner_id = ub.user_id()`,
   );
   if (!project) throw ApiError.notFound('No such project');
-  return c.json({ id: project.id, name: project.name });
+  return c.json<ProjectSummary>({ id: project.id, name: project.name });
 });
 
 const server = createServer(getRequestListener(app.fetch));

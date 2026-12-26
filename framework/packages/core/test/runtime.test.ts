@@ -8,6 +8,7 @@ import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
 import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
 import { requestContext } from '../src/context.ts';
+import type { RouteInfo } from '../src/http/router.ts';
 
 const request = { timeoutSeconds: 30, name: 'GET /' };
 
@@ -170,32 +171,34 @@ test('a request before start(): the log says what is missing, once', async (t) =
   assert.equal(said().length, 1);
 });
 
-test("a route on an address of the framework's never runs: said at startup", async (t) => {
-  const log = t.mock.method(console, 'log', () => {});
+test("a route on an address the framework answers would never run: it stops the startup", async () => {
   const feature = {
     name: 'files',
     routes: ({ app }: FeatureContext) => void app.get('/api/storage/files/:id', (c) => c.json(null)).post('/api/rpc/:name', (c) => c.json(null)),
   };
-  const ub = await createRuntime({ settings, features: [feature] }, () => [
+  const own: RouteInfo[] = [
+    // A middleware, which may come before Unobase's; another method, another address.
     { method: 'ALL', path: '*', middleware: true },
-    { method: 'GET', path: '/api/health' },
-    { method: 'ALL', path: '/api/storage/files/:file' },
-    // Its own: another method, another address, a function moved to code.
+    { method: 'ALL', path: '/api/rpc/*', middleware: true },
     { method: 'POST', path: '/api/health' },
     { method: 'GET', path: '/api/storage/mine' },
-    { method: 'POST', path: '/api/rpc/hello' },
+    { method: 'POST', path: '/api/hello' },
     { method: 'GET', path: '/api/:page' },
-  ]);
-  try {
-    await ub.start();
-    const warnings = log.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes('never runs'));
-    assert.deepEqual(warnings, [
-      'Unobase: warning: your route GET /api/health never runs: the framework answers there. Give it another path',
-      'Unobase: warning: your route ALL /api/storage/files/:file never runs: the framework answers there. Give it another path',
-    ]);
-  } finally {
-    await ub.close();
-  }
+  ];
+  const start = async (...routes: RouteInfo[]) => {
+    const ub = await createRuntime({ settings, features: [feature] }, () => [...own, ...routes]);
+    try {
+      await ub.start();
+    } finally {
+      await ub.close();
+    }
+  };
+  await start();
+  const never = (route: string) => `your route ${route} would never run: the framework answers there. Give it another path`;
+  await assert.rejects(
+    start({ method: 'GET', path: '/api/health' }, { method: 'ALL', path: '/api/storage/files/:file' }, { method: 'POST', path: '/api/rpc/hello' }),
+    { problems: ['GET /api/health', 'ALL /api/storage/files/:file', 'POST /api/rpc/hello'].map(never) },
+  );
 });
 
 test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole; requireRole refuses with the same answer', async () => {

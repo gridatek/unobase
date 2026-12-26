@@ -23,7 +23,7 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.use('/express/webhook', express.raw({ type: '*/*' }));
   const runtime = await mountUnobase(app, {
     ...options,
-    publicRoutes: [...options.publicRoutes!, '/express/webhook', '/api/rpc/routed', '/express/shop/items/:id', '/express/file'],
+    publicRoutes: [...options.publicRoutes!, '/express/webhook', '/express/outer/inner/routed', '/express/shop/items/:id', '/express/file'],
   });
   app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
@@ -35,12 +35,6 @@ frameworkTests('Express', startDatabase, async (options) => {
   });
   app.post('/custom/import', (req, res) => {
     res.json({ length: (req.body as { text: string }).text.length });
-  });
-  app.post('/api/rpc/hello', (_req, res) => {
-    res.json('Hello from Express');
-  });
-  app.post('/api/rpc/closed', (_req, res) => {
-    res.json('closed');
   });
   app.get('/custom/open/private', (_req, res) => {
     res.json('private');
@@ -82,23 +76,17 @@ frameworkTests('Express', startDatabase, async (options) => {
     res.json(await nestedTransactions(req.unobase.db));
   });
   app.route('/custom/work/:seconds').get(work).post(work);
-  app.post('/custom/plain', (req, res) => {
-    res.json({ body: req.body });
-  });
   app.get('/custom/busy', () => {
     throw Object.assign(new Error('Back in 5 minutes'), { status: 503 });
   });
-  // In Routers, one inside the other: functions moved to code, a visitors' route.
-  const functions = express.Router();
-  functions.post('/routed', (_req, res) => {
+  // In Routers, one inside the other.
+  const inner = express.Router();
+  inner.post('/routed', (_req, res) => {
     res.json('routed');
   });
-  functions.get('/shelf', (_req, res) => {
-    res.json('shelf');
-  });
-  const api = express.Router();
-  api.use('/rpc', functions);
-  app.use('/api', api);
+  const outer = express.Router();
+  outer.use('/inner', inner);
+  app.use('/express/outer', outer);
   const shop = express.Router();
   shop.get('/items/:id', (req, res) => {
     res.json(req.params.id);
@@ -125,8 +113,8 @@ const work: express.RequestHandler<{ seconds: string }> = async (req, res) => {
   res.json('done');
 };
 
-test('Express: the routes of an express.Router are known: a function moved to code, publicRoutes', async () => {
-  const routed = await fetch(`${base}/api/rpc/routed`, { method: 'POST' });
+test('Express: the routes of an express.Router are known: publicRoutes', async () => {
+  const routed = await fetch(`${base}/express/outer/inner/routed`, { method: 'POST' });
   assert.deepEqual([routed.status, await routed.json()], [200, 'routed']);
   assert.equal(await (await fetch(`${base}/express/shop/items/tea`)).json(), 'tea');
   // Another route of the Router answers it too: both must be listed.

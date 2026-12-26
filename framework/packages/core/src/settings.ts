@@ -135,7 +135,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.max-body-size-kb',
     'integer',
-    "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb.",
+    "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb.",
     { ...ALWAYS, ...BODY_SIZE_KB },
   ),
   s(
@@ -362,18 +362,18 @@ export const SETTINGS: readonly Setting[] = [
   ),
 ];
 
-/** Keys the code gives, never a file: the backend's own spec, and the project's db/ folder (for the startup check). */
-export const CODE_KEYS: readonly string[] = ['openapi.file', 'db.location'];
+/** Keys the code gives, never a file: the project's db/ folder (for the startup check). */
+export const CODE_KEYS: readonly string[] = ['db.location'];
 
 /**
- * Settings given in the code (`createUnobase`'s `settings` and `defaults`, `where`): by key, as unobase.yaml writes
- * them, with `UB_ENV` and `UB_DEV_MODE`. A problem for each key that isn't a setting.
+ * Settings given in the code (`createUnobase`'s `settings`): by key, as unobase.yaml writes them, with `UB_ENV` and
+ * `UB_DEV_MODE`. A problem for each key that isn't a setting.
  */
-export function codeSettingsProblems(where: string, settings: Record<string, unknown>): string[] {
+export function codeSettingsProblems(settings: Record<string, unknown>): string[] {
   return Object.keys(settings).flatMap((key) => {
     // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
     if (KEYS.has(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
-    return [`${where}: ${key}: unknown setting`];
+    return [`settings: ${key}: unknown setting`];
   });
 }
 
@@ -423,9 +423,9 @@ export interface ProjectFile {
   project: string;
   /**
    * `unobase types` (docs/database/types.md): the files the project's types go to (the same in each: a standalone
-   * frontend's and backend's, or one a monorepo shares), the endpoint map's name and its spec.
+   * frontend's and backend's, or one a monorepo shares).
    */
-  types?: { out?: string[]; endpoints?: string; spec?: string };
+  types?: { out?: string[] };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -510,19 +510,18 @@ export function checkProjectFile(
   const types = data['types'];
   let typesFile: ProjectFile['types'];
   if (types !== undefined) {
-    if (!isMap(types)) fail('types must be a map: out, endpoints, spec');
+    if (!isMap(types)) fail('types must be a map: out');
     else {
       typesFile = {};
       for (const [key, value] of Object.entries(types)) {
-        if (!['out', 'endpoints', 'spec'].includes(key)) {
-          fail(`types: unknown key "${key}" (out, endpoints, spec)`);
-        } else if (key === 'out') {
-          const files = typeof value === 'string' ? [value] : value;
-          if (!Array.isArray(files) || files.length === 0 || !files.every((file) => typeof file === 'string')) {
-            fail('types.out must be a file or a list of files, from unobase.yaml\'s folder');
-          } else typesFile.out = files as string[];
-        } else if (typeof value !== 'string') fail(`types.${key} must be a string`);
-        else typesFile[key as 'endpoints' | 'spec'] = value;
+        if (key !== 'out') {
+          fail(`types: unknown key "${key}" (out)`);
+          continue;
+        }
+        const files = typeof value === 'string' ? [value] : value;
+        if (!Array.isArray(files) || files.length === 0 || !files.every((file) => typeof file === 'string')) {
+          fail('types.out must be a file or a list of files, from unobase.yaml\'s folder');
+        } else typesFile.out = files as string[];
       }
     }
   }
@@ -844,8 +843,6 @@ export function configSchema(): Record<string, unknown> {
               "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
             oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
           },
-          endpoints: { type: 'string', description: "The type of your backend's endpoints, e.g. ShopEndpoints (with spec)." },
-          spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
         },
       },
       environments: {

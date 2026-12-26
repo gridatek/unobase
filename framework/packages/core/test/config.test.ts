@@ -692,7 +692,7 @@ test("backend.client-address-header: the header where the proxy in front puts th
   );
 });
 
-test("createUnobase's settings and defaults: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {
+test("createUnobase's settings: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {
   const refused = async (options: Parameters<typeof createUnobase>[0], expected: string[]) =>
     assert.rejects(createUnobase(options), (e: unknown) => {
       assert.ok(e instanceof ConfigError);
@@ -700,10 +700,7 @@ test("createUnobase's settings and defaults: by key, as unobase.yaml writes them
       return true;
     });
   await refused({ settings: { ...REQUIRED, UB_SERVER_PORT: '9000' } }, ['settings: UB_SERVER_PORT: unknown setting']);
-  await refused({ settings: REQUIRED, defaults: { 'server.prot': '9000', UB_OPENAPI_FILE: 'openapi.yaml' } }, [
-    'defaults: server.prot: unknown setting',
-    'defaults: UB_OPENAPI_FILE: unknown setting',
-  ]);
+  await refused({ settings: { ...REQUIRED, 'openapi.file': 'openapi.yaml' } }, ['settings: openapi.file: unknown setting']);
   await refused({ settings: { ...REQUIRED, 'server.port': '3000' } }, ['settings: server.port: unknown setting']);
   // UB_ENV and UB_DEV_MODE: the framework's variables, given in code too (tests).
   const backend = await createUnobase({ settings: { ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' } });
@@ -716,7 +713,7 @@ test("createUnobase's settings and defaults: by key, as unobase.yaml writes them
 });
 
 test("createUnobase's options: an unknown one is refused; ignored, a backend without its features would start open", async () => {
-  const known = 'its options: config, settings, env, defaults, features, publicRoutes';
+  const known = 'its options: config, settings, env, features, publicRoutes';
   // `pieces`: the name of `features` before 0.10.
   for (const name of ['feature', 'pieces', 'handleSignals']) {
     await assert.rejects(createUnobase({ settings: REQUIRED, [name]: [] }), (e: unknown) => {

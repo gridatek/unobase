@@ -11,7 +11,7 @@ import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { connectionMessage, watchConnections } from './log.ts';
 import { requestContext, type UnobaseRequestContext } from './context.ts';
-import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
+import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
@@ -32,8 +32,6 @@ export interface FeatureContext {
    * Features register routes using standard requests and responses. The host app registers its own routes.
    */
   app: Router;
-  /** Application routes discovered at startup, including overrides of SQL functions. */
-  projectRoutes(): RouteInfo[];
   /**
    * Finds a token's session: the auth feature's. Without it there is none: every request is anonymous, and the access
    * rule (login required except on open paths) is off.
@@ -78,8 +76,6 @@ export interface Feature {
   guard?(backend: FeatureContext): void;
   /** The feature's routes. */
   routes?(backend: FeatureContext): void;
-  /** Middleware after every route of the framework and the access rule: what is left is for the project's routes. */
-  last?(backend: FeatureContext): void;
   /**
    * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
    * (throw).
@@ -138,8 +134,6 @@ export interface UnobaseOptions {
   settings?: Env;
   /** Where `${…}`, `UB_ENV` and `UB_DEV_MODE` are read: `process.env` by default. No other variable is read. */
   env?: Env;
-  /** Used when the file doesn't set it: the backend's own files (`openapi.file`). */
-  defaults?: Env;
   /** The backend's features, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   features?: readonly Feature[];
   /**
@@ -153,7 +147,6 @@ const OPTIONS: Record<keyof UnobaseOptions, true> = {
   config: true,
   settings: true,
   env: true,
-  defaults: true,
   features: true,
   publicRoutes: true,
 };
@@ -220,15 +213,11 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
   }
   // By key, as unobase.yaml writes them: a typo is refused, not ignored.
-  const named = [
-    ...codeSettingsProblems('settings', options.settings ?? {}),
-    ...codeSettingsProblems('defaults', options.defaults ?? {}),
-  ];
+  const named = codeSettingsProblems(options.settings ?? {});
   if (named.length > 0) throw new ConfigError(named);
   const config = loadConfig(
     runtimeVariables(env),
     {
-      ...options.defaults,
       ...(file !== undefined ? fileSettings(resolve(file), env) : {}),
       ...options.settings,
     },
@@ -262,7 +251,6 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     db,
     features: new Set(features.map((feature) => feature.name)),
     app: new Router(),
-    projectRoutes,
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
     log,
@@ -302,7 +290,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       await feature.setup?.(backend);
       started.push(feature);
     }
-    buildApp(backend, features, publicRoutes, healthPool);
+    buildApp(backend, features, (c) => isPublicRoute(c.req, publicRoutes, projectRoutes), healthPool);
   } catch (e) {
     const error = await startupError(e, db, config);
     await close().catch(() => {});
@@ -337,11 +325,10 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     if (stopping) throw new Error('Unobase: the backend is closed');
     if (starting) throw new Error('Unobase: the runtime is already started');
     starting = (async () => {
-      checkPublicRoutesExist(publicRoutes, projectRoutes());
-      if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
-      for (const { method, path } of projectRoutes().filter((route) => isFrameworks(route.path) && backend.app.answers(route.method, route.path))) {
-        log(`warning: your route ${method} ${path} never runs: the framework answers there. Give it another path`);
-      }
+      const routes = projectRoutes();
+      checkOwnPaths(routes, (method, path) => backend.app.answers(method, path));
+      checkPublicRoutesExist(publicRoutes, routes);
+      if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, routes);
       for (const feature of features) await feature.start?.(backend);
       const needsServer = features.find((feature) => feature.listening);
       if (!server && needsServer) {
@@ -392,7 +379,7 @@ const HEALTH = '/api/health';
 const HEALTH_TIMEOUT_MS = 3000;
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
-function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[], healthPool: Sql): void {
+function buildApp(backend: FeatureContext, features: readonly Feature[], isPublic: (c: Context) => boolean, healthPool: Sql): void {
   const { app, config, db } = backend;
 
   for (const feature of features) feature.first?.(backend);
@@ -425,7 +412,6 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
 
   // Access rule: login required, except on the features' open paths and the project's public routes. Without a feature
   // giving sessions (auth) nobody can log in: every request is anonymous, and the routes decide.
-  const isPublic = (c: Context) => isPublicRoute(c.req, publicRoutes, () => backend.projectRoutes());
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       const path = c.req.path;
@@ -450,17 +436,13 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   });
   for (const feature of features) feature.routes?.(backend);
 
-  // No route of the framework answered: the project's. The rule again, for its routes on a feature's open paths (a SQL
-  // function moved to code, /api/rpc/<name>).
+  // No route of the framework answered: the project's. The rule again: a feature's open path is the framework's.
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
-      if (!c.get('user') && !isPublic(c)) {
-        throw isFrameworks(c.req.path) ? ApiError.notFound('Not found') : ApiError.unauthorized();
-      }
+      if (!c.get('user') && !isPublic(c)) throw ApiError.notFound('Not found');
       await next();
     });
   }
-  for (const feature of features) feature.last?.(backend);
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the connection, or null for any other error. */

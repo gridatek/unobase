@@ -145,8 +145,8 @@ const MAX_DIMENSIONS = 6;
 
 /**
  * What is wrong with a value for its type, after its name (` must be string`, `.0.quantity must be number`), or null: its
- * JSON type only (docs/database/types.md), said as for the routes that openapi.yaml describes. PostgreSQL reads the value
- * itself. A text is right for every type but a list and a row: numbers past what JavaScript holds, a query string's values.
+ * JSON type only (docs/database/types.md). PostgreSQL reads the value itself. A text is right for every type but a list
+ * and a row: numbers past what JavaScript holds, a query string's values.
  */
 function valueProblem(type: ValueType, value: unknown, dimension = 1): string | null {
   // null is NULL.

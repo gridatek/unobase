@@ -261,24 +261,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-
-export interface ProjectStats {
-  /** The number of projects I own */
-  projectCount: number;
-}
-
-/** A project, as the custom endpoints show it */
-export interface ProjectSummary {
-  id: string;
-  name: string;
-}
-
-/** The project's own endpoints (the backend's openapi.yaml), to type the client: createClient<Database, …>. */
-export interface DemoEndpoints {
-  /** How many projects I have */
-  'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
-  /** One of my projects */
-  'GET /api/projects/{id}': { path: `/api/projects/${string}`; body: never; returns: ProjectSummary };
-  /** Says hello. Callable without logging in. */
-  'POST /api/rpc/hello': { path: '/api/rpc/hello'; body: { name?: string }; returns: string };
-}

@@ -1,5 +1,5 @@
 import { ApiError, type Db } from '@unobase/core';
-import { DOCS, errorBody, type RouteInfo, type Router, sqlOptions } from '@unobase/core/internal';
+import { DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
 
 import { argumentProblem, isVoid, querySql, readingSql, RPC_METHODS, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
@@ -16,16 +16,12 @@ import type { FunctionRegistry } from './registry.ts';
  * result as JSON: numbers stay exact.
  *
  * A call runs `timeoutSeconds` at most (504), and as long as its caller waits for it.
- *
- * A project route on `/api/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
- * lives"): this route then lets it answer.
  */
 export function rpcRoutes(
   app: Router,
   registry: FunctionRegistry,
   db: Db,
-  { projectRoutes, loginRequired, checkResult, timeoutSeconds }: {
-    projectRoutes: () => RouteInfo[];
+  { loginRequired, checkResult, timeoutSeconds }: {
     loginRequired: boolean;
     checkResult: ((name: string, json: string) => Promise<void>) | undefined;
     timeoutSeconds: number;
@@ -33,19 +29,14 @@ export function rpcRoutes(
 ): void {
   /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
   const warned = new Set<string>();
-  app.on([...RPC_METHODS], '/api/rpc/:name', async (c, next) => {
+  app.on([...RPC_METHODS], '/api/rpc/:name', async (c) => {
     const name = c.req.param('name');
     // HEAD is answered as GET, without its body.
     const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
-    // A GET answer may be cached, an error too: never a user's by a shared cache, and apart by session. One of a
-    // function moved to code too, which may give its own Cache-Control.
+    // A GET answer may be cached, an error too: never a user's by a shared cache, and apart by session.
     if (method === 'GET') {
       c.header('Vary', 'Cookie, Authorization', { append: true });
       if (c.get('user')) c.header('Cache-Control', 'private');
-    }
-    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/api/rpc/${name}`)) {
-      await next();
-      return undefined;
     }
     const fn = await registry.find(name);
     if (!fn) {

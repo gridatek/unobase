@@ -59,7 +59,7 @@ backend:
 `npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
-- **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `mountUnobase` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
+- **Settings in code:** `mountUnobase(app, { settings: { 'backend.port': '8080' } })`, by key as in `unobase.yaml`, over the file's. A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ### Its types, checked
@@ -140,7 +140,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file, or commenting it out, closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function. `unobase migrate` warns about each one: open to visitors in the database, and no SQL file says `@public`. It can't see a comment written by dynamic SQL (`EXECUTE format('COMMENT ON …')`), and warns about that function too: if it's meant to be open, write a plain `COMMENT ON FUNCTION` instead.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
 - **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
-- **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
+- **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)).
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 
 #### Your routes: `publicRoutes`
@@ -150,7 +150,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```ts
 const unobase = await mountUnobase(app, {
   features: [auth(), rpc()],
-  publicRoutes: ['/api/rpc/hello', '/api/stripe-webhook', '/api/products/:id'],
+  publicRoutes: ['/api/stripe-webhook', '/api/products/:id'],
 });
 ```
 
@@ -159,7 +159,7 @@ const unobase = await mountUnobase(app, {
 - **Two routes for one address must both be listed:** with `/api/products/export` not in the list, it keeps needing a login, although `/api/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
 - **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
-- **Only your routes.** The framework's paths (`/api/auth`, `/api/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
+- **Only your routes.** The framework's paths (`/api/auth`, `/api/rpc`, `/api/storage`…) can't be listed; a SQL function says `@public` itself.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **Another Express app mounted in yours** (`app.use('/shop', otherApp)`), or a path written as a regular expression, hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens those it matches. Put visitors' routes on the app itself, or in an `express.Router`: write its whole path, `/shop/items/:id`.
 - **Your routes come after `mountUnobase(app, options)`**, or `await app.register(unobasePlugin, options)`, each with its `await`: one added before would be outside all this, so it stops the backend at startup, with its name.
@@ -180,10 +180,9 @@ COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@meth
 
 - **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed, and the backend's log names the function.
 - **Anything else on that line** (`@methods get`, no method, spaces before it) isn't the hint, nor is the hint written twice: the function answers `POST`, and the backend warns at startup.
-- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may. The answer of a function moved to code has the same headers, unless your route writes its own `Cache-Control`.
+- **Cache:** a `GET` answer, an error too, says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
 - **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method, `QUERY`'s too (OpenAPI 3.2, [openapi.md](../database/openapi.md)).
-- **Moved to code:** a route on the same method and path replaces the function for that method.
 
 ### A limit of its own: `@max-body-size-kb`
 
@@ -196,7 +195,7 @@ COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size
 - **A number of KB,** from 1 to 102400 (100 MB), larger or smaller than the setting.
 - **Anything else on that line** (`10mb`, spaces before it) isn't the hint, nor is the hint written twice: the function keeps the setting's limit, and the backend warns at startup. It warns too on a function that only answers `GET`, which has no body.
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
-- **A route of yours** has the same in `openapi.yaml`, functions moved to code included ([openapi.md](../database/openapi.md#arguments-checked)).
+- **A route of yours** has your framework's limit instead ([body limits](#request-handling)).
 
 ### Arguments and results
 
@@ -223,19 +222,19 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
-- **Your own routes:** each query of `db.transaction` has the same limit, functions moved to code included, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
+- **Your own routes:** each query of `db.transaction` has the same limit, with the same `504 timeout`. `SET LOCAL statement_timeout = '5min'` in the transaction gives its queries another one. When the caller leaves, the query of a `GET` or a `QUERY` is stopped; a `POST`, a `PUT`, a `PATCH` or a `DELETE` goes on to its end, as your code may have done a part of it elsewhere (a payment). `unobase.db.asSystem` has no limit.
 
 ### What is exposed
 
 The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
-A function can move to code at any time: a route on the same `/api/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
+`/api/rpc` is only for these functions. In TypeScript, write a [route of your own](#custom-endpoints), at another address: from the start, or later, to [rewrite a SQL function in Node](sql-to-node.md).
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub.send_email()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
 - **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions and your `publicRoutes` are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
 - **Exposed functions** are read from the catalog when the backend starts, which lists them in its log. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` or `db-reset` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
-- **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework, and for the JSON body of your own routes that `openapi.yaml` describes ([your framework's limit](#frameworks) applies after it). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
+- **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework. Your own routes have [your framework's limit](#request-handling). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)). In NestJS, your app's unknown paths keep Nest's 404.
 
@@ -276,7 +275,18 @@ app.get('/api/project-stats', async (c) => {
 - **One inside another is part of it,** so a service can call another one: what they change is kept or undone together. An error of the inner one, if you catch it, undoes only the inner one's changes. Inside a transaction, query with the `sql` it gives.
 - **`unobase.db.asSystem(work)`** is only for explicitly privileged work. Run it before or after a request's transaction: inside it, it is refused, as it would wait for a second connection while holding the first, and the backend would stop once every connection waits. Its queries have no time limit, unless you give one: `asSystem(work, { timeoutSeconds: 30, signal: c.req.raw.signal })` also stops them when the caller leaves.
 - `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
-- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/api/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
+- **Check what a route receives:** nothing does it for you, and a TypeScript type checks nothing when the code runs. Use what you know: [zod](https://zod.dev) in Hono or Express, a JSON schema on the route in Fastify, a `ValidationPipe` in NestJS. An `ApiError` gives the client the same `{"error", "message"}` as the framework's routes:
+
+  ```ts
+  const Note = z.object({ text: z.string().min(1) });
+
+  app.post('/api/notes', async (c) => {
+    const note = Note.safeParse(await c.req.json());
+    if (!note.success) throw ApiError.badRequest('invalid_input', z.prettifyError(note.error));
+    // note.data.text
+  });
+  ```
+- **Its type in the frontend:** `client.get<ProjectStats>('/api/project-stats')` ([client.md](client.md#your-own-routes)).
 
 ### Typed queries: `types`
 
@@ -388,7 +398,7 @@ await unobase.start();
 const server = app.listen(unobase.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers itself (`/api/health`) never runs: a warning names it. Add the lines of [Stopping](#stopping) after both examples.
+Call `unobase.start()` after registering routes so Unobase can check them and `publicRoutes`, those of an `express.Router` included. Until then every request gets a 503, and the log says why. A route on an address the framework answers (`/api/rpc/hello`, `/api/health`) would never run: it stops the startup, with its name. Add the lines of [Stopping](#stopping) after both examples.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 
@@ -453,7 +463,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers, but for one of a path of yours (`app.use('/webhook', express.raw(…))`); in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
-- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
+- **One route with a larger body:** raise your framework's limit for it. In Hono, there is none unless you add one. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **CORS:** the origins of `cors-origins` are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
@@ -538,7 +548,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
-- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.3.0` (core), `better-auth >=1.7.32` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml`, `ajv` and `ajv-formats` (openapi), the framework (the adapters). It is installed once, at the backend's version.
+- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.3.0` (core), `better-auth >=1.7.32` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` and `ajv` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
 - **Between the @unobase packages:** `^` their version. Upgrade them together ([upgrading](#upgrading)).
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.

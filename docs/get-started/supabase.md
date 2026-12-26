@@ -46,7 +46,7 @@ You can work this way with Supabase too: its tables in a schema the API doesn't 
 ## Your own code
 
 - **Supabase:** Edge Functions, on Deno. They accept npm packages and Node's built-in modules, though Deno's Node compatibility isn't complete.
-- **Unobase:** your backend is a normal Node process. A SQL function can [move to TypeScript](sql-to-node.md) behind the same address, without a change in the frontend.
+- **Unobase:** your backend is a normal Node process. Write your routes in it from the start, or [rewrite a SQL function in Node](sql-to-node.md) when it grows.
 
 Both use Docker on your machine for local development; Supabase has an experimental way without it.
 

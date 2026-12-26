@@ -42,7 +42,7 @@
           ]
         },
         "max-body-size-kb": {
-          "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. Required.",
+          "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 102400 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -1291,12 +1291,7 @@
         "out": {
           "description": "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
           "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }]
-        },
-        "endpoints": {
-          "type": "string",
-          "description": "The type of your backend's endpoints, e.g. ShopEndpoints (with spec)."
-        },
-        "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." }
+        }
       }
     },
     "environments": {
@@ -1343,7 +1338,7 @@
                   ]
                 },
                 "max-body-size-kb": {
-                  "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. Required.",
+                  "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 102400 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -2712,7 +2707,7 @@
                 ]
               },
               "max-body-size-kb": {
-                "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. Required.",
+                "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 102400 },
                   { "type": "string", "pattern": "^[0-9]+$" },

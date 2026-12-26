@@ -4,7 +4,7 @@ For using Unobase, start with the [README](../../README.md). This page is the re
 
 Unobase is the PostgreSQL-first backend framework for Node.js. This repository contains the shared packages and example applications. Each example has its own Node.js backend and PostgreSQL database.
 
-> Status: 0.x, published on npm (`@unobase/*`), tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), roles, OpenAPI with typed client calls, the admin.
+> Status: 0.x, published on npm (`@unobase/*`), tested end to end in CI: authentication, SQL functions as an API, migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), roles, OpenAPI with typed client calls, the admin.
 
 ## What's in the repository
 
@@ -28,8 +28,8 @@ projects/demo/                   Example project built with Unobase (a folder; e
   │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)
-  ├── backend/                   The backend app (Hono), with @unobase/core and the features, its own OpenAPI spec
-  │                              (openapi.yaml: its custom endpoints) and config.yaml (written by backend-config)
+  ├── backend/                   The backend app (Hono), with @unobase/core and the features, and its
+  │                              config.yaml (written by backend-config)
   ├── frontend/                  Angular app
   └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/contributing/limits.md)
