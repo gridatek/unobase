@@ -7,7 +7,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /**
  * The middleware, first in the app: the framework's routes (`/api/auth`, `/api/rpc`, `/api/storage`…) answer here; for the
- * project's routes `ub` knows who is calling (`ub.requireUser()`), and the CORS headers go on the response.
+ * project's routes `ub` knows who is calling (`ub.getCurrentUserOrThrow()`), and the CORS headers go on the response.
  */
 function middleware(backend: Unobase): MiddlewareHandler {
   return async (c, next) => {
@@ -102,7 +102,7 @@ export async function mountUnobase<E extends Env, S extends Schema, P extends st
 export function roleGuard(role: string): MiddlewareHandler {
   return async (c, next) => {
     try {
-      core.requireRole(core.requestState('roleGuard()'), role);
+      core.hasRoleOrThrow(core.requestState('roleGuard()'), role);
     } catch (error) {
       if (!(error instanceof core.ApiError)) throw error;
       return c.json({ error: error.code, message: error.message }, error.status as ContentfulStatusCode);

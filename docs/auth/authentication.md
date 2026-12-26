@@ -257,16 +257,16 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 
   On your machine: `npx unobase compose exec postgres psql`, in the Unobase folder ([your first admin](../get-started/first-table.md#in-the-database)).
 
-- **A function for one role** starts with `ub.require_role`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
+- **A function for one role** starts with `ub.has_role_or_throw`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
 
   ```sql
-  PERFORM ub.require_role('admin');  -- LANGUAGE plpgsql
-  SELECT ub.require_role('admin');   -- LANGUAGE sql
+  PERFORM ub.has_role_or_throw('admin');  -- LANGUAGE plpgsql
+  SELECT ub.has_role_or_throw('admin');   -- LANGUAGE sql
   ```
 
   **Always a statement of its own**, never inside a `WITH`: PostgreSQL doesn't run a `WITH` that nothing reads, and the function would be open to every logged-in user.
 
-  It is checked whoever calls the function: `/api/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too. In a `@public` function, a visitor gets the 403 as well (`requireRole` in code answers them 401).
+  It is checked whoever calls the function: `/api/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too. In a `@public` function, a visitor gets the 403 as well (`ub.hasRoleOrThrow` in Node answers them 401).
 
 - **A condition or a policy** uses `ub.has_role` (`ub.roles()` gives the list):
 
@@ -274,7 +274,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   CREATE POLICY moderators_see_all ON public.posts FOR SELECT USING (ub.has_role('moderator'));
   ```
 
-- **Checked in code** for custom endpoints: `ub.requireRole('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role. `ub.hasRole('admin')` only answers, for a condition.
+- **Checked in code** for custom endpoints: `ub.hasRoleOrThrow('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role. `ub.hasRole('admin')` only answers yes or no, for a condition.
 - **Shown to the frontend:** `roles`, a list, in the session's user (`getSession()`), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the same, or the access token's with `auth.external.roles-claim`: the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. A project route passes them to SQL with `ub.db.transaction(work)`.

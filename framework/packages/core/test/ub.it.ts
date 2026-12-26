@@ -37,7 +37,7 @@ before(async () => {
                 {
                   matcher: (context) => context.path === '/update-user',
                   handler: createAuthMiddleware(async () => {
-                    await ub.sendEmail(ub.requireUser().email, 'Changed', 'Your name has changed');
+                    await ub.sendEmail(ub.getCurrentUserOrThrow().email, 'Changed', 'Your name has changed');
                   }),
                 },
               ],
@@ -50,7 +50,7 @@ before(async () => {
         handlers: {
           relay: async (job, ub) => {
             const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id, current_setting('role') AS role`);
-            relayed.push({ user: job.userId, ...row, asked: message(() => ub.requireUser()) });
+            relayed.push({ user: job.userId, ...row, asked: message(() => ub.getCurrentUserOrThrow()) });
             await ub.enqueueJob('relayed', { from: job.id });
           },
         },
@@ -67,7 +67,7 @@ before(async () => {
         await wait(Math.random() * 30);
         const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`);
         return c.json({
-          id: ub.isAuthenticated() ? ub.user.id : null,
+          id: ub.getCurrentUser()?.id ?? null,
           sql: row!.id,
           anonymous: ub.isAnonymous(),
           admin: ub.hasRole('admin'),
@@ -238,15 +238,15 @@ test('in a job handler: as who the job runs as', async () => {
     const [seen] = relayed as [{ asked: string }];
     const { asked, ...rest } = seen;
     assert.deepEqual(rest, expected);
-    assert.match(asked, /ub\.requireUser\(\) .*job\.userId/);
+    assert.match(asked, /ub\.getCurrentUserOrThrow\(\) .*job\.userId/);
     assert.deepEqual((await relayedJobs()).map((job) => job.user_id), [expected.user]);
     await db.owner`DELETE FROM ub.jobs`;
   }
 });
 
 test('outside a request and a job: nobody is calling, and it says so', async () => {
-  for (const ask of [() => ub.user, () => ub.requireUser(), () => ub.requireRole('admin'), () => ub.hasRole('admin'), () => ub.isAuthenticated(), () => ub.isAnonymous(), () => ub.twoFactor()]) {
-    assert.match(message(ask), /^Unobase: ub\.\w+(\(\))? .*nobody is calling/);
+  for (const ask of [() => ub.getCurrentUser(), () => ub.getCurrentUserOrThrow(), () => ub.hasRoleOrThrow('admin'), () => ub.hasRole('admin'), () => ub.isAuthenticated(), () => ub.isAnonymous(), () => ub.twoFactor()]) {
+    assert.match(message(ask), /^Unobase: ub\.\w+\(\) .*nobody is calling/);
   }
   await assert.rejects(ub.db.transaction(async () => 1), /ub\.db\.transaction\(\) .*nobody is calling.*ub\.db\.asSystem/);
   await assert.rejects(ub.sendEmail('eve@example.com', 'Hi', 'Hello'), /nobody is calling.*ub\.db\.asSystem/);
@@ -283,6 +283,6 @@ export async function types(ub: Unobase): Promise<void> {
   // @ts-expect-error A payload is an object.
   await ub.publish('news', 'told', 'text');
   // @ts-expect-error Maybe a visitor.
-  void ub.user.id;
-  if (ub.isAuthenticated()) void ub.user.id;
+  void ub.getCurrentUser().id;
+  void ub.getCurrentUserOrThrow().id;
 }

@@ -19,7 +19,7 @@ export async function mountUnobase(app: Express, options: UnobaseOptions = {}): 
 
 export function roleGuard(role: string): RequestHandler {
   return (_req, _res, next) => {
-    core.requireRole(core.requestState('roleGuard()'), role);
+    core.hasRoleOrThrow(core.requestState('roleGuard()'), role);
     next();
   };
 }

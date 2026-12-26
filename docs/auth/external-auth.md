@@ -74,7 +74,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 In both:
 
-- `client.external.user()` shows the roles; `ub.requireRole('admin')` checks them.
+- `client.external.user()` shows the roles; `ub.hasRoleOrThrow('admin')` checks them.
 - Bans are not used ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
 - `ub.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 

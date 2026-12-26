@@ -21,7 +21,10 @@ before(async () => {
     env: db.env(),
     configure: (app, ub) => {
       // A project route for one role.
-      app.get('/custom/moderation', (c) => c.json({ moderator: ub.requireRole('moderator').email }));
+      app.get('/custom/moderation', (c) => {
+        ub.hasRoleOrThrow('moderator');
+        return c.json({ moderator: ub.getCurrentUserOrThrow().email });
+      });
     },
   });
 });
@@ -104,10 +107,10 @@ describe('roles', () => {
     assert.deepEqual(await server.db.asSystem(who), { authenticated: false, anonymous: false });
   });
 
-  test('ub.require_role(): nothing with the role; without it, the error of requireRole', async () => {
+  test('ub.has_role_or_throw(): nothing with the role; without it, the error of hasRoleOrThrow', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
-    const need = (role: string | null) => (sql: TransactionSql) => sql`SELECT ub.require_role(${role})`;
+    const need = (role: string | null) => (sql: TransactionSql) => sql`SELECT ub.has_role_or_throw(${role})`;
     await server.db.asUser(user.id, need('moderator'));
     const refused = { code: '42501', message: 'This needs the admin role' };
     await assert.rejects(server.db.asUser(user.id, need('admin')), refused);
@@ -117,11 +120,11 @@ describe('roles', () => {
     await assert.rejects(server.db.asUser(user.id, need(null)), { code: '42501' });
   });
 
-  test('ub.require_role() in a LANGUAGE sql function: a statement of its own (docs/auth/authentication.md, "Roles")', async () => {
+  test('ub.has_role_or_throw() in a LANGUAGE sql function: a statement of its own (docs/auth/authentication.md, "Roles")', async () => {
     const user = await signup();
     await db.owner.unsafe(`
       CREATE FUNCTION fn.moderators_only() RETURNS SETOF text LANGUAGE sql STABLE AS $$
-          SELECT ub.require_role('moderator');
+          SELECT ub.has_role_or_throw('moderator');
           SELECT 'secret';
       $$`);
     try {
@@ -171,7 +174,7 @@ describe('roles', () => {
     await assert.rejects(db.owner`SELECT ub.revoke_role(${randomUUID()}, 'editor')`, { code: 'P0002' });
   });
 
-  test('requireRole in a project route: 401, 403, then allowed', async () => {
+  test('hasRoleOrThrow in a project route: 401, 403, then allowed', async () => {
     assert.equal((await call('GET', '/custom/moderation')).status, 401);
     const user = await signup();
     const refused = await call('GET', '/custom/moderation', user.token);

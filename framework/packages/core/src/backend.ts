@@ -10,7 +10,7 @@ import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { connectionMessage, watchConnections } from './log.ts';
-import { type Caller, caller, sqlOptions } from './context.ts';
+import { type CurrentUserFunctions, currentUserFunctions, sqlOptions } from './context.ts';
 import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
@@ -26,7 +26,7 @@ import { hasBearer, readToken } from './tokens.ts';
  * features share. Each package adds optional fields such as `jobs`, `storage` and `functions`.
  * A field is present when the corresponding feature is installed.
  */
-export interface FeatureContext extends Caller, SqlFunctions {
+export interface FeatureContext extends CurrentUserFunctions, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
   /** The names of the backend's features: what one serves may depend on another being there. */
@@ -249,7 +249,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
 
   const healthPool = createHealthPool(config.db);
   const unwatch = watchConnections(config);
-  const backend: FeatureContext = Object.assign(caller(db.sql), sqlFunctions(db), {
+  const backend: FeatureContext = {
+    ...currentUserFunctions(db.sql),
+    ...sqlFunctions(db),
     config,
     db,
     features: new Set(features.map((feature) => feature.name)),
@@ -257,7 +259,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
     log,
-  });
+  };
   const started: Feature[] = [];
   let starting: Promise<void> | undefined;
   let stopping: Promise<void> | undefined;

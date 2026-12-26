@@ -1,5 +1,5 @@
 import { ApiError, type AsUserOptions, type Db, type UnobaseConfig } from '@unobase/core';
-import { logError, readToken, requireUser, type Router, sessionKey, type Sessions, sqlOptions, streamSSE } from '@unobase/core/internal';
+import { logError, readToken, getCurrentUserOrThrow, type Router, sessionKey, type Sessions, sqlOptions, streamSSE } from '@unobase/core/internal';
 
 import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
 import { MAX_BEHIND, type RealtimeEvent, type RealtimeHub, type Subscriber } from './hub.ts';
@@ -27,7 +27,7 @@ export function realtimeRoutes(
   const checkMs = timing.checkMs ?? CHECK_MS;
 
   app.get('/api/realtime/events', async (c) => {
-    const user = requireUser(c);
+    const user = getCurrentUserOrThrow(c);
     // Checked again while the stream is open: a session, not an API key.
     const token = readToken(c, config);
     if (!token) throw ApiError.unauthorized();

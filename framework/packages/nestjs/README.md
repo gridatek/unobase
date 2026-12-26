@@ -61,7 +61,7 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 - Register `forRoot` once. The module installs middleware before body parsing and uses Nest's startup and shutdown hooks. In tests, await `app.close()`.
 - `@Roles('admin')` includes its guard. All listed roles are required. `@CurrentUser()` requires a session.
 - An `ApiError` and a PostgreSQL error answer as in `/api/rpc`, `{error, message}` (a constraint: 409 `conflict`). Your own exception filters get them as Nest's `HttpException`, with the same status and answer. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs.
-- Inject `Unobase`, a singleton, in any controller or service: `ub.requireUser()`, `ub.sendEmail(…)`, and `ub.db.transaction()`, which runs as whoever is calling, carrying external roles and two-factor status. A service that calls another one inside its transaction shares it: both are kept or undone together. A route needs a login unless `publicRoutes` lists it.
+- Inject `Unobase`, a singleton, in any controller or service: `ub.getCurrentUserOrThrow()`, `ub.sendEmail(…)`, and `ub.db.transaction()`, which runs as whoever is calling, carrying external roles and two-factor status. A service that calls another one inside its transaction shares it: both are kept or undone together. A route needs a login unless `publicRoutes` lists it.
 - For application-level work, `ub.db.asSystem()`: check the caller's role first.
 - Unobase endpoints run in middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
 

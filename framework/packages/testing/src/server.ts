@@ -78,8 +78,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
     await configure?.(app, runtime);
     const http = await listenHttp(createServer(getRequestListener(app.fetch)), runtime);
-    // Over the runtime, not a copy: `user` is read when asked.
-    return Object.assign(Object.create(runtime), http) as RunningServer;
+    return { ...runtime, ...http } as RunningServer;
   } catch (error) {
     await runtime.close();
     throw error;

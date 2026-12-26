@@ -95,7 +95,7 @@ before(async () => {
       app.post('/custom/broken', () => {
         throw new Error('connection lost');
       });
-      app.post('/custom/open', async (c) => c.json({ user: ub.user?.id ?? null, body: await c.req.json() }));
+      app.post('/custom/open', async (c) => c.json({ user: ub.getCurrentUser()?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
         const [row] = await ub.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);

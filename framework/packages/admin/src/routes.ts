@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 
 import { ApiError, type Db, type TransactionSql } from '@unobase/core';
-import { type Context, requireRole, type Router } from '@unobase/core/internal';
+import { type Context, hasRoleOrThrow, type Router } from '@unobase/core/internal';
 
 /** The role the admin API needs (docs/features/admin.md). */
 const ADMIN_ROLE = 'admin';
@@ -37,7 +37,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
   const change = <T>(work: (sql: TransactionSql) => Promise<T>) => db.asSystem(work, { timeoutSeconds });
 
   app.use('/api/admin/*', async (c, next) => {
-    requireRole(c.state, ADMIN_ROLE);
+    hasRoleOrThrow(c.state, ADMIN_ROLE);
     await next();
   });
 

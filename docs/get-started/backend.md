@@ -30,7 +30,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    const ub = await mountUnobase(app, { features: [auth(), rpc()] });
    app.onError(unobaseErrorHandler(ub));
    app.notFound(unobaseNotFoundHandler());
-   app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
+   app.get('/api/hello', (c) => c.json({ hello: ub.getCurrentUserOrThrow().email }));
 
    await ub.start();
    const { port } = ub.config;
@@ -139,7 +139,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file, or commenting it out, closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function. `unobase migrate` warns about each one: open to visitors in the database, and no SQL file says `@public`. It can't see a comment written by dynamic SQL (`EXECUTE format('COMMENT ON …')`), and warns about that function too: if it's meant to be open, write a plain `COMMENT ON FUNCTION` instead.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
-- **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
+- **Roles** are the function's to check, with `PERFORM ub.has_role_or_throw('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
 - **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)).
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 
@@ -155,10 +155,10 @@ const ub = await mountUnobase(app, {
 ```
 
 - **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
-- **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
+- **Every method of the path is open.** To open only one, give the other its own path, or start it with `getCurrentUserOrThrow`.
 - **Two routes for one address must both be listed:** with `/api/products/export` not in the list, it keeps needing a login, although `/api/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
 - **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
-- **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
+- **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `getCurrentUserOrThrow`, or write `app.get`, `app.post`…
 - **Only your routes.** The framework's paths (`/api/auth`, `/api/rpc`, `/api/storage`…) can't be listed; a SQL function says `@public` itself.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **Another Express app mounted in yours** (`app.use('/shop', otherApp)`), or a path written as a regular expression, hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens those it matches. Put visitors' routes on the app itself, or in an `express.Router`: write its whole path, `/shop/items/:id`.
@@ -246,7 +246,7 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/api/rp
 |---|---|---|
 | `RAISE EXCEPTION 'The title is too short'` | `P0001` | 400 `function_error` |
 | `RAISE EXCEPTION 'No ticket %', id USING ERRCODE = 'P0002'`, or `SELECT … INTO STRICT` without a row | `P0002` | 404 `not_found` |
-| `PERFORM ub.require_role('admin')` without the [role](../auth/authentication.md#roles), `RAISE EXCEPTION … USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
+| `PERFORM ub.has_role_or_throw('admin')` without the [role](../auth/authentication.md#roles), `RAISE EXCEPTION … USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
 | A unique constraint: the value is already there | `23505` | 409 `conflict` |
 | An exclusion constraint: the value overlaps another (two bookings of the same slot) | `23P01` | 409 `conflict` |
 | Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid), but not a division by zero | `23…`, `22…` | 400 `invalid_input` |
@@ -274,7 +274,7 @@ app.get('/api/project-stats', async (c) => {
 - **`ub.db.transaction(work)`** runs `work` in one transaction, as whoever is calling: SQL receives the user's ID, two-factor status and external roles. In a route of [`publicRoutes`](#your-routes-publicroutes), a visitor's `ub.user_id()` is `NULL`, as in a `@public` function.
 - **One inside another is part of it,** so a service can call another one: what they change is kept or undone together. An error of the inner one, if you catch it, undoes only the inner one's changes. Inside a transaction, query with the `sql` it gives.
 - **`ub.db.asSystem(work)`** is only for explicitly privileged work. Run it before or after a request's transaction: inside it, it is refused, as it would wait for a second connection while holding the first, and the backend would stop once every connection waits. Its queries have no time limit, unless you give one: `asSystem(work, { timeoutSeconds: 30, signal: c.req.raw.signal })` also stops them when the caller leaves.
-- `ub.requireUser()` requires a login (401). `ub.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). It is the same `ub` in every framework ([below](#ub-in-node)).
+- **`OrThrow` stops the request.** `ub.getCurrentUserOrThrow()` gives the logged-in user, or a 401. `ub.hasRoleOrThrow('admin')` lets only this [role](../auth/authentication.md#roles) through, or a 401 or 403. Without it, they only answer: `ub.getCurrentUser()` is null for a visitor, `ub.hasRole('admin')` is true or false. It is the same `ub` in every framework ([below](#ub-in-node)).
 - **Check what a route receives:** nothing does it for you, and a TypeScript type checks nothing when the code runs. Use what you know: [zod](https://zod.dev) in Hono or Express, a JSON schema on the route in Fastify, a `ValidationPipe` in NestJS. An `ApiError` gives the client the same `{"error", "message"}` as the framework's routes:
 
   ```ts
@@ -294,9 +294,9 @@ app.get('/api/project-stats', async (c) => {
 
 | In SQL | In Node |
 |---|---|
-| `ub.user_id()` | `ub.user`, null for a visitor; `ub.requireUser()` |
+| `ub.user_id()` | `ub.getCurrentUser()`, null for a visitor; `ub.getCurrentUserOrThrow()`, or a 401 |
 | `ub.is_authenticated()`, `ub.is_anonymous()` | `ub.isAuthenticated()`, `ub.isAnonymous()` |
-| `ub.has_role('admin')`, `ub.require_role('admin')` | `ub.hasRole('admin')`, `ub.requireRole('admin')` |
+| `ub.has_role('admin')`, `ub.has_role_or_throw('admin')` | `ub.hasRole('admin')`, `ub.hasRoleOrThrow('admin')` |
 | `ub.two_factor()` | `ub.twoFactor()` |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
@@ -306,7 +306,7 @@ app.get('/api/project-stats', async (c) => {
 
 ```ts
 app.post('/api/orders', async (c) => {
-  const user = ub.requireUser();
+  const user = ub.getCurrentUserOrThrow();
   await ub.db.transaction(async (sql) => {
     await sql`INSERT INTO public.orders (user_id) VALUES (${user.id})`;
     await ub.sendEmailToUser(user.id, 'Your order', 'Thank you!');
@@ -318,9 +318,9 @@ app.post('/api/orders', async (c) => {
 - **It knows who is calling,** in a route and in everything the route calls and awaits: a service in another file takes `ub: Unobase` (the type is in `@unobase/core`), not the request. In a [job](../features/jobs.md#handlers), it runs as who the job runs as.
 - **Inside a transaction, a function is part of it:** the email leaves with the order, or not at all. On its own, it is its own transaction.
 - **A wrong argument** is PostgreSQL's error, with its message: a 400 in a route. TypeScript checks the types before.
-- **Schedules and roles are the application's:** those four functions run as it, whoever is calling. In a route, check first: `ub.requireRole('admin')`.
+- **Schedules and roles are the application's:** those four functions run as it, whoever is calling. In a route, check first: `ub.hasRoleOrThrow('admin')`.
 - **Outside a request and a job** (a script, the startup), nobody is calling, and `ub` says so instead of guessing. Say that the application does it: `await ub.db.asSystem(() => ub.sendEmail(…))`.
-- **A callback that a library keeps for later** (an event of a connection your requests share) isn't in your request either: read `ub.user` before.
+- **A callback that a library keeps for later** (an event of a connection your requests share) isn't in your request either: read `ub.getCurrentUser()` before.
 
 ### Typed queries: `types`
 
@@ -368,7 +368,7 @@ const ub = await mountUnobase(app, {
 });
 app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.getCurrentUserOrThrow().email }));
 
 await ub.start();
 const server = serve({ fetch: app.fetch, port: ub.config.port }); // then the lines of "Stopping"

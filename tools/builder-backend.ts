@@ -29,7 +29,7 @@ const ub = await mountUnobase(app, {
 });
 app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.getCurrentUserOrThrow().email }));
 const server = createServer(getRequestListener(app.fetch));
 await ub.start(server);
 server.listen(ub.config.port, () => {

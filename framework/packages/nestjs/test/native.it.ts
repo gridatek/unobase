@@ -84,7 +84,7 @@ async function startHono(options: UnobaseOptions) {
   const orders = new Hono();
   orders.get('/me', async (c) => c.json(await identity(ub.db)));
   orders.get('/slow', async (c) => c.json(await twoTransactions(ub.db)));
-  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(ub.requireUser().id));
+  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(ub.getCurrentUserOrThrow().id));
   app.route('/orders', orders);
   app.post('/api/echo', async (c) => c.json(await c.req.json()));
   return listen(createServer(getRequestListener(app.fetch)), ub);
@@ -97,7 +97,7 @@ async function startExpress(options: UnobaseOptions) {
   const orders = express.Router();
   orders.get('/me', async (_req, res) => res.json(await identity(ub.db)));
   orders.get('/slow', async (_req, res) => res.json(await twoTransactions(ub.db)));
-  orders.get('/admin', connect.roleGuard('admin'), (_req, res) => res.json(ub.requireUser().id));
+  orders.get('/admin', connect.roleGuard('admin'), (_req, res) => res.json(ub.getCurrentUserOrThrow().id));
   app.use('/orders', orders);
   app.post('/api/echo', (req, res) => res.json(req.body));
   app.use(((error, _req, res, _next) =>
@@ -113,7 +113,7 @@ async function startFastify(options: UnobaseOptions) {
     async (orders) => {
       orders.get('/me', () => identity(ub.db));
       orders.get('/slow', () => twoTransactions(ub.db));
-      orders.get('/admin', { preHandler: roleGuard('admin') }, async () => ub.requireUser().id);
+      orders.get('/admin', { preHandler: roleGuard('admin') }, async () => ub.getCurrentUserOrThrow().id);
     },
     { prefix: '/orders' },
   );

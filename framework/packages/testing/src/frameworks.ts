@@ -3,7 +3,7 @@
  * adapter, and the project's routes, in the framework's own app, get who is calling, the CORS headers, their bodies and
  * the framework's errors. Each adapter's test gives its app with the same project routes:
  *
- * - `GET /custom/me`: `{ email }` of `requireUser`;
+ * - `GET /custom/me`: `{ email }` of `getCurrentUserOrThrow`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
  * - `POST /custom/import`: `{ length }` of the body's `text`, the framework's own limit raised to 200 KB;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
@@ -62,7 +62,7 @@ export function readStream(body: Readable, ub: Unobase): Promise<{ email: string
     body.on('data', (chunk: Uint8Array) => (bytes += chunk.length));
     body.on('end', () => {
       try {
-        resolve({ email: ub.requireUser().email, bytes });
+        resolve({ email: ub.getCurrentUserOrThrow().email, bytes });
       } catch (error) {
         reject(error as Error);
       }

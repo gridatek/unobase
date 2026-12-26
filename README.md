@@ -78,7 +78,7 @@ const app = new Hono();
 const ub = await mountUnobase(app, { features: [auth(), rpc()] });
 app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.getCurrentUserOrThrow().email }));
 
 await ub.start();
 const { port } = ub.config;

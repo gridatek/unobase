@@ -26,7 +26,7 @@ before(async () => {
     features: [rpc()],
     configure: (app, ub) => {
       app.get('/api/ping', (c) => c.json('pong'));
-      app.get('/api/me', (c) => c.json(ub.requireUser().email));
+      app.get('/api/me', (c) => c.json(ub.getCurrentUserOrThrow().email));
     },
   });
   withAuth = await start({
@@ -62,7 +62,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   const projects = await call(rpcOnly, '/api/rpc/list_my_projects', { method: 'POST' });
   assert.equal(projects.status, 200);
   assert.deepEqual(await projects.json(), []);
-  // No access rule: a project route is reached anonymously, and requireUser still refuses.
+  // No access rule: a project route is reached anonymously, and getCurrentUserOrThrow still refuses.
   assert.equal(await (await call(rpcOnly, '/api/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/api/me')).status, 401);
   // No other feature: their paths don't exist.

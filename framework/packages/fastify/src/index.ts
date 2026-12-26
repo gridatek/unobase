@@ -6,7 +6,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** The backend, which knows who is calling in each request: `app.ub.requireUser()`. */
+    /** The backend, which knows who is calling in each request: `app.ub.getCurrentUserOrThrow()`. */
     ub: Unobase;
   }
 }
@@ -86,6 +86,6 @@ export function unobaseNotFoundHandler() {
 
 export function roleGuard(role: string) {
   return async () => {
-    core.requireRole(core.requestState('roleGuard()'), role);
+    core.hasRoleOrThrow(core.requestState('roleGuard()'), role);
   };
 }
