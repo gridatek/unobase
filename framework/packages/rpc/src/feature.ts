@@ -1,6 +1,7 @@
 import type { Feature } from '@unobase/core';
-import { NO_SESSIONS } from '@unobase/core/internal';
+import { NO_SESSIONS, type PoolDb } from '@unobase/core/internal';
 
+import { rpcFromNode } from './call.ts';
 import { FunctionRegistry } from './registry.ts';
 import { rpcRoutes } from './routes.ts';
 
@@ -15,7 +16,8 @@ declare module '@unobase/core' {
 
 /**
  * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /api/rpc/<name>` calls the SQL function
- * `fn.<name>` as the user, who must be logged in, except with `@public` in its comment.
+ * `fn.<name>` as the user, who must be logged in, except with `@public` in its comment. And `ub.rpc('<name>')`, the same
+ * from the backend's code, which decides who may call it.
  */
 export function rpc(): Feature {
   return {
@@ -25,6 +27,7 @@ export function rpc(): Feature {
     setup(backend) {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
+      backend.rpc = rpcFromNode(backend.functions, backend.db as PoolDb) as typeof backend.rpc;
     },
     routes({ app, config, db, functions, checkResult, sessions }) {
       // Without the auth feature nobody can log in: as for the access rule, each function decides.

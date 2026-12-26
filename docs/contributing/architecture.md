@@ -36,7 +36,7 @@ The rest of this document describes the backend with every feature, as the examp
 |---|---|---|
 | `@unobase/core` | `createUnobase()` with the features, `ApiError` and the types a backend uses; the framework's SQL. Its `internal` entry point, for the framework's packages only: settings, the database, the user of a request, CORS, and the small HTTP layer the features' routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
-| `@unobase/rpc` | `/api/rpc`: the exposed SQL functions | |
+| `@unobase/rpc` | `/api/rpc`: the exposed SQL functions; `ub.rpc`: the same, from the backend's code | |
 | `@unobase/storage` | `/api/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
 | `@unobase/realtime` | Channels: messages and who is there, over a WebSocket ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
@@ -92,7 +92,7 @@ What stays in the database whichever language the logic is in:
 
 > Step by step, with an example: [sql-to-node.md](../get-started/sql-to-node.md).
 
-- **`/api/rpc/<name>` is only for the SQL functions,** typed from the database. A route written there stops the backend at startup.
+- **`/api/rpc/<name>` is only for the SQL functions,** typed from the database. A route written there stops the backend at startup. The backend's own code calls them with `ub.rpc`.
 - **A route is the project's own:** its address, arguments, answer and types. Rewriting a function in Node is writing a new route, calling it in the frontend, then dropping the function. Nothing links the two.
 - **It needs a login, like a function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)). It runs its SQL as the caller (`db.transaction`).
 

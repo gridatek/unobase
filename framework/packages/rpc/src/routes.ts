@@ -1,7 +1,8 @@
 import { ApiError, type Db } from '@unobase/core';
 import { DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
 
-import { argumentProblem, isVoid, querySql, readingSql, RPC_METHODS, type RpcArg, type RpcFunction } from './function.ts';
+import { type Arguments, callFunction, type DatabaseError, jsonArguments } from './call.ts';
+import { isVoid, RPC_METHODS, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
 
 /**
@@ -57,29 +58,24 @@ export function rpcRoutes(
     // transaction does. A link on another site can't make the user's browser change data (the cookie is SameSite=Lax).
     const reading = method === 'GET' || method === 'QUERY';
     const maxBytes = fn.maxBodySizeKb === undefined ? undefined : fn.maxBodySizeKb * 1024;
-    const { json, given } =
-      method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : bodyArguments(await c.req.text(maxBytes));
-    const problem = argumentProblem(fn, given);
-    if (problem) {
-      throw ApiError.badRequest(problem.code, problem.message);
-    }
+    const args = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : jsonArguments(await c.req.text(maxBytes));
 
     const { signal } = c.req.raw;
-    const asCaller: AsCaller = (work) =>
-      db.asUser(
-        c.get('user')?.id ?? null,
-        async (sql) => {
-          if (reading) await sql`SET TRANSACTION READ ONLY`;
-          return work(async (text, params) => (await sql.unsafe(text, params).values()) as unknown as unknown[][]);
-        },
-        { ...sqlOptions(c), signal, timeoutSeconds, name: `fn.${name}` },
-      );
-    const names = new Set(Object.keys(given));
     let result: string | null;
     try {
-      // The body ($1) is in the SQL only when arguments are passed: PostgreSQL refuses a parameter it doesn't use.
-      const rows = await asCaller((query) => query(querySql(fn, names), names.size > 0 ? [json] : []));
-      result = isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
+      result = await callFunction(
+        (work) =>
+          db.asUser(
+            c.get('user')?.id ?? null,
+            async (sql) => {
+              if (reading) await sql`SET TRANSACTION READ ONLY`;
+              return work(sql);
+            },
+            { ...sqlOptions(c), signal, timeoutSeconds, name: `fn.${name}` },
+          ),
+        fn,
+        args,
+      );
     } catch (error) {
       // Nobody waits for the answer: PostgreSQL stopped the function, or it never started.
       if (signal.aborted) return c.body(null, 499);
@@ -102,14 +98,6 @@ export function rpcRoutes(
         );
         throw new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
       }
-      // Without a `where`, no function was running: the arguments, or the function's SQL as part of the call's.
-      if (!e.where && e.code === '54001') {
-        throw ApiError.badRequest('invalid_body', 'The request body is nested too deeply');
-      }
-      if (!e.where && /^2[23]/.test(e.code ?? '')) {
-        const arg = await unreadable(asCaller, fn.args.filter((arg) => names.has(arg.name)), json, e);
-        if (arg) e.message = `${arg.name}: ${e.message}`;
-      }
       throw e;
     }
     if (!isVoid(fn)) await checkResult?.(name, result ?? 'null');
@@ -119,48 +107,6 @@ export function rpcRoutes(
     }
     return c.body(result ?? 'null', 200, { 'Content-Type': 'application/json' });
   });
-}
-
-/** Runs queries as the caller, in a transaction, while the caller is there. */
-type AsCaller = <T>(work: (query: (text: string, params: string[]) => Promise<unknown[][]>) => Promise<T>) => Promise<T>;
-
-/** The argument whose value gives this error: PostgreSQL says what it can't read, not where it was. */
-async function unreadable(asCaller: AsCaller, args: readonly RpcArg[], json: string, error: Error): Promise<RpcArg | undefined> {
-  let read: RpcArg | undefined;
-  try {
-    await asCaller(async (query) => {
-      // The body itself first: its error is no argument's.
-      await query('SELECT CAST(CAST($1 AS text) AS jsonb) IS NULL', [json]);
-      for (read of args) await query(readingSql(read), [json]);
-    });
-  } catch (failure) {
-    if ((failure as Error).message === error.message) return read;
-  }
-  return undefined;
-}
-
-/** What a PostgreSQL error says of itself, as postgres.js gives it. */
-type DatabaseError = Error & { code?: string; routine?: string; where?: string };
-
-/** The arguments of a call: as they were sent, for PostgreSQL, and read, to check their names and JSON types. */
-interface Arguments {
-  json: string;
-  given: Record<string, unknown>;
-}
-
-/** The arguments of a JSON body: an empty one is none. */
-function bodyArguments(body: string): Arguments {
-  const json = body.trim() === '' ? '{}' : body;
-  let given: unknown;
-  try {
-    given = JSON.parse(json);
-  } catch {
-    throw ApiError.badRequest('invalid_input', 'invalid input syntax for type json');
-  }
-  if (typeof given !== 'object' || given === null || Array.isArray(given)) {
-    throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
-  }
-  return { json, given: given as Record<string, unknown> };
 }
 
 /** The arguments of GET, from the query string: a list from its repeated parameter. */

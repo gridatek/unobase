@@ -13,7 +13,7 @@
  *   `/custom/open/report-1` (a regular expression, likewise): `"private"`, not in `publicRoutes`;
  * - `GET /custom/open/pages` and every address that starts with it: `"private"`, not in `publicRoutes`;
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`;
- * - `GET /custom/taken`: calls `fn.taken()` in the caller's transaction, which raises a unique violation;
+ * - `GET /custom/taken`: `ub.rpc('taken')`, which raises a unique violation;
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
  * - `GET /custom/crash`: throws `new Error('secret detail')`;
  * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;

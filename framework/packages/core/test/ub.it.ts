@@ -285,6 +285,10 @@ export async function types(ub: Unobase): Promise<void> {
   // @ts-expect-error A payload is an object.
   await ub.broadcast('news', 'told', 'text');
   await ub.recheckChannel('news', 'id');
+  // Without the project's types: any function, its result unknown.
+  void ((await ub.rpc('any', { id: 1 })) satisfies unknown);
+  // @ts-expect-error Unknown.
+  (await ub.rpc('any')).toFixed();
   // @ts-expect-error Maybe a visitor.
   void ub.getCurrentUser().id;
   void ub.getCurrentUserOrThrow().id;

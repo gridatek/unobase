@@ -13,7 +13,7 @@ export { hasRoleOrThrow, getCurrentUserOrThrow, runAsCaller, sqlOptions } from '
 export { openCors } from './cors.ts';
 export { connectionProblem } from './connection.ts';
 export { DOCS, OWN_AUTHORITY } from './docs.ts';
-export { createDb, createDriverPool, type Sql, TYPE_OPTIONS } from './db.ts';
+export { createDb, createDriverPool, type PoolDb, type Sql, TYPE_OPTIONS } from './db.ts';
 export { ApiError, errorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { logError, unavailable, warnSeldom } from './log.ts';
 export { FRAMEWORK_PATHS } from './public-routes.ts';

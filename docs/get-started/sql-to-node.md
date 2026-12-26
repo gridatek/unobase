@@ -6,6 +6,8 @@ To go from one to the other, write a new route, call it in the frontend, then re
 
 **Rewrite one when** it calls another service, needs an npm package, or grows past what is pleasant to write, test and debug in SQL. A function that reads or writes a few rows is fine where it is.
 
+**Only something to do around it,** such as a call to another service? Keep the function, and call it from your route: `await ub.rpc('create_project', { project_name })` ([guide](backend.md#your-sql-functions-ubrpc)).
+
 **Prefer Node from the start?** Skip SQL functions: write routes like the one below.
 
 ## Before: the SQL function
@@ -118,7 +120,7 @@ Once nothing calls it anymore: a page opened before your deployment, or a mobile
 DROP FUNCTION IF EXISTS fn.create_project(text);
 ```
 
-Then run `unobase types`: `client.rpc` no longer knows the name, and your type check finds a call you forgot.
+Then run `unobase types`: `client.rpc` and `ub.rpc` no longer know the name, and your type check finds a call you forgot.
 
 ## What becomes what
 
