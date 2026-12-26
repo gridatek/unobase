@@ -83,6 +83,17 @@ realtime({
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
 
+### Guests
+
+A channel needs someone logged in. To let people play without an account, make them guests, with Better Auth's plugin ([how to](../auth/plugins.md#guests)):
+
+```ts
+await authClient.signIn.anonymous();
+client.channel('room:42').track({ name: 'Guest 12' });
+```
+
+A guest is a user: your rule, `onMessage`, `from` and the `user` channel work as for any other. When they sign up or log in, the app's channels are joined again as the new user, and the guest's own connection closes at once.
+
 ## Sending from the backend
 
 ```sql
@@ -335,5 +346,6 @@ The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, w
 | **SQL** | `framework/packages/realtime/test/realtime-sql.it.ts` |
 | **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, an app that stops reading, order with a slow transaction, rollback, retention |
 | **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, `onMessage`, someone removed, rules in SQL and in Node, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
+| **Guests** | `guests.it.ts`: a game's room, a rule that knows them, signing up, logging in, leaving, the job that deletes them |
 | **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |
 | **In the demo** | `projects/demo/e2e/tests/ui/demo.spec.ts`: the project list updates at once, two users in the lobby |

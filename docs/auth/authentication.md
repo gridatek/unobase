@@ -52,7 +52,7 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
    ```sql
    ub.user_id()            -- current user's id, or NULL if not logged in
    ub.is_authenticated()   -- a user is logged in
-   ub.is_anonymous()       -- a visitor's request: nobody is logged in
+   ub.is_anonymous()       -- a visitor's request: nobody is logged in (a guest is: plugins.md, "Guests")
    ```
 
    Outside a request (the backend's own work, a migration), there is no user and no visitor: both are false.
