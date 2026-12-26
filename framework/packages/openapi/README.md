@@ -11,11 +11,11 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [auth(), rpc(), openapi()],
 });
-await unobase.start();
-const server = serve({ fetch: app.fetch, port: unobase.config.port });
+await ub.start();
+const server = serve({ fetch: app.fetch, port: ub.config.port });
 ```
 
 Needs Node 26 or later. Documentation: [OpenAPI](https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md).

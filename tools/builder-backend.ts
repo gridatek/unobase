@@ -24,21 +24,21 @@ const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, 
 const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
 const app = new Hono();
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: names.map((name) => FEATURES[name]!()),
 });
-app.onError(unobaseErrorHandler(unobase));
+app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
 const server = createServer(getRequestListener(app.fetch));
-await unobase.start(server);
-server.listen(unobase.config.port, () => {
-  unobase.log('listening on port ' + unobase.config.port);
+await ub.start(server);
+server.listen(ub.config.port, () => {
+  ub.log('listening on port ' + ub.config.port);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     // The requests in progress are answered, then the database closes.
-    server.close(() => void unobase.close());
-    void unobase.stop();
+    server.close(() => void ub.close());
+    void ub.stop();
   });
 }

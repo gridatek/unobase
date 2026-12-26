@@ -26,12 +26,12 @@ before(async () => {
   server = await start({
     env: db.env(),
     features: [auth(), rpc()],
-    configure: (app, { db }) => {
+    configure: (app, ub) => {
       app.post('/api/projects', async (c) => {
         const given = NewProject.safeParse(await c.req.json());
         if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
 
-        const [project] = await c.var.unobase.db.transaction(
+        const [project] = await ub.db.transaction(
           (sql) => sql<Tables<'projects'>[]>`
             INSERT INTO public.projects (owner_id, name)
             VALUES (ub.user_id(), ${given.data.name})
@@ -41,19 +41,21 @@ before(async () => {
       });
       // With its events, jobs and emails, in the same transaction.
       app.post('/api/announcements', async (c) => {
+        const user = ub.requireUser();
         const { fail } = await c.req.json<{ fail: boolean }>();
-        await c.var.unobase.db.transaction(async (sql) => {
-          await sql`SELECT ub.enqueue_job('from_code', ${sql.json({ id: 1 })})`;
-          await sql`SELECT ub.notify_user(ub.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
-          await sql`SELECT ub.send_email_to_user(ub.user_id(), 'From code', 'Hello')`;
+        await ub.db.transaction(async (sql) => {
+          await sql`UPDATE public.projects SET name = 'Announced' WHERE owner_id = ${user.id}`;
+          await ub.enqueueJob('from_code', { id: 1 });
+          await ub.notifyUser(user.id, 'from_code', { id: 1 });
+          await ub.sendEmail(user.email, 'From code', 'Hello');
           if (fail) throw new ApiError(409, 'sold_out', 'Nothing left');
         });
         return c.json(true);
       });
       // Every user's rows, for an admin: SECURITY DEFINER in SQL.
       app.get('/api/project-count', async (c) => {
-        c.var.unobase.requireRole('admin');
-        const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
+        ub.requireRole('admin');
+        const [row] = await ub.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
         return c.json(row!.projects);
       });
     },

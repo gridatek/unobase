@@ -1,0 +1,77 @@
+import type postgres from 'postgres';
+
+import type { PoolDb, TransactionSql } from './db.ts';
+
+/**
+ * The functions of SQL's `ub`, by the same names: `ub.send_email()` is `ub.sendEmail()`. PostgreSQL checks the arguments,
+ * and a wrong one is an error with its message (a 400 in a route).
+ *
+ * Inside a transaction (`ub.db.transaction`, `ub.db.asSystem`), they are part of it: kept with the change, or not at all.
+ * On their own, they run as the request's caller, or as who the job runs as.
+ */
+export interface SqlFunctions {
+  /** Sends an email once the change is saved. The job's id. (docs/features/email.md) */
+  sendEmail(recipient: string, subject: string, body: string, html?: string): Promise<number>;
+  /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
+  sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
+  /** Adds a background job, which runs once the change is saved. Its id. (docs/features/jobs.md) */
+  enqueueJob(kind: string, payload?: object, options?: JobOptions): Promise<number>;
+  /** Sends an event to a channel's subscribers, once the change is saved. (docs/features/realtime.md) */
+  publish(channel: string, event: string, payload?: object): Promise<void>;
+  /** Sends an event to a user's own channel. */
+  notifyUser(userId: string, event: string, payload?: object): Promise<void>;
+
+  /** Adds a job at each time of `cron` (UTC), as the application. The next one. (docs/features/jobs.md) */
+  scheduleJob(name: string, cron: string, kind: string, payload?: object): Promise<string>;
+  /** Removes a schedule, as the application. False: there was none. */
+  unscheduleJob(name: string): Promise<boolean>;
+  /** Gives a user a role, as the application, whoever is calling: check them first. (docs/auth/authentication.md) */
+  grantRole(userId: string, role: string): Promise<void>;
+  /** Takes a role from a user, as the application, whoever is calling: check them first. */
+  revokeRole(userId: string, role: string): Promise<void>;
+}
+
+/** The last arguments of `ub.enqueue_job()`, which SQL gives by name too. */
+export interface JobOptions {
+  /** Not before this time. Default: now. */
+  runAt?: Date | string;
+  /** One job waits per key: another isn't added, and the waiting one's id is returned. */
+  uniqueKey?: string;
+  /** From 1 to 100. Default: 5. */
+  maxAttempts?: number;
+}
+
+type Query = (sql: TransactionSql) => Promise<{ value?: unknown }[]>;
+
+export function sqlFunctions(db: PoolDb): SqlFunctions {
+  const asCaller = async <T>(name: string, query: Query) => (await db.joined(`ub.${name}()`, query))[0]!.value as T;
+  const asSystem = async <T>(query: Query) => (await db.asSystem(query))[0]!.value as T;
+  // A missing argument is null: PostgreSQL says which one it wants. postgres.js would refuse `undefined` without a name.
+  const given = <T>(value: T | undefined): T | null => value ?? null;
+  const json = (sql: TransactionSql, payload: object) => sql.json(payload as postgres.JSONValue);
+
+  return {
+    sendEmail: (recipient, subject, body, html) =>
+      asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
+    sendEmailToUser: (userId, subject, body, html) =>
+      asCaller('sendEmailToUser', (sql) => sql`SELECT ub.send_email_to_user(${given(userId)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
+    enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5 } = {}) =>
+      asCaller('enqueueJob', (sql) => sql`
+        SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}) AS value`),
+    publish: async (channel, event, payload = {}) => {
+      await asCaller('publish', (sql) => sql`SELECT ub.publish(${given(channel)}, ${given(event)}, ${json(sql, payload)})`);
+    },
+    notifyUser: async (userId, event, payload = {}) => {
+      await asCaller('notifyUser', (sql) => sql`SELECT ub.notify_user(${given(userId)}, ${given(event)}, ${json(sql, payload)})`);
+    },
+    scheduleJob: (name, cron, kind, payload = {}) =>
+      asSystem((sql) => sql`SELECT ub.schedule_job(${given(name)}, ${given(cron)}, ${given(kind)}, ${json(sql, payload)}) AS value`),
+    unscheduleJob: (name) => asSystem((sql) => sql`SELECT ub.unschedule_job(${given(name)}) AS value`),
+    grantRole: async (userId, role) => {
+      await asSystem((sql) => sql`SELECT ub.grant_role(${given(userId)}, ${given(role)})`);
+    },
+    revokeRole: async (userId, role) => {
+      await asSystem((sql) => sql`SELECT ub.revoke_role(${given(userId)}, ${given(role)})`);
+    },
+  };
+}

@@ -87,7 +87,19 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error. An authentication email whose link or code has ended meanwhile (15 minutes for a login code) isn't sent: `Not sent: its link or code no longer works`.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
 - For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code.
-- **From code:** the backend's code sends the same way, by calling `ub.send_email` in its own transaction (``sql`SELECT ub.send_email(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
+- **From Node,** the same functions, with the same arguments ([below](#sending-from-node)). The job kind `send_email` is the framework's: don't register a handler for it.
+
+### Sending from Node
+
+```ts
+await ub.sendEmail('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
+await ub.sendEmail('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
+
+// To a user, by id. The answer is null, and nothing is sent, when their address was made up at signup.
+await ub.sendEmailToUser(project.owner_id, 'Your project is ready', 'Hello, ...');
+```
+
+Inside a `ub.db.transaction`, the email is sent with the change, or not at all ([`ub` in Node](../get-started/backend.md#ub-in-node)).
 
 **In the demo**, creating a project emails its owner (`ub.send_email_to_user` in the trigger of `unobase/db/functions/R__2_080_project_jobs.sql`).
 
@@ -113,7 +125,6 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 
 - A server that doesn't answer is given up after 20 seconds, or after a minute without a word once connected: the email is retried later, and the other jobs run meanwhile.
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when there is none.
-- With Hono or Express, access the mailer through `unobase.email`.
 
 ### Local: Mailpit
 

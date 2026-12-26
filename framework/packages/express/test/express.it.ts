@@ -5,12 +5,13 @@ import { test } from 'node:test';
 import { join } from 'node:path';
 import express from 'express';
 
-import { frameworkTests, listenHttp, nestedTransactions, startDatabase } from '@unobase/testing';
+import { frameworkTests, listenHttp, nestedTransactions, readStream, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
 import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '../src/index.ts';
 
 let base: string;
+let left: Record<'arrived' | 'asked', PromiseWithResolvers<string>>;
 
 frameworkTests('Express', startDatabase, async (options) => {
   const app = express();
@@ -21,17 +22,20 @@ frameworkTests('Express', startDatabase, async (options) => {
   });
   // A webhook's own parser may come first: not on a path of the framework.
   app.use('/express/webhook', express.raw({ type: '*/*' }));
-  const runtime = await mountUnobase(app, {
+  const ub = await mountUnobase(app, {
     ...options,
-    publicRoutes: [...options.publicRoutes!, '/express/webhook', '/express/outer/inner/routed', '/express/shop/items/:id', '/express/file'],
+    publicRoutes: [...options.publicRoutes!, '/express/webhook', '/express/outer/inner/routed', '/express/shop/items/:id', '/express/file', '/express/left'],
   });
   app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
-  app.get('/custom/me', (req, res) => {
-    res.json({ email: req.unobase.requireUser().email });
+  app.get('/custom/me', (_req, res) => {
+    res.json({ email: ub.requireUser().email });
   });
   app.post('/custom/echo', (req, res) => {
-    res.json({ email: req.unobase.requireUser().email, body: req.body });
+    res.json({ email: ub.requireUser().email, body: req.body });
+  });
+  app.post('/custom/stream', async (req, res) => {
+    res.json(await readStream(req, ub));
   });
   app.post('/custom/import', (req, res) => {
     res.json({ length: (req.body as { text: string }).text.length });
@@ -60,8 +64,8 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.get('/custom/taken', async (req, res) => {
-    res.json(await req.unobase.db.transaction((sql) => sql`SELECT fn.taken()`));
+  app.get('/custom/taken', async (_req, res) => {
+    res.json(await ub.db.transaction((sql) => sql`SELECT fn.taken()`));
   });
   app.get('/custom/admin', roleGuard('admin'), (_req, res) => {
     res.json('admin');
@@ -69,12 +73,16 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.get('/custom/crash', () => {
     throw new Error('secret detail');
   });
-  app.get('/custom/who', async (req, res) => {
-    res.json((await req.unobase.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
+  app.get('/custom/who', async (_req, res) => {
+    res.json((await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
   });
-  app.get('/custom/nested', async (req, res) => {
-    res.json(await nestedTransactions(req.unobase.db));
+  app.get('/custom/nested', async (_req, res) => {
+    res.json(await nestedTransactions(ub.db));
   });
+  const work: express.RequestHandler<{ seconds: string }> = async (req, res) => {
+    await ub.db.transaction((sql) => sql`SELECT fn.work(${Number(req.params.seconds)})`);
+    res.json('done');
+  };
   app.route('/custom/work/:seconds').get(work).post(work);
   app.get('/custom/busy', () => {
     throw Object.assign(new Error('Back in 5 minutes'), { status: 503 });
@@ -98,20 +106,25 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.post('/express/webhook', (req, res) => {
     res.json({ bytes: (req.body as Buffer).length });
   });
+  app.get('/express/left', (_req, res) => {
+    res.on('close', () => {
+      try {
+        left.asked.resolve(ub.user?.id ?? 'a visitor');
+      } catch (error) {
+        left.asked.reject(error);
+      }
+    });
+    left.arrived.resolve('');
+  });
   app.get('/express/file', (_req, res) => {
     res.sendFile(join(import.meta.dirname, 'no-such-file.txt'));
   });
   app.use(unobaseNotFoundHandler());
-  app.use(unobaseErrorHandler(runtime));
-  const server = await listenHttp(createServer(app), runtime);
+  app.use(unobaseErrorHandler(ub));
+  const server = await listenHttp(createServer(app), ub);
   base = `http://localhost:${server.port}`;
   return server;
 });
-
-const work: express.RequestHandler<{ seconds: string }> = async (req, res) => {
-  await req.unobase.db.transaction((sql) => sql`SELECT fn.work(${Number(req.params.seconds)})`);
-  res.json('done');
-};
 
 test('Express: the routes of an express.Router are known: publicRoutes', async () => {
   const routed = await fetch(`${base}/express/outer/inner/routed`, { method: 'POST' });
@@ -119,6 +132,16 @@ test('Express: the routes of an express.Router are known: publicRoutes', async (
   assert.equal(await (await fetch(`${base}/express/shop/items/tea`)).json(), 'tea');
   // Another route of the Router answers it too: both must be listed.
   assert.equal((await fetch(`${base}/express/shop/items/secret`)).status, 401);
+});
+
+test('Express: who is calling is known when they leave before the answer too', async () => {
+  left = { arrived: Promise.withResolvers(), asked: Promise.withResolvers() };
+  const caller = new AbortController();
+  const answer = fetch(`${base}/express/left`, { signal: caller.signal });
+  await left.arrived.promise;
+  caller.abort();
+  await assert.rejects(answer);
+  assert.equal(await left.asked.promise, 'a visitor');
 });
 
 test('Express: a body read before Unobase is said, not taken for an empty one', async (t) => {

@@ -6,22 +6,22 @@ Background jobs and schedules of `ub.jobs`, run in SQL or by the project's handl
 import { createUnobase } from '@unobase/core';
 import { jobs } from '@unobase/jobs';
 
-const unobase = await createUnobase({
+const ub = await createUnobase({
   features: [
     jobs({
       // The project's code handlers, by job kind; SQL handlers are ub.job_<kind>() functions.
       handlers: {
-        announce_order: async (job) => {
-          const [order] = await job.db((sql) => sql`SELECT total FROM public.orders WHERE id = ${(job.payload as { id: string }).id}`);
+        announce_order: async (job, ub) => {
+          const [order] = await ub.db.transaction((sql) => sql`SELECT total FROM public.orders WHERE id = ${(job.payload as { id: string }).id}`);
           await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
         },
       },
     }),
   ],
 });
-await unobase.start();
+await ub.start();
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => void unobase.close());
+  process.once(signal, () => void ub.close());
 }
 ```
 

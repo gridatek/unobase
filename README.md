@@ -75,18 +75,18 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
-app.onError(unobaseErrorHandler(unobase));
+const ub = await mountUnobase(app, { features: [auth(), rpc()] });
+app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
-app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: ub.requireUser().email }));
 
-await unobase.start();
-const { port } = unobase.config;
+await ub.start();
+const { port } = ub.config;
 const server = serve({ fetch: app.fetch, port }, () => console.log(`Backend: http://localhost:${port}/api`));
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    server.close(() => void unobase.close()); // the requests in progress are answered, then the database closes
-    void unobase.stop();
+    server.close(() => void ub.close()); // the requests in progress are answered, then the database closes
+    void ub.stop();
   });
 }
 ```

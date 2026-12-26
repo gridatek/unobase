@@ -1,5 +1,5 @@
-import type { Db, TransactionSql } from '@unobase/core';
-import { DOCS, logError as log } from '@unobase/core/internal';
+import type { Db } from '@unobase/core';
+import { DOCS, logError as log, runAs } from '@unobase/core/internal';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 const JOBS_CHANNEL = 'unobase_jobs';
@@ -25,11 +25,12 @@ export interface Job {
   /** This attempt, from 1. */
   readonly attempt: number;
   readonly maxAttempts: number;
-  /** Runs SQL as the job's identity, in a transaction, as in the request that enqueued it. */
-  db<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
 }
 
-/** Runs one job. Throw to fail the attempt (it is retried, unless it is {@link NoRetry}). */
+/**
+ * Runs one job: in there, `ub.db.transaction` and `ub`'s functions run as who the job runs as. Throw to fail the attempt
+ * (it is retried, unless it is {@link NoRetry}).
+ */
 export type JobHandler = (job: Job) => Promise<void> | void;
 
 /** Thrown by a handler when another attempt can't work either: the job fails at once, with this message. */
@@ -255,7 +256,7 @@ export class JobWorker {
     const handler = this.#handlers.get(job.kind);
     try {
       if (handler) {
-        await handler(job);
+        await runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job));
         const [done] = await this.#db.asSystem(
           (sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`,
         );
@@ -298,7 +299,7 @@ export class JobWorker {
 
   /** A SQL handler: its changes and marking the job done, in one transaction as the job's identity. */
   async #runSql(job: Job, payload: string): Promise<void> {
-    await job.db(async (sql) => {
+    await this.#as(job)(async (sql) => {
       // The kind matches KIND (checked by the table): a safe identifier.
       // The payload's text through a text parameter: postgres.js would serialize a jsonb one once more.
       await sql.unsafe(`SELECT ub.job_${job.kind}($1::text::jsonb)`, [payload]);
@@ -310,8 +311,12 @@ export class JobWorker {
     });
   }
 
+  /** Transactions as the job's identity. */
+  #as({ runAs, userId }: Job): Db['transaction'] {
+    return (work) => (runAs === 'system' ? this.#db.asSystem(work) : this.#db.asUser(userId, work));
+  }
+
   #job(row: JobRow): Job {
-    const db = this.#db;
     return {
       id: row.id,
       kind: row.kind,
@@ -320,7 +325,6 @@ export class JobWorker {
       userId: row.user_id,
       attempt: row.attempts,
       maxAttempts: row.max_attempts,
-      db: (work) => (row.run_as === 'system' ? db.asSystem(work) : db.asUser(row.user_id, work)),
     };
   }
 }

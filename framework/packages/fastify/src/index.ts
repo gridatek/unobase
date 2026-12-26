@@ -1,15 +1,13 @@
 /** Native Fastify integration. Install before application routes. */
-import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
+import type { Unobase, UnobaseOptions } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { RouteInfo } from '@unobase/core/internal';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    unobase: Unobase;
-  }
-  interface FastifyRequest {
-    unobase: UnobaseRequestContext;
+    /** The backend, which knows who is calling in each request: `app.ub.requireUser()`. */
+    ub: Unobase;
   }
 }
 
@@ -26,8 +24,7 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
   const list: RouteInfo[] = [];
   const backend = await core.createRuntime(options, () => list);
   try {
-    app.decorate('unobase', backend);
-    app.decorateRequest('unobase');
+    app.decorate('ub', backend);
     app.addHook('onRoute', (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const method of methods) {
@@ -35,20 +32,24 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
         if (method !== 'HEAD') list.push({ method, path: route.url });
       }
     });
-    app.addHook('onRequest', async (request, reply) => {
+    const handle = async (request: FastifyRequest, reply: FastifyReply) => {
       const handled = await core.handleNode(backend, request.raw, reply.raw, request.ip);
       if (handled.response) {
         reply.hijack();
         void core.sendResponse(reply.raw, handled.response, request.method);
-        return;
+        return null;
       }
-      request.unobase = handled.caller;
       core.addHeaders(handled.headers, {
         get: (name) => reply.getHeader(name)?.toString(),
         set: (name, value) => reply.header(name, value),
         // Fastify adds a cookie to the others.
         append: (name, value) => reply.header(name, value),
       });
+      return handled;
+    };
+    // With `done`, which runs the rest of the request: awaited by Fastify, the hook would keep who is calling to itself.
+    app.addHook('onRequest', (request, reply, done) => {
+      handle(request, reply).then((handled) => handled?.run(done), done);
     });
     app.addHook('onReady', async () => backend.start(app.server));
     // Streams end before Fastify waits for the requests in progress, which keep the database until it has.
@@ -63,7 +64,7 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
 Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
 
 /**
- * `app.setErrorHandler(unobaseErrorHandler(app.unobase))`: the project's errors as the framework's JSON,
+ * `app.setErrorHandler(unobaseErrorHandler(app.ub))`: the project's errors as the framework's JSON,
  * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409
  * `conflict`), Fastify's own client errors (a body it can't parse, too large, a schema's) theirs, a bug is a 500
  * `internal_error`, logged by the app's logger, or in the console when it has none, its message only in dev mode.
@@ -84,7 +85,7 @@ export function unobaseNotFoundHandler() {
 }
 
 export function roleGuard(role: string) {
-  return async (request: FastifyRequest) => {
-    request.unobase.requireRole(role);
+  return async () => {
+    core.requireRole(core.requestState('roleGuard()'), role);
   };
 }

@@ -1,6 +1,7 @@
-import type { AsUserOptions, Db, TransactionSql } from './db.ts';
+import type { AsUserOptions, Sql } from './db.ts';
 import { ApiError } from './errors.ts';
 import type { RequestState } from './http/context.ts';
+import { requestState } from './running.ts';
 
 /** The logged-in user of a request. */
 export interface CurrentUser {
@@ -18,54 +19,46 @@ export interface CurrentUser {
   twoFactor: boolean;
 }
 
-/** Transactions as whoever is calling. The application pool is deliberately absent. */
-export interface RequestDb {
-  /**
-   * Runs `work` as the request's caller: `ub.user_id()` is the logged-in user, null for a visitor, who only reaches the
-   * routes of `publicRoutes`. Inside another one, it is part of it.
-   *
-   * Each query runs `backend.function-timeout-seconds` at most (a 504), and a request that only reads (GET, QUERY) is
-   * stopped when its caller leaves.
-   */
-  transaction<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
-}
-
-export interface UnobaseRequestContext extends RequestState {
-  /** A user is logged in. `ub.is_authenticated()` in SQL. */
+/**
+ * Who is calling, in the words of SQL (`ub.has_role()` is `ub.hasRole()`): in a route of the project, and in what it
+ * calls. Elsewhere (a job, a script, the startup) there is no session, and they throw.
+ */
+export interface Caller {
+  /** The logged-in user, or null for a visitor, who only reaches the routes of `publicRoutes`. */
+  readonly user: CurrentUser | null;
+  /** A user is logged in. */
   isAuthenticated(): this is { user: CurrentUser };
-  /** A visitor: nobody is logged in. `ub.is_anonymous()` in SQL. */
+  /** A visitor: nobody is logged in. */
   isAnonymous(): boolean;
   /**
-   * The logged-in user has this role; false for a visitor. `ub.has_role()` in SQL. A boolean, not `this is` as above:
-   * after a no, TypeScript would conclude that nobody is logged in. For the user too: `requireRole`.
+   * The logged-in user has this role; false for a visitor. A boolean, not `this is` as above: after a no, TypeScript
+   * would conclude that nobody is logged in. For the user too: `requireRole`.
    */
   hasRole(role: string): boolean;
+  /** The session passed a second step: a two-factor code, or a passkey (docs/auth/two-factor.md). */
+  twoFactor(): boolean;
   /** The logged-in user; refuses a visitor (401). */
   requireUser(): CurrentUser;
-  /** The logged-in user, with this role; refuses anyone else (401, 403). `ub.require_role()` in SQL. */
+  /** The logged-in user, with this role; refuses anyone else (401, 403). */
   requireRole(role: string): CurrentUser;
-  readonly db: RequestDb;
 }
 
-/** Who is calling, for the project's routes. `limits`: of the queries of its transactions, and the request's name. */
-export function requestContext(
-  db: Db,
-  state: RequestState,
-  limits: Required<Pick<AsUserOptions, 'timeoutSeconds' | 'name'>> & Pick<AsUserOptions, 'signal'>,
-): UnobaseRequestContext {
+/** Who calls the request being answered by the backend of this pool. */
+export function caller(pool: Sql): Caller {
+  const state = (asks: string) => requestState(`ub.${asks}`, pool);
   return {
-    ...state,
-    // A method, not an arrow function: TypeScript wants it for `this is`. It reads `state`, so it works on its own too.
+    get user() {
+      return state('user').user;
+    },
+    // A method, not an arrow function: TypeScript wants it for `this is`.
     isAuthenticated(): this is { user: CurrentUser } {
-      return state.user !== null;
+      return state('isAuthenticated()').user !== null;
     },
-    isAnonymous: () => state.user === null,
-    hasRole: (role) => hasRole(state, role),
-    requireUser: () => requireUser(state),
-    requireRole: (role) => requireRole(state, role),
-    db: {
-      transaction: (work) => db.asUser(state.user?.id ?? null, work, { ...sqlOptions(state), ...limits }),
-    },
+    isAnonymous: () => state('isAnonymous()').user === null,
+    hasRole: (role) => hasRole(state('hasRole()'), role),
+    twoFactor: () => state('twoFactor()').twoFactorPassed,
+    requireUser: () => requireUser(state('requireUser()')),
+    requireRole: (role) => requireRole(state('requireRole()'), role),
   };
 }
 

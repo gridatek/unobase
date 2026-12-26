@@ -18,7 +18,7 @@ import { organization, username } from 'better-auth/plugins';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, {
+const ub = await mountUnobase(app, {
   features: [
     // Better Auth's plugins (docs/auth/plugins.md): their tables and columns are in unobase/db/migrations, V2 and V4.
     auth({
@@ -37,24 +37,24 @@ const unobase = await mountUnobase(app, {
     admin(),
   ],
 });
-app.onError(unobaseErrorHandler(unobase));
+app.onError(unobaseErrorHandler(ub));
 app.notFound(unobaseNotFoundHandler());
 
 /** Better Auth UI's page of the invitation: they log in there, or sign up with this address, then accept. */
 async function sendInvitationEmail(invitation: { id: string; email: string; organization: { name: string } }) {
   const { name } = invitation.organization;
-  const link = `${unobase.config.appUrl}/auth/accept-invitation?invitationId=${invitation.id}`;
+  const link = `${ub.config.appUrl}/auth/accept-invitation?invitationId=${invitation.id}`;
   const text = `You are invited to join ${name}:\n\n${link}`;
-  await unobase.db.asSystem((sql) => sql`SELECT ub.send_email(${invitation.email}, ${`Join ${name}`}, ${text})`);
+  await ub.sendEmail(invitation.email, `Join ${name}`, text);
 }
 
 const server = createServer(getRequestListener(app.fetch));
-await unobase.start(server);
-server.listen(unobase.config.port, () => unobase.log(`listening on port ${unobase.config.port}`));
+await ub.start(server);
+server.listen(ub.config.port, () => ub.log(`listening on port ${ub.config.port}`));
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     // The requests in progress are answered, then the database closes.
-    server.close(() => void unobase.close());
-    void unobase.stop();
+    server.close(() => void ub.close());
+    void ub.stop();
   });
 }

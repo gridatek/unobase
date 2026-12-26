@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 
-import { frameworkTests, nestedTransactions, startDatabase } from '@unobase/testing';
+import { frameworkTests, nestedTransactions, readStream, startDatabase } from '@unobase/testing';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 
@@ -18,10 +18,13 @@ frameworkTests('Fastify', startDatabase, async (options) => {
     child.decorate('something', true);
   });
   await app.register(unobasePlugin, options);
-  app.setErrorHandler(unobaseErrorHandler(app.unobase));
+  const { ub } = app;
+  app.setErrorHandler(unobaseErrorHandler(ub));
   app.setNotFoundHandler(unobaseNotFoundHandler());
-  app.get('/custom/me', async (request) => ({ email: request.unobase.requireUser().email }));
-  app.post('/custom/echo', async (request) => ({ email: request.unobase.requireUser().email, body: request.body }));
+  app.get('/custom/me', async () => ({ email: ub.requireUser().email }));
+  app.post('/custom/echo', async (request) => ({ email: ub.requireUser().email, body: request.body }));
+  app.addContentTypeParser('text/raw', (_request, _body, done) => done(null));
+  app.post('/custom/stream', (request) => readStream(request.raw, ub));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
   // In a plugin: Fastify adds its routes when the app is ready. A string is sent as text by Fastify: here, its JSON.
   app.register(async (child) => {
@@ -36,16 +39,16 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   app.get('/custom/boom', async () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.get('/custom/taken', async (request) => request.unobase.db.transaction((sql) => sql`SELECT fn.taken()`));
+  app.get('/custom/taken', async () => ub.db.transaction((sql) => sql`SELECT fn.taken()`));
   app.get('/custom/admin', { preHandler: roleGuard('admin') }, async () => 'admin');
   app.get('/custom/crash', async () => {
     throw new Error('secret detail');
   });
-  app.get('/custom/who', async (request) => (await request.unobase.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
-  app.get('/custom/nested', (request) => nestedTransactions(request.unobase.db));
+  app.get('/custom/who', async () => (await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
+  app.get('/custom/nested', () => nestedTransactions(ub.db));
   const work = async (request: FastifyRequest) => {
     const seconds = Number((request.params as { seconds: string }).seconds);
-    await request.unobase.db.transaction((sql) => sql`SELECT fn.work(${seconds})`);
+    await ub.db.transaction((sql) => sql`SELECT fn.work(${seconds})`);
     return { done: true };
   };
   app.get('/custom/work/:seconds', work);
@@ -63,7 +66,7 @@ test("Fastify: a bug goes to the app's logger, when it has one", async (t) => {
   for (const logger of [{ stream: { write: (line: string) => void lines.push(line) } }, false] as const) {
     const app = Fastify({ logger });
     await app.register(unobasePlugin, { settings: TEST_SETTINGS });
-    app.setErrorHandler(unobaseErrorHandler(app.unobase));
+    app.setErrorHandler(unobaseErrorHandler(app.ub));
     app.get('/crash', async () => {
       throw new Error('secret detail');
     });

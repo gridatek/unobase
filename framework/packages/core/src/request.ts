@@ -1,7 +1,7 @@
+import { AsyncResource } from 'node:async_hooks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { createRuntime, type Handled, type UnobaseOptions, type Unobase } from './backend.ts';
-import type { UnobaseRequestContext } from './context.ts';
 import { ApiError, type ErrorBody } from './errors.ts';
 import { sendResponse, toRequest } from './http/node.ts';
 import type { RouteInfo } from './http/router.ts';
@@ -20,7 +20,16 @@ export async function handleNode(
     if (!(error instanceof ApiError)) throw error;
     return { response: Response.json({ error: error.code, message: error.message } satisfies ErrorBody, { status: error.status }) };
   }
-  return unobase.handle(request, { remoteAddress, sent: req.originalUrl ?? req.url });
+  const handled = await unobase.handle(request, { remoteAddress, sent: req.originalUrl ?? req.url });
+  if (handled.response) return handled;
+  const run = <T>(app: () => T): T =>
+    handled.run(() => {
+      // Their events come from the connection: a route that listens to them (`req.on('data')`, `res.on('close')`) is in its request too.
+      req.emit = AsyncResource.bind(req.emit);
+      res.emit = AsyncResource.bind(res.emit);
+      return app();
+    });
+  return { ...handled, run };
 }
 
 /** A response of the project's framework, to {@link addHeaders} to. */
@@ -52,17 +61,17 @@ function joined(own: string | null | undefined, more: string): string {
 /** Node middleware shared by Express and Nest. Leave the body untouched for application routes. */
 export function nodeMiddleware(unobase: Unobase) {
   return async (
-    req: IncomingMessage & { originalUrl?: string; unobase?: UnobaseRequestContext },
+    req: IncomingMessage & { originalUrl?: string },
     res: ServerResponse,
     next: (error?: unknown) => void,
   ) => {
+    let handled: Handled;
     try {
-      const handled = await handleNode(unobase, req, res, req.socket.remoteAddress);
+      handled = await handleNode(unobase, req, res, req.socket.remoteAddress);
       if (handled.response) {
         await sendResponse(res, handled.response, req.method);
         return;
       }
-      req.unobase = handled.caller;
       addHeaders(handled.headers, {
         get: (name) => res.getHeader(name)?.toString(),
         set: (name, value) => res.setHeader(name, value),
@@ -72,7 +81,7 @@ export function nodeMiddleware(unobase: Unobase) {
       next(error);
       return;
     }
-    next();
+    handled.run(next);
   };
 }
 

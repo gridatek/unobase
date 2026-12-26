@@ -10,20 +10,23 @@ import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { connectionMessage, watchConnections } from './log.ts';
-import { requestContext, type UnobaseRequestContext } from './context.ts';
+import { type Caller, caller, sqlOptions } from './context.ts';
 import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
+import { runAs, type Running } from './running.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
+import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
 import type { Sessions } from './sessions.ts';
 import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
 /**
- * Shared state for features. Each package adds optional fields such as `jobs`, `storage` and `functions`.
+ * The backend while it is built, `ub` once it is: who is calling, the functions of SQL's `ub`, the database, and what the
+ * features share. Each package adds optional fields such as `jobs`, `storage` and `functions`.
  * A field is present when the corresponding feature is installed.
  */
-export interface FeatureContext {
+export interface FeatureContext extends Caller, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
   /** The names of the backend's features: what one serves may depend on another being there. */
@@ -151,13 +154,13 @@ const OPTIONS: Record<keyof UnobaseOptions, true> = {
   publicRoutes: true,
 };
 
-/** Where a request goes: the framework's response, or the project's app with who is calling. */
+/** Where a request goes: the framework's response, or the project's app. */
 export type Handled =
   | { response: Response }
   | {
       response: null;
-      /** Who is calling: for the project's routes (`requireUser`…). */
-      caller: UnobaseRequestContext;
+      /** Runs the project's app for it: `ub` knows who is calling in there. */
+      run<T>(app: () => T): T;
       /** Headers for the project's response (CORS). */
       headers: Headers;
     };
@@ -170,7 +173,7 @@ interface RequestInfo {
   sent?: string;
 }
 
-/** A configured runtime. HTTP adapters supply routes and the server when starting it. */
+/** A configured runtime, `ub` in a backend's code. HTTP adapters supply routes and the server when starting it. */
 export interface Unobase extends FeatureContext {
   /**
    * Runs the framework's middleware and routes: CORS, who is calling, the access rule, the features' routes. Errors are
@@ -246,7 +249,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
 
   const healthPool = createHealthPool(config.db);
   const unwatch = watchConnections(config);
-  const backend: FeatureContext = {
+  const backend: FeatureContext = Object.assign(caller(db.sql), sqlFunctions(db), {
     config,
     db,
     features: new Set(features.map((feature) => feature.name)),
@@ -254,7 +257,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
     log,
-  };
+  });
   const started: Feature[] = [];
   let starting: Promise<void> | undefined;
   let stopping: Promise<void> | undefined;
@@ -306,19 +309,23 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       if (!starting && !stopping && !forgotten) {
         forgotten = true;
         console.warn(
-          `Unobase: a request came before \`await unobase.start()\`: every one gets a 503 until then. It goes after the routes, before listening (${DOCS}/get-started/backend.md#native-startup)`,
+          `Unobase: a request came before \`await ub.start()\`: every one gets a 503 until then. It goes after the routes, before listening (${DOCS}/get-started/backend.md#native-startup)`,
         );
       }
       return { response: Response.json({ error: 'unavailable', message: 'Backend is not running' }, { status: 503 }) };
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
-    const response = await backend.app.dispatch(c, onError);
-    if (response) return { response };
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
     const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
-    const name = requestName({ method: c.req.method, url: c.req.path });
-    const caller = requestContext(db, c.state, { timeoutSeconds: config.functionTimeoutSeconds, signal, name });
-    return { response: null, caller, headers: c.headers };
+    const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
+    const running: Running = {
+      pool: db.sql,
+      state: c.state,
+      transaction: (work) => db.asUser(c.state.user?.id ?? null, work, { ...sqlOptions(c.state), ...limits }),
+    };
+    // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).
+    const response = await runAs(running, () => backend.app.dispatch(c, onError));
+    return response ? { response } : { response: null, run: (app) => runAs(running, app), headers: c.headers };
   };
 
   const start: Unobase['start'] = async (server) => {
@@ -333,7 +340,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       const needsServer = features.find((feature) => feature.listening);
       if (!server && needsServer) {
         throw new Error(
-          `Unobase: ${needsServer.name} needs the HTTP server: create it, then await unobase.start(server), then ` +
+          `Unobase: ${needsServer.name} needs the HTTP server: create it, then await ub.start(server), then ` +
             `server.listen(…) (${DOCS}/get-started/backend.md#native-startup)`,
         );
       }

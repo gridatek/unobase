@@ -6,6 +6,7 @@ import type { UnobaseConfig } from './config.ts';
 import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
 import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
+import { whatRuns } from './running.ts';
 
 export type Sql = postgres.Sql;
 export type TransactionSql = postgres.TransactionSql;
@@ -13,6 +14,7 @@ export type TransactionSql = postgres.TransactionSql;
 /**
  * Runs database work with the right identity.
  *
+ * - {@link Db.transaction}: as whoever is calling.
  * - {@link Db.asUser}: inside a transaction with the role `ub_caller`, and `app.user_id` set when logged in,
  *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/auth/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
@@ -44,14 +46,28 @@ export interface Db {
   /** The connection pool (application account). */
   readonly sql: Sql;
   /**
-   * Runs `work` as the given user (an anonymous visitor if `userId` is null), with what SQL knows of the request's session
-   * ({@link AsUserOptions}; request.db.transaction supplies them automatically).
+   * Runs `work` as the request's caller: `ub.user_id()` is the logged-in user, null for a visitor. In a job, as who it runs
+   * as. Inside another one, it is part of it. Elsewhere (a script, the startup) nobody is calling: `asSystem`.
+   *
+   * In a request, each query runs `backend.function-timeout-seconds` at most (a 504), and a request that only reads (GET,
+   * QUERY) is stopped when its caller leaves.
+   */
+  transaction<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
+  /**
+   * Runs `work` as the given user (an anonymous visitor if `userId` is null), with what SQL knows of a session
+   * ({@link AsUserOptions}). For the request's caller: {@link transaction}, which knows them.
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
   asSystem<T>(work: (sql: TransactionSql) => Promise<T>, options?: Pick<AsUserOptions, 'signal' | 'timeoutSeconds' | 'name'>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
   close(): Promise<void>;
+}
+
+/** The database of a pool, and what the functions of `ub` run in. */
+export interface PoolDb extends Db {
+  /** Part of the open transaction, whoever's it is; else {@link Db.transaction}. `asks`: who, for its error. */
+  joined<T>(asks: string, work: Work<T>): Promise<T>;
 }
 
 /** A bigint as a number, or an error past 2^53: never a wrong number. */
@@ -107,7 +123,7 @@ function connection(config: UnobaseConfig['db']) {
   };
 }
 
-export function createDb(config: UnobaseConfig['db']): Db {
+export function createDb(config: UnobaseConfig['db']): PoolDb {
   const sql = postgres({
     ...connection(config),
     types: TYPE_OPTIONS.types,
@@ -143,7 +159,7 @@ interface OpenTransaction {
 type Work<T> = (sql: TransactionSql) => Promise<T>;
 
 /** Wraps an existing pool (for example one created by tests). */
-export function dbFor(sql: Sql): Db {
+export function dbFor(sql: Sql): PoolDb {
   const current = new AsyncLocalStorage<OpenTransaction>();
 
   const run = async <T>(tx: TransactionSql, caller: string, work: Work<T>): Promise<T> => {
@@ -208,8 +224,15 @@ export function dbFor(sql: Sql): Db {
     return result;
   };
 
+  const asCaller = async <T>(asks: string, work: Work<T>): Promise<T> => whatRuns(asks, sql).transaction(work);
+
   return {
     sql,
+    transaction: (work) => asCaller('ub.db.transaction()', work),
+    joined: (asks, work) => {
+      const open = current.getStore();
+      return open && open.state !== 'done' ? transaction(open.caller, work, {}) : asCaller(asks, work);
+    },
     asUser: (userId, work, options = {}) => {
       const { twoFactor = false, roles = null, timeoutSeconds, signal, name } = options;
       const settings: Record<string, string> = { role: 'ub_caller', ...limit(timeoutSeconds) };

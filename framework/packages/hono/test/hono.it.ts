@@ -1,5 +1,7 @@
 /** The framework scenario (@unobase/testing, src/frameworks.ts) in a Hono app. Needs Docker. */
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 import { getRequestListener } from '@hono/node-server';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,7 +10,7 @@ import { basicAuth } from 'hono/basic-auth';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 
-import { frameworkTests, listenHttp, nestedTransactions, startDatabase } from '@unobase/testing';
+import { frameworkTests, listenHttp, nestedTransactions, readStream, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
 import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '../src/index.ts';
@@ -22,12 +24,13 @@ frameworkTests('Hono', startDatabase, async (options) => {
   const app = new Hono<Env>();
   // The project's own cors(), for one part of it: the headers of both, once.
   app.use('/custom/open/*', cors({ origin: 'https://app.example.com', credentials: true }));
-  const runtime = await mountUnobase(app, {
+  const ub = await mountUnobase(app, {
     ...options,
     publicRoutes: [...options.publicRoutes!, '/hono/raw', '/hono/own-cache', '/hono/basic', '/hono/teapot', '/hono/bug'],
   });
-  app.get('/custom/me', (c) => c.json({ email: c.var.unobase.requireUser().email }));
-  app.post('/custom/echo', async (c) => c.json({ email: c.var.unobase.requireUser().email, body: await c.req.json() }));
+  app.get('/custom/me', (c) => c.json({ email: ub.requireUser().email }));
+  app.post('/custom/echo', async (c) => c.json({ email: ub.requireUser().email, body: await c.req.json() }));
+  app.post('/custom/stream', async (c) => c.json(await readStream(Readable.fromWeb(c.req.raw.body as ReadableStream), ub)));
   app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
   app.get('/custom/open/private', (c) => c.json('private'));
   app.on('GET', ['/custom/open/export', '/custom/open/all', '/custom/open/report-1'], (c) => c.json('private'));
@@ -38,15 +41,15 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.get('/custom/taken', async (c) => c.json(await c.var.unobase.db.transaction((sql) => sql`SELECT fn.taken()`)));
+  app.get('/custom/taken', async (c) => c.json(await ub.db.transaction((sql) => sql`SELECT fn.taken()`)));
   app.get('/custom/admin', roleGuard('admin'), (c) => c.json('admin'));
   app.get('/custom/crash', () => {
     throw new Error('secret detail');
   });
-  app.get('/custom/who', async (c) => c.json((await c.var.unobase.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]));
-  app.get('/custom/nested', async (c) => c.json(await nestedTransactions(c.var.unobase.db)));
+  app.get('/custom/who', async (c) => c.json((await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]));
+  app.get('/custom/nested', async (c) => c.json(await nestedTransactions(ub.db)));
   app.on(['GET', 'POST'], '/custom/work/:seconds', async (c) => {
-    await c.var.unobase.db.transaction((sql) => sql`SELECT fn.work(${Number(c.req.param('seconds'))})`);
+    await ub.db.transaction((sql) => sql`SELECT fn.work(${Number(c.req.param('seconds'))})`);
     return c.json('done');
   });
   app.get('/custom/busy', () => {
@@ -63,9 +66,9 @@ frameworkTests('Hono', startDatabase, async (options) => {
     await c.req.json();
     return c.json(JSON.parse('not the body'));
   });
-  app.onError(unobaseErrorHandler(runtime));
+  app.onError(unobaseErrorHandler(ub));
   app.notFound(unobaseNotFoundHandler());
-  const server = await listenHttp(createServer(getRequestListener(app.fetch)), runtime);
+  const server = await listenHttp(createServer(getRequestListener(app.fetch)), ub);
   base = `http://localhost:${server.port}`;
   return server;
 });

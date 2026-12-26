@@ -28,7 +28,7 @@ projects[0].created_at; // '2026-12-18T14:32:40.038123+00:00'
 // The backend: its own queries, typed with the same rows.
 import type { Tables } from '../../shared/types.ts';
 
-const [row] = await c.var.unobase.db.transaction(
+const [row] = await ub.db.transaction(
   (sql) => sql<Pick<Tables<'projects'>, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`,
 );
 ```
@@ -72,7 +72,7 @@ A shorter name for your app is a line of TypeScript: `export type Project = Tabl
 
 ## Values in JavaScript
 
-What a value is in your code: the same in the backend (`db.transaction`, `db.asUser`, `db.asSystem`, a job's `job.db`, `db.sql`) and in the frontend, through the client.
+What a value is in your code: the same in the backend (`db.transaction`, `db.asUser`, `db.asSystem`, `db.sql`) and in the frontend, through the client.
 
 | PostgreSQL | JavaScript | For example |
 |---|---|---|

@@ -164,12 +164,12 @@ client.rpc('hello', &#123; name &#125;)</pre>
       <div class="min-w-0 flex-[1_1_480px]">
         <app-code-panel title="backend/src/main.ts">
           <pre><span class="kw">const</span> app = <span class="kw">new</span> Hono();
-<span class="kw">const</span> unobase = <span class="kw">await</span> mountUnobase(app, &#123;
+<span class="kw">const</span> ub = <span class="kw">await</span> mountUnobase(app, &#123;
   features: [auth(), rpc(), jobs(), email()],
 &#125;);
 app.get(<span class="str">'/api/report'</span>, report);
-<span class="kw">await</span> unobase.start();
-serve(&#123; fetch: app.fetch, port: unobase.config.port &#125;);</pre>
+<span class="kw">await</span> ub.start();
+serve(&#123; fetch: app.fetch, port: ub.config.port &#125;);</pre>
         </app-code-panel>
       </div>
     </div>

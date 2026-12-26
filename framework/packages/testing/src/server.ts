@@ -64,7 +64,7 @@ export interface RunningServer extends FeatureContext, TestServer {
 
 export interface StartOptions extends UnobaseOptions {
   /** The project's routes and job handlers, in its Hono app. */
-  configure?: (app: Hono, backend: FeatureContext) => void | Promise<void>;
+  configure?: (app: Hono, ub: Unobase) => void | Promise<void>;
 }
 
 /** Starts the backend with every feature (or `features`), in a Hono app. */
@@ -78,7 +78,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
     await configure?.(app, runtime);
     const http = await listenHttp(createServer(getRequestListener(app.fetch)), runtime);
-    return { ...runtime, ...http } as RunningServer;
+    // Over the runtime, not a copy: `user` is read when asked.
+    return Object.assign(Object.create(runtime), http) as RunningServer;
   } catch (error) {
     await runtime.close();
     throw error;

@@ -22,6 +22,7 @@ export { Context } from './http/context.ts';
 export { sendResponse } from './http/node.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
+export { requestState, runAs } from './running.ts';
 export { streamSSE } from './http/sse.ts';
 export { blockedByHistory, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, uncalledFunctions } from './migrations/check.ts';
 export type { FoundSession, Sessions } from './sessions.ts';

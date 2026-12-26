@@ -23,7 +23,7 @@ $$;
 
 ## 1. Write the route
 
-In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await unobase.start()` in [the Hono example](backend.md#your-backend). [Express, Fastify and NestJS](#in-express-fastify-and-nestjs) follow.
+In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await ub.start()` in [the Hono example](backend.md#your-backend). [Express, Fastify and NestJS](#in-express-fastify-and-nestjs) follow.
 
 ```ts
 import { ApiError } from '@unobase/core';
@@ -37,7 +37,7 @@ app.post('/api/projects', async (c) => {
   const given = NewProject.safeParse(await c.req.json());
   if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
 
-  const [project] = await c.var.unobase.db.transaction(
+  const [project] = await ub.db.transaction(
     (sql) => sql<Tables<'projects'>[]>`
       INSERT INTO public.projects (owner_id, name)
       VALUES (ub.user_id(), ${given.data.name})
@@ -48,10 +48,10 @@ app.post('/api/projects', async (c) => {
 ```
 
 - **Its address is yours,** outside the framework's paths. `/api/rpc` is for the SQL functions: a route written there stops the backend at startup, with its name.
-- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For visitors, list the path in [publicRoutes](backend.md#your-routes-publicroutes): `db.transaction` runs as whoever calls, and a visitor's `ub.user_id()` is `NULL`, as in SQL.
+- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `ub.requireUser()` gives the user. For visitors, list the path in [publicRoutes](backend.md#your-routes-publicroutes): `db.transaction` runs as whoever calls, and a visitor's `ub.user_id()` is `NULL`, as in SQL.
 - **Check its arguments:** PostgreSQL did it for the SQL function, nothing does for a route. The type in `c.req.json<…>()` only helps your editor. The example uses [zod](https://zod.dev) (`npm install zod`); any library works.
-- **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
-- **Errors:** with your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono), an `ApiError` and the database's errors are the same JSON as at `/api/rpc`: a refused constraint is a 400 or a 409 with its name.
+- **Keep the filter:** `ub.user_id()` works inside `ub.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
+- **Errors:** with your adapter's error handler in place (`app.onError(unobaseErrorHandler(ub))` in Hono), an `ApiError` and the database's errors are the same JSON as at `/api/rpc`: a refused constraint is a 400 or a 409 with its name.
 - **The values** a query gives, dates and numbers, are the ones the API's JSON has ([values](../database/types.md#values-in-javascript)).
 
 ### In Express, Fastify and NestJS
@@ -62,7 +62,7 @@ The query is the same, and so is `NewProject` in Express and NestJS. In Express,
 app.post('/api/projects', async (req, res) => {
   const given = NewProject.safeParse(req.body);
   if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
-  const [project] = await req.unobase.db.transaction((sql) => sql`…`);
+  const [project] = await ub.db.transaction((sql) => sql`…`);
   res.status(201).json(project);
 });
 ```
@@ -74,7 +74,7 @@ const body = { type: 'object', properties: { name: { type: 'string' } }, require
 
 app.post<{ Body: { name: string } }>('/api/projects', { schema: { body } }, async (request, reply) => {
   const { name } = request.body;
-  const [project] = await request.unobase.db.transaction((sql) => sql`…`);
+  const [project] = await app.ub.db.transaction((sql) => sql`…`);
   return reply.code(201).send(project);
 });
 ```
@@ -84,13 +84,13 @@ In NestJS:
 ```ts
 @Controller('api/projects')
 export class ProjectsController {
-  constructor(private readonly db: UnobaseDb) {}
+  constructor(private readonly ub: Unobase) {}
 
   @Post()
   async create(@Body() body: unknown) {
     const given = NewProject.safeParse(body);
     if (!given.success) throw ApiError.badRequest('invalid_input', z.prettifyError(given.error));
-    const [project] = await this.db.transaction((sql) => sql`…`);
+    const [project] = await this.ub.db.transaction((sql) => sql`…`);
     return project;
   }
 }
@@ -124,12 +124,12 @@ Then run `unobase types`: `client.rpc` no longer knows the name, and your type c
 
 | In the SQL function | In Node |
 |---|---|
-| A login needed (the default) | The same; `const user = c.var.unobase.requireUser()` gives the user |
-| `@public` | `publicRoutes: ['/api/projects']`; `c.var.unobase.user` is the user, or null for a visitor |
-| `ub.user_id()` | `user.id` in code, `ub.user_id()` in the queries of `c.var.unobase.db.transaction` |
-| `ub.is_authenticated()`, `ub.is_anonymous()` | `c.var.unobase.isAuthenticated()`, `c.var.unobase.isAnonymous()` |
-| `PERFORM ub.require_role('admin')` | `c.var.unobase.requireRole('admin')` |
-| `ub.has_role('admin')`, in a condition | `c.var.unobase.hasRole('admin')` |
+| A login needed (the default) | The same; `const user = ub.requireUser()` gives the user |
+| `@public` | `publicRoutes: ['/api/projects']`; `ub.user` is the user, or null for a visitor |
+| `ub.user_id()` | `user.id` in code, `ub.user_id()` in the queries of `ub.db.transaction` |
+| `ub.is_authenticated()`, `ub.is_anonymous()` | `ub.isAuthenticated()`, `ub.isAnonymous()` |
+| `PERFORM ub.require_role('admin')` | `ub.requireRole('admin')` |
+| `ub.has_role('admin')`, in a condition | `ub.hasRole('admin')` |
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
@@ -138,22 +138,25 @@ Then run `unobase types`: `client.rpc` no longer knows the name, and your type c
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/projects', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | Your framework's limit ([one route with a larger body](backend.md#request-handling)) |
-| At most `backend.function-timeout-seconds` | The same, for each query of `c.var.unobase.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
-| One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
-| `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
-| `SECURITY DEFINER`, for everyone's rows | `unobase.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)), never inside `c.var.unobase.db.transaction` |
+| At most `backend.function-timeout-seconds` | The same, for each query of `ub.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
+| One call, one transaction | One `ub.db.transaction(…)`, one transaction: keep what belongs together in the same one |
+| `ub.two_factor()` | `ub.twoFactor()` |
+| `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`… ([below](#events-jobs-and-emails)) |
+| `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job, ub) => … } })` ([jobs](../features/jobs.md)) |
+| `SECURITY DEFINER`, for everyone's rows | `ub.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)), never inside `ub.db.transaction` |
 
 ## Events, jobs and emails
 
-Call the same SQL functions, in the same `c.var.unobase.db.transaction` as the change. They are sent only if everything succeeded: throwing undoes them with the rest.
+The same functions, in the same transaction as the change. They are sent only if everything succeeded: throwing undoes them with the rest.
 
 ```ts
-await c.var.unobase.db.transaction(async (sql) => {
+const user = ub.requireUser();
+await ub.db.transaction(async (sql) => {
   const [order] = await sql`
-    INSERT INTO public.orders (user_id, product_id) VALUES (ub.user_id(), ${productId}) RETURNING id`;
-  await sql`SELECT ub.enqueue_job('prepare_order', ${sql.json({ id: order!.id })})`;
-  await sql`SELECT ub.notify_user(ub.user_id(), 'order_placed', ${sql.json({ id: order!.id })})`;
-  await sql`SELECT ub.send_email_to_user(ub.user_id(), 'Your order', 'Thank you!')`;
+    INSERT INTO public.orders (user_id, product_id) VALUES (${user.id}, ${productId}) RETURNING id`;
+  await ub.enqueueJob('prepare_order', { id: order!.id });
+  await ub.notifyUser(user.id, 'order_placed', { id: order!.id });
+  await ub.sendEmailToUser(user.id, 'Your order', 'Thank you!');
 });
 ```
 
@@ -163,12 +166,12 @@ The table's triggers keep running whichever side writes the row.
 
 ## Everyone's rows
 
-An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `unobase.db.asSystem`, after checking the role:
+An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `ub.db.asSystem`, after checking the role:
 
 ```ts
 app.get('/api/project-count', async (c) => {
-  c.var.unobase.requireRole('admin'); // asSystem has no user: this line is the only check
-  const [row] = await unobase.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
+  ub.requireRole('admin'); // asSystem has no user: this line is the only check
+  const [row] = await ub.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
   return c.json(row!.projects);
 });
 ```

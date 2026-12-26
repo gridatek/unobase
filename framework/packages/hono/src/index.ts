@@ -1,27 +1,19 @@
 /** Native Hono integration. Install before application routes. */
-import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
+import type { Unobase, UnobaseOptions } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, Env, ErrorHandler, Hono, MiddlewareHandler, NotFoundHandler, Schema } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
-declare module 'hono' {
-  interface ContextVariableMap {
-    /** Who is calling, set by {@link mountUnobase}. */
-    unobase: UnobaseRequestContext;
-  }
-}
-
 /**
  * The middleware, first in the app: the framework's routes (`/api/auth`, `/api/rpc`, `/api/storage`…) answer here; for the
- * project's routes it puts who is calling on the context (`c.var.unobase.requireUser()`) and the CORS headers on the response.
+ * project's routes `ub` knows who is calling (`ub.requireUser()`), and the CORS headers go on the response.
  */
 function middleware(backend: Unobase): MiddlewareHandler {
   return async (c, next) => {
     const handled = await backend.handle(c.req.raw, { remoteAddress: remoteAddress(c) });
     if (handled.response) return handled.response;
-    c.set('unobase', handled.caller);
-    await next();
+    await handled.run(next);
     // After the route: one that makes its own `Response` drops the headers set before it.
     core.addHeaders(handled.headers, {
       get: (name) => c.res.headers.get(name),
@@ -33,7 +25,7 @@ function middleware(backend: Unobase): MiddlewareHandler {
 }
 
 /**
- * `app.onError(unobaseErrorHandler(unobase))`: the project's errors as the framework's JSON, `{error, message}`. An
+ * `app.onError(unobaseErrorHandler(ub))`: the project's errors as the framework's JSON, `{error, message}`. An
  * `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409 `conflict`), a bug is a
  * 500 `internal_error`, logged, its message only in dev mode. An `HTTPException` keeps its status and message, or its
  * own response when it has one (`basicAuth`'s makes the browser ask for the password).
@@ -110,7 +102,7 @@ export async function mountUnobase<E extends Env, S extends Schema, P extends st
 export function roleGuard(role: string): MiddlewareHandler {
   return async (c, next) => {
     try {
-      c.var.unobase.requireRole(role);
+      core.requireRole(core.requestState('roleGuard()'), role);
     } catch (error) {
       if (!(error instanceof core.ApiError)) throw error;
       return c.json({ error: error.code, message: error.message }, error.status as ContentfulStatusCode);

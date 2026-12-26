@@ -63,6 +63,13 @@ PERFORM ub.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id',
 PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
 ```
 
+In Node, the same functions, in the same transaction as the change ([`ub` in Node](../get-started/backend.md#ub-in-node)):
+
+```ts
+await ub.notifyUser(project.owner_id, 'project_created', { id: project.id });
+await ub.publish(`project:${project.id}`, 'project_renamed', { name: project.name });
+```
+
 - `ub.publish(channel, event, payload)` inserts a row into `ub.events` and calls `pg_notify` to wake the backends. `ub.notify_user(user_id, event, payload)` is `publish('user:' || user_id, …)`.
 - **Same transaction as the change** (the "outbox" pattern): the change and its event are saved together or not at all, and a rolled-back change notifies nobody.
 - Both functions are `SECURITY DEFINER`, so triggers fired by a request can publish; nothing else can write the table.
@@ -236,7 +243,7 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realt
 - **A proxy in front of the backend** (nginx, a CDN): `/api/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/api/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
 - **Angular dev server:** `/api` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /api/realtime/events` is in the fixed spec (`text/event-stream`, and its error answers), and `GET /api/realtime/socket` (the upgrade). [The messages](#messages) are JSON Schemas there.
-- **Live channels:** the `ws` library, on the same HTTP server as the app. Pass the server to `unobase.start(server)` on Hono or Express. Fastify and NestJS supply it automatically.
+- **Live channels:** the `ws` library, on the same HTTP server as the app. Pass the server to `ub.start(server)` on Hono or Express. Fastify and NestJS supply it automatically.
 
 ## Limits
 
