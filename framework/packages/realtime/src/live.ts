@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-import type { AsUserOptions, CurrentUser, Db, UnobaseConfig } from '@unobase/core';
-import { cookieCounts, type FoundSession, logError, sessionKey, type Sessions } from '@unobase/core/internal';
+import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
+import { callerState, cookieCounts, type FoundSession, logError, type RequestState, sessionKey, type Sessions } from '@unobase/core/internal';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import {
@@ -11,10 +11,9 @@ import {
   isValidEvent,
   MAX_CHANNELS,
   MAX_PAYLOAD_BYTES,
-  mayUse,
-  presenceState,
   storedChannel,
 } from './channels.ts';
+import type { ChannelRules } from './rules.ts';
 
 /** The notification that relays broadcasts between backend instances (it carries the message). */
 const LIVE_CHANNEL = 'unobase_realtime_live';
@@ -69,10 +68,9 @@ const MAX_RELAY_BYTES = 7000;
 
 class Connection {
   readonly id = randomUUID();
-  user: CurrentUser | null = null;
+  /** Who is calling, as of the session's last check. */
+  caller: RequestState = callerState(null);
   token: string | null = null;
-  /** What SQL knows of the session (two-factor, external mode's roles), for the channels' checks. */
-  options: AsUserOptions = {};
   tokenHash: string | null = null;
   /** Stored channel name → the name the client used. */
   readonly channels = new Map<string, string>();
@@ -88,6 +86,10 @@ class Connection {
 
   constructor(ws: WebSocket) {
     this.ws = ws;
+  }
+
+  get user(): CurrentUser | null {
+    return this.caller.user;
   }
 
   send(message: object): void {
@@ -114,6 +116,7 @@ export class LiveHub {
   readonly #db: Db;
   readonly #sessions: Sessions;
   readonly #config: UnobaseConfig;
+  readonly #rules: ChannelRules;
   readonly #authMs: number;
   readonly #idleMs: number;
   readonly #checkMs: number;
@@ -126,10 +129,11 @@ export class LiveHub {
   #unlisten: (() => Promise<void>) | undefined;
   #detach?: () => void;
 
-  constructor(db: Db, sessions: Sessions, config: UnobaseConfig, timing: LiveTiming = {}) {
+  constructor(db: Db, sessions: Sessions, config: UnobaseConfig, rules: ChannelRules, timing: LiveTiming = {}) {
     this.#db = db;
     this.#sessions = sessions;
     this.#config = config;
+    this.#rules = rules;
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
@@ -232,7 +236,6 @@ export class LiveHub {
       connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
       return true;
     }
-    connection.user = session.user;
     this.#useToken(connection, token, session);
     connection.send({ type: 'ready', user: session.user, connection: connection.id });
     return true;
@@ -241,7 +244,25 @@ export class LiveHub {
   #useToken(connection: Connection, token: string, session: FoundSession): void {
     connection.token = token;
     connection.tokenHash = sessionKey(token);
-    connection.options = { twoFactor: session.twoFactor, roles: session.tokenRoles };
+    connection.caller = callerState(session);
+  }
+
+  /** Reads the session again: its roles are the ones SQL would read now. False once it ended, and the socket is closed. */
+  async #isLoggedIn(connection: Connection): Promise<boolean> {
+    const { user, token } = connection;
+    if (!user || !token) return false;
+    const current = await this.#sessions.session(token);
+    if (connection.token !== token) return true; // a new one meanwhile, just checked
+    if (!current || current.user.id !== user.id) {
+      connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
+      return false;
+    }
+    if (current.twoFactorMissing) {
+      connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
+      return false;
+    }
+    this.#useToken(connection, token, current);
+    return true;
   }
 
   async #handle(connection: Connection, text: string | null): Promise<void> {
@@ -299,7 +320,6 @@ export class LiveHub {
           connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
           return;
         }
-        connection.user = session.user;
         this.#useToken(connection, token as string, session);
         reply({ type: 'authenticated' });
         return;
@@ -332,7 +352,8 @@ export class LiveHub {
             error('too_many_channels', `At most ${MAX_CHANNELS} channels per socket`, name);
             return;
           }
-          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
+          if (!(await this.#isLoggedIn(connection))) return;
+          if (!(await this.#rules.mayUse(connection.caller, name))) {
             error('channel_forbidden', 'Not allowed to join this channel', name);
             return;
           }
@@ -385,8 +406,9 @@ export class LiveHub {
           error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
           return;
         }
-        // The project's hook may replace what the page says with checked facts, or refuse it.
-        const checked = await presenceState(this.#db, user.id, name, sent, connection.options);
+        if (!(await this.#isLoggedIn(connection))) return;
+        // The project's rule may replace what the page says with checked facts, or refuse it.
+        const checked = await this.#rules.presenceState(connection.caller, name, sent);
         if (checked === null) {
           error('presence_forbidden', 'Not allowed to track this presence state in this channel', name);
           return;
@@ -574,23 +596,10 @@ export class LiveHub {
   /** Still logged in, and still allowed on each channel? */
   async #checkAll(): Promise<void> {
     for (const connection of [...this.#connections]) {
-      const { user, token } = connection;
-      if (!user || !token) continue;
       try {
-        const current = await this.#sessions.session(token);
-        if (connection.token !== token) continue; // a new one meanwhile, just checked
-        if (!current || current.user.id !== user.id) {
-          connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
-          continue;
-        }
-        if (current.twoFactorMissing) {
-          connection.close(CLOSE_TWO_FACTOR, TWO_FACTOR_REASON);
-          continue;
-        }
-        // The second step may have been passed since.
-        this.#useToken(connection, token, current);
+        if (!(await this.#isLoggedIn(connection))) continue;
         for (const [stored, name] of [...connection.channels]) {
-          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
+          if (!(await this.#rules.mayUse(connection.caller, name))) {
             this.#leave(connection, stored);
             connection.send({
               type: 'error',

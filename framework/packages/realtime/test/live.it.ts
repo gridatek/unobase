@@ -9,7 +9,10 @@ import { after, before, test } from 'node:test';
 
 import WebSocket from 'ws';
 
+import { auth } from '@unobase/auth';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
+import { realtime, type RealtimeOptions } from '../src/index.ts';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -205,31 +208,158 @@ test('joining runs ub.realtime_authorize; refused channels are errors, the socke
   assert.deepEqual(await a.next(), { type: 'left', channel: `project:${project.id}` });
 });
 
-test("ub.realtime_authorize fails: an error, not a refusal; without it, a refusal", async () => {
-  const alice = await signup();
+/** Joins a channel, and asks for its events: `['joined', 200]`, or the error of each. */
+async function tries(user: User, channel: string, on: RunningServer = server): Promise<unknown[]> {
+  const socket = await connect(user, [], on);
+  socket.send({ type: 'join', channel });
+  const { type, code } = await socket.next();
+  const events = await eventsOf(user, channel, on);
+  if (!events.ok) return [code ?? type, events.status, ((await events.json()) as { error: string }).error];
+  await events.body!.cancel();
+  return [code ?? type, events.status];
+}
+
+function eventsOf(user: User, channel: string, on: RunningServer): Promise<Response> {
+  return fetch(`http://localhost:${on.port}/api/realtime/events?channels=${channel}`, {
+    headers: { Authorization: `Bearer ${user.token}` },
+  });
+}
+
+const FORBIDDEN = ['channel_forbidden', 403, 'channel_forbidden'];
+const FAILED = ['internal_error', 500, 'internal_error'];
+
+/** Another ub.realtime_authorize while `work` runs. */
+async function withSqlRule(body: string, work: () => Promise<void>): Promise<void> {
   const [{ def }] = await database.owner`SELECT pg_get_functiondef('ub.realtime_authorize(text)'::regprocedure) AS def`;
-  const join = async () => {
-    const a = await connect(alice);
-    a.send({ type: 'join', channel: 'room:lobby' });
-    const events = await fetch(`http://localhost:${server.port}/api/realtime/events?channels=room:lobby`, {
-      headers: { Authorization: `Bearer ${alice.token}` },
-    });
-    return [(await a.next()).code, events.status, ((await events.json()) as { error: string }).error];
-  };
   try {
-    // A function it calls doesn't exist (a typo): 42883, like a missing hook.
+    // One transaction: the owner's pool has 2 connections, and the setting must hold for this function, and only for it.
     await database.owner.begin(async (sql) => {
       await sql.unsafe('SET LOCAL check_function_bodies = off');
-      await sql.unsafe(`CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean
-        LANGUAGE sql STABLE AS $$ SELECT ub.has_rolle('agent') $$`);
+      await sql.unsafe(`CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean STABLE ${body}`);
     });
-    assert.deepEqual(await join(), ['internal_error', 500, 'internal_error']);
-    await database.owner`ALTER FUNCTION ub.realtime_authorize(text) RENAME TO realtime_authorize_away`;
-    assert.deepEqual(await join(), ['channel_forbidden', 403, 'channel_forbidden']);
-    await database.owner`ALTER FUNCTION ub.realtime_authorize_away(text) RENAME TO realtime_authorize`;
+    await work();
   } finally {
     await database.owner.unsafe(def as string);
   }
+}
+
+test("ub.realtime_authorize fails: an error, not a refusal; without it, a refusal", async () => {
+  const alice = await signup();
+  // A function it calls doesn't exist (a typo): 42883, like a missing hook.
+  await withSqlRule(`LANGUAGE sql AS $$ SELECT ub.has_rolle('agent') $$`, async () => {
+    assert.deepEqual(await tries(alice, 'room:lobby'), FAILED);
+    await database.owner`ALTER FUNCTION ub.realtime_authorize(text) RENAME TO realtime_authorize_away`;
+    assert.deepEqual(await tries(alice, 'room:lobby'), FORBIDDEN);
+    await database.owner`ALTER FUNCTION ub.realtime_authorize_away(text) RENAME TO realtime_authorize`;
+  });
+  // A table it may not read: the same code as a refusal, 42501, but its own mistake.
+  await withSqlRule('LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM ub.sessions) $$', async () => {
+    assert.equal((await tries(alice, 'room:lobby'))[0], 'internal_error');
+  });
+});
+
+/** A backend with its rules in Node, on the same database. */
+async function withRules(
+  rules: RealtimeOptions,
+  work: (on: RunningServer) => Promise<void>,
+  settings: Record<string, string> = {},
+): Promise<void> {
+  const on = await start({ env: { ...database.env(), ...settings }, features: [auth(), realtime(rules)] });
+  try {
+    await work(on);
+  } finally {
+    await on.close();
+  }
+}
+
+test('authorize in Node: who may join and get the events, asked as the user, in place of the SQL function', async () => {
+  const alice = await signup();
+  const asked: unknown[] = [];
+  const authorize: RealtimeOptions['authorize'] = async (channel, ub) => {
+    const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS sql, current_setting('role') AS role`);
+    asked.push({ channel, node: ub.getCurrentUserOrThrow().id, ...row });
+    return channel === 'room:node';
+  };
+  await withRules({ authorize }, async (on) => {
+    assert.deepEqual(await tries(alice, 'room:node', on), ['joined', 200]);
+    // The demo's SQL function allows this one.
+    assert.deepEqual(await tries(alice, 'room:lobby', on), FORBIDDEN);
+    const as = { node: alice.id, sql: alice.id, role: 'ub_caller' };
+    assert.deepEqual(asked, ['room:node', 'room:node', 'room:lobby', 'room:lobby'].map((channel) => ({ channel, ...as })));
+
+    // The user's own channel, and another's: not the rule's to decide.
+    asked.length = 0;
+    assert.deepEqual(await tries(alice, 'user', on), ['joined', 200]);
+    assert.deepEqual(await tries(alice, `user:${alice.id}`, on), FORBIDDEN);
+    assert.deepEqual(asked, []);
+  });
+});
+
+test('authorize in Node: only true lets in', async () => {
+  const alice = await signup();
+  let answer: unknown;
+  await withRules({ authorize: async () => answer as boolean }, async (on) => {
+    // The rows of a query, for one: an empty array would be true too.
+    for (answer of [undefined, null, 'yes', 1, [], [{ ok: true }], false]) {
+      assert.deepEqual(await tries(alice, 'room:node', on), FORBIDDEN, JSON.stringify(answer));
+    }
+    answer = true;
+    assert.deepEqual(await tries(alice, 'room:node', on), ['joined', 200]);
+  });
+});
+
+test('a rule that asks for a role: given, it counts at once; taken away, the channel is closed at the next check', async () => {
+  const check = async (on: RunningServer) => {
+    const alice = await signup();
+    const a = await connect(alice, [], on);
+    const join = async () => {
+      a.send({ type: 'join', channel: 'agents' });
+      return a.next();
+    };
+    // `…OrThrow` refuses: it isn't an error of the rule.
+    assert.equal((await join()).code, 'channel_forbidden');
+    assert.deepEqual(await tries(alice, 'agents', on), FORBIDDEN);
+
+    await database.owner`SELECT ub.grant_role(${alice.id}, 'agent')`;
+    assert.equal((await join()).type, 'joined');
+    const events = await eventsOf(alice, 'agents', on);
+    assert.equal(events.status, 200);
+
+    await database.owner`SELECT ub.revoke_role(${alice.id}, 'agent')`;
+    await on.live.recheckAll();
+    on.realtime.recheckAll();
+    const { code, message } = await a.next();
+    assert.deepEqual([code, message], ['channel_forbidden', 'No longer allowed in this channel']);
+    await events.text(); // it ends
+  };
+  await withRules({ authorize: (_channel, ub) => ub.hasRole('agent') }, check);
+  await withRules({
+    authorize: (_channel, ub) => {
+      ub.hasRoleOrThrow('agent');
+      return true;
+    },
+  }, check);
+  await withSqlRule(`LANGUAGE plpgsql AS $$ BEGIN PERFORM ub.has_role_or_throw('agent'); RETURN true; END $$`, () => check(server));
+});
+
+test('a rule in Node that fails, or never ends: an error, not a refusal; the socket goes on', async () => {
+  const alice = await signup();
+  const authorize = (channel: string) => {
+    if (channel === 'room:broken') throw new TypeError('a mistake in the rule');
+    return channel === 'room:endless' ? new Promise<boolean>(() => {}) : true;
+  };
+  await withRules({ authorize }, async (on) => {
+    assert.deepEqual(await tries(alice, 'room:broken', on), FAILED);
+    const a = await connect(alice, [], on);
+    a.send({ type: 'join', channel: 'room:endless' });
+    assert.equal((await a.next()).code, 'internal_error');
+    a.send({ type: 'join', channel: 'room:fine' });
+    assert.equal((await a.next()).type, 'joined');
+  }, { 'backend.function-timeout-seconds': '1' });
+});
+
+test('an option realtime() does not know is refused: the channels would be closed, or open, without a word', () => {
+  assert.throws(() => realtime({ authorise: () => true } as RealtimeOptions), /realtime: unknown option "authorise"/);
 });
 
 test('errors: not joined, invalid messages, names and payloads; the socket stays open', async () => {
@@ -497,6 +627,47 @@ test("presence: ub.realtime_presence_state, run as the user, checks the state: i
   } finally {
     await database.owner.unsafe('DROP FUNCTION ub.realtime_presence_state(text, jsonb)');
   }
+});
+
+test('presenceState in Node: what a member shows, asked as the user, in place of the SQL function', async () => {
+  await allowRooms();
+  const alice = await signup();
+  const channel = room();
+  const presenceState: RealtimeOptions['presenceState'] = (on, state, ub) => {
+    const { name, refuse } = state as { name?: string; refuse?: string };
+    if (refuse === 'null') return null;
+    if (refuse === 'undefined') return undefined; // a forgotten `return`
+    if (refuse === 'role') ub.hasRoleOrThrow('admin');
+    if (refuse === 'mistake') throw new TypeError('a mistake in the rule');
+    return { on, name, agent: ub.hasRole('agent'), user: ub.getCurrentUserOrThrow().id };
+  };
+  // Each on its own: who may join stays the SQL function's.
+  await withRules({ presenceState }, async (on) => {
+    assert.deepEqual(await tries(alice, 'room:general', on), FORBIDDEN);
+    const a = await connect(alice, [channel], on);
+    const b = await connect(await signup(), [channel], other);
+    const tracks = async (state: object) => {
+      a.send({ type: 'track', channel, state });
+      const { code, joins } = await a.next();
+      return code ?? joins[0].state;
+    };
+
+    // The page says it's an agent.
+    const checked = { on: channel, name: 'Alice', agent: false, user: alice.id };
+    assert.deepEqual(await tracks({ name: 'Alice', agent: true }), checked);
+    assert.deepEqual((await b.next()).joins[0].state, checked);
+
+    // Refused, or a mistake in the rule: its state before stays.
+    for (const refuse of ['null', 'undefined', 'role']) {
+      assert.equal(await tracks({ refuse }), 'presence_forbidden', refuse);
+    }
+    assert.equal(await tracks({ refuse: 'mistake' }), 'internal_error');
+    const [row] = await database.owner`SELECT state FROM ub.presence WHERE connection_id = ${a.key}`;
+    assert.deepEqual(row!.state, checked);
+
+    await database.owner`SELECT ub.grant_role(${alice.id}, 'agent')`;
+    assert.deepEqual(await tracks({ name: 'Alice' }), { ...checked, agent: true });
+  });
 });
 
 test('presence: a hook that fails refuses the state, never lets the page say what it wants', async () => {

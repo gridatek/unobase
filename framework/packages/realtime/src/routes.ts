@@ -1,9 +1,10 @@
-import { ApiError, type AsUserOptions, type Db, type UnobaseConfig } from '@unobase/core';
-import { logError, readToken, getCurrentUserOrThrow, type Router, sessionKey, type Sessions, sqlOptions, streamSSE } from '@unobase/core/internal';
+import { ApiError, type UnobaseConfig } from '@unobase/core';
+import { callerState, getCurrentUserOrThrow, logError, readToken, type RequestState, type Router, sessionKey, type Sessions, streamSSE } from '@unobase/core/internal';
 
-import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
+import { isValidChannel, MAX_CHANNELS, storedChannel } from './channels.ts';
 import { MAX_BEHIND, type RealtimeEvent, type RealtimeHub, type Subscriber } from './hub.ts';
 import { formatPosition, parsePosition, type Position } from './position.ts';
+import type { ChannelRules } from './rules.ts';
 
 const HEARTBEAT_MS = 25_000;
 const CHECK_MS = 30_000;
@@ -19,10 +20,10 @@ export interface RealtimeTiming {
  */
 export function realtimeRoutes(
   app: Router,
-  deps: { db: Db; sessions: Sessions; hub: RealtimeHub; config: UnobaseConfig },
+  deps: { sessions: Sessions; hub: RealtimeHub; config: UnobaseConfig; rules: ChannelRules },
   timing: RealtimeTiming = {},
 ): void {
-  const { db, sessions, hub, config } = deps;
+  const { sessions, hub, config, rules } = deps;
   const heartbeatMs = timing.heartbeatMs ?? HEARTBEAT_MS;
   const checkMs = timing.checkMs ?? CHECK_MS;
 
@@ -34,7 +35,7 @@ export function realtimeRoutes(
     // Client names (as sent back in each event) → stored names.
     const names = parseChannels(c.req.query('channels'));
     const stored = new Map<string, string>(names.map((name) => [storedChannel(name, user.id), name]));
-    if (!(await authorized(db, user.id, names, sqlOptions(c)))) {
+    if (!(await authorized(rules, c.state, names))) {
       throw new ApiError(403, 'channel_forbidden', 'Not allowed to subscribe to one of these channels');
     }
 
@@ -111,7 +112,7 @@ export function realtimeRoutes(
             !current ||
             current.twoFactorMissing ||
             current.user.id !== user.id ||
-            !(await authorized(db, user.id, names, { twoFactor: current.twoFactor, roles: current.tokenRoles }))
+            !(await authorized(rules, callerState(current), names))
           ) {
             close();
           }
@@ -156,9 +157,9 @@ function parseChannels(raw: string | undefined): string[] {
 }
 
 /** True when the user may subscribe to every channel. */
-async function authorized(db: Db, userId: string, names: string[], options: AsUserOptions): Promise<boolean> {
+async function authorized(rules: ChannelRules, caller: RequestState, names: string[]): Promise<boolean> {
   for (const name of names) {
-    if (!(await mayUse(db, userId, name, options))) return false;
+    if (!(await rules.mayUse(caller, name))) return false;
   }
   return true;
 }

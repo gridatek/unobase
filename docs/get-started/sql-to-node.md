@@ -143,6 +143,8 @@ Then run `unobase types`: `client.rpc` no longer knows the name, and your type c
 | `ub.two_factor()` | `ub.twoFactor()` |
 | `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`… ([below](#events-jobs-and-emails)) |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job, ub) => … } })` ([jobs](../features/jobs.md)) |
+| `ub.realtime_authorize(channel)` | `realtime({ authorize: async (channel, ub) => … })` ([channels](../features/realtime.md#channels)) |
+| `ub.realtime_presence_state(channel, state)` | `realtime({ presenceState: (channel, state, ub) => … })` ([presence](../features/realtime.md#presence)) |
 | `SECURITY DEFINER`, for everyone's rows | `ub.db.asSystem(…)`, after `hasRoleOrThrow` ([below](#everyones-rows)), never inside `ub.db.transaction` |
 
 ## Events, jobs and emails
@@ -185,9 +187,5 @@ CREATE POLICY backend_reads ON public.projects FOR SELECT TO ${app_user} USING (
 ## Authentication emails
 
 Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `ub.auth_email` return no row for that kind.
-
-## What has no Node side yet
-
-- **Who may subscribe to a realtime channel**, and what a member shows the others: only `ub.realtime_authorize` and `ub.realtime_presence_state` ([realtime](../features/realtime.md)).
 
 The routes of this page are tested: `framework/packages/core/test/sql-to-node.it.ts` (Hono) and `framework/packages/nestjs/test/native.it.ts` (the others).

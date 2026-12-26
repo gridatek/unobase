@@ -10,14 +10,13 @@ import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { connectionMessage, watchConnections } from './log.ts';
-import { type CurrentUserFunctions, currentUserFunctions, sqlOptions } from './context.ts';
+import { type CurrentUserFunctions, currentUserFunctions, runAsCaller } from './context.ts';
 import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
-import { runAs, type Running } from './running.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
-import type { Sessions } from './sessions.ts';
+import { callerState, type Sessions } from './sessions.ts';
 import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -320,14 +319,10 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
     const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
-    const running: Running = {
-      pool: db.sql,
-      state: c.state,
-      transaction: (work) => db.asUser(c.state.user?.id ?? null, work, { ...sqlOptions(c.state), ...limits }),
-    };
+    const run = <T>(work: () => T): T => runAsCaller(db, c.state, limits, work);
     // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).
-    const response = await runAs(running, () => backend.app.dispatch(c, onError));
-    return response ? { response } : { response: null, run: (app) => runAs(running, app), headers: c.headers };
+    const response = await run(() => backend.app.dispatch(c, onError));
+    return response ? { response } : { response: null, run, headers: c.headers };
   };
 
   const start: Unobase['start'] = async (server) => {
@@ -411,10 +406,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], isPubli
     if (!session && hasBearer(c) && !allowsRefused) {
       throw ApiError.refusedToken();
     }
-    c.set('user', session?.user ?? null);
-    c.set('twoFactorPassed', session?.twoFactor ?? false);
-    c.set('twoFactorMissing', session?.twoFactorMissing ?? false);
-    c.set('tokenRoles', session?.tokenRoles ?? null);
+    Object.assign(c.state, callerState(session));
     if (session?.renewed && token && !hasBearer(c)) setSessionCookie(c, config.auth, token);
     await next();
   });

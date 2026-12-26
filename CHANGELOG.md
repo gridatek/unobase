@@ -9,6 +9,8 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 `mountUnobase` gives you one object, `ub`, which knows who is calling and has the functions of SQL's `ub`: `ub.send_email(…)` in SQL is `ub.sendEmail(…)` in Node, with the same arguments ([guide](docs/get-started/backend.md#ub-in-node)).
 
 - **New:** `sendEmail`, `sendEmailToUser`, `enqueueJob`, `publish`, `notifyUser`, `scheduleJob`, `unscheduleJob`, `grantRole`, `revokeRole`. Inside `ub.db.transaction`, they are kept with the change, or not at all. They were SQL to write in a string.
+- **New: who may join a realtime channel, and what a member shows the others, in Node:** `realtime({ authorize: (channel, ub) => ub.hasRole('agent') })` and `realtime({ presenceState: (channel, state, ub) => … })`, in place of `ub.realtime_authorize` and `ub.realtime_presence_state` ([guide](docs/features/realtime.md#channels)).
+- **Fixed: `ub.has_role_or_throw` in `ub.realtime_authorize` refuses the channel.** It was an error in the log, and someone who lost the role stayed in the live channels they had joined.
 
 **What changes for a project:**
 

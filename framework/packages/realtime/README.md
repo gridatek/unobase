@@ -1,6 +1,6 @@
 # @unobase/realtime
 
-Events over SSE and live channels over WebSocket, published from SQL. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+Events over SSE and live channels over WebSocket. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createServer } from 'node:http';
@@ -12,7 +12,11 @@ import { Hono } from 'hono';
 
 const app = new Hono();
 const ub = await mountUnobase(app, {
-  features: [auth(), realtime()],
+  features: [
+    auth(),
+    // Who may join a channel. Or in SQL: the function ub.realtime_authorize.
+    realtime({ authorize: (channel, ub) => channel === 'agents' && ub.hasRole('agent') }),
+  ],
 });
 const server = createServer(getRequestListener(app.fetch));
 await ub.start(server);

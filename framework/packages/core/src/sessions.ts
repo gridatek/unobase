@@ -1,4 +1,5 @@
 import type { CurrentUser } from './context.ts';
+import type { RequestState } from './http/context.ts';
 
 /** A request's session: its user, and what SQL needs to know about it. */
 export interface FoundSession {
@@ -17,6 +18,16 @@ export interface FoundSession {
   tokenRoles: string[] | null;
   /** The session was extended just now ({@link Sessions.session}, `renew`): the browser's cookie must be too. */
   renewed?: boolean;
+}
+
+/** Who is calling: this session's user, or a visitor. */
+export function callerState(session: FoundSession | null): RequestState {
+  return {
+    user: session?.user ?? null,
+    twoFactorPassed: session?.twoFactor ?? false,
+    twoFactorMissing: session?.twoFactorMissing ?? false,
+    tokenRoles: session?.tokenRoles ?? null,
+  };
 }
 
 /**

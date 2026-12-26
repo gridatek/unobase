@@ -220,10 +220,6 @@ export class Context implements RequestState {
     return this.state[key];
   }
 
-  set<K extends keyof RequestState>(key: K, value: RequestState[K]): void {
-    this.state[key] = value;
-  }
-
   /** Sets a response header (or adds one, with `append`), for whichever response is returned. */
   header(name: string, value: string, options: { append?: boolean } = {}): void {
     if (options.append) this.headers.append(name, value);

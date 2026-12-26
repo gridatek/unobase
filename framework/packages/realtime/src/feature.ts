@@ -1,8 +1,10 @@
 import type { Feature } from '@unobase/core';
+import { checkOptions } from '@unobase/core/internal';
 
 import { RealtimeHub } from './hub.ts';
 import { LiveHub } from './live.ts';
 import { realtimeRoutes } from './routes.ts';
+import { ChannelRules, type RealtimeOptions } from './rules.ts';
 
 declare module '@unobase/core' {
   interface FeatureContext {
@@ -13,8 +15,13 @@ declare module '@unobase/core' {
   }
 }
 
-/** The realtime feature (docs/features/realtime.md): events over SSE, and live channels over WebSocket. */
-export function realtime(): Feature {
+/**
+ * The realtime feature (docs/features/realtime.md): events over SSE, and live channels over WebSocket, with the
+ * project's rules for its channels.
+ */
+export function realtime(options: RealtimeOptions = {}): Feature {
+  checkOptions('realtime', options, { authorize: true, presenceState: true });
+  let rules: ChannelRules;
   return {
     name: 'realtime',
     setup(backend) {
@@ -22,7 +29,8 @@ export function realtime(): Feature {
       // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       const hub = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
-      const live = new LiveHub(db, sessions, config);
+      rules = new ChannelRules(backend, options);
+      const live = new LiveHub(db, sessions, config, rules);
       sessionEvents.onLogout((key) => {
         hub.closeSession(key);
         live.closeSession(key);
@@ -36,7 +44,7 @@ export function realtime(): Feature {
     },
     routes(backend) {
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
-      realtimeRoutes(backend.app, { db: backend.db, sessions, hub: backend.realtime!, config: backend.config });
+      realtimeRoutes(backend.app, { sessions, hub: backend.realtime!, config: backend.config, rules });
     },
     async start({ realtime }) {
       await realtime!.start();

@@ -2,3 +2,4 @@
 export { realtime } from './feature.ts';
 export type { RealtimeHub } from './hub.ts';
 export type { LiveHub } from './live.ts';
+export type { RealtimeOptions } from './rules.ts';
