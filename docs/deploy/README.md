@@ -50,6 +50,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 
+- **Not in Git:** the file in your working folder is your machine's (`localhost`). Each deployment writes its own ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
 - **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 

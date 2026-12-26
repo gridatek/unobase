@@ -98,6 +98,8 @@ frontend:
   config-dir: ../frontend/public
 ```
 
+**Keep `config.json` out of Git** (`frontend/public/config.json` in `.gitignore`, as in the [quick start](../../README.md)): it is generated, for one environment. Committed, it would be your machine's, and a deployment that doesn't write its own would send its users' browsers to `localhost`. Without the file, the app takes the page's own address.
+
 **One build for several environments:** run the command after the build instead, with the build as that environment's folder, in its own file. With Nx too, when the build writes this machine's `config.json` first ([cli.md](cli.md#nx)):
 
 ```yaml
