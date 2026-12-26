@@ -66,8 +66,11 @@ export interface Db {
 
 /** The database of a pool, and what the functions of `ub` run in. */
 export interface PoolDb extends Db {
-  /** Part of the open transaction, whoever's it is; else {@link Db.transaction}. `asks`: who, for its error. */
-  joined<T>(asks: string, work: Work<T>): Promise<T>;
+  /**
+   * Part of the open transaction, whoever's it is; else {@link Db.transaction}. `asks`: who, for its error. Null: it
+   * doesn't matter who is calling, nor whether anyone is; one query, straight on the pool.
+   */
+  joined<T>(asks: string | null, work: Work<T>): Promise<T>;
 }
 
 /** A bigint as a number, or an error past 2^53: never a wrong number. */
@@ -231,7 +234,8 @@ export function dbFor(sql: Sql): PoolDb {
     transaction: (work) => asCaller('ub.db.transaction()', work),
     joined: (asks, work) => {
       const open = current.getStore();
-      return open && open.state !== 'done' ? transaction(open.caller, work, {}) : asCaller(asks, work);
+      if (open && open.state !== 'done') return transaction(open.caller, work, {});
+      return asks === null ? work(sql as unknown as TransactionSql) : asCaller(asks, work);
     },
     asUser: (userId, work, options = {}) => {
       const { twoFactor = false, roles = null, timeoutSeconds, signal, name } = options;

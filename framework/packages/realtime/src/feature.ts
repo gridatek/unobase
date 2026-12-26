@@ -15,13 +15,17 @@ declare module '@unobase/core' {
   }
 }
 
+/** The notification of `ub.recheck_channel()`. */
+const RECHECK_CHANNEL = 'unobase_realtime_recheck';
+
 /**
  * The realtime feature (docs/features/realtime.md): events over SSE, and live channels over WebSocket, with the
  * project's rules for its channels.
  */
 export function realtime(options: RealtimeOptions = {}): Feature {
-  checkOptions('realtime', options, { authorize: true, presenceState: true });
+  checkOptions('realtime', options, { authorize: true, presenceState: true, onMessage: true });
   let rules: ChannelRules;
+  let unlisten: (() => Promise<void>) | undefined;
   return {
     name: 'realtime',
     setup(backend) {
@@ -46,14 +50,21 @@ export function realtime(options: RealtimeOptions = {}): Feature {
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       realtimeRoutes(backend.app, { sessions, hub: backend.realtime!, config: backend.config, rules });
     },
-    async start({ realtime }) {
+    async start({ db, realtime, live }) {
       await realtime!.start();
+      const listener = await db.sql.listen(RECHECK_CHANNEL, (text) => {
+        const { channel, user } = JSON.parse(text) as { channel: string; user: string | null };
+        realtime!.recheckChannel(channel, user);
+        void live!.recheckChannel(channel, user);
+      });
+      unlisten = () => listener.unlisten();
     },
     async listening({ live }, server) {
       live!.attach(server);
       await live!.start();
     },
     async stop({ realtime, live }) {
+      await unlisten?.().catch(() => undefined);
       await realtime!.stop();
       await live!.stop();
     },

@@ -282,6 +282,9 @@ export async function types(ub: Unobase): Promise<void> {
   await ub.enqueueJob('report', {}, { attempts: 3 });
   // @ts-expect-error A payload is an object.
   await ub.publish('news', 'told', 'text');
+  // @ts-expect-error A payload is an object.
+  await ub.broadcast('news', 'told', 'text');
+  await ub.recheckChannel('news', 'id');
   // @ts-expect-error Maybe a visitor.
   void ub.getCurrentUser().id;
   void ub.getCurrentUserOrThrow().id;

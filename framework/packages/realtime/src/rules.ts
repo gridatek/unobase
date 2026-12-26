@@ -3,15 +3,21 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { FeatureContext, Sql, TransactionSql } from '@unobase/core';
 import { ApiError, type RequestState, runAsCaller } from '@unobase/core/internal';
 
-/** The project's rules in Node, each in place of its SQL function (docs/features/realtime.md). `ub` answers for the user. */
+/** The project's code for its channels (docs/features/realtime.md). `ub` answers for the user. */
 export interface RealtimeOptions {
   /** Who may subscribe to a channel, or join it: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
   authorize?: (channel: string, ub: FeatureContext) => Promise<boolean> | boolean;
   /**
-   * What a member of a live channel shows the others, from the state their page sent, which nothing has checked; null
+   * What a member of a live channel shows the others, from the state their app sent, which nothing has checked; null
    * refuses it. In place of `ub.realtime_presence_state(channel, state)`.
    */
   presenceState?: (channel: string, state: unknown, ub: FeatureContext) => unknown;
+  /**
+   * Gets what an app sends to a live channel, which nothing has checked: the others get only what it sends them, with
+   * `ub.broadcast()`. Its errors are a route's, for the app that sent the message. Without it, an app's message goes to
+   * the others as it is. Not for `user`, between a user's own devices.
+   */
+  onMessage?: (channel: string, event: string, payload: unknown, ub: FeatureContext) => Promise<void> | void;
 }
 
 /**
@@ -44,22 +50,37 @@ export class ChannelRules {
     return answer ?? null;
   }
 
+  /** Gives an app's message to the project. False: it doesn't take it, and the message goes to the channel. */
+  async onMessage(caller: RequestState, name: string, event: string, payload: unknown): Promise<boolean> {
+    const { onMessage } = this.#options;
+    if (!onMessage || name === 'user') return false;
+    await this.#run('onMessage', caller, (ub) => onMessage(name, event, payload, ub));
+    return true;
+  }
+
   /** The rule's answer; undefined when it refuses by an error. */
   async #ask<T>(rule: keyof RealtimeOptions, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T | undefined> {
+    try {
+      return await this.#run(rule, caller, work);
+    } catch (e) {
+      if (isRefusal(e)) return undefined;
+      throw e;
+    }
+  }
+
+  async #run<T>(what: keyof RealtimeOptions, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T> {
     const { db, config } = this.#backend;
+    const name = `realtime ${what}`;
     const seconds = config.functionTimeoutSeconds;
     const answered = new AbortController();
     try {
       return await Promise.race([
-        runAsCaller(db, caller, { timeoutSeconds: seconds, name: `realtime ${rule}` }, async () => work(this.#backend)),
-        // One that never ends would stop the checks of every other connection.
+        runAsCaller(db, caller, { timeoutSeconds: seconds, name }, async () => work(this.#backend)),
+        // One that never ends would stop the connection's next messages, and the checks of every other one.
         wait(seconds * 1000, undefined, { signal: answered.signal }).then(() => {
-          throw new Error(`the ${rule} rule didn't answer in ${seconds} s (backend.function-timeout-seconds)`);
+          throw new Error(`${name} didn't answer in ${seconds} s (backend.function-timeout-seconds)`);
         }),
       ]);
-    } catch (e) {
-      if (isRefusal(e)) return undefined;
-      throw e;
     } finally {
       answered.abort();
     }

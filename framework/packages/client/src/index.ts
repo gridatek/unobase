@@ -785,8 +785,8 @@ export interface LiveMessage<P = unknown> {
   channel: string;
   event: string;
   payload: P;
-  /** The sender's user id. */
-  from: string;
+  /** The user whose app sent it. Null: your backend (`ub.broadcast()`), which no app can pretend to be. */
+  from: string | null;
 }
 
 export type LiveHandler<P = unknown> = (message: LiveMessage<P>) => void;
@@ -836,8 +836,10 @@ const SILENCE_MS = 60_000;
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
   channel_forbidden: 403,
+  forbidden: 403,
   payload_too_large: 413,
   rate_limited: 429,
+  internal_error: 500,
 };
 
 /**
@@ -877,8 +879,8 @@ export class LiveChannel {
   }
 
   /**
-   * Sends to everyone else in the channel (also the user's other tabs and devices). Returns false when it couldn't
-   * be sent (not joined yet, or disconnected): live messages are not queued.
+   * Sends to everyone else in the channel (also the user's other tabs and devices), or to the backend's `onMessage` if
+   * it has one. Returns false when it couldn't be sent (not joined yet, or disconnected): live messages are not queued.
    */
   broadcast(event: string, payload: unknown = {}): boolean {
     if (!this.joined) return false;
@@ -890,7 +892,10 @@ export class LiveChannel {
     });
   }
 
-  /** Errors about this channel: `channel_forbidden` (403), `payload_too_large` (413), `rate_limited` (429)… */
+  /**
+   * Errors about this channel: `channel_forbidden` (403), `payload_too_large` (413), `rate_limited` (429), and those of
+   * the backend's `onMessage`…
+   */
   onError(handler: (error: UnobaseError) => void): () => void {
     this.errorHandlers.add(handler);
     return () => this.errorHandlers.delete(handler);

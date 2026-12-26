@@ -20,6 +20,10 @@ export interface SqlFunctions {
   publish(channel: string, event: string, payload?: object): Promise<void>;
   /** Sends an event to a user's own channel. */
   notifyUser(userId: string, event: string, payload?: object): Promise<void>;
+  /** Sends a message to everyone in a live channel now, once the change is saved. Not stored. Anywhere, in a timer too. */
+  broadcast(channel: string, event: string, payload?: object): Promise<void>;
+  /** Asks the rule of a channel again now, for one user or for everyone in it: whoever it refuses is out. Anywhere too. */
+  recheckChannel(channel: string, userId?: string): Promise<void>;
 
   /** Adds a job at each time of `cron` (UTC), as the application. The next one. (docs/features/jobs.md) */
   scheduleJob(name: string, cron: string, kind: string, payload?: object): Promise<string>;
@@ -45,6 +49,7 @@ type Query = (sql: TransactionSql) => Promise<{ value?: unknown }[]>;
 
 export function sqlFunctions(db: PoolDb): SqlFunctions {
   const asCaller = async <T>(name: string, query: Query) => (await db.joined(`ub.${name}()`, query))[0]!.value as T;
+  const asAnyone = (query: Query) => db.joined(null, query);
   const asSystem = async <T>(query: Query) => (await db.asSystem(query))[0]!.value as T;
   // A missing argument is null: PostgreSQL says which one it wants. postgres.js would refuse `undefined` without a name.
   const given = <T>(value: T | undefined): T | null => value ?? null;
@@ -63,6 +68,12 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
     },
     notifyUser: async (userId, event, payload = {}) => {
       await asCaller('notifyUser', (sql) => sql`SELECT ub.notify_user(${given(userId)}, ${given(event)}, ${json(sql, payload)})`);
+    },
+    broadcast: async (channel, event, payload = {}) => {
+      await asAnyone((sql) => sql`SELECT ub.broadcast(${given(channel)}, ${given(event)}, ${json(sql, payload)})`);
+    },
+    recheckChannel: async (channel, userId) => {
+      await asAnyone((sql) => sql`SELECT ub.recheck_channel(${given(channel)}, ${given(userId)})`);
     },
     scheduleJob: (name, cron, kind, payload = {}) =>
       asSystem((sql) => sql`SELECT ub.schedule_job(${given(name)}, ${given(cron)}, ${given(kind)}, ${json(sql, payload)}) AS value`),

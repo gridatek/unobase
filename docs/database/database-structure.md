@@ -153,7 +153,7 @@ What `ub` holds:
 |---|---|---|
 | [Auth](../auth/authentication.md) | Better Auth's: `users`, `sessions`, `accounts`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `has_role_or_throw()`, `email_verified()`, `user_email()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `public_path()` |
-| [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()` |
+| [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()`, `broadcast()`, `recheck_channel()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
 | [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()` |
 | [Migrations](migrations.md#the-frameworks-sql) | `flyway_schema_history`, the framework's own | |

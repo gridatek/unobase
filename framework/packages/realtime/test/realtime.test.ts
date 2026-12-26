@@ -50,6 +50,7 @@ test('a database restored while the backend runs: the streams ahead of it start 
     const stream = { closed: false, received: [] as string[] };
     const subscriber = {
       channels: new Set(['room:a']),
+      userId: '1',
       tokenHash: '',
       deliver: (event: { event: string }) => void stream.received.push(event.event),
       drained: async () => {},
