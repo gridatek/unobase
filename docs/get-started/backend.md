@@ -43,7 +43,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    }
    ```
 
-3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `node --env-file=backend/.env --watch backend/src/main.ts`, with `UB_DEV_MODE=true` in `backend/.env`, a file of this machine (keep it out of Git). `UB_DEV_MODE=true node …` does the same, but not in PowerShell nor cmd.
+3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `node --env-file=backend/.env --watch backend/src/main.ts`, with `UB_DEV_MODE=true` in `backend/.env`, a file of this machine (keep it out of Git). `UB_DEV_MODE=true node …` does the same, but not in PowerShell nor cmd. Unobase never opens a `.env` itself: [set the variables as you like](configuration.md#variables-name).
 
 The nearest `package.json` needs `"type": "module"` (`npm pkg set type=module`): `npm init -y` writes `commonjs`, and Node then refuses `import`.
 

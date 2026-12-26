@@ -160,6 +160,19 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 **No variable changes a setting by itself:** the files are the configuration, and a value comes from the environment only where the file says so. A setting that changes per machine or per run is a `${NAME:default}` in the file (`port: ${SHOP_PORT:10301}`), or a line in that machine's `unobase-local.yaml`: CI writes its runs' settings there (`node tools/set-local.ts projects/demo storage.type=s3`).
 
+**How you set the variables is up to you.** Unobase reads those of the process it runs in, wherever they come from. It never opens a `.env` file itself. For example:
+
+| Where | One way |
+|---|---|
+| Your machine | A file of any name, which Node reads: `node --env-file=backend/.env …`; or your shell |
+| Docker | `docker run --env-file`, `env_file:` in Compose |
+| A Linux service | `EnvironmentFile=` in systemd |
+| A platform (Fly.io, Render…) | Its page or command for secrets and variables |
+| GitHub Actions | `env:` of a step, from its secrets |
+| A secret manager | Its command that starts yours with them |
+
+**The backend needs them when it starts, not when it is built:** `unobase backend-config` copies the `${NAME}` as they are, so the image has no secret, and a new password is a new variable and a restart. `unobase migrate` needs its own where it runs, in the deploy job for example. `unobase config --env production` lists both.
+
 ### Who reads it
 
 **The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.

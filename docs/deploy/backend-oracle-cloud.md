@@ -138,7 +138,7 @@ email:
     password: ${MYAPP_SMTP_PASSWORD}
 ```
 
-The environment, and the secrets the file names (`unobase config --env production` lists them, after "Its backend starts with"):
+The environment, and the secrets the file names (`unobase config --env production` lists them, after "Its backend starts with"). Here in a file Compose reads; [any other way](../get-started/configuration.md#variables-name) works too:
 
 ```bash
 # /opt/myapp/backend.env
