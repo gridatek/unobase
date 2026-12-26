@@ -23,7 +23,7 @@ export interface CurrentUser {
  * Who is calling, in the words of SQL (`ub.has_role()` is `ub.hasRole()`): in a route of the project, and in what it
  * calls. Elsewhere (a job, a script, the startup) there is no session, and they throw.
  */
-export interface Caller {
+export interface CurrentUserFunctions {
   /** A user is logged in. */
   isAuthenticated(): boolean;
   /** A visitor: nobody is logged in. */
@@ -42,8 +42,8 @@ export interface Caller {
   hasRoleOrThrow(role: string): void;
 }
 
-/** Who calls the request being answered by the backend of this pool. */
-export function caller(pool: Sql): Caller {
+/** They answer for the request in progress, of the backend that has this pool. */
+export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
   const state = (asks: string) => requestState(`ub.${asks}`, pool);
   return {
     isAuthenticated: () => state('isAuthenticated()').user !== null,
