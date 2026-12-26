@@ -16,6 +16,7 @@ export class Session {
   readonly impersonated = computed(() => !!this.current()?.session.impersonatedBy);
   private readonly router = inject(Router);
   private checking = false;
+  private loggingOut = false;
 
   constructor() {
     onRefused(() => void this.check());
@@ -29,7 +30,8 @@ export class Session {
 
   /** A call was refused: a wrong code, or the session ended elsewhere (logged out, banned, too old). Then the login, and back. */
   private async check(): Promise<void> {
-    if (!this.user() || this.checking) return;
+    // While logging out, what still loads is refused: the login comes anyway.
+    if (!this.user() || this.checking || this.loggingOut) return;
     this.checking = true;
     await this.load();
     this.checking = false;
@@ -37,8 +39,10 @@ export class Session {
   }
 
   async logOut(): Promise<void> {
+    this.loggingOut = true;
     await authClient.signOut();
     this.current.set(null);
+    this.loggingOut = false;
   }
 }
 

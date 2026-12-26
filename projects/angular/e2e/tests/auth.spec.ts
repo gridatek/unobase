@@ -20,6 +20,34 @@ test('sign up, notes of my own through SQL, log out, log in', async ({ page }) =
   await expect(page.getByText('No notes yet')).toBeVisible();
 });
 
+test('logging out while a list loads: the login, not as a session that ended elsewhere', async ({ page }) => {
+  await signUp(page);
+  // The unlucky order: the list is refused before the logout is answered, and who is logged in is known last.
+  const refused = page.waitForResponse((response) => response.status() === 401);
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  await page.route('**/api/rpc/**', async (route) => {
+    await ended;
+    await route.continue();
+  });
+  await page.route('**/api/auth/sign-out', async (route) => {
+    const response = await route.fetch();
+    end();
+    await refused;
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/auth/get-session', async (route) => {
+    await page.waitForURL('**/login');
+    await route.continue();
+  });
+  await page.getByRole('link', { name: 'Files', exact: true }).click();
+  await page.getByRole('link', { name: 'Notes', exact: true }).click();
+
+  await logOut(page);
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test('a page of the app asks for a login, then opens', async ({ page }) => {
   const email = await signUp(page);
   await logOut(page);
