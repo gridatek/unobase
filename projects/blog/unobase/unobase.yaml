@@ -1,0 +1,72 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# blog: the app as it runs, every environment's settings. A deployment provides the ${…} variables (unobase config
+# --env production lists them): never a secret in this file. An environment's own file next to this one,
+# unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this machine). Your editor completes and checks
+# it (the schema above; VS Code: the YAML extension).
+# https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md
+
+project: blog
+
+# Where unobase types writes the project's TypeScript types (docs/database/types.md).
+types:
+  out: ../api/types.ts
+
+frontend:
+  url: https://blog.example.com                # replace the example.com addresses
+  # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json
+backend:
+  url: https://blog.example.com
+  port: ${PORT:3000}                # the platform's PORT, if it gives one
+  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
+  config-dir: ../api                 # where unobase backend-config writes the config.yaml the backend reads
+  # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
+db:
+  host: db.example.com
+  port: 5432
+  name: blog
+  app-user: blog_app
+  app-password: ${BLOG_DB_APP_PASSWORD}
+  migration-user: blog_owner
+  migration-password: ${BLOG_DB_MIGRATION_PASSWORD}
+  ssl: verify-full             # the server's certificate is checked (https://github.com/gridatek/unobase/blob/main/docs/deploy/hosted-postgres.md)
+  pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;
+                                # or docker (its image, where Flyway has no download: Linux on arm64)
+auth:
+  mode: default
+  secret: ${BLOG_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit:                   # requests a minute per address
+    enabled: true
+    login: 10                     # login attempts
+    signup: 5                     # accounts made and emails asked
+    authorize: 30                 # an app's logins (the login server)
+    token: 20                     # tokens made and refreshed
+    userinfo: 60                  # the user read by apps
+  password-login: true
+  # require-verified-email: true  # no session before the email address is confirmed
+# email:                        # without smtp, a deployment sends no email
+#   from: blog <no-reply@example.com>
+#   templates:
+#     verification:
+#       subject: Welcome to blog
+#       text: "Confirm your address at {{ link }}"
+#       html-file: emails/verification.html   # or use html: | for inline HTML
+#   smtp:
+#     host: smtp.example.com
+#     port: 587
+#     username: ${BLOG_SMTP_USERNAME}
+#     password: ${BLOG_SMTP_PASSWORD}
+#     security: starttls       # or tls (port 465); none: Mailpit only
+storage:
+  type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
+  max-file-size-mb: 10
+  local:
+    path: data/storage           # from this folder: unobase/data/storage (keep data/ out of Git)
+realtime:
+  retention-hours: 24          # saved messages kept for apps that come back
+jobs:
+  concurrency: 2               # jobs run at once by each backend
+  retention-days: 7            # done and failed jobs kept
