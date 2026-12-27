@@ -3,9 +3,12 @@ import { type ApplicationConfig, provideBrowserGlobalErrorListeners } from '@ang
 import { provideClientHydration, withEventReplay, withHttpTransferCacheOptions } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 
+import { ForgotPasswordPage } from './forgot-password-page';
 import { LoginPage } from './login-page';
 import { PostPage } from './post-page';
 import { PostsPage } from './posts-page';
+import { ResetPasswordPage } from './reset-password-page';
+import { SignupPage } from './signup-page';
 import { WritePage } from './write-page';
 
 export const appConfig: ApplicationConfig = {
@@ -22,8 +25,12 @@ export const appConfig: ApplicationConfig = {
       [
         { path: '', component: PostsPage, title: 'The blog' },
         { path: 'posts/:slug', component: PostPage },
-        { path: 'login', component: LoginPage, title: 'Log in' },
+        { path: 'posts/:slug/edit', component: WritePage, title: 'Edit' },
         { path: 'write', component: WritePage, title: 'Write' },
+        { path: 'login', component: LoginPage, title: 'Log in' },
+        { path: 'signup', component: SignupPage, title: 'Make an account' },
+        { path: 'forgot-password', component: ForgotPasswordPage, title: 'Forgot your password?' },
+        { path: 'reset-password', component: ResetPasswordPage, title: 'A new password' },
       ],
       withComponentInputBinding(),
     ),

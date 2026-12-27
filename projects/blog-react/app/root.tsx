@@ -5,10 +5,11 @@ import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestora
 
 import type { Route } from './+types/root';
 import { callApi } from './call-api.server';
+import { useReady } from './use-ready';
 import { useUser } from './use-user';
 
 export const loader = ({ request }: Route.LoaderArgs) =>
-  callApi<{ user: { name: string; roles: string[] } } | null>(request, '/api/auth/get-session');
+  callApi<{ user: { id: string; name: string; roles: string[] } } | null>(request, '/api/auth/get-session');
 
 async function logOut() {
   const { authClient } = await import('./clients');
@@ -18,6 +19,7 @@ async function logOut() {
 
 export function Layout({ children }: { children: ReactNode }) {
   const user = useUser();
+  const ready = useReady();
   return (
     <html lang="en">
       <head>
@@ -34,7 +36,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {user ? (
             <>
               <span>Hello {user.name}</span>
-              <button type="button" onClick={logOut}>
+              <button type="button" disabled={!ready} onClick={logOut}>
                 Log out
               </button>
             </>

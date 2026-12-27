@@ -4,7 +4,7 @@
   "projectType": "application",
   "sourceRoot": "projects/blog-react",
   "tags": ["project:blog-react"],
-  "implicitDependencies": ["auth", "client", "core", "hono", "blog-react-unobase"],
+  "implicitDependencies": ["auth", "client", "core", "email", "hono", "jobs", "blog-react-unobase"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
