@@ -226,6 +226,9 @@ Your routes are your framework's: you no longer describe them a second time in a
 - Logging out while acting as a user ends the admin's own session too.
 - Acting as a banned user, and running again a job whose unique key already waits, say why they are refused.
 - `projects/angular`: a refusal or a lost connection is always shown, a session that ended leads to the login, one's own admin role is asked first, and a user's panel stays open while the list moves.
+- `projects/angular`: logging out without a connection says so, and you stay logged in. It showed the login while the session was still open: a reload was enough to be back in. The same for going back to one's account after acting as a user.
+- `projects/angular`: passkeys, devices and login providers that can't be read are an error. The settings said "No passkey yet", showed no device, and offered to link again a provider already linked; the login page said nothing.
+- `projects/angular`: the overview's "Failed jobs" and "Emails not sent" open the failed ones. The status chosen is in the page's address (`/admin/jobs?status=failed`), so a reload keeps it.
 
 `ub.db.asSystem(work, { timeoutSeconds, signal })`: the same limits for your own privileged queries.
 

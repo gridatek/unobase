@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, linkedSignal, resource, signal } from '@angular/core';
+import { Component, input, linkedSignal, resource } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -39,7 +39,7 @@ import { Older } from './list-parts';
       @if (status() === 'failed' && list.hasValue() && list.value().jobs.length) {
         <app-retry-all description="Each starts again, now, with all its tries." [action]="retryAll" (done)="list.reload()" />
       }
-      <app-status-filter [(status)]="status" />
+      <app-status-filter [status]="status()" />
     </div>
     <app-problem [text]="list.error()?.message" />
     @if (found(); as found) {
@@ -109,7 +109,8 @@ import { Older } from './list-parts';
   host: { class: 'contents' },
 })
 export class JobsPage {
-  protected readonly status = signal('');
+  /** The address's `?status=`. */
+  readonly status = input('', { transform: (status?: string) => status ?? '' });
   /** The newest again with another filter. */
   protected readonly before = linkedSignal<string, string>({ source: this.status, computation: () => '' });
   protected readonly list = resource({

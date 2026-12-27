@@ -6,6 +6,7 @@ import { button, field, logIn, logOut, PASSWORD, signUp, uniqueEmail } from './p
 
 /** The user's own account (docs/auth/account.md), two-factor and passkeys, on the app's settings page. */
 const NEW_PASSWORD = 'another-horse-battery';
+const UNREACHABLE = 'No connection to the server. Try again.';
 
 const section = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
@@ -172,6 +173,21 @@ test('two-factor: on with a code, asked at each login, or a recovery code; off',
   await phone.context().close();
 });
 
+test('lists that cannot be read: said, not shown as empty', async ({ page }) => {
+  await signUp(page);
+  await openSettings(page);
+  await expect(section(page, 'Passkeys').getByText('No passkey yet')).toBeVisible();
+  await expect(section(page, 'Where you are logged in').getByText('This device')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.route(/\/api\/auth\/(config|list-sessions|passkey\/list-user-passkeys)/, (route) => route.abort());
+  await page.reload();
+  for (const name of ['Passkeys', 'Login providers', 'Where you are logged in']) {
+    await expect(section(page, name).getByRole('alert'), name).toHaveText(UNREACHABLE);
+  }
+  await expect(page.getByText('No passkey yet')).toHaveCount(0);
+});
+
 test('a passkey: added, renamed, logs in, removed', async ({ page }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   // Chromium's own authenticator, which says yes as a fingerprint would.
@@ -207,6 +223,15 @@ test('a passkey: added, renamed, logs in, removed', async ({ page }) => {
   await expect(page.getByTestId('current-user')).toHaveText(email);
 
   await openSettings(page);
+  // Not without a connection: it stays, to try again.
+  await expect(name).toHaveValue('My laptop');
+  await page.route('**/api/auth/passkey/**', (route) => route.abort());
+  await passkeys.getByRole('button', { name: 'Remove My laptop' }).click();
+  await expect(passkeys.getByRole('alert')).toHaveText(UNREACHABLE);
+  await page.waitForLoadState('networkidle');
+  await expect(name).toHaveValue('My laptop');
+  await page.unroute('**/api/auth/passkey/**');
+
   await passkeys.getByRole('button', { name: 'Remove My laptop' }).click();
   await expect(passkeys.getByText('No passkey yet')).toBeVisible();
   await logOut(page);

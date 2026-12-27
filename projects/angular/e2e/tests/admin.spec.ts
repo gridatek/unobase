@@ -193,6 +193,14 @@ test('acting as a user: their notes; then back', async ({ page, browser }) => {
   await user.getByRole('button', { name: 'Act as this user' }).click();
   await expect(page.getByTestId('current-user')).toHaveText(email);
   await expect(notes(page)).toHaveText(['Only mine']);
+
+  // Not without a connection: still this user, and told so.
+  await page.route('**/api/auth/admin/stop-impersonating', (route) => route.abort());
+  await button(page, 'Back to my account').click();
+  await expect(page.getByText('No connection to the server. Try again.')).toBeVisible();
+  await expect(page.getByTestId('current-user')).toHaveText(email);
+  await page.unroute('**/api/auth/admin/stop-impersonating');
+
   await button(page, 'Back to my account').click();
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
@@ -270,6 +278,30 @@ test('a failed job runs again', async ({ page }) => {
   await button(page, 'Retry job 42').click();
   await expect(row(page, 'rebuild_report')).toContainText('pending');
   await expect(button(page, 'Retry job 42')).toHaveCount(0);
+});
+
+test('the overview opens the failed jobs, and the emails not sent', async ({ page }) => {
+  await logIn(page, ADMIN);
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  for (const [card, list] of [
+    ['Failed jobs', 'Jobs'],
+    ['Emails not sent', 'Emails'],
+  ] as const) {
+    await menu.getByRole('link', { name: 'Overview' }).click();
+    const asked = page.waitForRequest(/\/api\/admin\/(jobs|emails)\?/);
+    await page.getByRole('link', { name: card }).click();
+    expect(new URL((await asked).url()).searchParams.get('status'), card).toBe('failed');
+    await expect(page.getByRole('heading', { name: list, exact: true })).toBeVisible();
+    await expect(page.getByLabel('Status')).toHaveValue('failed');
+    await expect(menu.getByRole('link', { name: list })).toHaveAttribute('aria-current', 'page');
+
+    // Another status, kept by a reload; then all of them, by the menu.
+    await page.getByLabel('Status').selectOption('done');
+    await page.reload();
+    await expect(page.getByLabel('Status')).toHaveValue('done');
+    await menu.getByRole('link', { name: list }).click();
+    await expect(page.getByLabel('Status')).toHaveValue('');
+  }
 });
 
 // Nor can hundreds of them, which the backend's own tests have.
