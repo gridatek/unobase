@@ -15,7 +15,7 @@ import {
   storedChannel,
 } from './channels.ts';
 import { formatPosition } from './position.ts';
-import { Presence } from './presence.ts';
+import { Presence, type PresenceRelay } from './presence.ts';
 import type { ChannelRules, RealtimeChannel } from './rules.ts';
 import type { SavedMessages, Subscriber } from './saved.ts';
 
@@ -55,11 +55,14 @@ export interface ConnectionsTiming {
 }
 
 /**
- * A message for the other instances (short keys: the payload limit is 8000 bytes). `i` is the sending instance, which already
- * delivered it to its own connections; none for `ub.broadcast()`, which has no sender either (`f` is null).
+ * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a message, or a
+ * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections; none for
+ * `ub.broadcast()`, which has no sender either (`f` is null).
  */
-interface Relay {
-  i?: string;
+type Relay = { i?: string } & (MessageRelay | PresenceRelay);
+
+interface MessageRelay {
+  t?: undefined;
   c: string;
   e: string;
   p: unknown;
@@ -150,8 +153,7 @@ export class Connections {
   readonly #authMs: number;
   readonly #idleMs: number;
   readonly #checkMs: number;
-  /** Who is there. */
-  readonly presence: Presence;
+  readonly #presence: Presence;
   readonly #instance = randomUUID();
   readonly #wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   readonly #connections = new Set<Connection>();
@@ -176,9 +178,9 @@ export class Connections {
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
-    this.presence = new Presence(db, timing.presenceMs ?? 20_000, {
+    this.#presence = new Presence(db, timing.presenceMs ?? 20_000, {
       changed: (channel, joins, leaves) => this.#tell(channel, { type: 'presence', joins, leaves }),
-      missed: () => void this.#sendMembers(),
+      relay: (change) => this.#relay(change),
     });
   }
 
@@ -198,14 +200,19 @@ export class Connections {
   }
 
   async start(): Promise<void> {
-    const listener = await this.#db.sql.listen(LIVE_CHANNEL, (payload) => this.#relayed(payload));
+    const listener = await this.#db.sql.listen(
+      LIVE_CHANNEL,
+      (payload) => this.#relayed(payload),
+      // Also called after the dedicated connection reconnects: the other instances' changes were missed meanwhile.
+      () => void this.#sendMembers(),
+    );
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
     // A round at a time: with many sockets, or a slow database, one may last longer than that.
     let round: Promise<void> | undefined;
     this.#timers.push(setInterval(() => void (round ??= this.recheckAll().finally(() => (round = undefined))), this.#checkMs));
     for (const timer of this.#timers) timer.unref();
-    await this.presence.start();
+    this.#presence.start();
   }
 
   /** Removes this instance's presence members, closes every connection (1001: the backend is stopping) and stops. */
@@ -214,7 +221,7 @@ export class Connections {
     this.#detach = undefined;
     for (const timer of this.#timers) clearInterval(timer);
     this.#timers = [];
-    await this.presence.stop();
+    await this.#presence.stop();
     for (const connection of this.#connections) connection.close(1001, 'The backend is stopping');
     await this.#unlisten?.().catch(() => undefined);
     this.#unlisten = undefined;
@@ -343,7 +350,7 @@ export class Connections {
       this.#leave(connection, stored);
       return reply({ type: 'left', channel: name });
     }
-    if (type === 'untrack') return this.presence.hide(stored, connection.id);
+    if (type === 'untrack') return this.#presence.hide(stored, connection.id);
 
     const joined = connection.channels.get(stored);
     if (!joined) return error('not_joined', 'Join the channel first');
@@ -411,7 +418,7 @@ export class Connections {
       }
     }
     // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
-    const presence = (await this.presence.members([stored])).get(stored);
+    const presence = (await this.#presence.members([stored])).get(stored);
     if (!connection.channels.has(stored)) return; // refused meanwhile, by a check
     reply({ type: 'joined', channel: name, presence, ...(isPublic && { public: true }), ...place });
   }
@@ -427,8 +434,7 @@ export class Connections {
       return error(body.error, body.message);
     }
     this.#tell(stored, { type: 'message', event, payload, from: user.id }, connection);
-    const relay: Relay = { i: this.#instance, c: stored, e: event, p: payload, f: user.id };
-    await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
+    await this.#relay({ c: stored, e: event, p: payload, f: user.id });
   }
 
   async #track(connection: Connection, user: CurrentUser, joined: JoinedChannel, stored: string, message: Message, error: Refuse): Promise<void> {
@@ -442,7 +448,7 @@ export class Connections {
     if (isTooLarge(checked.state)) return tooLarge();
     // Left, closed or refused while writing: not shown.
     const stays = () => this.#connections.has(connection) && connection.channels.get(stored)?.allowed === true;
-    await this.presence.show(stored, { key: connection.id, user: user.id, state: checked.state }, stays);
+    await this.#presence.show(stored, { key: connection.id, user: user.id, state: checked.state }, stays);
   }
 
   /** May send, and be shown. In a public channel, the rule is asked when someone first does: many only listen. */
@@ -460,10 +466,17 @@ export class Connections {
     }
   }
 
+  /** To the other instances. */
+  async #relay(change: MessageRelay | PresenceRelay): Promise<void> {
+    await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify({ i: this.#instance, ...change } satisfies Relay));
+  }
+
   #relayed(text: string): void {
     try {
-      const { i, c, e, p, f } = JSON.parse(text) as Relay;
-      if (i !== this.#instance) this.#tell(c, { type: 'message', event: e, payload: p, from: f });
+      const relay = JSON.parse(text) as Relay;
+      if (relay.i === this.#instance) return;
+      if (relay.t === 'p') this.#tell(relay.c, { type: 'presence', joins: relay.j, leaves: relay.l });
+      else this.#tell(relay.c, { type: 'message', event: relay.e, payload: relay.p, from: relay.f });
     } catch (e) {
       logError('realtime relay', e);
     }
@@ -472,15 +485,20 @@ export class Connections {
   /** `joined` again, with the members now: changes may have been missed. */
   async #sendMembers(): Promise<void> {
     try {
-      const members = await this.presence.members([...this.#byChannel.keys()]);
+      const members = await this.#presence.members([...this.#byChannel.keys()]);
       for (const [stored, presence] of members) this.#tell(stored, { type: 'joined', presence });
     } catch (e) {
       logError('realtime presence', e);
     }
   }
 
+  /** Refreshes who is there now, as its timer does. */
+  refreshPresence(): Promise<void> {
+    return this.#presence.refresh();
+  }
+
   #leave(connection: Connection, stored: string): void {
-    this.presence.hide(stored, connection.id);
+    this.#presence.hide(stored, connection.id);
     const joined = connection.channels.get(stored);
     if (joined) this.#saved.unsubscribe(joined.saved);
     connection.channels.delete(stored);
@@ -538,7 +556,7 @@ export class Connections {
     const channel = joined.name;
     if (joined.definition.public) {
       joined.allowed = false;
-      this.presence.hide(stored, connection.id);
+      this.#presence.hide(stored, connection.id);
       connection.send({ type: 'error', code: 'listen_only', message: 'From now on, you only listen in this channel', channel });
     } else {
       this.#leave(connection, stored);

@@ -644,13 +644,12 @@ export class Channel {
 
   /**
    * Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave},
-   * also after a lost connection, but not for another user who logs in.
+   * also after a lost connection. A login or a logout forgets it: call it in {@link onJoined}, to be shown again.
    */
   track(state: unknown = {}): void {
     if (this.#left) return;
     this.#shared.states.delete(this);
     this.#shared.states.set(this, state);
-    this.#shared.before.delete(this);
     this.#realtime.show(this.#shared);
   }
 
@@ -712,8 +711,6 @@ class Shared {
   readonly members = new Map<string, ChannelMember>();
   /** What each channel gave to `track()`: the last one is shown. */
   readonly states = new Map<Channel, unknown>();
-  /** Those of `states` given before this connection: not shown if it is another user's. */
-  before = new Set<Channel>();
 
   constructor(name: string) {
     this.name = name;
@@ -742,11 +739,6 @@ class Shared {
     for (const channel of [...this.channels]) callHandlers(channel.handlers.members, channel.members, { joins, leaves: left });
   }
 
-  /** The connection is for another user: what the app showed was about the one before. */
-  forget(): void {
-    for (const channel of this.before) this.states.delete(channel);
-  }
-
   /** Not in it anymore: nobody to see. */
   out(state: 'away' | 'refused'): void {
     this.state = state;
@@ -765,7 +757,7 @@ export class Realtime {
   #ready = false;
   /** This connection's id: its key among the members. */
   #connection = '';
-  /** Whose the last connection was: a user's id, or null for a visitor. */
+  /** Whose the last connection was, since the login: a user's id, or null for a visitor. */
   #user: string | null | undefined;
   #refs = 0;
   #retryMs = 1000;
@@ -833,7 +825,7 @@ export class Realtime {
     this.send(states.size > 0 ? { type: 'track', channel: name, state: [...states.values()].at(-1) } : { type: 'untrack', channel: name });
   }
 
-  /** @internal The same user's new access token (external mode): the connection stays open, with its channels. */
+  /** @internal The same user's new access token, or the page's first one (external mode): an open connection stays, with its channels. */
   tokenChanged(token: string): void {
     if (this.#refused) this.reopen();
     else this.send({ type: 'auth', token });
@@ -849,12 +841,19 @@ export class Realtime {
   /** @internal After a login or a logout. */
   sessionChanged(loggedIn: boolean): void {
     this.#disconnect();
-    for (const shared of this.#channels.values()) {
-      shared.state = 'away'; // maybe another user, whom the backend lets in
-      shared.position = undefined; // and from now, not from where the other one was
-    }
+    this.#forgetUser();
+    for (const shared of this.#channels.values()) shared.state = 'away'; // the backend may let this one in
     this.#refused = true;
     if (loggedIn || [...this.#channels.values()].some(({ isPublic }) => isPublic)) this.reopen();
+  }
+
+  /** Maybe another user: from now, not from where the other one was, and not shown with the other one's state. */
+  #forgetUser(): void {
+    this.#user = undefined;
+    for (const shared of this.#channels.values()) {
+      shared.position = undefined;
+      shared.states.clear();
+    }
   }
 
   #join(shared: Shared): void {
@@ -907,12 +906,9 @@ export class Realtime {
       this.#connection = message['connection'];
       this.#retryMs = 1000;
       const user: string | null = message['user']?.id ?? null;
-      const another = this.#user !== undefined && this.#user !== user;
+      if (this.#user !== undefined && this.#user !== user) this.#forgetUser(); // a login in another tab
       this.#user = user;
-      for (const shared of this.#channels.values()) {
-        if (another) shared.forget();
-        if (shared.state === 'away') this.#join(shared);
-      }
+      for (const shared of this.#channels.values()) if (shared.state === 'away') this.#join(shared);
       return;
     }
     if (message['type'] === 'error') {
@@ -991,10 +987,7 @@ export class Realtime {
     clearInterval(this.#pingTimer);
     clearTimeout(this.#silenceTimer);
     this.#silenceTimer = undefined;
-    for (const shared of this.#channels.values()) {
-      shared.before = new Set(shared.states.keys());
-      if (shared.state !== 'refused') shared.out('away');
-    }
+    for (const shared of this.#channels.values()) if (shared.state !== 'refused') shared.out('away');
   }
 
   #reconnect(): void {
@@ -1184,7 +1177,7 @@ class ExternalSession implements ExternalLogin {
       token: string | null;
       /** The backend's answer about the token: whose it is. */
       session: () => Promise<{ user: User } | null>;
-      /** 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
+      /** 'token': another one for the same user, or the first one the page has. 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
       changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
     },
   ) {
@@ -1289,7 +1282,7 @@ class ExternalSession implements ExternalLogin {
             code_verifier: pending.verifier,
           }),
         );
-        this.deps.changed('login');
+        this.deps.changed('token');
         return;
       }
       // Cancelled, or refused (?error=…): the user said no on the consent page, for example.
@@ -1298,7 +1291,7 @@ class ExternalSession implements ExternalLogin {
     }
     this.#tokens = this.#saved();
     await this.#refresh();
-    if (this.#tokens) this.deps.changed('login');
+    if (this.#tokens) this.deps.changed('token');
   }
 
   /** A new access token with the refresh token; the login server's session ended: logged out. Once at a time. */

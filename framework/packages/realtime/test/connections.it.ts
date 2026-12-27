@@ -676,13 +676,13 @@ test('presence: members not refreshed for a while are removed and announced; liv
     [a.key],
   ); // already hidden from the members
 
-  await server.realtime.presence.refresh();
+  await server.realtime.refreshPresence();
   assert.deepEqual(await a.next(), { type: 'presence', channel, joins: [], leaves: [{ key: ghost, user: bob.id }] });
   assert.deepEqual((await b.next()).leaves, [{ key: ghost, user: bob.id }]);
 
   // Alice's row removed by mistake (say her backend lost the database for a minute): her instance adds it back.
   await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-  await server.realtime.presence.refresh();
+  await server.realtime.refreshPresence();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
 
@@ -721,7 +721,7 @@ test('presenceState: what a member shows the others, asked as the user', async (
 
     // Added back by the refresh: with the checked state, not the app's.
     await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-    await on.realtime.presence.refresh();
+    await on.realtime.refreshPresence();
     assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
     await a.next();
 

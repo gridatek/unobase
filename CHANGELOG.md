@@ -71,7 +71,7 @@ realtime([{ name: 'scores', public: true }]);
 
 - A guest who left with `authClient.deleteAnonymousUser()` was still logged in for `@unobase/client`.
 - An `authorize` that failed stopped the 30-second check of the connection's other channels: someone no longer allowed stayed in them.
-- After another user logged in on the same app, the others saw them with the state (`track`) of the user before.
+- After another user logged in on the same app, the others saw them with the state (`track`) of the user before. A login or a logout forgets it now: call `track` in `channel.onJoined`.
 - An app that came back with many channels could be left out of some of them: joining counted in the limit of 30 messages a second, and what was over it was lost.
 - A phone or a computer asleep held up the backend's stop for up to 30 seconds.
 - A slow database made connections close: their pings waited behind it.

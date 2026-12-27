@@ -230,7 +230,7 @@ const lobby = client.channel('room:lobby');
 lobby.on('message', ({ text }: { text: string }, { from }) => show(text, from));
 form.onsubmit = () => lobby.send('message', { text: input.value }); // to the others, or to your backend's onMessage
 
-lobby.track({ name: 'Ada' }); // show me to the others
+lobby.onJoined(() => lobby.track({ name: 'Ada' })); // show me to the others
 lobby.onMembers((members) => showOnline(members.map((m) => m.state)));
 ```
 

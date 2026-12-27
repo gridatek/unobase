@@ -560,8 +560,7 @@ export class App implements OnInit {
   private async afterLogin(): Promise<void> {
     this.password.set('');
     this.listen();
-    const user = this.user();
-    if (user) this.lobbyChannel?.track({ name: user.email });
+    this.showInLobby();
     await this.loadData();
   }
 
@@ -588,10 +587,16 @@ export class App implements OnInit {
     this.lobbyChannel.on<LobbyMessage>('message', (message) => {
       this.lobby.update((messages) => [...messages, message].slice(-50));
     });
-    // Each tab shows its user's email; a user with two tabs is shown once.
+    // Each tab shows its user's email; a user with two tabs is shown once. Again in a new session: a changed password.
+    this.lobbyChannel.onJoined(() => this.showInLobby());
     this.lobbyChannel.onMembers<{ name: string }>((members) => {
       this.lobbyHere.set([...new Set(members.map((m) => m.state.name))].sort());
     });
+  }
+
+  private showInLobby(): void {
+    const user = this.user();
+    if (user) this.lobbyChannel?.track({ name: user.email });
   }
 
   protected sendToLobby(): void {

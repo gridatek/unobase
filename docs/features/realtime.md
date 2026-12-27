@@ -278,13 +278,13 @@ In SQL, `PERFORM ub.recheck_channel('room:' || room_id, user_id)`. Without a use
 Who is in a channel right now ("online", "viewing this document"), with a small state each: a name, a color, a cursor.
 
 ```ts
-channel.track({ name: 'Ada' });                      // show me to the others
-channel.onMembers((members) => showOnline(members));  // [{ key, user, me, state }], after each change
+channel.onJoined(() => channel.track({ name: 'Ada' })); // show me to the others
+channel.onMembers((members) => showOnline(members));    // [{ key, user, me, state }], after each change
 ```
 
 - **A member is an app that called `track`,** not a user: with two devices, a user is two members, with the same `user`. `me` is this app itself.
 - **`track` again** changes the state; `untrack`, `leave` and a lost connection take the member away. At most 4 KB.
-- **After a lost connection,** the client shows the app again by itself. For another user who logs in, it doesn't: call `track` again, with their state.
+- **Call it in `onJoined`,** as above. The client shows the app again by itself after a lost connection, but forgets the state at each login and logout, so that nobody is shown with another user's name.
 - **The state is the app's word.** Only `user` is checked, unless the channel has `presenceState`: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, a name read from a table).
 
 ```ts

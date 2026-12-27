@@ -1,12 +1,8 @@
-import { randomUUID } from 'node:crypto';
-
 import type { Db } from '@unobase/core';
 import { logError } from '@unobase/core/internal';
 
-/** The notification that tells the other backend instances who came and who left. */
-const PRESENCE_CHANNEL = 'unobase_realtime_presence';
-/** Below PostgreSQL's 8000 bytes, with room for the rest of the notification. */
-const MAX_MEMBERS_BYTES = 7000;
+/** Below PostgreSQL's 8000 bytes for a notification, with room for the rest of it. */
+const MAX_RELAY_BYTES = 7000;
 
 /** A member of a channel (docs/features/realtime.md, "Who is there"): a connection that tracked, with its state. */
 export interface Member {
@@ -19,20 +15,19 @@ export type Leave = Omit<Member, 'state'>;
 
 type InChannel<T> = T & { channel: string };
 
-interface Notified {
-  /** The sending instance, which already told its own connections. */
-  from: string;
-  channel: string;
-  joins: Member[];
-  leaves: Leave[];
+/** Who came or has a new state (`j`), and who left (`l`), as the other instances get it. */
+export interface PresenceRelay {
+  t: 'p';
+  c: string;
+  j: Member[];
+  l: Leave[];
 }
 
-/** What this instance's connections have to hear. */
 interface PresenceListener {
-  /** Who came or has a new state, and who left, whatever their instance. */
+  /** For this instance's connections. */
   changed(channel: string, joins: Member[], leaves: Leave[]): void;
-  /** Changes may have been missed: the members have to be read again. */
-  missed(): void;
+  /** For the other instances: in several parts when it doesn't fit in one. */
+  relay(change: PresenceRelay): Promise<void>;
 }
 
 /**
@@ -43,11 +38,9 @@ export class Presence {
   readonly #db: Db;
   readonly #refreshMs: number;
   readonly #listener: PresenceListener;
-  readonly #instance = randomUUID();
   /** This instance's. */
   readonly #mine = new Map<string, InChannel<Member>>();
   #timer: NodeJS.Timeout | undefined;
-  #unlisten: (() => Promise<void>) | undefined;
 
   constructor(db: Db, refreshMs: number, listener: PresenceListener) {
     this.#db = db;
@@ -55,21 +48,7 @@ export class Presence {
     this.#listener = listener;
   }
 
-  async start(): Promise<void> {
-    const listener = await this.#db.sql.listen(
-      PRESENCE_CHANNEL,
-      (text) => {
-        try {
-          const { from, channel, joins, leaves } = JSON.parse(text) as Notified;
-          if (from !== this.#instance) this.#listener.changed(channel, joins, leaves);
-        } catch (e) {
-          logError('realtime presence', e);
-        }
-      },
-      // Also called after the dedicated connection reconnects.
-      () => this.#listener.missed(),
-    );
-    this.#unlisten = () => listener.unlisten();
+  start(): void {
     this.#timer = setInterval(() => void this.refresh(), this.#refreshMs).unref();
   }
 
@@ -79,8 +58,6 @@ export class Presence {
     const mine = [...this.#mine.values()];
     this.#mine.clear();
     if (mine.length > 0) await this.#remove(mine).catch(() => undefined);
-    await this.#unlisten?.().catch(() => undefined);
-    this.#unlisten = undefined;
   }
 
   /** The members of channels, on every instance. */
@@ -173,20 +150,20 @@ export class Presence {
     }
   }
 
-  /** This instance's connections, then the other instances: in several notifications when it doesn't fit in one. */
+  /** This instance's connections, then the other instances. */
   async #tell(channel: string, joins: Member[], leaves: Leave[]): Promise<void> {
     this.#listener.changed(channel, joins, leaves);
-    const empty = (): Notified => ({ from: this.#instance, channel, joins: [], leaves: [] });
-    let last = empty();
-    const notified = [last];
-    for (const [list, members] of [['joins', joins], ['leaves', leaves]] as const) {
+    let part: PresenceRelay = { t: 'p', c: channel, j: [], l: [] };
+    const parts = [part];
+    for (const [list, members] of [['j', joins], ['l', leaves]] as const) {
       for (const member of members) {
-        const isEmpty = last.joins.length + last.leaves.length === 0;
-        if (!isEmpty && bytes(last) + bytes(member) > MAX_MEMBERS_BYTES) notified.push((last = empty()));
-        (last[list] as Leave[]).push(member);
+        if (part.j.length + part.l.length > 0 && bytes(part) + bytes(member) > MAX_RELAY_BYTES) {
+          parts.push((part = { t: 'p', c: channel, j: [], l: [] }));
+        }
+        (part[list] as Leave[]).push(member);
       }
     }
-    for (const each of notified) await this.#db.sql.notify(PRESENCE_CHANNEL, JSON.stringify(each));
+    for (const each of parts) await this.#listener.relay(each);
   }
 }
 
