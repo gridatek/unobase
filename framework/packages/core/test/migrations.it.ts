@@ -342,6 +342,22 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     }
   });
 
+  test("${…} in the project's SQL is its text: nothing takes its place, and the startup check agrees with Flyway", async () => {
+    const { owner, settings } = await otherDatabase('dollar_text');
+    try {
+      const folder = db.copyDb();
+      const text = 'Hello ${name}, ${app_user} ${app_password} ${flyway:timestamp}';
+      writeFileSync(join(folder, 'migrations', 'V999__texts.sql'), `CREATE TABLE texts (text text);\nINSERT INTO texts VALUES ('${text}');\n`);
+      writeFileSync(join(folder, 'functions', 'R__2_999_text.sql'), `CREATE FUNCTION fn.text() RETURNS text LANGUAGE sql AS $$ SELECT '${text}' $$;\n`);
+      await db.migrate(folder, settings);
+      const [row] = await owner`SELECT text AS migration, fn.text() AS function FROM texts`;
+      assert.deepEqual({ ...row }, { migration: text, function: text });
+      assert.ok((await verifyDatabase(owner, folder, ENVIRONMENT)) > 0);
+    } finally {
+      await owner.end();
+    }
+  });
+
   test("another app's Flyway history in its own schema stays untouched, whether the project has migrations or only functions", async () => {
     const { owner, settings } = await otherDatabase('spring_app');
     try {

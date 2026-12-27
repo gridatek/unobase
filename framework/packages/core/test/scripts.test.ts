@@ -58,13 +58,8 @@ test('missing folders are skipped', () => {
   assert.deepEqual(findScripts(locations(dbFolder({}), 'local')), []);
 });
 
-test('a placeholder in a project script is refused', () => {
-  const db = dbFolder({ 'functions/R__uses_placeholder.sql': "SELECT '${app_user}';" });
-  assert.throws(() => findScripts(locations(db, 'local')), /R__uses_placeholder\.sql: placeholders/);
-});
-
-test("placeholders are allowed in callbacks (the framework's, which are not migrations)", () => {
-  const db = dbFolder({ 'callbacks/beforeMigrate.sql': "SELECT '${app_user}';" });
+test('callbacks are not migrations', () => {
+  const db = dbFolder({ 'callbacks/beforeMigrate.sql': 'SELECT 1;' });
   assert.deepEqual(findScripts([join(db, 'callbacks')]), []);
 });
 

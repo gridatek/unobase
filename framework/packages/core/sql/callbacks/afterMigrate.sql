@@ -21,7 +21,7 @@ BEGIN
                OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = me))
         ORDER BY n.nspname
     LOOP
-        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_caller, %I', schema_name, '${app_user}');
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_caller, %I', schema_name, '${ub:app_user}');
     END LOOP;
 
     -- Tables, views and sequences. The framework's (ub): the application itself only, never requests (realtime and
@@ -37,7 +37,7 @@ BEGIN
           AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
         ORDER BY 1
     LOOP
-        EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${app_user}');
+        EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${ub:app_user}');
         IF relation.framework THEN
             EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller', relation.name);
         ELSE
@@ -50,8 +50,8 @@ BEGIN
     -- isn't there yet after the framework's first run.
     FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller, %I', history, '${app_user}');
-            EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller, %I', history, '${ub:app_user}');
+            EXECUTE format('GRANT SELECT ON %s TO %I', history, '${ub:app_user}');
         END IF;
     END LOOP;
 

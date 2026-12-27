@@ -153,6 +153,10 @@ Your routes are your framework's: you no longer describe them a second time in a
 - A `jsonb[]` in a composite type takes any JSON, as an argument `jsonb[]` does. Lists in it were refused.
 - A result's column named `the row` hid the others.
 
+### Your SQL: `${…}` is text
+
+`unobase migrate` stopped at a `${name}` in a migration, a function or a seed ("No value provided for placeholder"), and wrote the app account's password in place of `${app_password}`. What you write is now what the database gets: an email's text, a JavaScript template ([migrations.md](docs/database/migrations.md#flyway-configuration)).
+
 ### Under load: who waits, what they are told, and what the log says
 
 ([guide](docs/deploy/README.md#under-load), with how many connections to plan)

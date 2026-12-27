@@ -39,8 +39,7 @@ const REPEATABLE = /^R__(.+)\.sql$/;
  * `V<version>__<description>.sql` or `R__<description>.sql`. Other files (callbacks such as `afterMigrate.sql`) are
  * not migrations. Missing folders are skipped.
  *
- * @throws Error for a name Flyway would refuse, or a script containing a `${…}` placeholder (only callbacks may
- *   use placeholders, otherwise Flyway's checksum would depend on placeholder values)
+ * @throws Error for a name Flyway would refuse
  */
 export function findScripts(folders: readonly string[]): Script[] {
   const scripts: Script[] = [];
@@ -55,12 +54,6 @@ export function findScripts(folders: readonly string[]): Script[] {
       if (!versioned && !repeatable) {
         continue;
       }
-      const content = readFileSync(path, 'utf8');
-      if (content.includes('${')) {
-        throw new Error(
-          `${name}: placeholders (\${…}) are only allowed in the framework's callbacks, not in migrations, functions or seeds`,
-        );
-      }
       let version: string | null = null;
       if (versioned) {
         version = versioned[1].replaceAll('_', '.');
@@ -74,7 +67,7 @@ export function findScripts(folders: readonly string[]): Script[] {
         description: (versioned ? versioned[2] : repeatable![1]).replaceAll('_', ' '),
         script: relative(folder, path).split(sep).join('/'),
         path,
-        checksum: flywayChecksum(content),
+        checksum: flywayChecksum(readFileSync(path, 'utf8')),
       });
     }
   }

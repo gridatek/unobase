@@ -55,6 +55,8 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
     FLYWAY_CREATE_SCHEMAS: 'true',
     // A deleted function or seed file (repeatable) doesn't stop a database that ran it; a versioned one still does.
     FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
+    // Only in the framework's callbacks: ${…} is text in the project's SQL.
+    FLYWAY_PLACEHOLDER_PREFIX: '${ub:',
     FLYWAY_PLACEHOLDERS_APP_USER: 'shop_app',
     FLYWAY_PLACEHOLDERS_APP_PASSWORD: 'app-secret',
     REDGATE_DISABLE_TELEMETRY: 'true',
@@ -496,6 +498,13 @@ test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the 
   const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
   assert.match(compose, /^  FLYWAY_IGNORE_MIGRATION_PATTERNS: "\*:future,repeatable:missing"$/m);
   assert.match(testing, /FLYWAY_IGNORE_MIGRATION_PATTERNS: '\*:future,repeatable:missing'/);
+});
+
+test("${…} is text in the project's SQL everywhere Flyway runs (Compose, the tests), like the CLI", () => {
+  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
+  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
+  assert.match(compose, /^  FLYWAY_PLACEHOLDER_PREFIX: "\$\$\{ub:"$/m);
+  assert.match(testing, /FLYWAY_PLACEHOLDER_PREFIX: '\$\{ub:'/);
 });
 
 test("each run's schema is the same everywhere Flyway runs (Compose, the tests), like the CLI", () => {
