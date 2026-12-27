@@ -100,7 +100,7 @@ before(async () => {
   // What the message says to put in a migration, then what runs after every migration (the rights).
   await db.owner.unsafe(refusal.slice(refusal.indexOf('\n\n')));
   const callback = readFileSync(new URL('../../core/sql/callbacks/afterMigrate.sql', import.meta.url), 'utf8');
-  await db.owner.unsafe(callback.replaceAll('${app_user}', db.env()['db.app-user']!));
+  await db.owner.unsafe(callback.replaceAll('${ub:app_user}', db.env()['db.app-user']!));
   await db.owner.unsafe(`
     CREATE FUNCTION fn.my_organizations() RETURNS SETOF text LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
       SELECT o.name FROM ub.organizations o JOIN ub.members m ON m.organization_id = o.id WHERE m.user_id = ub.user_id()
