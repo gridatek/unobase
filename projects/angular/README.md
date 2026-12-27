@@ -16,7 +16,8 @@ An Angular app on Unobase, with **settings and admin pages of its own**, made wi
   - **Users:** search, create, ban, end a session, set a password, act as them, delete: Better Auth's admin endpoints. Make
     one an admin: Unobase's.
   - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)):
-    100 at a time, with a search, and all the failed jobs or emails run again at once.
+    100 at a time, with a search, and all the failed jobs or emails run again at once. The overview opens those that failed
+    (`/admin/jobs?status=failed`).
   - **A session that ends elsewhere** (logged out, banned, too old): the first refused call shows the login, then the same page
     (`session.ts`).
   - The backend has the `admin()` feature: the endpoints. It checks each call; the frontend only hides the pages from the others, who never load them.

@@ -25,7 +25,7 @@ import { adminApi } from './admin-api';
             </div>
           </div>
         </a>
-        <a routerLink="jobs">
+        <a routerLink="jobs" [queryParams]="{ status: 'failed' }">
           <div scCard class="h-full hover:bg-muted/50">
             <div scCardHeader>
               <p scCardDescription>Failed jobs</p>
@@ -34,7 +34,7 @@ import { adminApi } from './admin-api';
             </div>
           </div>
         </a>
-        <a routerLink="emails">
+        <a routerLink="emails" [queryParams]="{ status: 'failed' }">
           <div scCard class="h-full hover:bg-muted/50">
             <div scCardHeader>
               <p scCardDescription>Emails not sent</p>

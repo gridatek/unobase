@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { type CanActivateFn, Router } from '@angular/router';
 
-import { authClient, onRefused } from './clients';
+import { authClient, onRefused, refusal } from './clients';
 
 /** Who is logged in. Read before the app's first page (app.config.ts), then after each login and logout. */
 @Injectable({ providedIn: 'root' })
@@ -38,11 +38,13 @@ export class Session {
     if (!this.user()) await this.router.navigate(['/login'], { queryParams: { returnTo: this.router.url } });
   }
 
-  async logOut(): Promise<void> {
+  /** Why it wasn't done, or empty: without a connection, the session is still open. */
+  async logOut(): Promise<string> {
     this.loggingOut = true;
-    await authClient.signOut();
-    this.current.set(null);
+    const problem = refusal(await authClient.signOut());
+    if (!problem) this.current.set(null);
     this.loggingOut = false;
+    return problem;
   }
 }
 

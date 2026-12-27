@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, linkedSignal, resource, signal } from '@angular/core';
+import { Component, input, linkedSignal, resource, signal } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -44,7 +44,7 @@ import { Older, Search } from './list-parts';
           (done)="list.reload()"
         />
       }
-      <app-status-filter [(status)]="status" />
+      <app-status-filter [status]="status()" />
     </div>
     <app-search label="Search by address" [(text)]="to" />
     <app-problem [text]="list.error()?.message" />
@@ -81,7 +81,8 @@ import { Older, Search } from './list-parts';
   host: { class: 'contents' },
 })
 export class EmailsPage {
-  protected readonly status = signal('');
+  /** The address's `?status=`. */
+  readonly status = input('', { transform: (status?: string) => status ?? '' });
   protected readonly to = signal('');
   /** The newest again with another filter. */
   protected readonly before = linkedSignal<unknown, string>({

@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, model, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   ScBadge,
   ScButton,
@@ -13,13 +14,13 @@ import { SiChevronDownIcon } from '@semantic-icons/lucide-icons';
 import { ConfirmDialog } from '../layout/confirm-dialog';
 import { adminApi, type Job, JOB_STATUSES } from './admin-api';
 
-/** The jobs of one status, or of any (empty). */
+/** The jobs of one status, or of any (empty): it is in the page's address, where the overview's links put it too. */
 @Component({
   selector: 'app-status-filter',
   imports: [ScNativeSelect, ScNativeSelectContainer, ScNativeSelectIcon, ScNativeSelectOption, SiChevronDownIcon],
   template: `
     <div scNativeSelectContainer>
-      <select #select scNativeSelect aria-label="Status" (change)="status.set(select.value)">
+      <select #select scNativeSelect aria-label="Status" (change)="show(select.value)">
         <option scNativeSelectOption value="">Any status</option>
         @for (one of statuses; track one) {
           <option scNativeSelectOption [value]="one" [selected]="one === status()">{{ one }}</option>
@@ -30,8 +31,13 @@ import { adminApi, type Job, JOB_STATUSES } from './admin-api';
   `,
 })
 export class StatusFilter {
-  readonly status = model('');
+  readonly status = input.required<string>();
   protected readonly statuses = JOB_STATUSES;
+  private readonly router = inject(Router);
+
+  protected show(status: string): void {
+    void this.router.navigate([], { queryParams: { status: status || null } });
+  }
 }
 
 /** Where a job is, why it failed, and running it again. */

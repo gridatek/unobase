@@ -48,6 +48,18 @@ test('logging out while a list loads: the login, not as a session that ended els
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test('logging out without a connection: still logged in, and told so', async ({ page }) => {
+  const email = await signUp(page);
+  await page.route('**/api/auth/sign-out', (route) => route.abort());
+  await button(page, 'Log out').click();
+  await expect(page.getByText('No connection to the server. Try again.')).toBeVisible();
+  await expect(page.getByTestId('current-user')).toHaveText(email);
+  await expect(page).toHaveURL(/:\d+\/$/);
+
+  await page.unroute('**/api/auth/sign-out');
+  await logOut(page);
+});
+
 test('a page of the app asks for a login, then opens', async ({ page }) => {
   const email = await signUp(page);
   await logOut(page);

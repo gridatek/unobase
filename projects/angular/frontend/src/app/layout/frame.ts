@@ -16,10 +16,11 @@ import {
   ScSidebarMenuItem,
   ScSidebarProvider,
   ScSidebarTrigger,
+  ScToaster,
 } from '@semantic-components/ui';
 import { SiLogOutIcon, SiMoonIcon, SiPanelLeftIcon, SiSunIcon } from '@semantic-icons/lucide-icons';
 
-import { authClient } from '../clients';
+import { authClient, refusal } from '../clients';
 import { Session } from '../session';
 
 /** The app's pages, then the admin's (admin/routes.ts). */
@@ -85,7 +86,7 @@ const ADMIN = {
                         [routerLink]="link.url"
                         routerLinkActive
                         #page="routerLinkActive"
-                        [routerLinkActiveOptions]="{ exact: true }"
+                        [routerLinkActiveOptions]="{ paths: 'exact' }"
                         [active]="page.isActive"
                       >
                         <span>{{ link.label }}</span>
@@ -143,14 +144,20 @@ export class Frame {
   protected readonly presets = inject(ScPresetManager);
   protected readonly groups = computed(() => (this.session.isAdmin() ? [PAGES, ADMIN] : [PAGES]));
   private readonly router = inject(Router);
+  private readonly toaster = inject(ScToaster);
 
   protected async logOut(): Promise<void> {
-    await this.session.logOut();
-    await this.router.navigateByUrl('/login');
+    const problem = await this.session.logOut();
+    if (problem) this.toaster.show({ variant: 'error', title: problem });
+    else await this.router.navigateByUrl('/login');
   }
 
   protected async stopActing(): Promise<void> {
-    await authClient.admin.stopImpersonating();
+    const problem = refusal(await authClient.admin.stopImpersonating());
+    if (problem) {
+      this.toaster.show({ variant: 'error', title: problem });
+      return;
+    }
     await this.session.load();
     await this.router.navigateByUrl('/admin/users');
   }
