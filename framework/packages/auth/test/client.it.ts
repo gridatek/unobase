@@ -10,11 +10,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 // The compiled package, as apps have it (`build` first).
 import { type ClientOptions, createClient } from '@unobase/client';
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { assertDocumented, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { createAuthClient } from 'better-auth/client';
 import { anonymousClient, twoFactorClient } from 'better-auth/client/plugins';
 import { anonymous } from 'better-auth/plugins';
-import WebSocket from 'ws';
+import WebSocket, { type RawData } from 'ws';
 
 import { realtime } from '../../realtime/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
@@ -48,15 +48,22 @@ after(async () => {
 
 const account = () => ({ email: `${randomUUID()}@example.com`, password: PASSWORD, name: '' });
 
-/** The client in an app that keeps the cookies, as a browser does; and how many connections it opened. */
+/** The client in an app that keeps the cookies, as a browser does; the connections it opened, and what it sent there. */
 function inBrowser(options: ClientOptions = {}) {
   const device = new Device(base, APP);
   const opened: string[] = [];
+  const sent: string[] = [];
   class Socket extends WebSocket {
     constructor(url: string) {
       const cookie = [...device.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
       super(url, { headers: { Cookie: cookie, Origin: APP } });
       opened.push(url);
+    }
+    override send(data: RawData | string): void {
+      const message = JSON.parse(String(data));
+      assertDocumented('RealtimeClientMessage', message);
+      sent.push(message.type);
+      super.send(data);
     }
   }
   const client = createClient({
@@ -66,7 +73,7 @@ function inBrowser(options: ClientOptions = {}) {
     WebSocket: Socket as unknown as ClientOptions['WebSocket'],
     ...options,
   });
-  return { device, client, opened, authClient: createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] }) };
+  return { device, client, opened, sent, authClient: createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] }) };
 }
 
 async function until(what: () => boolean): Promise<void> {
@@ -95,8 +102,9 @@ test('a guest: a login as any other; signing up gives the new session, and leavi
   assert.deepEqual(await guests(), []);
 });
 
-test('cookie mode: no token kept; one realtime connection for the session, closed by the logout', async () => {
-  const { client, authClient, opened } = inBrowser();
+test('cookie mode: no token kept; one realtime connection for the session, closed by the logout', async (t) => {
+  const { client, authClient, opened, sent } = inBrowser();
+  t.after(() => client.realtime.close());
   const { data } = await authClient.signUp.email(account());
   assert.equal(client.token, null);
   assert.equal(await client.rpc('whoami'), data!.user.id);
@@ -108,14 +116,24 @@ test('cookie mode: no token kept; one realtime connection for the session, close
   await sleep(200);
   assert.deepEqual([channel.joined, opened.length], [true, 1]);
 
+  // What it sends there is as the API's document says (Socket, above).
+  const other = client.channel('room:other');
+  await until(() => other.joined);
+  channel.send('hello', { to: 'all' });
+  channel.track({ name: 'Ada' });
+  channel.untrack();
+  other.leave();
+  await until(() => sent.includes('leave'));
+  assert.deepEqual([...new Set(sent)].sort(), ['auth', 'join', 'leave', 'send', 'track', 'untrack']);
+
   await authClient.signOut();
   assert.equal(client.realtime.connected, false);
   await assert.rejects(client.rpc('whoami'), { status: 401 });
-  client.realtime.close();
 });
 
-test('the second step passed on the same session: the connection refused until then opens, and stays open', async () => {
+test('the second step passed on the same session: the connection refused until then opens, and stays open', async (t) => {
   const { device, client, authClient, opened } = inBrowser();
+  t.after(() => client.realtime.close());
   const { data } = await authClient.signUp.email(account());
   const { secret } = await enableTwoFactor(db, device, PASSWORD);
   // As after a social login, or on a trusted device; and a role that requires it.
@@ -137,5 +155,4 @@ test('the second step passed on the same session: the connection refused until t
     await sleep(200);
     assert.deepEqual([channel.joined, opened.length], [true, 2], time);
   }
-  client.realtime.close();
 });

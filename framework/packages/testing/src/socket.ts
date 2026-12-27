@@ -1,36 +1,29 @@
 import assert from 'node:assert/strict';
 
-import ajv2020 from 'ajv/dist/2020.js';
-import ajvFormats from 'ajv-formats';
 import WebSocket from 'ws';
 
-import { fixedSpec } from '../../openapi/src/routes.ts';
-
-/** Whether a message is as the API's document says (RealtimeServerMessage), with nothing it doesn't list. */
-const isDocumented = (() => {
-  const ajv = new ajv2020.default({ strict: false });
-  ajvFormats.default(ajv);
-  const { schemas } = fixedSpec().components as { schemas: Record<string, { oneOf?: object[] }> };
-  const messages = schemas['RealtimeServerMessage']!;
-  messages.oneOf = messages.oneOf!.map((message) => ({ ...message, additionalProperties: false }));
-  return ajv.compile({ $ref: '#/components/schemas/RealtimeServerMessage', components: { schemas } });
-})();
+import { assertDocumented, REALTIME_ERROR_CODES } from './contract.ts';
 
 /**
- * A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. One that the
- * API's document doesn't describe fails the test.
+ * A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. A message that
+ * the API's document doesn't describe, either way, fails the test: a wrong one on purpose goes through `ws.send`.
  */
 export class RealtimeSocket {
   readonly ws: WebSocket;
   readonly closed: Promise<{ code: number; reason: string }>;
   readonly messages: any[] = [];
+  /** The error codes of the test's own `onMessage`: the framework's are in the document. */
+  readonly ownCodes = new Set<string>();
   readonly #waiting: ((message: any) => void)[] = [];
 
   constructor(port: number, headers: Record<string, string> = {}) {
     this.ws = new WebSocket(`ws://localhost:${port}/api/realtime/socket`, { headers });
     this.ws.on('message', (data) => {
       const message = JSON.parse(data.toString());
-      assert.ok(isDocumented(message), `Not in openapi.yaml, RealtimeServerMessage: ${data}`);
+      assertDocumented('RealtimeServerMessage', message);
+      if (message.type === 'error' && !this.ownCodes.has(message.code)) {
+        assert.ok(REALTIME_ERROR_CODES.has(message.code), `Not in openapi.yaml, RealtimeErrorCode: ${message.code}`);
+      }
       const waiter = this.#waiting.shift();
       if (waiter) waiter(message);
       else this.messages.push(message);
@@ -49,7 +42,9 @@ export class RealtimeSocket {
   }
 
   send(message: object): void {
-    this.ws.send(JSON.stringify(message));
+    const text = JSON.stringify(message);
+    assertDocumented('RealtimeClientMessage', JSON.parse(text));
+    this.ws.send(text);
   }
 
   next(timeoutMs = 5000): Promise<any> {

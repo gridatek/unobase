@@ -339,6 +339,7 @@ test('onMessage: what an app sends goes to the project, as the user, and the cha
     assert.deepEqual(seen, [{ on: channel, event: 'move', payload: { x: 1, points: 1000 }, player: alice.id, sql: alice.id }]);
 
     // Refused: only the player who sent it is told, and why.
+    a.ownCodes.add('too_far');
     move({ x: 1000 }, 'r1');
     assert.deepEqual(await a.next(), { type: 'error', code: 'too_far', message: 'One step at a time', channel, ref: 'r1' });
     // One player's messages keep their order.
@@ -365,6 +366,7 @@ test("onMessage: its errors are a route's, for the sender; the socket goes on", 
   };
   await withChannels([{ name: 'room:*', authorize: () => true, onMessage }], async (on) => {
     const a = await connect(await signup(), ['room:game'], on);
+    for (const code of ['forbidden', 'function_error']) a.ownCodes.add(code);
     const answer = async (event: string) => {
       a.send({ type: 'send', channel: 'room:game', event });
       const { code, message, type } = await a.next();

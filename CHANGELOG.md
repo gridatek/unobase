@@ -152,6 +152,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - In dev mode, `ub.db.fn` in a transaction waited for a second connection: 10 seconds, then an error, when there was none left.
 - A `jsonb[]` in a composite type takes any JSON, as an argument `jsonb[]` does. Lists in it were refused.
 - A result's column named `the row` hid the others.
+- `/api/openapi.json` lists the error codes an answer may have, instead of any lowercase word, and has a login server's discovery document.
 
 ### Your SQL: `${…}` is text
 

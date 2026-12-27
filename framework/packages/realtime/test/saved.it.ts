@@ -91,7 +91,7 @@ test('channel names: the same rule as ub.publish, at most 20 for a connection', 
   const alice = await signup(server);
   const socket = await connect(alice, [], server);
   const answer = async (channel: string) => {
-    socket.send({ type: 'join', channel });
+    socket.ws.send(JSON.stringify({ type: 'join', channel })); // wrong ones too
     const { type, code } = await socket.next();
     return code ?? type;
   };

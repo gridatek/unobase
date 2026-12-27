@@ -20,6 +20,8 @@ import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
 import type { Feature, FeatureContext, Unobase, UnobaseOptions } from '@unobase/core';
 
+import { assertDocumented } from './contract.ts';
+
 /** Every feature, in their order, with these channels. */
 export function allFeatures(channels: RealtimeChannel[] = []): Feature[] {
   return [auth(), rpc(), storage(), realtime(channels), jobs(), email(), openapi(), admin()];
@@ -66,6 +68,18 @@ export interface StartOptions extends UnobaseOptions {
   configure?: (app: Hono, ub: Unobase) => void | Promise<void>;
 }
 
+/**
+ * An error of the framework's own routes is as the API's document says, its code too; else the test fails. Better Auth's
+ * have their own shape.
+ */
+async function checkError({ app }: FeatureContext, { method, url }: Request, response: Response): Promise<void> {
+  const { pathname } = new URL(url);
+  if (response.status < 400 || method === 'HEAD' || pathname.startsWith('/api/auth/') || !app.answers(method, pathname)) return;
+  const body: unknown = await response.clone().json();
+  // Out of the request, which would answer it as another error.
+  setImmediate(() => assertDocumented('Error', body));
+}
+
 /** Starts the backend with every feature (or `features`), in a Hono app. */
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
   const { configure, ...rest } = options;
@@ -76,7 +90,12 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     app.onError(unobaseErrorHandler(runtime));
     app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
     await configure?.(app, runtime);
-    const http = await listenHttp(createServer(getRequestListener(app.fetch)), runtime);
+    const answer = async (request: Request, env: object) => {
+      const response = await app.fetch(request, env);
+      await checkError(runtime as unknown as FeatureContext, request, response);
+      return response;
+    };
+    const http = await listenHttp(createServer(getRequestListener(answer)), runtime);
     return { ...runtime, ...http } as RunningServer;
   } catch (error) {
     await runtime.close();

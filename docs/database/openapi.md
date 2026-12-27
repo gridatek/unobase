@@ -28,8 +28,10 @@ The API comes from places that are not route code, so the document comes from th
 
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
-- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; your own routes may add theirs. Realtime's messages (`GET /api/realtime/socket`, a WebSocket, which OpenAPI doesn't describe) are there as JSON Schemas: `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
-- **Checked against a running backend:** `framework/packages/openapi/test/openapi.it.ts` compares its routes and methods with the spec's, both ways. Every message a test receives on the realtime socket is checked too, with no extra field (`RealtimeSocket`, in `@unobase/testing`).
+- **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer, and `Error` takes no other, but a SQL function's own `ERRCODE`; your own routes may have theirs. Realtime's messages (`GET /api/realtime/socket`, a WebSocket, which OpenAPI doesn't describe) are there as JSON Schemas: `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
+- **Checked against a running backend,** in the integration tests:
+  - Its routes and their methods, both ways, in default mode, in external mode and as a login server; a body too large, refused by every operation that takes one (`framework/packages/openapi/test/openapi.it.ts`).
+  - The errors of the framework's routes, their codes included, and each realtime message sent or received, with no extra field: in every test that uses `@unobase/testing` (`contract.ts`). What `@unobase/client` sends: `framework/packages/auth/test/client.it.ts`.
 - **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.
   - The status code must be documented for that path and method, a JSON body must match its schema (objects allow no extra fields), and a response documented without a body must be empty.

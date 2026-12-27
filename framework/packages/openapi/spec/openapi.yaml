@@ -23,7 +23,7 @@ info:
     identifier: MIT
 
 # Each operation has one tag, its feature's name: /api/openapi.json leaves out those of a feature that isn't on, and those
-# of the other auth.mode (x-auth-mode).
+# of the other auth.mode (x-auth-mode), and the login server's when it is off (x-login-server).
 tags:
   - name: health
   - name: auth
@@ -255,6 +255,23 @@ paths:
                         description: 'The API the tokens are for, sent as `resource` (docs/auth/login-server.md)'
                       scope: { type: string, examples: [openid email profile] }
                     additionalProperties: false
+
+  /api/auth/.well-known/openid-configuration:
+    get:
+      tags: [auth]
+      x-auth-mode: default
+      x-login-server: true
+      operationId: openidConfiguration
+      summary: "The login server's discovery document (OpenID Connect): its addresses, for the apps that log in with it (docs/auth/login-server.md)"
+      security: []
+      responses:
+        '200':
+          description: The document, as OpenID Connect Discovery has it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, jwks_uri]
 
   /api/auth/backchannel-logout:
     post:
@@ -964,9 +981,10 @@ components:
       type: object
       properties:
         error:
-          type: string
-          description: 'A stable code: one of ErrorCode for the framework''s endpoints, such as `unauthorized` or `function_error`, or a SQL function''s own ERRCODE, such as `SH001`'
-          pattern: '^([a-z_]+|[0-9A-Z]{5})$'
+          description: A stable code
+          anyOf:
+            - { $ref: '#/components/schemas/ErrorCode' }
+            - { type: string, pattern: '^[0-9A-Z]{5}$', description: 'A SQL function''s own ERRCODE, such as `SH001`' }
         message:
           type: string
           description: For people; may change
