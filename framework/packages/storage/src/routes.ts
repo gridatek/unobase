@@ -85,21 +85,19 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
       await target.delete(id).catch(() => undefined);
       throw e;
     });
-    // Both or neither. Another remove_at: its removal has begun.
+    // The file takes the note's place. Another remove_at, or none: its removal has begun, and may have come before the
+    // content, which is noted again. One statement: its answer may be lost.
     const [row] = await db.sql.unsafe<FileRow[]>(
-      `WITH finished AS (DELETE FROM ub.deleted_files WHERE path = $1 AND remove_at = $2 RETURNING path, store)
+      `WITH finished AS (DELETE FROM ub.deleted_files WHERE path = $1 AND remove_at = $2 RETURNING path),
+       late AS (
+         INSERT INTO ub.deleted_files (path, store) SELECT $1, $3 WHERE NOT EXISTS (SELECT FROM finished)
+         ON CONFLICT (path) DO UPDATE SET remove_at = now())
        INSERT INTO ub.files (id, owner_id, name, path, store, size, content_type, public)
-       SELECT path::uuid, $3, $4, path, store, $5, $6, $7 FROM finished
+       SELECT path::uuid, $4, $5, path, $3, $6, $7, $8 FROM finished
        RETURNING ${COLUMNS}`,
-      [id, pending!.remove_at, owner, name, file.size, contentType, isPublic],
+      [id, pending!.remove_at, target.place, owner, name, file.size, contentType, isPublic],
     );
-    if (!row) {
-      // Again: the removal may have come before the content.
-      await db.sql`
-        INSERT INTO ub.deleted_files (path, store) VALUES (${id}, ${target.place})
-        ON CONFLICT (path) DO UPDATE SET remove_at = now()`;
-      throw new Error(`The upload took more than an hour: its content is removed (${id})`);
-    }
+    if (!row) throw new Error(`The upload took more than an hour: its content is removed (${id})`);
     return c.json(view(row), 201);
   });
 

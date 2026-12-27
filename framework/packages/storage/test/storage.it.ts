@@ -99,6 +99,17 @@ async function fragileDatabase(cutAt: (message: string, from: 'backend' | 'datab
   };
 }
 
+/** The database keeps an upload, or refuses it, and the backend doesn't hear of it. */
+function uploadAnswerLost() {
+  let sent = false;
+  return fragileDatabase((message, from) => {
+    if (from === 'backend') sent ||= message.includes('INSERT INTO ub.files');
+    const lost = sent && from === 'database' && message.includes('INSERT 0 ');
+    if (lost) sent = false;
+    return lost;
+  });
+}
+
 async function waitFor(what: string, check: () => Promise<boolean>): Promise<void> {
   const end = Date.now() + 5000;
   while (!(await check())) {
@@ -188,17 +199,12 @@ test('an upload the storage fails to keep: a 500, and nothing left of it', async
 
 test("an upload the database keeps, without the backend hearing of it: its content stays", async (t) => {
   t.mock.method(console, 'error', () => undefined);
-  let inserting = false;
-  const fragile = await fragileDatabase((message, from) => {
-    if (from === 'backend') inserting ||= message.includes('INSERT INTO ub.files');
-    return inserting && from === 'database' && message.includes('INSERT 0 1');
-  });
+  const fragile = await uploadAnswerLost();
   await server.close();
   server = await startServer(fragile.env);
   try {
     const user = await signup();
     assert.ok((await user.send()).status >= 500);
-    inserting = false;
     fragile.repair();
     await waitFor('the database', async () => (await fetch(url('/api/health'))).status === 200);
     const [file] = (await (await user.call('GET', '/api/storage/files')).json()) as { id: string }[];
@@ -261,6 +267,29 @@ test('an upload so long that its content comes after its removal: refused, and r
   });
   assert.equal((await user.send()).status, 500);
   await removeNow();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test("an upload whose content comes after its removal, without the backend hearing the database's answer: removed again", async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const fragile = await uploadAnswerLost();
+  await server.close();
+  server = await startServer(fragile.env);
+  try {
+    const user = await signup();
+    const put = server.publicStore!.put.bind(server.publicStore);
+    t.mock.method(server.publicStore!, 'put', async (...file: Parameters<typeof put>) => {
+      await removeNow();
+      await waitFor('the removal', async () => (await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${file[0]}`).length === 0);
+      await put(...file);
+    });
+    assert.ok((await user.send(true)).status >= 500);
+    assert.equal((await contents()).length, 1);
+  } finally {
+    await server.close();
+    fragile.stop();
+  }
+  server = await startServer();
   await waitFor('its content to go', async () => (await contents()).length === 0);
 });
 
