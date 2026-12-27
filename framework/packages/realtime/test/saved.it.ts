@@ -209,7 +209,11 @@ test("the backend's LISTEN connection lost, on the same database: apps stay conn
   assert.equal(await nextEvent(socket), 'after');
 });
 
-for (const [what, catchesUp] of [['still behind', false], ['ahead again when the backend listens', true]] as const) {
+for (const { what, catchesUp, quietJoin } of [
+  { what: 'still behind', catchesUp: false, quietJoin: false },
+  { what: 'ahead again while the listener is away', catchesUp: true, quietJoin: false },
+  { what: 'behind a recent join but ahead of the last message read', catchesUp: false, quietJoin: true },
+]) {
   test(`the database restored to an earlier moment while the backend runs, ${what}: apps come back, and none misses what is new`, { timeout: 60_000 }, async () => {
     const restored = await startDatabase();
     // What the backend is connected to: this database, then the restored one, in its place.
@@ -250,10 +254,14 @@ for (const [what, catchesUp] of [['still behind', false], ['ahead again when the
       const quietRoom = await connect(alice, ['room:quiet'], on);
       // The first database goes on after that moment.
       const ahead = await transactions(database, await transactions(restored, await transactions(database)));
-      const { socket } = await joined(alice, on);
-      await publish('old', { to: database });
-      const { event, position } = await socket.next();
-      assert.equal(event, 'old');
+      const { socket, position: startPosition } = await joined(alice, on);
+      let position = startPosition;
+      if (!quietJoin) {
+        await publish('old', { to: database });
+        const old = await socket.next();
+        assert.equal(old.event, 'old');
+        position = old.position;
+      }
 
       listenerAway = true;
       port = Number(restored.env()['db.port']);
@@ -262,10 +270,17 @@ for (const [what, catchesUp] of [['still behind', false], ['ahead again when the
       assert.equal(early.answer.resync, true);
       await publish('early');
       await publish('early', { channel: 'room:quiet' });
-      if (catchesUp) await transactions(restored, ahead);
+      if (catchesUp) {
+        await transactions(restored, ahead);
+        await publish('later');
+        await publish('later', { channel: 'room:quiet' });
+        // Keep LISTEN away until polling has delivered both sides of the old position, in order.
+        assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['early', 'early']);
+        assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['later', 'later']);
+      }
       listenerAway = false;
       await socket.closed;
-      assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['early', 'early']);
+      if (!catchesUp) assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['early', 'early']);
 
       const again = await back(alice, position, { on });
       assert.equal(again.answer.resync, true);

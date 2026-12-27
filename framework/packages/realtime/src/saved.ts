@@ -66,6 +66,8 @@ export class SavedMessages {
   readonly #retentionHours: number;
   /** The last message read (or `(xmin, 0)` when there were no subscribers). */
   #position: Read = { tx: 0n, id: 0n, at: '-infinity' };
+  /** A join can see the database further ahead than delivery, even when no messages have been saved. */
+  #observed: Read = this.#position;
   readonly #registrations = new Map<Subscriber, Registration>();
   readonly #byChannel = new Map<string, Set<Registration>>();
   #reading: Promise<void> | undefined;
@@ -95,8 +97,9 @@ export class SavedMessages {
         void this.wake();
       },
       () => {
+        if (!this.#listening) return; // a failed retry must not interrupt a poll
         this.#listening = false;
-        this.#lost = { ...(this.#lost ?? this.#position) };
+        this.#lost = { ...(this.#lost ?? this.#furthest()) };
       },
     );
     this.#unlisten = () => listener.unlisten();
@@ -136,6 +139,7 @@ export class SavedMessages {
     try {
       // Everything not finished now is still to come, and will be read by #readNew.
       const now = await this.#now();
+      if (now.tx > this.#observed.tx) this.#observed = now;
       const parsed = parsePosition(last);
       const known =
         parsed &&
@@ -145,6 +149,8 @@ export class SavedMessages {
       let position: Position = known ? parsed.position : now;
       for (let more = !!known; more; ) {
         const rows = await this.#read(position, subscriber.channel);
+        const lastRead = rows.at(-1);
+        if (lastRead && comparePositions(lastRead, this.#observed) > 0) this.#observed = lastRead;
         for (const message of rows) {
           subscriber.deliver(message);
           position = message;
@@ -210,20 +216,29 @@ export class SavedMessages {
     return { tx: BigInt(row!.xmin), id: 0n, at: row!.at };
   }
 
+  /** How far the database got, independently of how far delivery got. */
+  #furthest(): Read {
+    return comparePositions(this.#observed, this.#position) > 0 ? this.#observed : this.#position;
+  }
+
   async #readNew(): Promise<void> {
     const lost = this.#lost;
-    if (lost && this.#listening) {
-      await this.#checkRestored(lost);
-      if (this.#lost === lost) this.#lost = undefined; // not lost again meanwhile
+    // A poll can reach the restored database before LISTEN does. Check before delivering even one later message.
+    if (lost || !this.#listening) {
+      await this.#checkRestored(lost ?? this.#furthest());
+      if (this.#lost !== lost) return; // lost again meanwhile
+      this.#lost = undefined;
     }
     if (this.#registrations.size === 0) {
       // Nobody to deliver to: skip what is already finished. A new subscriber starts at or after this position.
       const now = await this.#now();
+      if (this.#lost) return;
       if (now.tx > this.#position.tx) this.#position = now;
       return;
     }
     for (;;) {
       const rows = await this.#read(this.#position, null);
+      if (this.#lost) return; // check the database before using a batch read across a disconnect
       for (const message of rows) {
         this.#position = message;
         for (const registration of this.#byChannel.get(message.channel) ?? []) {
@@ -254,10 +269,13 @@ export class SavedMessages {
     );
     if (!first && now.tx >= lost.tx) return;
     const tx = first && BigInt(first.tx) < now.tx ? BigInt(first.tx) : now.tx;
-    this.#position = { ...now, tx };
-    this.#restored = { from: this.#position, seenAt: Date.now() };
+    const from = { ...now, tx };
+    // A recent join can be ahead while delivery is still behind. Never skip forward over unread messages.
+    if (comparePositions(from, this.#position) < 0) this.#position = from;
+    this.#observed = now;
+    this.#restored = { from, seenAt: Date.now() };
     for (const { position, subscriber } of [...this.#registrations.values()]) {
-      if (!position || comparePositions(position, this.#position) > 0) subscriber.close();
+      if (!position || comparePositions(position, from) > 0) subscriber.close();
     }
   }
 
