@@ -337,8 +337,8 @@ test('schedules and files', async () => {
   assert.ok(schedules.some((s: any) => s.name === 'admin_nightly' && s.cron === '0 3 * * *'));
 
   const user = await signup();
-  await db.owner`INSERT INTO ub.files (owner_id, name, path, size, content_type)
-    VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
+  await db.owner`INSERT INTO ub.files (owner_id, name, path, store, size, content_type)
+    VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 'local', 2048, 'application/pdf')`;
   const { files } = await json(`/api/admin/files?owner=${user.email.toUpperCase()}`);
   assert.deepEqual(files.map((f: any) => [f.ownerEmail, f.name, f.size]), [[user.email, 'report.pdf', 2048]]);
 });
@@ -346,8 +346,8 @@ test('schedules and files', async () => {
 test('files: the newest 100, then the older ones, those of one instant too', async () => {
   const user = await signup();
   const added = await db.owner<{ id: string }[]>`
-    INSERT INTO ub.files (owner_id, name, path, size, content_type, created_at)
-    SELECT ${user.id}, n || '.txt', ${user.id} || '/' || n, 1, 'text/plain', now() - make_interval(days => n / 150)
+    INSERT INTO ub.files (owner_id, name, path, store, size, content_type, created_at)
+    SELECT ${user.id}, n || '.txt', ${user.id} || '/' || n, 'local', 1, 'text/plain', now() - make_interval(days => n / 150)
     FROM generate_series(1, 250) n RETURNING id`;
   const found = await pages(`/api/admin/files?owner=${user.email}`, 'files');
   assert.deepEqual(found.map((page) => page.length), [100, 100, 50]);

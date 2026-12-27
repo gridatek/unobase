@@ -9,23 +9,25 @@ const CHANNEL = 'unobase_deleted_files';
 const BATCH = 20;
 
 /**
- * Removes the contents of the deleted files (`ub.deleted_files`, docs/features/storage.md): when a transaction deletes
- * some, those left when the backend starts, and again a minute later those the storage failed to remove.
+ * Removes the contents of the deleted files, and of the uploads that didn't finish (`ub.deleted_files`,
+ * docs/features/storage.md): when a transaction deletes some, those left when the backend starts, and again a minute
+ * later those the storage failed to remove.
  */
 export class DeletedFiles {
   readonly #db: Db;
-  readonly #store: FileStore;
-  readonly #publicStore: FileStore;
+  /** By their place: `ub.deleted_files.store`. */
+  readonly #stores: Map<string, FileStore>;
   #removing: Promise<void> | undefined;
   #again = false;
   #stopped = false;
   #timer: NodeJS.Timeout | undefined;
   #unlisten: (() => Promise<void>) | undefined;
+  /** What was last said of the contents in another storage. */
+  #said = '';
 
-  constructor(db: Db, store: FileStore, publicStore: FileStore) {
+  constructor(db: Db, stores: FileStore[]) {
     this.#db = db;
-    this.#store = store;
-    this.#publicStore = publicStore;
+    this.#stores = new Map(stores.map((store) => [store.place, store]));
   }
 
   async start(): Promise<void> {
@@ -59,37 +61,56 @@ export class DeletedFiles {
 
   async #removeAll(): Promise<void> {
     while (!this.#stopped && (await this.#removeSome()));
+    if (!this.#stopped) await this.#sayElsewhere();
   }
 
-  /** One batch, which no other instance takes meanwhile. True when there may be more, and the storage works. */
-  #removeSome(): Promise<boolean> {
-    return this.#db.asSystem(async (sql) => {
-      const files = await sql<{ path: string; public: boolean }[]>`
-        SELECT path, public FROM ub.deleted_files WHERE remove_at <= now()
-        ORDER BY remove_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED`;
-      const removed: string[] = [];
-      const failed: string[] = [];
-      let error: unknown;
-      await Promise.all(
-        files.map((file) =>
-          (file.public ? this.#publicStore : this.#store).delete(file.path).then(
-            () => removed.push(file.path),
-            (e: unknown) => {
-              failed.push(file.path);
-              error = e;
-            },
-          ),
+  /**
+   * One batch, taken for a minute: no other instance removes it meanwhile, and what fails is tried again after it. The
+   * storage may be slow: no connection waits for it. True when there may be more, and the storage works.
+   */
+  async #removeSome(): Promise<boolean> {
+    const { sql } = this.#db;
+    const files = await sql<{ path: string; store: string; remove_at: string }[]>`
+      UPDATE ub.deleted_files SET remove_at = now() + interval '1 minute'
+      WHERE path IN (
+        SELECT path FROM ub.deleted_files WHERE remove_at <= now() AND store = ANY(${[...this.#stores.keys()]})
+        ORDER BY remove_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
+      RETURNING path, store, remove_at`;
+    const removed: typeof files[number][] = [];
+    const errors: unknown[] = [];
+    await Promise.all(
+      files.map((file) =>
+        this.#stores.get(file.store)!.delete(file.path).then(
+          () => removed.push(file),
+          (e: unknown) => errors.push(e),
         ),
+      ),
+    );
+    if (removed.length > 0) {
+      // As they were taken: one to remove again, or from another storage, stays.
+      await sql`
+        DELETE FROM ub.deleted_files d
+        USING unnest(${removed.map((file) => file.path)}::text[], ${removed.map((file) => file.store)}::text[]) AS r (path, store)
+        WHERE d.path = r.path AND d.store = r.store AND d.remove_at = ${removed[0]!.remove_at}`;
+    }
+    if (errors.length > 0) {
+      console.error(`Unobase: ${errors.length} file(s) to remove are still in the storage, tried again in a minute:`, errors[0]);
+    }
+    return files.length === BATCH && removed.length > 0;
+  }
+
+  /** The configuration changed, and these are in the storage it had: not removed from there, nor forgotten. */
+  async #sayElsewhere(): Promise<void> {
+    const elsewhere = await this.#db.sql<{ store: string; files: number }[]>`
+      SELECT store, count(*)::int AS files FROM ub.deleted_files
+      WHERE remove_at <= now() AND store <> ALL(${[...this.#stores.keys()]}) GROUP BY store ORDER BY store`;
+    const said = elsewhere.map(({ store, files }) => `${files} file(s) to remove are in ${store}`).join(', ');
+    if (said && said !== this.#said) {
+      console.error(
+        `Unobase: ${said}, which isn't the storage of the configuration: they stay there. If you moved the files, say so: ` +
+          'docs/features/storage.md (Moving to another storage)',
       );
-      await sql`DELETE FROM ub.deleted_files WHERE path = ANY(${removed})`;
-      if (failed.length > 0) {
-        await sql`UPDATE ub.deleted_files SET remove_at = now() + interval '1 minute' WHERE path = ANY(${failed})`;
-        console.error(
-          `Unobase: the content of ${failed.length} deleted file(s) is still in the storage, tried again in a minute:`,
-          error,
-        );
-      }
-      return files.length === BATCH && removed.length > 0;
-    });
+    }
+    this.#said = said;
   }
 }

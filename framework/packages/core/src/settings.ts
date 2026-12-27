@@ -326,11 +326,11 @@ export const SETTINGS: readonly Setting[] = [
   s('storage.s3.endpoint', 'string', "s3: the service's URL. Not written: AWS S3."),
   s('storage.s3.region', 'string', 'The region, e.g. auto, us-east-1.', S3),
   s('storage.s3.bucket', 'string', 'The bucket of private files.', S3),
-  s('storage.s3.public-bucket', 'string', 'The bucket of public files.', S3),
+  s('storage.s3.public-bucket', 'string', 'The bucket of public files: another one, which anyone can read.', S3),
   s('storage.s3.access-key', 'string', 'The access key.', S3),
   s('storage.s3.secret-key', 'string', 'The secret key: ${…}.', S3),
   s('storage.s3.path-style', 'boolean', 'Bucket in the path (most S3 services), not in the host name.', S3),
-  s('storage.s3.create-bucket', 'boolean', "s3: create the buckets when they don't exist. Not written: off."),
+  s('storage.s3.create-bucket', 'boolean', "s3: create the buckets when they don't exist, and let anyone read the public one. Not written: off."),
 
   s('realtime.retention-hours', 'integer', 'How long saved messages are kept, for apps that come back after a disconnect.', {
     ...ALWAYS,

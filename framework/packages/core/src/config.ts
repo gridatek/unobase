@@ -380,6 +380,10 @@ export function loadConfig(
     }
   }
   const bucket = s3 ? get('storage.s3.bucket') : optional('storage.s3.bucket');
+  const publicBucket = s3 ? get('storage.s3.public-bucket') : optional('storage.s3.public-bucket');
+  if (s3 && bucket && bucket === publicBucket) {
+    problems.push('storage.s3.public-bucket must be another bucket than storage.s3.bucket: anyone can read what is in it');
+  }
 
   const appUrl = get('frontend.url');
   if (appUrl && !APP_URL.test(appUrl)) {
@@ -654,7 +658,7 @@ export function loadConfig(
         endpoint: optional('storage.s3.endpoint'),
         region: s3 ? get('storage.s3.region') : optional('storage.s3.region'),
         bucket,
-        publicBucket: s3 ? get('storage.s3.public-bucket') : optional('storage.s3.public-bucket'),
+        publicBucket,
         accessKey: s3 ? get('storage.s3.access-key') : optional('storage.s3.access-key'),
         secretKey: s3 ? get('storage.s3.secret-key') : optional('storage.s3.secret-key'),
         pathStyle: s3 ? bool('storage.s3.path-style') : flag('storage.s3.path-style'),

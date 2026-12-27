@@ -95,4 +95,4 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 
 - **Backups:** R2 keeps your files, but a file deleted through the app is gone. For files that matter, copy the buckets elsewhere on a schedule (e.g. `rclone sync` to another provider).
 - **Image resizing or thumbnails:** files are stored as uploaded. Resize in the browser before uploading, or put an image service in front of the public bucket.
-- **Moving files from local disk to R2:** switching `storage.type` doesn't copy existing files. Copy them first, keeping their names: the storage folder's files to `myapp`, its `public` folder's to `myapp-public`. Then switch.
+- **Moving files from local disk to R2:** switching `storage.type` doesn't move the files already there: [the steps](../features/storage.md#moving-to-another-storage).

@@ -1,11 +1,13 @@
 -- What the framework's tables are, for whoever reads the database (psql's \d+). Here, not in the migrations: a
 -- migration is never edited once released, and these can be corrected.
 
+COMMENT ON COLUMN ub.files.store
+    IS 'Where its content is: local, local/public, or the address of its bucket. Change it when you move the files.';
 COMMENT ON COLUMN ub.files.public IS 'In the public store: anyone can read it, without logging in.';
 
 COMMENT ON TABLE ub.deleted_files
-    IS 'Files whose content the backend has yet to remove from the storage. See docs/features/storage.md.';
-COMMENT ON COLUMN ub.deleted_files.remove_at IS 'Not before: a minute later each time the storage fails.';
+    IS 'Contents to remove from the storage: of deleted files, and of uploads until they finish. See docs/features/storage.md.';
+COMMENT ON COLUMN ub.deleted_files.remove_at IS 'Not before: an hour for an upload to finish, a minute for a removal.';
 
 COMMENT ON TABLE ub.events
     IS 'Realtime messages kept for apps that come back (ub.publish). See docs/features/realtime.md.';

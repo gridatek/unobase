@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { ApiError, type Db } from '@unobase/core';
 import { BodyTooLargeError, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
 
-import type { DeletedFiles } from './deleted-files.ts';
 import type { FileStore } from './store.ts';
 
 /** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
@@ -42,7 +41,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
  * - `POST /api/storage/files` (multipart, field `file`, optional field `public=true`): upload
  * - `GET /api/storage/files`: list my files
  * - `GET /api/storage/files/:id`: download one of my files
- * - `DELETE /api/storage/files/:id`: delete one of my files (its content: {@link DeletedFiles})
+ * - `DELETE /api/storage/files/:id`: delete one of my files (its content: deleted-files.ts)
  * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
  *
  * Another user's file answers 404, so its existence is not revealed.
@@ -76,21 +75,30 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     const id = randomUUID();
     const name = file.name.trim() === '' ? id : file.name;
 
-    try {
-      await target.put(id, file, contentType);
-      const [row] = await db.sql.unsafe<FileRow[]>(
-        `INSERT INTO ub.files (id, owner_id, name, path, size, content_type, public)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING ${COLUMNS}`,
-        [id, owner, name, id, file.size, contentType, isPublic],
-      );
-      return c.json(view(row!), 201);
-    } catch (e) {
-      await target.delete(id).catch((left: unknown) => {
-        console.error(`Unobase: the content of an upload that failed is still in the storage (${id}):`, left);
-      });
+    // Before its content, so that nothing stays in the storage whatever stops the upload: removed in an hour, unless the
+    // file takes its place.
+    const [pending] = await db.sql<{ remove_at: string }[]>`
+      INSERT INTO ub.deleted_files (path, store, remove_at) VALUES (${id}, ${target.place}, now() + interval '1 hour')
+      RETURNING remove_at`;
+    await target.put(id, file, contentType).catch(async (e: unknown) => {
+      // What it wrote, at once: the disk may be full. And in an hour: the storage may finish it after all.
+      await target.delete(id).catch(() => undefined);
       throw e;
-    }
+    });
+    // The file takes the note's place. Another remove_at, or none: its removal has begun, and may have come before the
+    // content, which is noted again. One statement: its answer may be lost.
+    const [row] = await db.sql.unsafe<FileRow[]>(
+      `WITH finished AS (DELETE FROM ub.deleted_files WHERE path = $1 AND remove_at = $2 RETURNING path),
+       late AS (
+         INSERT INTO ub.deleted_files (path, store) SELECT $1, $3 WHERE NOT EXISTS (SELECT FROM finished)
+         ON CONFLICT (path) DO UPDATE SET remove_at = now())
+       INSERT INTO ub.files (id, owner_id, name, path, store, size, content_type, public)
+       SELECT path::uuid, $4, $5, path, $3, $6, $7, $8 FROM finished
+       RETURNING ${COLUMNS}`,
+      [id, pending!.remove_at, target.place, owner, name, file.size, contentType, isPublic],
+    );
+    if (!row) throw new Error(`The upload took more than an hour: its content is removed (${id})`);
+    return c.json(view(row), 201);
   });
 
   app.get('/api/storage/files', async (c) => {

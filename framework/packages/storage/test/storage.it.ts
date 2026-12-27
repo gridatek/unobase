@@ -1,12 +1,13 @@
 /**
  * The files' contents follow their rows (docs/features/storage.md): removed with them, whoever deletes them, again until
- * the storage answers; an upload that fails leaves nothing. On local disk, with PostgreSQL migrated by Flyway. Needs
- * Docker. The endpoints are tested in core/test/endpoints.it.ts, S3 in s3.it.ts.
+ * the storage answers; an upload that fails leaves nothing, whatever fails and when. On local disk, or a small S3 of the
+ * test's own, with PostgreSQL migrated by Flyway. Needs Docker. The endpoints are tested in core/test/endpoints.it.ts, S3 in s3.it.ts.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import { type AddressInfo, connect, createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
@@ -35,9 +36,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const startServer = () =>
+const startServer = (env: Record<string, string> = {}) =>
   start({
-    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '1' },
+    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '1', ...env },
   });
 
 const url = (path: string) => `http://localhost:${server.port}${path}`;
@@ -68,6 +69,47 @@ const contents = async () => {
   return [...(await names(dir)), ...(await names(join(dir, 'public')))];
 };
 
+/** What the minute's wait, or the hour's, comes to. */
+async function removeNow() {
+  await database.owner`UPDATE ub.deleted_files SET remove_at = now()`;
+  await database.owner`SELECT pg_notify('unobase_deleted_files', '')`;
+}
+
+/** The database through an address that stops answering: `cutAt` says at which message, sent by the backend or to it. */
+async function fragileDatabase(cutAt: (message: string, from: 'backend' | 'database') => boolean) {
+  let down = false;
+  const { 'db.host': host, 'db.port': port } = database.env();
+  const proxy = createTcpServer((backend) => {
+    if (down) return void backend.destroy();
+    const upstream = connect(Number(port), host);
+    const close = () => [backend, upstream].forEach((socket) => socket.destroy());
+    const pass = (from: 'backend' | 'database', to: typeof backend) => (chunk: Buffer) => {
+      if (!down && !cutAt(chunk.toString('latin1'), from)) return void to.write(chunk);
+      down = true;
+      close();
+    };
+    backend.on('data', pass('backend', upstream)).on('error', close).on('close', close);
+    upstream.on('data', pass('database', backend)).on('error', close).on('close', close);
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => proxy.once('listening', r));
+  return {
+    env: { 'db.host': '127.0.0.1', 'db.port': String((proxy.address() as AddressInfo).port) },
+    repair: () => (down = false),
+    stop: () => proxy.close(),
+  };
+}
+
+/** The database keeps an upload, or refuses it, and the backend doesn't hear of it. */
+function uploadAnswerLost() {
+  let sent = false;
+  return fragileDatabase((message, from) => {
+    if (from === 'backend') sent ||= message.includes('INSERT INTO ub.files');
+    const lost = sent && from === 'database' && message.includes('INSERT 0 ');
+    if (lost) sent = false;
+    return lost;
+  });
+}
+
 async function waitFor(what: string, check: () => Promise<boolean>): Promise<void> {
   const end = Date.now() + 5000;
   while (!(await check())) {
@@ -88,7 +130,7 @@ test('a file deleted while the storage fails: gone for its owner, its content on
   assert.equal((await user.call('DELETE', `/api/storage/files/${stuck.id}`)).status, 204);
   assert.equal((await fetch(url(`/api/storage/public/${stuck.path}`))).status, 404);
   await waitFor('the failure in the log', async () => error.mock.callCount() > 0);
-  assert.match(String(error.mock.calls[0]!.arguments[0]), /1 deleted file.* still in the storage/);
+  assert.match(String(error.mock.calls[0]!.arguments[0]), /1 file\(s\) to remove are still in the storage/);
   // It doesn't keep the others.
   assert.equal((await user.call('DELETE', `/api/storage/files/${other.id}`)).status, 204);
   await waitFor('the other content', async () => !(await contents()).includes(other.path));
@@ -96,8 +138,7 @@ test('a file deleted while the storage fails: gone for its owner, its content on
 
   await rm(at, { recursive: true });
   await writeFile(at, 'hello');
-  await database.owner`UPDATE ub.deleted_files SET remove_at = now()`; // skip the minute
-  await database.owner`SELECT pg_notify('unobase_deleted_files', '')`;
+  await removeNow();
   await waitFor('its content', async () => (await contents()).length === 0);
   await waitFor('its row', async () => (await database.owner`SELECT 1 FROM ub.deleted_files`).length === 0);
 });
@@ -146,6 +187,188 @@ test('an upload the storage fails to keep: a 500, and nothing left of it', async
   assert.equal((await user.send()).status, 500);
   assert.deepEqual(await contents(), []);
   assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), []);
+
+  // It fails to remove it too: later.
+  const removing = t.mock.method(server.storage!, 'delete', () => Promise.reject(new Error('disk error')));
+  assert.equal((await user.send()).status, 500);
+  assert.equal((await contents()).length, 1);
+  removing.mock.restore();
+  await removeNow();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test("an upload the database keeps, without the backend hearing of it: its content stays", async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const fragile = await uploadAnswerLost();
+  await server.close();
+  server = await startServer(fragile.env);
+  try {
+    const user = await signup();
+    assert.ok((await user.send()).status >= 500);
+    fragile.repair();
+    await waitFor('the database', async () => (await fetch(url('/api/health'))).status === 200);
+    const [file] = (await (await user.call('GET', '/api/storage/files')).json()) as { id: string }[];
+    await removeNow();
+    await new Promise((r) => setTimeout(r, 300)); // whatever would be removed
+    const download = await user.call('GET', `/api/storage/files/${file!.id}`);
+    assert.deepEqual([download.status, await download.text()], [200, 'hello']);
+  } finally {
+    await server.close();
+    fragile.stop();
+  }
+});
+
+test('an upload the database is lost for, a public one: its content goes later, whichever backend runs', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const fragile = await fragileDatabase((message, from) => from === 'backend' && message.includes('INSERT INTO ub.files'));
+  await server.close();
+  server = await startServer(fragile.env);
+  try {
+    const user = await signup();
+    assert.ok((await user.send(true)).status >= 500);
+    assert.equal((await contents()).length, 1);
+  } finally {
+    await server.close();
+    fragile.stop();
+  }
+  server = await startServer();
+  await removeNow();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test('an upload so long that the removal of its content has begun: refused, not a file without content', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const user = await signup();
+  const remove = server.storage!.delete.bind(server.storage);
+  let refused!: () => void;
+  const answered = new Promise<void>((r) => (refused = r));
+  const removing = t.mock.method(server.storage!, 'delete', (key: string) => answered.then(() => remove(key)));
+  const put = server.storage!.put.bind(server.storage);
+  t.mock.method(server.storage!, 'put', async (...file: Parameters<typeof put>) => {
+    await put(...file);
+    await removeNow();
+    await waitFor('the removal', async () => removing.mock.callCount() === 1);
+  });
+  const { status } = await user.send();
+  refused();
+  assert.equal(status, 500);
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+  assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), []);
+});
+
+test('an upload so long that its content comes after its removal: refused, and removed again', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const user = await signup();
+  const put = server.storage!.put.bind(server.storage);
+  t.mock.method(server.storage!, 'put', async (...file: Parameters<typeof put>) => {
+    await removeNow();
+    await waitFor('the removal', async () => (await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${file[0]}`).length === 0);
+    await put(...file);
+  });
+  assert.equal((await user.send()).status, 500);
+  await removeNow();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test("an upload whose content comes after its removal, without the backend hearing the database's answer: removed again", async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const fragile = await uploadAnswerLost();
+  await server.close();
+  server = await startServer(fragile.env);
+  try {
+    const user = await signup();
+    const put = server.publicStore!.put.bind(server.publicStore);
+    t.mock.method(server.publicStore!, 'put', async (...file: Parameters<typeof put>) => {
+      await removeNow();
+      await waitFor('the removal', async () => (await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${file[0]}`).length === 0);
+      await put(...file);
+    });
+    assert.ok((await user.send(true)).status >= 500);
+    assert.equal((await contents()).length, 1);
+  } finally {
+    await server.close();
+    fragile.stop();
+  }
+  server = await startServer();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test('files moved while a content is being removed: the one in the new storage goes too', async (t) => {
+  const user = await signup();
+  const { id, path } = await user.upload();
+  const remove = server.storage!.delete.bind(server.storage);
+  let go!: () => void;
+  const moved = new Promise<void>((r) => (go = r));
+  const removing = t.mock.method(server.storage!, 'delete', (key: string) => moved.then(() => remove(key)));
+  await user.call('DELETE', `/api/storage/files/${id}`);
+  await waitFor('the removal', async () => removing.mock.callCount() === 1);
+  await mkdir(join(dir, 'public'));
+  await writeFile(join(dir, 'public', path), 'hello');
+  await database.owner`UPDATE ub.deleted_files SET store = 'local/public' WHERE path = ${path}`;
+  go();
+  await waitFor('the first', async () => (await contents()).length === 1);
+  await removeNow();
+  await waitFor('the second', async () => (await contents()).length === 0);
+});
+
+test('a storage slow to remove a content holds no connection of the pool', async (t) => {
+  await server.close();
+  server = await startServer({ 'db.pool-size': '1' });
+  const user = await signup();
+  const { id } = await user.upload();
+  let answer!: () => void;
+  const slow = t.mock.method(server.storage!, 'delete', () => new Promise<void>((r) => (answer = r)));
+  assert.equal((await user.call('DELETE', `/api/storage/files/${id}`)).status, 204);
+  await waitFor('the removal', async () => slow.mock.callCount() === 1);
+  try {
+    const list = await fetch(url('/api/storage/files'), { headers: { Authorization: `Bearer ${user.token}` }, signal: AbortSignal.timeout(3000) });
+    assert.deepEqual(await list.json(), []);
+  } finally {
+    answer();
+  }
+  await waitFor('its row', async () => (await database.owner`SELECT 1 FROM ub.deleted_files`).length === 0);
+});
+
+test("another bucket in the configuration: what is to remove from the first stays noted, and it's said", async (t) => {
+  const error = t.mock.method(console, 'error', () => undefined);
+  const objects = new Set<string>();
+  const s3 = createServer((req, res) => {
+    if (req.method === 'PUT') objects.add(req.url!);
+    if (req.method === 'DELETE') objects.delete(req.url!);
+    req.resume().on('end', () => res.writeHead(req.method === 'DELETE' ? 204 : 200).end());
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => s3.once('listening', r));
+  const endpoint = `http://127.0.0.1:${(s3.address() as AddressInfo).port}`;
+  const withBucket = (bucket: string) =>
+    startServer({
+      'storage.type': 's3',
+      'storage.s3.endpoint': endpoint,
+      'storage.s3.region': 'auto',
+      'storage.s3.bucket': bucket,
+      'storage.s3.public-bucket': `${bucket}-public`,
+      'storage.s3.access-key': 'a',
+      'storage.s3.secret-key': 'b',
+      'storage.s3.path-style': 'true',
+    });
+  try {
+    await server.close();
+    server = await withBucket('first');
+    const user = await signup();
+    const { path } = await user.upload(true);
+    await server.close();
+    await database.owner`DELETE FROM ub.users WHERE id = ${user.id}`;
+
+    server = await withBucket('second');
+    await waitFor('the log', async () => error.mock.callCount() > 0);
+    assert.match(String(error.mock.calls[0]!.arguments[0]), new RegExp(`1 file\\(s\\) to remove .*${endpoint}/first-public`));
+    assert.deepEqual([...objects], [`/first-public/${path}`]);
+    await server.close();
+
+    server = await withBucket('first');
+    await waitFor('its content to go', async () => objects.size === 0);
+  } finally {
+    s3.close();
+  }
 });
 
 test('an upload is given to the storage as it was received, not copied again', async (t) => {
