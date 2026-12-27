@@ -4,9 +4,6 @@ import type { Router } from '@unobase/core/internal';
 import { providerList } from './providers.ts';
 import type { AuthService } from './service.ts';
 
-/** The login server's discovery document (docs/auth/login-server.md): its issuer is the backend's URL + `/api/auth`. */
-export const OPENID_CONFIGURATION = '/api/auth/.well-known/openid-configuration';
-
 /** What Better Auth has no endpoint for. Everything else under `/api/auth` is its own (feature.ts). */
 export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
   const config = unobase.auth;
@@ -47,11 +44,6 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     for (const cookie of started.headers.getSetCookie()) response.headers.append('Set-Cookie', cookie);
     return response;
   });
-
-  if (config.loginServer) {
-    // The discovery document is Better Auth's, which it doesn't serve itself.
-    app.get(OPENID_CONFIGURATION, async (c) => c.json(await auth.betterAuth.api.getOpenIdConfig()));
-  }
 }
 
 /** Where Better Auth sends a login without cookies: no page, {@link withLoginCode} answers in its place. */

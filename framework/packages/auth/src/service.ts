@@ -5,9 +5,10 @@ import { createDriverPool, type DescribedEndpoints, type FoundSession, sessionKe
 import type { AuthContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
-import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn, twoFactorMissing } from './better-auth.ts';
+import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned } from './better-auth.ts';
 import { describeEndpoints } from './endpoints.ts';
 import { checkTables } from './plugins.ts';
+import { rolesIn, twoFactorMissing } from './rules.ts';
 
 /**
  * Better Auth (docs/auth/better-auth.md) in the backend: the session of each request, what other features hear about (a session
@@ -65,22 +66,13 @@ export class AuthService implements Sessions {
    * The user of a valid session token, or the one a plugin finds in the request's headers (an API key), and whether the
    * session passed a second step (docs/auth/two-factor.md); or null.
    */
-  async session(
-    token: string | null,
-    { renew = false, headers }: { renew?: boolean; headers?: Headers } = {},
-  ): Promise<FoundSession | null> {
-    const forPlugins = this.#hasPlugins ? headers : undefined;
-    if (!token?.trim() && !forPlugins) return null;
-    const given = new Headers(forPlugins);
-    // The session is `token`'s, whichever way it came.
-    given.delete('cookie');
-    given.delete('authorization');
-    if (token?.trim()) given.set('authorization', `Bearer ${token}`);
+  async session(token: string | null, request?: Headers): Promise<FoundSession | null> {
+    if (!token?.trim() && !(request && this.#hasPlugins)) return null;
     let found;
     try {
       found = await this.#auth.api.getSession({
-        headers: given,
-        query: { disableRefresh: !renew },
+        headers: request ?? new Headers({ authorization: `Bearer ${token}` }),
+        query: { disableRefresh: !request },
         returnHeaders: true,
       });
     } catch (e) {
@@ -112,8 +104,8 @@ export class AuthService implements Sessions {
       twoFactor: session.twoFactor === true,
       twoFactorMissing: twoFactorMissing(user, session, this.#twoFactorRoles),
       tokenRoles: null,
-      // Better Auth sets its cookie again when it extends the session. No headers at all for a plugin's user.
-      renewed: ((found.headers as Headers | undefined)?.getSetCookie().length ?? 0) > 0,
+      // No headers at all for a plugin's user.
+      cookies: (found.headers as Headers | undefined)?.getSetCookie() ?? [],
     };
   }
 

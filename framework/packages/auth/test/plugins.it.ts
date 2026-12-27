@@ -107,7 +107,7 @@ before(async () => {
     $$;
     REVOKE ALL ON FUNCTION fn.my_organizations() FROM PUBLIC;
     GRANT EXECUTE ON FUNCTION fn.my_organizations() TO ub_caller;`);
-  server = await start({ env: settings(), features: features() });
+  server = await start({ env: settings(), features: features(), ownCodes: ['invalid_api_key', 'rate_limited'] });
   base = `http://localhost:${server.port}`;
 });
 

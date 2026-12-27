@@ -16,8 +16,8 @@ export interface FoundSession {
    * Null in default mode.
    */
   tokenRoles: string[] | null;
-  /** The session was extended just now ({@link Sessions.session}, `renew`): the browser's cookie must be too. */
-  renewed?: boolean;
+  /** The session was extended just now ({@link Sessions.session}): the cookies (`Set-Cookie`) that extend the browser's. */
+  cookies?: readonly string[];
 }
 
 /** Who is calling: this session's user, or a visitor. */
@@ -37,9 +37,9 @@ export function callerState(session: FoundSession | null): RequestState {
 export interface Sessions {
   /**
    * The session of a token (Bearer header or session cookie), or null: none, expired or invalid. An error when it can't
-   * tell (the database doesn't answer): never a logout. `renew`: an active session is extended, once a day. `headers`:
-   * the request's, where one of Better Auth's plugins may find the user (an API key: docs/auth/plugins.md); an error when
-   * it refuses what they carry.
+   * tell (the database doesn't answer): never a logout. `request`: the headers of the request that has it. An active
+   * session is then extended, once a day, and one of Better Auth's plugins may find the user there (an API key:
+   * docs/auth/plugins.md); an error when it refuses what they carry.
    */
-  session(token: string | null, options?: { renew?: boolean; headers?: Headers }): Promise<FoundSession | null>;
+  session(token: string | null, request?: Headers): Promise<FoundSession | null>;
 }

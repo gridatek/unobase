@@ -66,23 +66,32 @@ export interface RunningServer extends FeatureContext, TestServer {
 export interface StartOptions extends UnobaseOptions {
   /** The project's routes and job handlers, in its Hono app. */
   configure?: (app: Hono, ub: Unobase) => void | Promise<void>;
+  /** The error codes of the test's own plugins: the framework's are in the API's document. */
+  ownCodes?: readonly string[];
 }
 
 /**
  * An error of the framework's own routes is as the API's document says, its code too; else the test fails. Better Auth's
- * have their own shape.
+ * and the health check's have their own shape.
  */
-async function checkError({ app }: FeatureContext, { method, url }: Request, response: Response): Promise<void> {
+async function checkError(
+  { app }: FeatureContext,
+  { method, url }: Request,
+  response: Response,
+  ownCodes: readonly string[],
+): Promise<void> {
   const { pathname } = new URL(url);
-  if (response.status < 400 || method === 'HEAD' || pathname.startsWith('/api/auth/') || !app.answers(method, pathname)) return;
-  const body: unknown = await response.clone().json();
+  const ownShape = pathname.startsWith('/api/auth/') || pathname === '/api/health';
+  if (response.status < 400 || method === 'HEAD' || ownShape || !app.answers(method, pathname)) return;
+  const body = (await response.clone().json()) as { error?: string };
+  if (ownCodes.includes(body.error ?? '')) return;
   // Out of the request, which would answer it as another error.
   setImmediate(() => assertDocumented('Error', body));
 }
 
 /** Starts the backend with every feature (or `features`), in a Hono app. */
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
-  const { configure, ...rest } = options;
+  const { configure, ownCodes = [], ...rest } = options;
   // No file: the settings in code, `env` (the test database's, with each test's).
   const app = new Hono();
   const runtime = await mountUnobase(app, { features: allFeatures(), ...rest, settings: rest.settings ?? rest.env ?? {} });
@@ -92,7 +101,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     await configure?.(app, runtime);
     const answer = async (request: Request, env: object) => {
       const response = await app.fetch(request, env);
-      await checkError(runtime as unknown as FeatureContext, request, response);
+      await checkError(runtime as unknown as FeatureContext, request, response, ownCodes);
       return response;
     };
     const http = await listenHttp(createServer(getRequestListener(answer)), runtime);

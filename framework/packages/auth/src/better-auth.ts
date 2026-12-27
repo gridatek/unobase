@@ -10,7 +10,7 @@ import { PostgresJSDialect } from 'kysely-postgres-js';
 import { named, withNames } from './names.ts';
 import { passwords } from './passwords.ts';
 import { OIDC_PROVIDER, socialProviders } from './providers.ts';
-import { type AuthEvents, authRules, PASSWORD_LOCK, PASSWORD_LOGINS, RESET_PASSWORD_SECONDS } from './rules.ts';
+import { type AuthEvents, authRules, PASSWORD_LOCK, PASSWORD_LOGINS, type RequestSession, RESET_PASSWORD_SECONDS, rolesIn, twoFactorMissing } from './rules.ts';
 import { unobasePlugin } from './unobase-plugin.ts';
 
 /** How long a login at a provider may take, in seconds: as long as its row in `ub.verifications` lasts. */
@@ -63,7 +63,13 @@ export function createBetterAuth(
   const auth = config.auth;
   const providers = auth.providers;
   const context = async (): Promise<AuthContext> => (await instance.$context) as unknown as AuthContext;
-  const rules = authRules(db, config, events, context);
+  // By its cookie or its Bearer token, as Better Auth reads them. Nothing else: a plugin would count an API key twice.
+  const sessionOf = (headers: Headers) =>
+    instance.api.getSession({
+      headers: new Headers([...headers].filter(([name]) => name === 'cookie' || name === 'authorization')),
+      query: { disableRefresh: true },
+    }) as Promise<RequestSession | null>;
+  const rules = authRules(db, config, events, context, sessionOf);
   const { login, signup } = auth.rateLimit;
   // The roles and bans, on every backend: a banned user logs in nowhere.
   const adminPlugin = withNames(admin());
@@ -282,14 +288,6 @@ const SIGNUP_PATHS = [
   '/email-otp/send-verification-otp',
   '/change-email',
 ];
-
-/** The roles in Better Auth's field: names separated by commas. */
-export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
-
-/** A role of the user requires two-factor, and the session hasn't passed it (docs/auth/two-factor.md, "Requiring it"). */
-export const twoFactorMissing = (user: object, session: object, requiredRoles: readonly string[]): boolean =>
-  (session as { twoFactor?: boolean | null }).twoFactor !== true &&
-  rolesIn((user as { role?: string | null }).role).some((role) => requiredRoles.includes(role));
 
 /** Banned, and until later than now (docs/features/admin.md, "The users"). */
 export function isBanned(user: object): boolean {

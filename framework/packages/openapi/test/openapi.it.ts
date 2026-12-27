@@ -174,10 +174,9 @@ const framework = (doc: any) => ({
   tags: doc.tags.map((tag: { name: string }) => tag.name).filter((name: string) => fixedSpec().tags!.some((tag: any) => tag.name === name)),
 });
 
-test('every feature on: the whole fixed spec, but what is for external mode and the login server', async () => {
+test('every feature on: the whole fixed spec, but what is for external mode', async () => {
   const { paths, tags } = framework(await document());
-  const others = ['/api/auth/backchannel-logout', '/api/auth/.well-known/openid-configuration'];
-  assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => !others.includes(path)));
+  assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => path !== '/api/auth/backchannel-logout'));
   assert.deepEqual(tags, fixedSpec().tags!.map((tag: any) => tag.name));
 });
 

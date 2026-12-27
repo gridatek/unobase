@@ -144,6 +144,30 @@ describe('the cookie', () => {
     assert.equal((await browser.user())?.email, email);
   });
 
+  test("rememberMe: false: gone with the browser, and after a day, whatever it calls", async () => {
+    const email = `user-${randomUUID()}@example.com`;
+    await new Browser(base).signUp(email, PASSWORD);
+    const browser = new Browser(base);
+    const login = await browser.post('/api/auth/sign-in/email', { email, password: PASSWORD, rememberMe: false });
+    const cookie = login.headers.getSetCookie().find((c) => c.startsWith('unobase_session='))!;
+    assert.doesNotMatch(cookie, /Max-Age|Expires/i);
+
+    for (const [method, path] of [
+      ['POST', '/api/rpc/hello'],
+      ['GET', '/api/storage/files'],
+      ['GET', '/api/auth/config'],
+      ['GET', '/api/auth/get-session'],
+      ['GET', '/api/auth/list-sessions'],
+    ] as const) {
+      const answer = await browser.request(method, path);
+      assert.equal(answer.status, 200, path);
+      assert.deepEqual(answer.headers.getSetCookie(), [], path);
+    }
+    const token = browser.cookies.get('unobase_session')!.split('.')[0]!;
+    const [session] = await db.owner`SELECT expires_at <= now() + interval '1 day' AS "aDay" FROM ub.sessions WHERE token = ${token}`;
+    assert.equal(session!['aDay'], true);
+  });
+
   test('is not set for a client that sends a Bearer token', async () => {
     const email = `user-${randomUUID()}@example.com`;
     const { token } = await new Browser(base).signUp(email, PASSWORD);
@@ -190,6 +214,11 @@ test("a database that doesn't answer is an error, not a logout", async () => {
   await db.owner`ALTER TABLE ub.sessions RENAME TO sessions_away`;
   try {
     assert.equal((await me()).status, 500);
+    // Better Auth's endpoints too.
+    for (const path of ['/api/auth/get-session', '/api/auth/list-sessions']) {
+      const answer = await new Browser(base).request('GET', path, undefined, { Authorization: `Bearer ${token}` });
+      assert.equal(answer.status, 500, path);
+    }
   } finally {
     await db.owner`ALTER TABLE ub.sessions_away RENAME TO sessions`;
   }

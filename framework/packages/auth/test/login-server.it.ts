@@ -217,6 +217,7 @@ describe('the login server', () => {
     const response = await fetch(`${base}/api/auth/.well-known/openid-configuration`, { headers: { Origin: APP } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    assert.match(response.headers.get('cache-control')!, /^public, max-age=/);
     const document = (await response.json()) as Record<string, string>;
     assert.equal(document['issuer'], `${base}/api/auth`);
     assert.equal(document['authorization_endpoint'], `${base}/api/auth/oauth2/authorize`);
@@ -416,6 +417,13 @@ describe('the login server', () => {
     // Only by the user who gave it.
     const other = await signup();
     assert.notEqual((await frontend('POST', '/api/auth/oauth2/delete-consent', other.token, { id: list[0]!.id })).status, 200);
+    // Nor with what a page's scripts read of their session, which opens nothing.
+    const named = await fetch(`${base}/api/auth/oauth2/delete-consent`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${user.token.split('.')[0]}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: list[0]!.id }),
+    });
+    assert.equal(named.status, 401);
     assert.equal((await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: PARTNER })).status, 200);
     await takeBack(user.token, PARTNER);
     assert.deepEqual(await consentsOf(user.token), []);

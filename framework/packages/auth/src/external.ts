@@ -11,7 +11,7 @@ import { ApiError, type CurrentUser, type Db, type Sql, type TransactionSql } fr
 import { type ExternalAuthSettings, type FoundSession, logError as log, type Sessions } from '@unobase/core/internal';
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
 
-import { rolesIn } from './better-auth.ts';
+import { rolesIn } from './rules.ts';
 
 /** The provider of the users' copies in `ub.accounts`; `accountId` is the token's `sub`. */
 const EXTERNAL_PROVIDER = 'external';
