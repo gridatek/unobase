@@ -2,6 +2,10 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
+## Unreleased
+
+**The [quick start](README.md#quick-start) is one app:** its pages, rendered on the server, and its API are one Node.js server, and one folder to deploy. [Frontend and backend apart](docs/get-started/frontend-and-backend-apart.md) has the one of before.
+
 ## 0.15.0 (2026-12-27)
 
 **A database made with 0.14 or before can't be upgraded:** the tables of jobs and files changed. Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.

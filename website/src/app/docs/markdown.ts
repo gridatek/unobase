@@ -25,6 +25,7 @@ const LANGUAGES: Record<string, string> = {
   jsonc: 'json',
   sql: 'sql',
   ts: 'typescript',
+  tsx: 'typescript',
   typescript: 'typescript',
   js: 'typescript',
   html: 'xml',

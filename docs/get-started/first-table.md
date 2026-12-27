@@ -1,6 +1,6 @@
 # Your first table
 
-Each user's own notes: a table, two SQL functions, and a page that knows their types. It goes on from the [quick start](../../README.md), in your project's folder, with its database and its backend running.
+Each user's own notes: a table, two SQL functions, and the pages that know their types. It goes on from the [quick start](../../README.md), in your app's folder, with its database and `npm run dev` running. With [the frontend and the backend apart](frontend-and-backend-apart.md#your-first-table), only the pages differ.
 
 See also: [database-structure.md](../database/database-structure.md) · [backend.md](backend.md) · [client.md](client.md)
 
@@ -65,48 +65,124 @@ $$;
 npx unobase migrate
 ```
 
-The backend sees them at once, in dev mode. A function's file always has its current version: change it, then migrate again.
+The server sees them at once, in development. A function's file always has its current version: change it, then migrate again.
 
-## The page
+## The pages
 
 `unobase types` writes the TypeScript types of the tables and the functions, from the database:
 
 ```bash
-npx unobase types --out ../frontend/src/types.ts
+npx unobase types         # api/types.ts
 cd ..
 ```
 
 ```ts
-// frontend/src/main.ts
-import { createClient, loadConfig } from '@unobase/client';
-import { createAuthClient } from 'better-auth/client';
-import type { Database } from './types';
+// app/routes.ts
+import { index, route, type RouteConfig } from '@react-router/dev/routes';
 
-const { backendUrl, storageUrl } = await loadConfig();
-const client = createClient<Database>({ backendUrl, storageUrl });
-const authClient = createAuthClient(client.authOptions);
+export default [
+  index('routes/home.tsx'),
+  route('login', 'routes/login.tsx'),
+  route('notes', 'routes/notes.tsx'),
+] satisfies RouteConfig;
+```
 
-const me = { email: 'me@example.com', password: 'a-long-password' };
-const { error } = await authClient.signIn.email(me);
-if (error) await authClient.signUp.email({ ...me, name: 'Me' });
+**A login,** which makes accounts too:
 
-await client.rpc('create_note', { text: 'My first note' });
-for (const note of await client.rpc('list_my_notes')) {
-  const line = document.createElement('p');
-  line.textContent = `${new Date(note.created_at).toLocaleString()}: ${note.text}`;
-  document.body.append(line);
+```tsx
+// app/routes/login.tsx
+import { Form, redirect } from 'react-router';
+
+import { apiContext } from '../api-context';
+import type { Route } from './+types/login';
+
+/** What the form sends goes to Better Auth's endpoints. Their cookie goes back with the answer. */
+export async function action({ request, context }: Route.ActionArgs) {
+  const form = await request.formData();
+  const [email, password] = [String(form.get('email')), String(form.get('password'))];
+  const client = context.get(apiContext);
+  try {
+    if (form.get('button') === 'sign-up') await client.post('/api/auth/sign-up/email', { name: email, email, password });
+    else await client.post('/api/auth/sign-in/email', { email, password });
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw redirect('/notes');
+}
+
+export default function Login({ actionData: problem }: Route.ComponentProps) {
+  return (
+    <Form method="post">
+      <h1>Log in</h1>
+      <input name="email" type="email" aria-label="Email" autoComplete="username" required />
+      <input name="password" type="password" aria-label="Password" autoComplete="current-password" required />
+      <button name="button" value="sign-in">
+        Log in
+      </button>
+      <button name="button" value="sign-up">
+        Make an account
+      </button>
+      {problem && <p role="alert">{problem}</p>}
+    </Form>
+  );
 }
 ```
 
-Open the page again: your note, with its date. A wrong name or argument is now an error in your editor, and in the build:
+**The notes.** A visitor is sent to the login:
 
-```bash
-cd frontend
-npm run build
-cd ..
+```tsx
+// app/routes/notes.tsx
+import { UnobaseError } from '@unobase/client';
+import { Form, redirect } from 'react-router';
+
+import { apiContext } from '../api-context';
+import type { Route } from './+types/notes';
+
+export async function loader({ context }: Route.LoaderArgs) {
+  try {
+    return await context.get(apiContext).rpc('list_my_notes');
+  } catch (error) {
+    if (error instanceof UnobaseError && error.status === 401) throw redirect('/login');
+    throw error;
+  }
+}
+
+/** What the form sends. The page then reads the notes again. */
+export async function action({ request, context }: Route.ActionArgs) {
+  const text = String((await request.formData()).get('text'));
+  await context.get(apiContext).rpc('create_note', { text });
+}
+
+export default function Notes({ loaderData: notes }: Route.ComponentProps) {
+  return (
+    <>
+      <h1>My notes</h1>
+      <Form method="post">
+        <input name="text" aria-label="A new note" required />
+        <button>Add</button>
+      </Form>
+      {notes.map((note) => (
+        <p key={note.id}>
+          {note.created_at.slice(0, 10)}: {note.text}
+        </p>
+      ))}
+    </>
+  );
+}
 ```
 
-After each change of the SQL: `npx unobase migrate`, then `npx unobase types`. Write `types.out` in `unobase.yaml` to leave `--out` out ([types.md](../database/types.md)).
+Open **http://localhost:10100/notes**: make an account, then write a note. The server does it all, so the pages work before their JavaScript has loaded.
+
+- **From the browser,** `createClient().rpc('list_my_notes')` calls the same functions, with the session's cookie ([client.md](client.md)).
+- **Better Auth's own client** has the rest of the accounts: a forgotten password, passkeys, Google ([client.md](client.md#logging-in-better-auths-client)). [`projects/blog-react`](../../projects/blog-react) shows it in an app like this one.
+
+A wrong name or argument is an error in your editor, and here:
+
+```bash
+npm run typecheck
+```
+
+After each change of the SQL: `npx unobase migrate`, then `npx unobase types`.
 
 ## In the database
 
@@ -126,7 +202,7 @@ cd ..
 
 ## Next
 
-- **Files, events, jobs, emails:** a feature each, added to your backend's list ([features](backend.md#features)). The emails of the accounts, such as a forgotten password, need `jobs()` and `email()`; locally they are all in Mailpit, whose address `unobase up` prints.
+- **Files, events, jobs, emails:** a feature each, added to the list in `api/index.ts` ([features](backend.md#features)). The emails of the accounts, such as a forgotten password, need `jobs()` and `email()`; locally they are all in Mailpit, whose address `unobase up` prints.
 - **Something SQL isn't made for:** a route of your own ([custom endpoints](backend.md#custom-endpoints)).
 - **An admin's pages:** [admin.md](../features/admin.md).
 - **Your own server:** [deployment](../deploy/README.md).

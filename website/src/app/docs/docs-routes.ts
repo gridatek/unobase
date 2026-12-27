@@ -9,7 +9,7 @@ const DESCRIPTIONS: Record<string, string> = {
   '/docs':
     'Every Unobase doc, by section: getting started, the database, authentication, storage, realtime, jobs, email, deploying and contributing.',
   '/docs/quick-start':
-    'Unobase in four steps: a unobase/ folder and PostgreSQL in Docker, a SQL function, your backend with the features you need, and the client calling it.',
+    'One Node.js app in six steps: PostgreSQL in Docker, a SQL function, the API and the server, a page rendered with it, and one folder to deploy.',
 };
 
 /** A doc's title, as in the tab. */

@@ -657,14 +657,14 @@ jobs:
           done
 
       # First, on a machine without a project: the README's ports are a first project's.
-      - name: The README's quick start and "Your first table", typed word for word, their page in a browser
+      - name: The README's quick start, "Your first table" and "Frontend and backend apart", typed word for word, their pages in a browser
         run: |
           npx playwright install --with-deps chromium
           node tools/quick-start.ts "$RUNNER_TEMP/quick-start"
 
       # This runner is the registry, the server and Cloudflare: the guides' files and their workflow's commands, as written.
-      - name: The deployment guides (docs/deploy), followed with the quick start's project, then a backup and its restore
-        run: node tools/deploy-guide.ts "$RUNNER_TEMP/quick-start" "$RUNNER_TEMP/deploy"
+      - name: The deployment guides (docs/deploy), followed with the project of "Frontend and backend apart", then a backup and its restore
+        run: node tools/deploy-guide.ts "$RUNNER_TEMP/quick-start/apart" "$RUNNER_TEMP/deploy"
 
       - name: NestJS on native Node HTTP without Express or Fastify
         working-directory: ${{ runner.temp }}

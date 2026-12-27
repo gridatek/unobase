@@ -64,7 +64,7 @@ $$;</pre>
     <div class="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-6 py-20">
       <div class="flex max-w-2xl flex-col gap-2">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">
-          From an empty folder to an API in three steps
+          From an empty folder to an app in three steps
         </h2>
         <p class="text-muted-foreground m-0 text-[17px]">
           Keep your SQL and migrations in your repository. Call your functions from TypeScript.
@@ -98,10 +98,10 @@ npx unobase migrate</pre>
           <span class="text-primary font-mono text-[13px] font-medium">03</span>
           <h3 class="m-0 text-lg font-semibold">Call it</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
-            Add Unobase to your Node.js backend and call the API with the typed client.
+            Add Unobase to your Node.js app: its pages and its API are one server, and one folder to deploy.
           </p>
           <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
-await mountUnobase(app, &#123; features: [auth(), rpc()] &#125;)
+await mountUnobase(api, &#123; features: [auth(), rpc()] &#125;)
 client.rpc('hello', &#123; name &#125;)</pre>
         </li>
       </ol>
@@ -162,14 +162,13 @@ client.rpc('hello', &#123; name &#125;)</pre>
         </ul>
       </div>
       <div class="min-w-0 flex-[1_1_480px]">
-        <app-code-panel title="backend/src/main.ts">
-          <pre><span class="kw">const</span> app = <span class="kw">new</span> Hono();
-<span class="kw">const</span> ub = <span class="kw">await</span> mountUnobase(app, &#123;
+        <app-code-panel title="api/index.ts">
+          <pre><span class="kw">const</span> api = <span class="kw">new</span> Hono();
+<span class="kw">const</span> ub = <span class="kw">await</span> mountUnobase(api, &#123;
   features: [auth(), rpc(), jobs(), email()],
 &#125;);
-app.get(<span class="str">'/api/report'</span>, report);
-<span class="kw">await</span> ub.start();
-serve(&#123; fetch: app.fetch, port: ub.config.port &#125;);</pre>
+api.get(<span class="str">'/api/report'</span>, report);
+<span class="kw">await</span> ub.start();</pre>
         </app-code-panel>
       </div>
     </div>
