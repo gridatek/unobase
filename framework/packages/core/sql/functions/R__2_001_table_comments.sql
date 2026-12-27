@@ -16,6 +16,8 @@ COMMENT ON TABLE ub.presence IS 'Who is in each realtime channel. See docs/featu
 
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';
+COMMENT ON COLUMN ub.jobs.claims
+    IS 'How many times a backend took it. Never reset, unlike attempts: whoever has the last one has the job.';
 COMMENT ON COLUMN ub.jobs.locked_until
     IS 'While running: the lease, extended by its instance. After it, another instance takes the job again.';
 COMMENT ON COLUMN ub.jobs.unique_key

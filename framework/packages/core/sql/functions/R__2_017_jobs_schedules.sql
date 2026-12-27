@@ -88,7 +88,8 @@ BEGIN
     either := NOT (f[3] LIKE '*%' OR f[5] LIKE '*%');
 
     t := date_trunc('minute', after AT TIME ZONE 'UTC') + interval '1 minute';
-    give_up := t + interval '5 years';
+    -- The calendar starts again after 400 years: what isn't in them never comes. A February 29 on a Sunday takes up to 40.
+    give_up := t + interval '400 years';
     WHILE t < give_up LOOP
         IF NOT CAST(extract(month FROM t) AS integer) = ANY (months) THEN
             t := date_trunc('month', t) + interval '1 month';
@@ -125,8 +126,10 @@ AS $$
 DECLARE
     next_at timestamptz := ub.next_run(schedule_job.cron, now());
 BEGIN
+    payload := coalesce(payload, '{}');
+    PERFORM ub.check_job(schedule_job.kind, schedule_job.payload);
     INSERT INTO ub.schedules AS s (name, cron, kind, payload, next_run_at)
-    VALUES (schedule_job.name, schedule_job.cron, schedule_job.kind, coalesce(schedule_job.payload, '{}'), next_at)
+    VALUES (schedule_job.name, schedule_job.cron, schedule_job.kind, schedule_job.payload, next_at)
     ON CONFLICT (name) DO UPDATE
         SET cron = EXCLUDED.cron,
             kind = EXCLUDED.kind,
@@ -163,9 +166,11 @@ BEGIN
     FOR due IN
         SELECT * FROM ub.schedules WHERE next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED
     LOOP
+        -- Both statuses in one look: the previous run may be going from one to the other.
         INSERT INTO ub.jobs (kind, payload, run_as, unique_key)
         SELECT due.kind, due.payload, 'system', 'schedule:' || due.name
-        WHERE NOT EXISTS (SELECT 1 FROM ub.jobs WHERE unique_key = 'schedule:' || due.name AND status = 'running')
+        WHERE NOT EXISTS (
+            SELECT 1 FROM ub.jobs WHERE unique_key = 'schedule:' || due.name AND status IN ('pending', 'running'))
         ON CONFLICT DO NOTHING;
         GET DIAGNOSTICS n = ROW_COUNT;
         created := created + n;

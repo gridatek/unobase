@@ -21,7 +21,7 @@ PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
 
 | Argument | Meaning |
 |---|---|
-| `kind` | Which handler runs it: lowercase letters, digits and `_`, starting with a letter (`^[a-z][a-z0-9_]{0,62}$`) |
+| `kind` | Which handler runs it: at most 59 lowercase letters, digits and `_`, starting with a letter (its SQL handler's name, `job_<kind>`, has PostgreSQL's 63 at most) |
 | `payload` | JSON, at most 64 KB. Keep it small: ids, not copies of rows |
 | `run_at` | Not before this time. Default: now |
 | `unique_key` | One job waits per key: enqueuing it again does nothing and returns the waiting job's id ([more](#one-job-per-key)) |
@@ -103,7 +103,7 @@ features: [
 ],
 ```
 
-- A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
+- A kind that `ub.enqueue_job` would refuse is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
 
 - `job`: `id`, `kind`, `payload` (parsed JSON: a number past 2^53 is rounded, so send it as text; a SQL handler gets it exact), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
 - `ub`, the handler's second argument, is [your backend's](../get-started/backend.md#ub-in-node), and runs as who the job runs as: `ub.db.transaction(work)`, `ub.sendEmail(…)`, `ub.enqueueJob(…)`. It also has what the features made (`ub.storage`, `ub.realtime`…). A job has no session: `ub.getCurrentUser()` throws, its user is `job.userId`.
@@ -114,7 +114,8 @@ features: [
 ## Retries and failures
 
 - A failed attempt is retried after **5 s, 10 s, 20 s, 40 s…** (doubling, at most 1 hour), until `max_attempts`. Then the job is `failed` and kept, with its last error, for inspection.
-- **Lease:** a running job belongs to its instance, which says so again while it runs. If the instance crashes, another takes the job again after 5 minutes at most (counting an attempt).
+- **Lease:** a running job belongs to its instance, which says so again while it runs. If the instance crashes, another takes the job again after 5 minutes at most (counting an attempt). It says so on a connection of its own, so a job keeps its lease when the handlers and the requests hold the whole pool.
+- **A former attempt changes nothing:** an instance thought to be gone, which finishes a job that was taken or run again since, can't mark it done or failed. A SQL handler's changes are then undone.
 - A job no instance can handle (no code handler, no SQL function) **waits**: during a rolling deploy, the new instances take the new kinds. After a minute, an instance without a handler says it in its log, once per kind: `Unobase: jobs of kind send_welcom wait: this instance has no handler for them`.
 
 An app's admins see the queue, and run the failed jobs again, one or all, by the [admin's routes](admin.md#the-admin-api). In SQL (as the owner or application account):
@@ -138,6 +139,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_drafts')` and `await ub.unscheduleJob('report_refresh')`, at startup for example: they run as the application, wherever they are called.
 
 - **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs; when one starts with `*` (`*/2` too), a day must match both.
+- **The kind and the payload** have the same rules as `ub.enqueue_job`'s, and a cron that never comes (`0 0 31 2 *`) is refused: said when the schedule is declared.
 - Each run is one job, run as system, on whichever instance takes it. Instances never create the same run twice.
 - **No overlap:** while the previous run is still pending or running, the next is skipped.
 - **No catch-up:** after a downtime, a missed schedule runs once, then follows its cron again.
@@ -154,7 +156,7 @@ In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_draft
 
 - **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V6__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
 - **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.extend_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.unhandled_kinds`, `ub.cleanup_jobs`), called by `framework/packages/jobs/src/worker.ts`.
-- **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
+- **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job, and one that is locked doesn't hold up the others. Each claim is counted in `ub.jobs.claims`, never reset: whoever has the last one has the job. `attempts` starts again when a failed job is run again.
 - **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules. Old finished jobs are deleted when an instance starts, then every hour.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 

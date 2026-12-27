@@ -1,5 +1,5 @@
 import type { FeatureContext, Feature } from '@unobase/core';
-import { checkOptions } from '@unobase/core/internal';
+import { checkOptions, createOwnConnection } from '@unobase/core/internal';
 
 import { checkKind, type Job, JobWorker } from './worker.ts';
 
@@ -19,7 +19,7 @@ export type BackendJobHandler = (job: Job, ub: FeatureContext) => Promise<void> 
 export interface JobsOptions {
   /**
    * The project's code handlers, by job kind (docs/features/jobs.md): `{ send_welcome_email: async (job, ub) => { … } }`.
-   * A kind is lowercase letters, digits and _, starting with a letter.
+   * A kind is at most 59 lowercase letters, digits and _, starting with a letter.
    */
   handlers?: Readonly<Record<string, BackendJobHandler>>;
 }
@@ -33,7 +33,7 @@ export function jobs(options: JobsOptions = {}): Feature {
   return {
     name: 'jobs',
     setup(backend) {
-      backend.jobs = new JobWorker(backend.db, backend.config.jobs);
+      backend.jobs = new JobWorker(backend.db, createOwnConnection(backend.config.db, 'unobase-jobs'), backend.config.jobs);
       for (const [kind, handler] of handlers) backend.jobs.handle(kind, (job) => handler(job, backend));
     },
     async ready({ jobs }) {

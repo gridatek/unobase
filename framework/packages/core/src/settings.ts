@@ -182,7 +182,7 @@ export const SETTINGS: readonly Setting[] = [
       values: ['disable', 'require', 'verify-full'],
     },
   ),
-  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's. Up to twice this many in all, and two: how many to plan is in docs/deploy/README.md (Under load).", { ...ALWAYS, minimum: 1, maximum: 1000 }),
+  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's. Up to twice this many in all, and three: how many to plan is in docs/deploy/README.md (Under load).", { ...ALWAYS, minimum: 1, maximum: 1000 }),
 
   s('auth.mode', 'string', 'default: the app has its accounts. external: a login server has them (auth.external).', {
     ...ALWAYS,

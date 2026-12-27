@@ -12,7 +12,7 @@ import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainer
 import { auth } from '@unobase/auth';
 import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
-import { type Database, start, startDatabase } from '@unobase/testing';
+import { APP_PASSWORD, APP_USER, type Database, start, startDatabase } from '@unobase/testing';
 
 import type { UnobaseConfig } from '../../core/src/config.ts';
 import { type Db, dbFor } from '../../core/src/db.ts';
@@ -58,7 +58,7 @@ async function startWorker(
   email = smtp(mailpit.getMappedPort(1025)),
   log?: (line: string) => unknown,
 ): Promise<JobWorker> {
-  const worker = new JobWorker(db, { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
+  const worker = new JobWorker(db, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
   worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
   await worker.start();
