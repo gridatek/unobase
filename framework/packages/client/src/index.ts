@@ -711,6 +711,8 @@ class Shared {
   readonly members = new Map<string, ChannelMember>();
   /** What each channel gave to `track()`: the last one is shown. */
   readonly states = new Map<Channel, unknown>();
+  /** Sent since it was joined. */
+  shown = false;
 
   constructor(name: string) {
     this.name = name;
@@ -820,8 +822,10 @@ export class Realtime {
   }
 
   /** @internal Shows the others the last state given to `track()`, or nothing anymore. */
-  show({ name, state, states }: Shared): void {
+  show(shared: Shared): void {
+    const { name, state, states } = shared;
     if (state !== 'joined') return;
+    shared.shown = true;
     this.send(states.size > 0 ? { type: 'track', channel: name, state: [...states.values()].at(-1) } : { type: 'untrack', channel: name });
   }
 
@@ -842,15 +846,15 @@ export class Realtime {
   sessionChanged(loggedIn: boolean): void {
     this.#disconnect();
     this.#forgetUser();
-    for (const shared of this.#channels.values()) shared.state = 'away'; // the backend may let this one in
     this.#refused = true;
     if (loggedIn || [...this.#channels.values()].some(({ isPublic }) => isPublic)) this.reopen();
   }
 
-  /** Maybe another user: from now, not from where the other one was, and not shown with the other one's state. */
+  /** Maybe another user, whom the backend lets in: from now, not from where the other one was, nor shown with their state. */
   #forgetUser(): void {
     this.#user = undefined;
     for (const shared of this.#channels.values()) {
+      shared.state = 'away';
       shared.position = undefined;
       shared.states.clear();
     }
@@ -936,9 +940,11 @@ export class Realtime {
         if (!answer) return;
         shared.position = message['position'];
         shared.isPublic = message['public'] === true;
-        if (shared.states.size > 0) this.show(shared);
+        shared.shown = false;
         if (message['resync']) shared.tell('resync');
         shared.tell('joined');
+        // As before the connection was lost, unless the app just did it.
+        if (shared.states.size > 0 && !shared.shown) this.show(shared);
         break;
       }
       case 'presence':

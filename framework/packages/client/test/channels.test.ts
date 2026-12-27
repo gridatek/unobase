@@ -331,6 +331,46 @@ test('what an app shows: kept after a lost connection, never shown of another us
   assert.deepEqual(await shown(), []);
 });
 
+test('a login in another tab: the channels refused to the user before are asked again', async () => {
+  let user = 'ada';
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', user: { id: user }, connection: '1' });
+    if (type !== 'join') return;
+    if (user === 'bob') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+    else socket.say({ type: 'error', code: 'channel_forbidden', message: 'No', channel, ref });
+  };
+  const channel = connect({ auth: 'cookie' }).channel('agents');
+  const comesBack = async () => {
+    Socket.all.at(-1)!.drop(1006);
+    await settle();
+    await pass(1000);
+  };
+  await settle();
+  await comesBack();
+  assert.deepEqual([channel.joined, typesOf(Socket.all.at(-1)!)], [false, ['auth']], 'the same user: refused once is enough');
+
+  user = 'bob';
+  await comesBack();
+  assert.equal(channel.joined, true);
+});
+
+test('track in onJoined: shown once each time the channel is joined, and again when the app asks', async () => {
+  const channel = connect({ auth: 'token', token: 'token' }).channel('room:42');
+  const tracks = () => typesOf(Socket.all.at(-1)!).filter((type) => type === 'track').length;
+  channel.onJoined(() => channel.track({ name: 'Ada' }));
+  await settle();
+  assert.equal(tracks(), 1);
+
+  Socket.all[0]!.drop(1006);
+  await settle();
+  await pass(1000);
+  assert.deepEqual([Socket.all.length, tracks()], [2, 1]);
+
+  // What the backend shows for it may have changed (presenceState).
+  channel.track({ name: 'Ada' });
+  assert.equal(tracks(), 2);
+});
+
 test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
   const channel = connect({ auth: 'token', token: 'token' }).channel('room:lobby');
   let joined = 0;

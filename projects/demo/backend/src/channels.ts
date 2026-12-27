@@ -5,8 +5,12 @@ const PROJECT = /^project:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 /** The demo's channels (docs/features/realtime.md). `user`, each user's own, needs no rule. */
 export const channels: RealtimeChannel[] = [
-  // A chat for every logged-in user.
-  { name: 'room:lobby', authorize: () => true },
+  // A chat for every logged-in user, who is shown by their email: the account's, whatever the app says.
+  {
+    name: 'room:lobby',
+    authorize: () => true,
+    presenceState: (_channel, _state, ub) => ({ name: ub.getCurrentUserOrThrow().email }),
+  },
   // A project's, for its owner.
   {
     name: 'project:*',

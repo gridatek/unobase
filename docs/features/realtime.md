@@ -285,7 +285,7 @@ channel.onMembers((members) => showOnline(members));    // [{ key, user, me, sta
 - **A member is an app that called `track`,** not a user: with two devices, a user is two members, with the same `user`. `me` is this app itself.
 - **`track` again** changes the state; `untrack`, `leave` and a lost connection take the member away. At most 4 KB.
 - **Call it in `onJoined`,** as above. The client shows the app again by itself after a lost connection, but forgets the state at each login and logout, so that nobody is shown with another user's name.
-- **The state is the app's word.** Only `user` is checked, unless the channel has `presenceState`: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, a name read from a table).
+- **The state is the app's word.** Only `user` is checked, unless the channel has `presenceState`: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, the account's email, a name read from a table). To show who someone is, do it there: the app may still have the name of the user before.
 
 ```ts
 {
@@ -402,7 +402,7 @@ Realtime's part of the `ub` schema:
 | `ub.events` | The saved messages: id, transaction id, channel, event, payload, created at |
 | `ub.presence` | Who is there: channel, connection id, user, state, last seen |
 
-`ub.publish()` and `ub.notify_user()` are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `R__2_015_realtime_publish.sql` and `R__2_020_realtime_changes.sql` in `framework/packages/core/sql/functions/`. In the demo: `backend/src/channels.ts` (`project:<id>` for its owner, and `room:lobby`, a chat for every logged-in user) and `unobase/db/functions/R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner). The helpdesk follows its tables with `ub.publish_changes`.
+`ub.publish()` and `ub.notify_user()` are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `R__2_015_realtime_publish.sql` and `R__2_020_realtime_changes.sql` in `framework/packages/core/sql/functions/`. In the demo: `backend/src/channels.ts` (`project:<id>` for its owner, and `room:lobby`, a chat for every logged-in user, shown by their email) and `unobase/db/functions/R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner). The helpdesk follows its tables with `ub.publish_changes`.
 
 **Order:** each saved message records its transaction (`tx`, a `xid8`); the backends read them in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 

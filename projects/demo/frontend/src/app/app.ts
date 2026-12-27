@@ -466,7 +466,6 @@ export class App implements OnInit {
   protected deleteAccount(): Promise<void> {
     if (!confirm('Delete your account and everything in it? This cannot be undone.')) return Promise.resolve();
     return this.run(async () => {
-      this.lobbyChannel?.untrack();
       await answer(this.auth.deleteUser(this.currentPassword()));
       this.forget();
       this.notice.set('Your account is deleted.');
@@ -475,8 +474,6 @@ export class App implements OnInit {
 
   protected logout(): Promise<void> {
     return this.run(async () => {
-      // Out of the lobby's members (the next login may be someone else).
-      this.lobbyChannel?.untrack();
       if (this.client.external) await this.client.external.logout();
       // Of this app only: without it, the browser goes on to log out of the login provider too, when it has a page for it.
       else await answer(this.auth.signOut({ disableRedirect: true }));
@@ -560,7 +557,6 @@ export class App implements OnInit {
   private async afterLogin(): Promise<void> {
     this.password.set('');
     this.listen();
-    this.showInLobby();
     await this.loadData();
   }
 
@@ -583,20 +579,16 @@ export class App implements OnInit {
     });
 
     // The lobby: a channel for every logged-in user. Messages are not saved: you see those sent while you are here.
-    this.lobbyChannel = this.client.channel('room:lobby');
-    this.lobbyChannel.on<LobbyMessage>('message', (message) => {
+    const lobby = this.client.channel('room:lobby');
+    this.lobbyChannel = lobby;
+    lobby.on<LobbyMessage>('message', (message) => {
       this.lobby.update((messages) => [...messages, message].slice(-50));
     });
-    // Each tab shows its user's email; a user with two tabs is shown once. Again in a new session: a changed password.
-    this.lobbyChannel.onJoined(() => this.showInLobby());
-    this.lobbyChannel.onMembers<{ name: string }>((members) => {
+    // Shown by their email, which the backend adds (channels.ts); a user with two tabs is shown once.
+    lobby.onJoined(() => lobby.track());
+    lobby.onMembers<{ name: string }>((members) => {
       this.lobbyHere.set([...new Set(members.map((m) => m.state.name))].sort());
     });
-  }
-
-  private showInLobby(): void {
-    const user = this.user();
-    if (user) this.lobbyChannel?.track({ name: user.email });
   }
 
   protected sendToLobby(): void {
