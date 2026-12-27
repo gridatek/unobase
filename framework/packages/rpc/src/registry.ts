@@ -208,8 +208,8 @@ function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?
     return { problem: 'OUT, INOUT or VARIADIC arguments are not supported' };
   }
   // RETURNS TABLE (…) of several columns returns `record`: rows, as SETOF a row type.
-  const table = !!modes && modes.includes('t');
-  if (row.return_kind === 'p' && row.return_type !== 'void' && !(table && row.return_type === 'record')) {
+  const columns = (row.arg_names ?? []).filter((_, i) => modes?.[i] === 't');
+  if (row.return_kind === 'p' && row.return_type !== 'void' && !(columns.length > 0 && row.return_type === 'record')) {
     return { problem: `returns pseudo-type ${row.return_type}` };
   }
   // With argument modes, proargnames names every argument (the table's columns too): the input ones are the `i`s.
@@ -250,7 +250,7 @@ function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?
     fn: {
       name: row.name,
       returnsSet: row.returns_set,
-      returnsTable: table,
+      ...(columns.length === 1 && { onlyColumn: columns[0] }),
       returnType: row.return_type,
       args,
       methods,

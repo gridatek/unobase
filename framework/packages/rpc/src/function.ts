@@ -7,8 +7,8 @@ export interface RpcFunction {
   name: string;
   /** `RETURNS SETOF …` or `RETURNS TABLE (…)`. */
   returnsSet: boolean;
-  /** `RETURNS TABLE (…)`: rows, of one column too. */
-  returnsTable: boolean;
+  /** The column of a `RETURNS TABLE (…)` that has only one: rows of it, which PostgreSQL gives as values. */
+  onlyColumn?: string;
   /** For example `integer`, `public.projects`, `void`. */
   returnType: string;
   /** Input arguments, in order. */
@@ -240,8 +240,8 @@ export function querySql(fn: RpcFunction, given: ReadonlySet<string>): string {
   const call = `fn.${ident(fn.name)}(${args.map((arg) => `${ident(arg.name)} => args.${ident(arg.name)}`).join(', ')})`;
   const from = args.length > 0 ? [argumentsSql(args)] : [];
   if (fn.returnsSet) {
-    // `.*`: the row, even with a column of that name. A table in a SELECT: PostgreSQL gives the values of an only column.
-    const rows = `${fn.returnsTable ? `LATERAL (SELECT * FROM ${call})` : call} AS "the row"`;
+    const rows = `${fn.onlyColumn === undefined ? call : `LATERAL (SELECT ${call} AS ${ident(fn.onlyColumn)})`} AS "the row"`;
+    // `.*`: the row, even with a column of that name.
     return `SELECT CAST(coalesce(jsonb_agg(to_jsonb("the row".*)), CAST('[]' AS jsonb)) AS text) FROM ${[...from, rows].join(', ')}`;
   }
   // One value, a row included: called as a value, so a function that returns no row gives SQL NULL, JSON null. (In

@@ -46,6 +46,8 @@ before(async () => {
 
     CREATE TYPE public.product AS (name text, price numeric(10, 2));
     CREATE TYPE public.sale AS (product public.product, quantity integer, day date);
+    CREATE FUNCTION fn.packs(names text[]) RETURNS TABLE (pack public.product) STABLE LANGUAGE sql
+      AS $$ SELECT CASE WHEN n <> '' THEN CAST(ROW(n, 5) AS public.product) END FROM unnest(names) n $$;
     CREATE FUNCTION fn.sold(sale public.sale) RETURNS public.sale LANGUAGE sql AS $$ SELECT sale $$;
     CREATE FUNCTION fn.sales(sales public.sale[]) RETURNS public.sale[] LANGUAGE sql AS $$ SELECT sales $$;
     CREATE FUNCTION fn.grid(cells integer[][]) RETURNS integer LANGUAGE sql AS $$ SELECT cells[2][1] $$;
@@ -162,6 +164,8 @@ describe('results', () => {
     assert.deepEqual(await call('scores', { above: 1 }), [200, [{ score: 2 }, { score: 3 }]]);
     assert.deepEqual(await call('scores', { above: 3 }), [200, []]);
     assert.deepEqual(await call('numbers'), [200, [1, 2]]);
+    // A composite type: a column all the same.
+    assert.deepEqual(await call('packs', { names: ['tea', ''] }), [200, [{ pack: { name: 'tea', price: 5 } }, { pack: null }]]);
   });
 });
 
