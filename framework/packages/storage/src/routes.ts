@@ -93,7 +93,13 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
        RETURNING ${COLUMNS}`,
       [id, pending!.remove_at, owner, name, file.size, contentType, isPublic],
     );
-    if (!row) throw new Error(`The upload took more than an hour: its content is removed (${id})`);
+    if (!row) {
+      // Again: the removal may have come before the content.
+      await db.sql`
+        INSERT INTO ub.deleted_files (path, store) VALUES (${id}, ${target.place})
+        ON CONFLICT (path) DO UPDATE SET remove_at = now()`;
+      throw new Error(`The upload took more than an hour: its content is removed (${id})`);
+    }
     return c.json(view(row), 201);
   });
 

@@ -250,6 +250,38 @@ test('an upload so long that the removal of its content has begun: refused, not 
   assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), []);
 });
 
+test('an upload so long that its content comes after its removal: refused, and removed again', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const user = await signup();
+  const put = server.storage!.put.bind(server.storage);
+  t.mock.method(server.storage!, 'put', async (...file: Parameters<typeof put>) => {
+    await removeNow();
+    await waitFor('the removal', async () => (await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${file[0]}`).length === 0);
+    await put(...file);
+  });
+  assert.equal((await user.send()).status, 500);
+  await removeNow();
+  await waitFor('its content to go', async () => (await contents()).length === 0);
+});
+
+test('files moved while a content is being removed: the one in the new storage goes too', async (t) => {
+  const user = await signup();
+  const { id, path } = await user.upload();
+  const remove = server.storage!.delete.bind(server.storage);
+  let go!: () => void;
+  const moved = new Promise<void>((r) => (go = r));
+  const removing = t.mock.method(server.storage!, 'delete', (key: string) => moved.then(() => remove(key)));
+  await user.call('DELETE', `/api/storage/files/${id}`);
+  await waitFor('the removal', async () => removing.mock.callCount() === 1);
+  await mkdir(join(dir, 'public'));
+  await writeFile(join(dir, 'public', path), 'hello');
+  await database.owner`UPDATE ub.deleted_files SET store = 'local/public' WHERE path = ${path}`;
+  go();
+  await waitFor('the first', async () => (await contents()).length === 1);
+  await removeNow();
+  await waitFor('the second', async () => (await contents()).length === 0);
+});
+
 test('a storage slow to remove a content holds no connection of the pool', async (t) => {
   await server.close();
   server = await startServer({ 'db.pool-size': '1' });

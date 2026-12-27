@@ -70,23 +70,29 @@ export class DeletedFiles {
    */
   async #removeSome(): Promise<boolean> {
     const { sql } = this.#db;
-    const files = await sql<{ path: string; store: string }[]>`
+    const files = await sql<{ path: string; store: string; remove_at: string }[]>`
       UPDATE ub.deleted_files SET remove_at = now() + interval '1 minute'
       WHERE path IN (
         SELECT path FROM ub.deleted_files WHERE remove_at <= now() AND store = ANY(${[...this.#stores.keys()]})
         ORDER BY remove_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING path, store`;
-    const removed: string[] = [];
+      RETURNING path, store, remove_at`;
+    const removed: typeof files[number][] = [];
     const errors: unknown[] = [];
     await Promise.all(
       files.map((file) =>
         this.#stores.get(file.store)!.delete(file.path).then(
-          () => removed.push(file.path),
+          () => removed.push(file),
           (e: unknown) => errors.push(e),
         ),
       ),
     );
-    if (removed.length > 0) await sql`DELETE FROM ub.deleted_files WHERE path = ANY(${removed})`;
+    if (removed.length > 0) {
+      // As they were taken: one to remove again, or from another storage, stays.
+      await sql`
+        DELETE FROM ub.deleted_files d
+        USING unnest(${removed.map((file) => file.path)}::text[], ${removed.map((file) => file.store)}::text[]) AS r (path, store)
+        WHERE d.path = r.path AND d.store = r.store AND d.remove_at = ${removed[0]!.remove_at}`;
+    }
     if (errors.length > 0) {
       console.error(`Unobase: ${errors.length} file(s) to remove are still in the storage, tried again in a minute:`, errors[0]);
     }

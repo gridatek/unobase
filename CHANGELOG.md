@@ -162,7 +162,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 **What changes for a project:**
 
 - **`storage.s3.public-bucket` must be another bucket than `storage.s3.bucket`:** the same one is refused at startup. Private files could be read by anyone.
-- **Moving to another storage has [one more step](docs/features/storage.md#moving-to-another-storage):** each file says where its content is (`ub.files.store`), and a line of SQL says that you moved them. `ub.deleted_files` has `store` in place of `public`.
+- **Moving to another storage has [new steps](docs/features/storage.md#moving-to-another-storage):** the backend stops for the end of the copy, so that a file deleted meanwhile doesn't stay in the new one. Each file says where its content is (`ub.files.store`), and a few lines of SQL say that you moved them. `ub.deleted_files` has `store` in place of `public`.
 
 **Fixed:**
 

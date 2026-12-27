@@ -63,10 +63,18 @@ Delete the row, and the content follows: with the endpoint, with the user's acco
 
 Each file says where its content is, in `ub.files.store`: `local`, `local/public` (the `public` folder), or its bucket's address, `<endpoint>/<bucket>`. The backend reads files from the storage of the configuration, and removes contents only there: a copy of your database, for tests, never removes the files of the first.
 
-1. Copy the files, keeping their names: private ones to the private bucket, public ones to the public bucket.
-2. Change the settings, and deploy.
-3. Copy again, for what was uploaded meanwhile.
-4. Say where they are now, with the database owner's account:
+The backend stops for the end of the move: a file deleted while it runs would stay in the new storage. With [rclone](https://rclone.org), `new` being the new storage in its configuration, from local disk to a bucket:
+
+1. **Copy the files,** while the app runs. Both buckets are for this app only: `sync` deletes what else is there.
+
+```bash
+rclone sync unobase/data/storage        new:myapp        --exclude "/public/**"
+rclone sync unobase/data/storage/public new:myapp-public
+```
+
+2. **Stop the backend.**
+3. **The same commands again:** they bring what was uploaded meanwhile, and take away what was deleted.
+4. **Say where the files are now,** with the database owner's account:
 
 ```sql
 UPDATE ub.files         SET store = 'https://s3.example.com/myapp'        WHERE store = 'local';
@@ -75,9 +83,12 @@ UPDATE ub.deleted_files SET store = 'https://s3.example.com/myapp'        WHERE 
 UPDATE ub.deleted_files SET store = 'https://s3.example.com/myapp-public' WHERE store = 'local/public';
 ```
 
-5. Empty the former storage: files deleted by their users may still be in it.
+5. **Change the settings, and start the backend.**
+6. **Empty the former storage:** files deleted by their users may still be in it.
 
-Until the fourth step, a file deleted stays in both storages, and the backend's log says so: `1 file(s) to remove are in local, which isn't the storage of the configuration`. `SELECT DISTINCT store FROM ub.files` shows the addresses, the new one's after an upload.
+- **From a bucket to another,** the same: `rclone sync old:myapp new:myapp`, and the former address in `WHERE store = …` (`SELECT DISTINCT store FROM ub.files` shows it).
+- **From local disk, a bucket doesn't know the files' types.** Browsers still recognize photos, not SVG images. Give the public ones theirs, `content_type` in `ub.files`: `rclone copyto unobase/data/storage/public/<path> new:myapp-public/<path> --ignore-times --header-upload "Content-Type: image/svg+xml"`.
+- **Without the fourth step,** the content of a file deleted stays, and the backend's log says so: `1 file(s) to remove are in local, which isn't the storage of the configuration`.
 
 For local disk, another `storage.local.path` is the same storage: move the whole folder there.
 
@@ -168,7 +179,7 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket; the limit; caches), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
+- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; caches), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
 - **E2E (CI):** the demo's profile picture, on local disk and on S3.
 
 ## Later
