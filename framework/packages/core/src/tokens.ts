@@ -22,7 +22,7 @@ export function sessionKey(token: string): string {
  * The session's token as the database has it: Better Auth's own cookie (a social login's) holds `<token>.<signature>`,
  * maybe URL-encoded; ours, and a Bearer token, the token.
  */
-export function plainToken(token: string): string {
+function plainToken(token: string): string {
   let value = token;
   try {
     value = decodeURIComponent(token);

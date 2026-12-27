@@ -152,11 +152,20 @@ Your routes are your framework's: you no longer describe them a second time in a
 - In dev mode, `ub.db.fn` in a transaction waited for a second connection: 10 seconds, then an error, when there was none left.
 - A `jsonb[]` in a composite type takes any JSON, as an argument `jsonb[]` does. Lists in it were refused.
 - A result's column named `the row` hid the others.
-- `/api/openapi.json` lists the error codes an answer may have, instead of any lowercase word, and has a login server's discovery document.
+- `/api/openapi.json` lists the error codes an answer may have, instead of any lowercase word.
 
 ### Your SQL: `${…}` is text
 
 `unobase migrate` stopped at a `${name}` in a migration, a function or a seed ("No value provided for placeholder"), and wrote the app account's password in place of `${app_password}`. What you write is now what the database gets: an email's text, a JavaScript template ([migrations.md](docs/database/migrations.md#flyway-configuration)).
+
+### Logging in: what Better Auth does is left to it
+
+**Fixed:**
+
+- **`rememberMe: false` lasted one call:** the next one to the backend made it a session of 30 days, kept when the browser closed. It is gone with the browser again, and after a day ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)).
+- On a login server, the `session.token` a page's scripts can read got a 401 from `/api/auth/oauth2/delete-consent`, but the app's refresh tokens stopped working. It changes nothing now.
+- An API key of a user whose role requires two-factor is refused by Better Auth's own endpoints too ([plugins.md](docs/auth/plugins.md#api-keys)).
+- The login server's discovery document includes Better Auth's caching headers and appears in `/api/openapi.json` when the login server is enabled.
 
 ### Under load: who waits, what they are told, and what the log says
 

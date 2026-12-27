@@ -1,4 +1,3 @@
-import type { UnobaseConfig } from '../config.ts';
 import type { Context } from './context.ts';
 
 /** A cookie of the request, decoded, or undefined. */
@@ -23,16 +22,4 @@ function parseCookies(header: string | undefined | null): Record<string, string>
     }
   }
   return cookies;
-}
-
-/** The session's cookie again, for as long as a session lasts from now: each time the session is extended. */
-export function setSessionCookie(c: Context, auth: UnobaseConfig['auth'], token: string): void {
-  const maxAge = auth.sessionDays * 24 * 60 * 60;
-  const expires = new Date(Date.now() + maxAge * 1000).toUTCString();
-  const secure = auth.cookieSecure ? '; Secure' : '';
-  c.header(
-    'Set-Cookie',
-    `${auth.cookieName}=${encodeURIComponent(token)}; Max-Age=${maxAge}; Path=/; Expires=${expires}; HttpOnly${secure}; SameSite=Lax`,
-    { append: true },
-  );
 }

@@ -23,7 +23,7 @@ info:
     identifier: MIT
 
 # Each operation has one tag, its feature's name: /api/openapi.json leaves out those of a feature that isn't on, and those
-# of the other auth.mode (x-auth-mode), and the login server's when it is off (x-login-server).
+# of the other auth.mode (x-auth-mode) and login server operations when it is off (x-login-server).
 tags:
   - name: health
   - name: auth
@@ -262,11 +262,11 @@ paths:
       x-auth-mode: default
       x-login-server: true
       operationId: openidConfiguration
-      summary: "The login server's discovery document (OpenID Connect): its addresses, for the apps that log in with it (docs/auth/login-server.md)"
+      summary: "The login server's OpenID Connect discovery document"
       security: []
       responses:
         '200':
-          description: The document, as OpenID Connect Discovery has it
+          description: The issuer and its OpenID Connect endpoints
           content:
             application/json:
               schema:

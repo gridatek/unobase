@@ -99,7 +99,8 @@ describe('requiring it: auth.two-factor.required-roles', () => {
     assert.equal(blocked.status, 403);
     assert.equal(((await blocked.json()) as { error: string }).error, 'two_factor_required');
     assert.deepEqual((await browser.auth.getSession()).data?.user.id !== undefined, true);
-    assert.equal((await browser.auth.listSessions()).error?.status, 403);
+    const sessions = await browser.fetch('/api/auth/list-sessions');
+    assert.deepEqual([sessions.status, ((await sessions.json()) as { error: string }).error], [403, 'two_factor_required']);
     assert.equal((await browser.auth.admin.listUsers({ query: {} })).error?.status, 403);
 
     await enableTwoFactor(db, browser, PASSWORD);

@@ -3,9 +3,9 @@
  * endpoints stay as they are, for its own clients. The emails are sent from SQL, a few at most; links go back to
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
-import type { Db, UnobaseConfig } from '@unobase/core';
-import { DOCS, hashToken, plainToken } from '@unobase/core/internal';
-import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'better-auth';
+import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
+import { callerState, type FoundSession, hashToken, requestState } from '@unobase/core/internal';
+import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, User as AuthUser } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
@@ -61,6 +61,18 @@ const SECOND_STEPS = new Set([
   '/passkey/verify-authentication',
 ]);
 
+/** What a session that must still pass two-factor can reach here (docs/auth/two-factor.md, "Requiring it"). */
+const TWO_FACTOR_PENDING = new Set([
+  '/get-session',
+  '/sign-out',
+  '/admin/stop-impersonating',
+  // An app's login goes to the login page (better-auth.ts).
+  '/oauth2/authorize',
+  // Turning it on needs a confirmed address.
+  '/send-verification-email',
+  '/verify-email',
+]);
+
 /** What the rest of the backend does when a session ends. */
 export interface AuthEvents {
   loggedOut(token: string): void;
@@ -69,6 +81,65 @@ export interface AuthEvents {
 }
 
 type User = { id: string; email: string; emailVerified: boolean };
+
+/** A request's session, as Better Auth gives it. */
+export interface RequestSession {
+  user: AuthUser & { role?: string | null; twoFactorEnabled?: boolean | null };
+  session: Session & { twoFactor?: boolean | null };
+}
+
+/** The roles in Better Auth's field: names separated by commas. */
+export const rolesIn = (role: string | null | undefined): string[] => (role ? role.split(',') : []);
+
+/** A role of the user requires two-factor, and the session hasn't passed it (docs/auth/two-factor.md, "Requiring it"). */
+export const twoFactorMissing = (user: object, session: object, requiredRoles: readonly string[]): boolean =>
+  (session as { twoFactor?: boolean | null }).twoFactor !== true &&
+  rolesIn((user as { role?: string | null }).role).some((role) => requiredRoles.includes(role));
+
+/** Banned, and until later than now (docs/features/admin.md, "The users"). */
+export function isBanned(user: object): boolean {
+  const { banned, banExpires } = user as { banned?: boolean | null; banExpires?: Date | null };
+  return banned === true && (!banExpires || banExpires > new Date());
+}
+
+/** The same caller for Better Auth's plugins, the rest of the backend and realtime. */
+export function foundSession({ user, session }: RequestSession, requiredRoles: readonly string[]): FoundSession | null {
+  // A ban ends the sessions, not the API keys.
+  if (isBanned(user)) return null;
+  return {
+    user: {
+      id: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      name: user.name,
+      image: user.image ?? null,
+      roles: rolesIn(user.role),
+      twoFactor: user.twoFactorEnabled === true,
+    },
+    twoFactor: session.twoFactor === true,
+    twoFactorMissing: twoFactorMissing(user, session, requiredRoles),
+    tokenRoles: null,
+  };
+}
+
+/** What such a session gets, everywhere else. `on`: the user has set it up. */
+export const twoFactorRequired = (on: boolean): ApiError =>
+  new ApiError(
+    403,
+    'two_factor_required',
+    on
+      ? 'Enter a code from your authenticator app first'
+      : 'Your role requires two-factor authentication: set it up first',
+  );
+
+/** Auth routes run before the backend's session middleware. Plugin callbacks and their SQL share this state. */
+export function setCaller(db: Db, config: UnobaseConfig, path: string, session: RequestSession): void {
+  const caller = foundSession(session, config.auth.twoFactor?.requiredRoles ?? []);
+  if (caller?.twoFactorMissing && !TWO_FACTOR_PENDING.has(path) && !path.startsWith('/two-factor/')) {
+    throw twoFactorRequired(caller.user.twoFactor);
+  }
+  Object.assign(requestState('auth', db.sql), callerState(caller));
+}
 
 /** A role's name (docs/auth/authentication.md, "Roles"): the same rule as ub.grant_role's. */
 const ROLE = /^[a-z][a-z0-9_]{0,62}$/;
@@ -86,7 +157,13 @@ function withRoles<T extends object>(user: T): { data: T } {
   return { data: { ...user, role: [...new Set(names)].sort().join(',') } };
 }
 
-export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, context: () => Promise<AuthContext>) {
+export function authRules(
+  db: Db,
+  config: UnobaseConfig,
+  events: AuthEvents,
+  context: () => Promise<AuthContext>,
+  sessionOf: (headers: Headers) => Promise<RequestSession | null>,
+) {
   const app = config.appUrl;
   /** A path is a page of the frontend, not of the backend that serves these endpoints. */
   const page = (value: string) => (/^\/(?![/\\])/.test(value) ? app + value : value);
@@ -182,27 +259,6 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       expiresAt: new Date(Date.now() + RESET_PASSWORD_SECONDS * 1000),
     });
     throw new APIError('FOUND', undefined, { location: `${page(RESET_PAGE)}?token=${token}` });
-  };
-
-  /**
-   * Better Auth deletes the sessions, the ways to log in, then the user, each on its own: a project's row that keeps the
-   * user would leave an account nobody can log in to. So deleted once here first, and rolled back.
-   */
-  const checkDeletable = async (userId: string): Promise<void> => {
-    const works = new Error('It can be deleted');
-    try {
-      await db.asSystem(async (sql) => {
-        await sql`SET CONSTRAINTS ALL IMMEDIATE`;
-        await sql`DELETE FROM ub.users WHERE id = ${userId}`;
-        throw works;
-      });
-    } catch (e) {
-      if (e === works) return;
-      const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
-      if (code !== '23503' && code !== '23001') throw e;
-      console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (${DOCS}/auth/account.md)`);
-      throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'The account cannot be deleted: some of its data must be kept');
-    }
   };
 
   /** Without an admin, nobody could give the role but from SQL. */
@@ -301,10 +357,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         },
         // By the user or by an admin.
         delete: {
-          before: async (user) => {
-            await keepAnAdmin(user.id);
-            await checkDeletable(user.id);
-          },
+          before: (user) => keepAnAdmin(user.id),
           after: async (user) => {
             await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
           },
@@ -331,32 +384,34 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (TWO_FACTOR_CHANGES.has(ctx.path)) await requireRecentLogin(ctx);
+        // Not only for the rules below: without a database, Better Auth's endpoints but this one answer "not logged in".
+        const session = ctx.headers && ctx.path !== '/get-session' ? await sessionOf(ctx.headers) : null;
+        // The mobile app's new session belongs to this server-side call alone. Better Auth's session middleware reuses it.
+        if (!ctx.request && ctx.path === '/one-time-token/generate') {
+          if (!session || isBanned(session.user)) throw refused('UNAUTHORIZED', 'UNAUTHORIZED', 'No active session');
+          ctx.context.session = session;
+          return;
+        }
+        if (session && ctx.request) setCaller(db, config, ctx.path, session);
+        if (session && TWO_FACTOR_CHANGES.has(ctx.path)) await requireRecentLogin(ctx, session);
         const confirmedFor = CONFIRMED_ADDRESS[ctx.path];
-        if (confirmedFor) {
-          const session = await sessionOf(ctx);
-          if (session && !session.user.emailVerified) {
-            throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', `Confirm your email address before ${confirmedFor}`);
-          }
+        if (session && confirmedFor && !session.user.emailVerified) {
+          throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', `Confirm your email address before ${confirmedFor}`);
         }
         const input = ctx.body as Record<string, unknown> | undefined;
         const removed = input?.[REMOVED_WAYS[ctx.path] ?? ''];
-        if (typeof removed === 'string') {
-          const session = await sessionOf(ctx);
-          if (session && !(await keepsAWay(ctx, session.user, removed))) {
-            throw refused('BAD_REQUEST', 'FAILED_TO_UNLINK_LAST_ACCOUNT', "You can't remove your last way to log in");
-          }
+        if (session && typeof removed === 'string' && !(await keepsAWay(ctx, session.user, removed))) {
+          throw refused('BAD_REQUEST', 'FAILED_TO_UNLINK_LAST_ACCOUNT', "You can't remove your last way to log in");
         }
         const account = config.auth.rateLimit.enabled && (await passwordLogin(ctx));
         if (account && !(await mayTryPassword(account))) {
           const message = 'Too many wrong passwords. Try again in 15 minutes, or reset your password.';
           throw refused('TOO_MANY_REQUESTS', 'ACCOUNT_TEMPORARILY_LOCKED', message);
         }
-        if (ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
-          const session = await sessionOf(ctx);
+        if (session && ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
           const [consent] = await db.sql<{ userId: string; clientId: string }[]>`
             SELECT user_id AS "userId", client_id AS "clientId" FROM ub.oauth_consents
-            WHERE id::text = ${input['id']} AND user_id::text = ${session?.user.id ?? ''}`;
+            WHERE id::text = ${input['id']} AND user_id = ${session.user.id}`;
           if (consent) await events.consentWithdrawn(consent.userId, consent.clientId);
         }
         if (ctx.path === '/email-otp/send-verification-otp' && typeof input?.['email'] === 'string') {
@@ -376,6 +431,10 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         return { context: { body } };
       }),
       after: createAuthMiddleware(async (ctx) => {
+        // It found the session itself: known now, for the plugins' hooks that add to it.
+        if (ctx.path === '/get-session' && ctx.request && ctx.context.session) {
+          setCaller(db, config, ctx.path, ctx.context.session);
+        }
         const returned = ctx.context.returned as { token?: string; user?: User } | Error | undefined;
         const account = isRightPassword(returned) && (await passwordLogin(ctx));
         if (account) await forgetPasswordTries(account);
@@ -467,21 +526,11 @@ async function backupCodesLeft(ctx: GenericEndpointContext, userId: string): Pro
   return backupCodes.length;
 }
 
-/** The request's session, by its Bearer token or its cookie: Better Auth's hooks run before it looks for it. */
-async function sessionOf(ctx: GenericEndpointContext) {
-  const bearer = /^bearer\s+(\S+)$/i.exec(ctx.headers?.get('authorization') ?? '')?.[1];
-  const cookie = ctx.context.authCookies.sessionToken.name;
-  const token = bearer ? plainToken(bearer) : await ctx.getSignedCookie(cookie, ctx.context.secret);
-  return token ? ctx.context.internalAdapter.findSession(token) : null;
-}
-
 /** Two-factor changes ask for the password (Better Auth); a user without one must have logged in less than a day ago. */
-async function requireRecentLogin(ctx: GenericEndpointContext): Promise<void> {
-  const session = await sessionOf(ctx);
-  if (!session) return; // Better Auth answers
-  const account = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
+async function requireRecentLogin(ctx: GenericEndpointContext, { user, session }: RequestSession): Promise<void> {
+  const account = await ctx.context.internalAdapter.findCredentialAccount(user.id);
   if (account?.password) return;
-  if (Date.now() - new Date(session.session.createdAt).getTime() > FRESH_SESSION_SECONDS * 1000) {
+  if (Date.now() - new Date(session.createdAt).getTime() > FRESH_SESSION_SECONDS * 1000) {
     throw refused('FORBIDDEN', 'SESSION_NOT_FRESH', 'Log in again to change two-factor authentication');
   }
 }

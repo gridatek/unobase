@@ -1,11 +1,20 @@
-import type { UnobaseConfig } from '@unobase/core';
+import type { Db, UnobaseConfig } from '@unobase/core';
 import { type BetterAuthPlugin, getAuthStateVerificationIdentifier } from 'better-auth';
-import { createAuthEndpoint } from 'better-auth/api';
+import { createAuthEndpoint, createAuthMiddleware } from 'better-auth/api';
+
+import { setCaller } from './rules.ts';
 
 /** What Unobase adds to Better Auth as a plugin of it. */
-export function unobasePlugin(config: UnobaseConfig) {
+export function unobasePlugin(config: UnobaseConfig, db: Db) {
   return {
     id: 'unobase',
+    // A project plugin may supply the session itself (an API key). Asking for it again would count the call twice.
+    hooks: {
+      before: [{
+        matcher: (ctx) => !!ctx.request && !!ctx.context.session,
+        handler: createAuthMiddleware(async (ctx) => setCaller(db, config, ctx.path, ctx.context.session!)),
+      }],
+    },
     // A provider's account opens one user's: Better Auth refuses the login when it finds two rows for it, which the same
     // login sent twice at once would make.
     schema: { account: { fields: {}, indexes: [{ fields: ['providerId', 'accountId'], unique: true }] } },

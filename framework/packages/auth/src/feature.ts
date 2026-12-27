@@ -6,7 +6,8 @@ import { clientAddress, proxyHeader } from './address.ts';
 import { CLIENT_ADDRESS_HEADER } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
 import { checkPlugins } from './plugins.ts';
-import { authRoutes, OPENID_CONFIGURATION, withLoginCode } from './routes.ts';
+import { authRoutes, withLoginCode } from './routes.ts';
+import { twoFactorRequired } from './rules.ts';
 import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
@@ -18,22 +19,9 @@ declare module '@unobase/core' {
   }
 }
 
-/** What a session that must still pass two-factor can reach (docs/auth/two-factor.md, "Requiring it"). */
-const twoFactorPending = (path: string) =>
-  path === '/api/auth/get-session' ||
-  path === '/api/auth/sign-out' ||
-  path === '/api/auth/config' ||
-  path === '/api/auth/admin/stop-impersonating' ||
-  // An app's login goes to the login page (better-auth.ts).
-  path === '/api/auth/oauth2/authorize' ||
-  // Turning it on needs a confirmed address.
-  path === '/api/auth/send-verification-email' ||
-  path === '/api/auth/verify-email' ||
-  path.startsWith('/api/auth/two-factor/');
-
 /** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
 const LOGIN_SERVER_CORS = [
-  OPENID_CONFIGURATION,
+  '/api/auth/.well-known/openid-configuration',
   '/api/auth/oauth2/token',
   '/api/auth/oauth2/userinfo',
   '/api/auth/oauth2/revoke',
@@ -50,6 +38,9 @@ const LOGIN_SERVER_PAGES = new Set([
 /** External mode (docs/auth/external-auth.md): where the login server says a session ended (back-channel logout). */
 const BACKCHANNEL_LOGOUT = '/api/auth/backchannel-logout';
 
+/** The endpoints that delete a user: theirs, and an admin's. */
+const DELETIONS = new Set(['/api/auth/delete-user', '/api/auth/delete-user/callback', '/api/auth/admin/remove-user']);
+
 export interface AuthOptions {
   /** Better Auth's plugins, its own or anyone's (docs/auth/plugins.md): organizations, usernames, API keys… */
   plugins?: readonly BetterAuthPlugin[];
@@ -65,7 +56,7 @@ export function auth(options: AuthOptions = {}): Feature {
   checkPlugins(plugins);
   return {
     name: 'auth',
-    // Better Auth's endpoints check the session themselves; ours, with getCurrentUserOrThrow.
+    // External mode's endpoints: Better Auth's are answered before (`before`).
     isOpen: (path) => path.startsWith('/api/auth/'),
     // Logging in again must work with a token that was refused.
     allowsRefusedToken: (path) => path.startsWith('/api/auth/'),
@@ -93,7 +84,10 @@ export function auth(options: AuthOptions = {}): Feature {
       }
     },
 
-    before({ app, external }) {
+    before(backend) {
+      const { app, auth, external } = backend;
+      // Better Auth's endpoints find the session themselves: before the backend looks for it.
+      if (auth) betterAuthRoutes(backend, auth);
       // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
       if (external) {
         app.use('/api/auth/*', async (c, next) => {
@@ -107,23 +101,15 @@ export function auth(options: AuthOptions = {}): Feature {
 
     guard({ app }) {
       // Roles that require two-factor (docs/auth/two-factor.md): a session of such a user that hasn't passed a second step
-      // only reaches what gets it there. Realtime's connection, which isn't a route, has the same rule.
+      // reaches nothing. Better Auth's endpoints (rules.ts) and realtime's connection have the same rule.
       app.use('*', async (c, next) => {
         const user = c.get('user');
-        if (user && c.get('twoFactorMissing') && !twoFactorPending(c.req.path)) {
-          throw new ApiError(
-            403,
-            'two_factor_required',
-            user.twoFactor
-              ? 'Enter a code from your authenticator app first'
-              : 'Your role requires two-factor authentication: set it up first',
-          );
-        }
+        if (user && c.get('twoFactorMissing')) throw twoFactorRequired(user.twoFactor);
         await next();
       });
     },
 
-    routes: authFeatureRoutes,
+    routes: externalRoutes,
 
     async start({ auth, external, config, features, log }) {
       // External mode (docs/auth/external-auth.md): no start without the login server's keys.
@@ -154,30 +140,31 @@ export function auth(options: AuthOptions = {}): Feature {
   };
 }
 
-function authFeatureRoutes(backend: FeatureContext): void {
-  const { app, config, external } = backend;
-  const auth = backend.auth ?? null;
-  if (external) {
-    app.get('/api/auth/config', (c) => c.json(external.frontendConfig));
-    // As Better Auth answers it: null for a visitor.
-    app.get('/api/auth/get-session', (c) => {
-      const user = c.get('user');
-      if (!user) return c.json(null);
-      const { twoFactor, ...given } = user;
-      return c.json({ user: { ...given, twoFactorEnabled: twoFactor }, session: { userId: user.id } });
+/** External mode's (docs/auth/external-auth.md). */
+function externalRoutes({ app, external }: FeatureContext): void {
+  if (!external) return;
+  app.get('/api/auth/config', (c) => c.json(external.frontendConfig));
+  // As Better Auth answers it: null for a visitor.
+  app.get('/api/auth/get-session', (c) => {
+    const user = c.get('user');
+    if (!user) return c.json(null);
+    const { twoFactor, ...given } = user;
+    return c.json({ user: { ...given, twoFactorEnabled: twoFactor }, session: { userId: user.id } });
+  });
+  app.post(BACKCHANNEL_LOGOUT, async (c) => {
+    const form = await c.req.parseBody().catch((e: unknown): Record<string, unknown> => {
+      if (e instanceof ApiError) throw e;
+      return {};
     });
-    app.post(BACKCHANNEL_LOGOUT, async (c) => {
-      const form = await c.req.parseBody().catch((e: unknown): Record<string, unknown> => {
-        if (e instanceof ApiError) throw e;
-        return {};
-      });
-      await external.backchannelLogout(form['logout_token']);
-      c.header('Cache-Control', 'no-store');
-      return c.body(null, 200);
-    });
-    return;
-  }
-  if (!auth) return;
+    await external.backchannelLogout(form['logout_token']);
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 200);
+  });
+}
+
+/** Default mode's: Better Auth's endpoints, and what it has none for. */
+function betterAuthRoutes(backend: FeatureContext, auth: AuthService): void {
+  const { app, config } = backend;
   // Said once: the proxy's address would stand for every visitor's.
   let checkProxy = config.auth.rateLimit.enabled && !config.clientAddressHeader;
   // The request's headers for Better Auth, with the browser's address, for its limits: found here, whatever the browser
@@ -207,7 +194,16 @@ function authFeatureRoutes(backend: FeatureContext): void {
     const { url, method, signal } = c.req.raw;
     const body =
       method === 'GET' || method === 'HEAD' ? null : ((await c.req.bytes()) as Uint8Array<ArrayBuffer>);
-    const answer = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
+    let answer;
+    try {
+      answer = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
+    } catch (e) {
+      // A row of the project keeps the user: nothing was deleted (Better Auth does it in a transaction).
+      const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
+      if (!DELETIONS.has(c.req.path) || (code !== '23503' && code !== '23001')) throw e;
+      console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (${DOCS}/auth/account.md)`);
+      return c.json({ code: 'ACCOUNT_IN_USE', message: 'The account cannot be deleted: some of its data must be kept' }, 409);
+    }
     const response = await withLoginCode(answer, auth, config);
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
     // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.

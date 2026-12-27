@@ -12,7 +12,7 @@ import { auth, type AuthOptions } from '@unobase/auth';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
-import { APIError, createAuthEndpoint } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware } from 'better-auth/api';
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
 import { admin, anonymous, organization, phoneNumber, twoFactor, username } from 'better-auth/plugins';
@@ -28,10 +28,26 @@ const APP = 'http://localhost:10100';
 const house = {
   id: 'house',
   endpoints: {
+    caller: createAuthEndpoint('/house/caller', { method: 'GET', use: [sessionMiddleware] }, async (ctx) => {
+      const [row] = await server.db.transaction((sql) => sql`SELECT ub.user_id() AS id`);
+      return ctx.json({ session: ctx.context.session.user.id, caller: server.getCurrentUser()?.id, sql: row.id });
+    }),
     greet: createAuthEndpoint('/house/:name/greet', { method: 'GET' }, async (ctx) =>
       ctx.json({ hello: ctx.params.name }),
     ),
     replace: createAuthEndpoint('/house/:name', { method: 'PUT' }, async (ctx) => ctx.json({ replaced: ctx.params.name })),
+  },
+  // What adds to the session (customSession is Unobase's own).
+  hooks: {
+    after: [
+      {
+        matcher: (ctx: { path?: string; request?: Request }) => ctx.path === '/get-session' && !!ctx.request,
+        handler: createAuthMiddleware(async (ctx) => {
+          const [row] = await server.db.transaction((sql) => sql`SELECT ub.user_id() AS id`);
+          ctx.setHeader('x-house-caller', JSON.stringify({ caller: server.getCurrentUser()?.id ?? null, sql: row.id }));
+        }),
+      },
+    ],
   },
   // As captcha: it stops a request to one of Better Auth's paths.
   onRequest: async (request: Request) =>
@@ -82,6 +98,7 @@ const settings = () => ({
   'frontend.url': APP,
   'auth.two-factor.enabled': 'true',
   'auth.two-factor.issuer': 'localhost',
+  'auth.two-factor.required-roles': 'auditor',
 });
 const features = (given: AuthOptions = options) => [auth(given), rpc(), realtime()];
 
@@ -107,7 +124,7 @@ before(async () => {
     $$;
     REVOKE ALL ON FUNCTION fn.my_organizations() FROM PUBLIC;
     GRANT EXECUTE ON FUNCTION fn.my_organizations() TO ub_caller;`);
-  server = await start({ env: settings(), features: features() });
+  server = await start({ env: settings(), features: features(), ownCodes: ['invalid_api_key', 'rate_limited'] });
   base = `http://localhost:${server.port}`;
 });
 
@@ -138,6 +155,25 @@ describe('the tables', () => {
 });
 
 describe('the endpoints', () => {
+  test('a plugin sees the same caller in Better Auth, Unobase and SQL', async () => {
+    const { browser, id, token } = await newUser();
+    const path = '/api/auth/house/caller';
+    const expected = { session: id, caller: id, sql: id };
+    assert.deepEqual(await (await browser.get(path)).json(), expected);
+    const bearer = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` } });
+    assert.deepEqual(await bearer.json(), expected);
+    assert.equal((await fetch(base + path)).status, 401);
+  });
+
+  test("a plugin's hook that adds to the session knows whose it is", async () => {
+    const { browser, id, token } = await newUser();
+    const path = '/api/auth/get-session';
+    const seen = (answer: { headers: Headers }) => JSON.parse(answer.headers.get('x-house-caller')!);
+    assert.deepEqual(seen(await browser.get(path)), { caller: id, sql: id });
+    assert.deepEqual(seen(await fetch(base + path, { headers: { Authorization: `Bearer ${token}` } })), { caller: id, sql: id });
+    assert.deepEqual(seen(await fetch(base + path)), { caller: null, sql: null });
+  });
+
   test('an organization: made, joined by invitation, read in SQL', async () => {
     const [ada, bob] = [await newUser(), await newUser()];
     const made = await ada.browser.post('/api/auth/organization/create', { name: 'Acme', slug: `acme-${randomUUID()}` });
@@ -204,14 +240,16 @@ describe('an API key', () => {
   }
 
   test('its user, in SQL functions as in Better Auth; each call counted once', async () => {
-    const { browser, key, keyId } = await withKey();
+    const { browser, id, key, keyId } = await withKey();
     await browser.post('/api/auth/organization/create', { name: 'Keys', slug: `keys-${randomUUID()}` });
     const answer = await call('/api/rpc/my_organizations', key);
     assert.equal(answer.status, 200, await answer.clone().text());
     assert.deepEqual(await answer.json(), ['Keys']);
     assert.equal((await call('/api/auth/get-session', key, 'GET')).status, 200);
+    const plugin = await call('/api/auth/house/caller', key, 'GET');
+    assert.deepEqual(await plugin.json(), { session: id, caller: id, sql: id });
     const [row] = await db.owner`SELECT request_count FROM ub.apikeys WHERE id = ${keyId}`;
-    assert.equal(row!['request_count'], 2);
+    assert.equal(row!['request_count'], 3);
   });
 
   test('refused: an error, not a visitor, on a public function too', async () => {
@@ -232,6 +270,15 @@ describe('an API key', () => {
     assert.equal((await call('/api/rpc/my_organizations', key)).status, 401);
     await db.owner`UPDATE ub.users SET ban_expires = now() - interval '1 second' WHERE id = ${id}`;
     assert.equal((await call('/api/rpc/my_organizations', key)).status, 200);
+  });
+
+  test("a role that requires two-factor can't use one", async () => {
+    const { id, key } = await withKey();
+    await db.owner`UPDATE ub.users SET role = 'user,auditor' WHERE id = ${id}`;
+    for (const [path, method] of [['/api/rpc/my_organizations', 'POST'], ['/api/auth/house/caller', 'GET']] as const) {
+      const answer = await call(path, key, method);
+      assert.deepEqual([answer.status, (await answer.json()).error], [403, 'two_factor_required'], path);
+    }
   });
 
   test('no realtime: that needs a session', async () => {

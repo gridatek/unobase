@@ -66,7 +66,7 @@ Not served: the `emailOTP` plugin's codes for anything but logging in, registeri
 ## Sessions and requests
 
 - **Browsers:** an httpOnly cookie with the session token, signed with `auth.secret`. **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>` (the client's token mode), the signed token only (`requireSignature`): the one a page's scripts can read in `get-session` opens nothing.
-- **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as that user. Read from the database each time: a session that ended stops at once.
+- **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as that user. Read from the database each time: a session that ended stops at once. When Better Auth extends it, once a day, the answer carries its cookies. Its own endpoints, under `/api/auth`, find the session themselves.
 - **Realtime:** the same check when the connection opens, and the `{"type": "auth"}` message for apps with a token ([realtime.md](../features/realtime.md)).
 - **CORS and cookies:** Better Auth's trusted origins = `frontend.url` and `cors-origins` (the backend's CORS origins); the cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `auth.cookie-secure` says so.
 

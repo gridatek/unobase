@@ -17,7 +17,6 @@ import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
 import { callerState, type Sessions } from './sessions.ts';
-import { setSessionCookie } from './http/cookie.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
 /**
@@ -397,9 +396,11 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], isPubli
   app.use(async (c, next) => {
     const token = readToken(c, config);
     const allowsRefused = features.some((feature) => feature.allowsRefusedToken?.(c.req.path));
-    // Better Auth's own endpoints read an API key themselves: read here too, each call would count twice.
-    const headers = allowsRefused ? undefined : c.req.raw.headers;
-    const session = await backend.sessions.session(token, { renew: true, headers });
+    // The cookies too, when the session is theirs: Better Auth has more than one.
+    const headers = new Headers(c.req.raw.headers);
+    if (!token || hasBearer(c)) headers.delete('Cookie');
+    // Not where a refused token is allowed: an API key would be refused there.
+    const session = await backend.sessions.session(token, allowsRefused ? undefined : headers);
     // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/auth/authentication.md) is a 401,
     // not an anonymous call, so the client knows it was logged out. Not where a feature allows it (logging in again,
     // public files); nor for a stale cookie, which browsers keep sending: that one stays anonymous.
@@ -407,7 +408,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], isPubli
       throw ApiError.refusedToken();
     }
     Object.assign(c.state, callerState(session));
-    if (session?.renewed && token && !hasBearer(c)) setSessionCookie(c, config.auth, token);
+    if (!hasBearer(c)) for (const cookie of session?.cookies ?? []) c.header('Set-Cookie', cookie, { append: true });
     await next();
   });
 

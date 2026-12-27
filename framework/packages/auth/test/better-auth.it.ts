@@ -391,12 +391,16 @@ describe('the account', () => {
   test('deleting it: with the password; refused while the project keeps rows of the user', async () => {
     const { id, email, browser } = await newUser();
     assert.equal((await browser.auth.deleteUser({ password: 'wrong-password' })).error?.code, 'INVALID_PASSWORD');
-    await db.owner`CREATE TABLE IF NOT EXISTS public.invoices (user_id uuid NOT NULL REFERENCES ub.users (id))`;
-    await db.owner`INSERT INTO public.invoices VALUES (${id})`;
-    const kept = await browser.auth.deleteUser({ password: PASSWORD });
-    assert.deepEqual([kept.error?.status, kept.error?.code], [409, 'ACCOUNT_IN_USE']);
-    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
-    await db.owner`DELETE FROM public.invoices WHERE user_id = ${id}`;
+    // Refused at once, or only when the transaction ends.
+    for (const rule of ['', 'ON DELETE RESTRICT', 'DEFERRABLE INITIALLY DEFERRED']) {
+      await db.owner.unsafe(`CREATE TABLE public.invoices (user_id uuid NOT NULL REFERENCES ub.users (id) ${rule})`);
+      await db.owner`INSERT INTO public.invoices VALUES (${id})`;
+      const kept = await browser.auth.deleteUser({ password: PASSWORD });
+      assert.deepEqual([kept.error?.status, kept.error?.code], [409, 'ACCOUNT_IN_USE'], rule);
+      assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200, 'still logged in');
+      assert.equal((await device(server).auth.signIn.email({ email, password: PASSWORD })).error, null, 'and can log in');
+      await db.owner`DROP TABLE public.invoices`;
+    }
     const form = new FormData();
     form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
     assert.equal((await browser.fetch('/api/storage/files', { method: 'POST', body: form })).status, 201);

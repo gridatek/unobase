@@ -174,9 +174,11 @@ const framework = (doc: any) => ({
   tags: doc.tags.map((tag: { name: string }) => tag.name).filter((name: string) => fixedSpec().tags!.some((tag: any) => tag.name === name)),
 });
 
+const discovery = '/api/auth/.well-known/openid-configuration';
+
 test('every feature on: the whole fixed spec, but what is for external mode and the login server', async () => {
   const { paths, tags } = framework(await document());
-  const others = ['/api/auth/backchannel-logout', '/api/auth/.well-known/openid-configuration'];
+  const others = ['/api/auth/backchannel-logout', discovery];
   assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => !others.includes(path)));
   assert.deepEqual(tags, fixedSpec().tags!.map((tag: any) => tag.name));
 });
@@ -195,11 +197,22 @@ const operations = (paths: object) =>
  * test opens one (@unobase/testing's RealtimeSocket).
  */
 async function sameRoutes(server: RunningServer): Promise<void> {
-  const described = operations((await document(server)).paths);
+  const { paths } = await document(server);
+  const described = operations(paths);
   const served = server.app.routes
     .filter(({ method, path }) => method !== 'ALL' && path !== '/api/auth/*')
     .map(({ method, path }) => `${method} ${path.replace(/:\w+/g, '{}')}`);
   const betterAuth = operations((await server.authEndpoints?.())?.paths ?? {});
+  // The OAuth plugin serves discovery from its request hook. Its OpenAPI generator skips the server-only helper.
+  if (server.config.auth.loginServer) {
+    const response = await fetch(url(server, discovery));
+    assert.equal(response.status, 200);
+    const operation = paths[discovery]?.get;
+    assert.equal(operation?.operationId, 'openidConfiguration');
+    const schema = operation.responses['200'].content['application/json'].schema;
+    assert.equal(new Ajv2020().validate(schema, await response.json()), true);
+    served.push(`GET ${discovery}`);
+  }
   assert.deepEqual(served.filter((route) => !described.includes(route)), []);
   assert.deepEqual(
     described.filter((name) => ![...served, ...betterAuth, 'GET /api/realtime/socket'].includes(name) && !/ \/api\/rpc\/\w+$/.test(name)),

@@ -26,4 +26,4 @@ export { checkOptions } from './options.ts';
 export { requestState, runAs } from './running.ts';
 export { blockedByHistory, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, uncalledFunctions } from './migrations/check.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
-export { cookieCounts, hashToken, plainToken, readToken, sessionKey } from './tokens.ts';
+export { cookieCounts, hashToken, readToken, sessionKey } from './tokens.ts';

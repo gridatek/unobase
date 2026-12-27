@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type CurrentUser, type Db, type UnobaseConfig } from '@unobase/core';
+import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
 import { createDriverPool, type DescribedEndpoints, type FoundSession, sessionKey, type Sessions, type Sql } from '@unobase/core/internal';
 import type { AuthContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
-import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn, twoFactorMissing } from './better-auth.ts';
+import { type BetterAuth, type BetterAuthParts, createBetterAuth } from './better-auth.ts';
 import { describeEndpoints } from './endpoints.ts';
 import { checkTables } from './plugins.ts';
+import { foundSession } from './rules.ts';
 
 /**
  * Better Auth (docs/auth/better-auth.md) in the backend: the session of each request, what other features hear about (a session
@@ -65,22 +66,13 @@ export class AuthService implements Sessions {
    * The user of a valid session token, or the one a plugin finds in the request's headers (an API key), and whether the
    * session passed a second step (docs/auth/two-factor.md); or null.
    */
-  async session(
-    token: string | null,
-    { renew = false, headers }: { renew?: boolean; headers?: Headers } = {},
-  ): Promise<FoundSession | null> {
-    const forPlugins = this.#hasPlugins ? headers : undefined;
-    if (!token?.trim() && !forPlugins) return null;
-    const given = new Headers(forPlugins);
-    // The session is `token`'s, whichever way it came.
-    given.delete('cookie');
-    given.delete('authorization');
-    if (token?.trim()) given.set('authorization', `Bearer ${token}`);
+  async session(token: string | null, request?: Headers): Promise<FoundSession | null> {
+    if (!token?.trim() && !(request && this.#hasPlugins)) return null;
     let found;
     try {
       found = await this.#auth.api.getSession({
-        headers: given,
-        query: { disableRefresh: !renew },
+        headers: request ?? new Headers({ authorization: `Bearer ${token}` }),
+        query: { disableRefresh: !request },
         returnHeaders: true,
       });
     } catch (e) {
@@ -93,28 +85,9 @@ export class AuthService implements Sessions {
       throw e;
     }
     if (!found.response) return null;
-    const { session, user } = found.response as {
-      session: { twoFactor?: boolean | null };
-      user: Omit<CurrentUser, 'twoFactor' | 'roles'> & { role?: string | null; twoFactorEnabled?: boolean | null };
-    };
-    // A ban ends the sessions, not the API keys.
-    if (isBanned(user)) return null;
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        emailVerified: user.emailVerified,
-        name: user.name,
-        image: user.image ?? null,
-        roles: rolesIn(user.role),
-        twoFactor: user.twoFactorEnabled === true,
-      },
-      twoFactor: session.twoFactor === true,
-      twoFactorMissing: twoFactorMissing(user, session, this.#twoFactorRoles),
-      tokenRoles: null,
-      // Better Auth sets its cookie again when it extends the session. No headers at all for a plugin's user.
-      renewed: ((found.headers as Headers | undefined)?.getSetCookie().length ?? 0) > 0,
-    };
+    const caller = foundSession(found.response, this.#twoFactorRoles);
+    if (caller) caller.cookies = found.headers?.getSetCookie() ?? [];
+    return caller;
   }
 
   /**
@@ -123,13 +96,16 @@ export class AuthService implements Sessions {
    * Null without a valid session.
    */
   async oneTimeCode(token: string | null): Promise<string | null> {
-    if (!token || token.trim() === '' || !(await this.session(token))) {
-      return null;
+    if (!token?.trim()) return null;
+    try {
+      const { token: code } = await this.#auth.api.generateOneTimeToken({
+        headers: new Headers({ authorization: `Bearer ${token}` }),
+      });
+      return code;
+    } catch (e) {
+      if (e instanceof APIError && e.status === 'UNAUTHORIZED') return null;
+      throw e;
     }
-    const { token: code } = await this.#auth.api.generateOneTimeToken({
-      headers: new Headers({ authorization: `Bearer ${token}` }),
-    });
-    return code;
   }
 
   /** The Better Auth instance, for what today's endpoints don't cover. */
