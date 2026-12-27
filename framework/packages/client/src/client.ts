@@ -238,12 +238,18 @@ export class UnobaseClient<D = AnyDatabase> {
         credentials: this.#credentials,
         auth: { type: 'Bearer' as const, token: async () => (await this.#bearer()) ?? undefined },
         onRequest: (request: object): void => void this.#asked.set(request, this.#session),
-        onSuccess: ({ request, response, data }: { request: { url: URL | string }; response: Response; data?: any }): void => {
+        // Not onSuccess: the app's own runs before it, and may already call the backend.
+        onResponse: async ({ request, response }: { request: { url: URL | string }; response: Response }): Promise<void> => {
+          if (!response.ok) return;
           const path = new URL(request.url, 'http://localhost').pathname;
+          // Undefined: cancelled while it arrived, as `useSession()` does.
+          const data: any = await response.clone().json().catch(() => undefined);
           const user: string | null = data?.user?.id ?? null;
-          // A login or a logout here since it was asked: the answer is about before.
-          if (path.endsWith('/api/auth/get-session') && this.#asked.get(request) === this.#session) {
-            this.#sessionRead(sessionOf(data?.session?.token), user);
+          if (path.endsWith('/api/auth/get-session')) {
+            // A login or a logout here since it was asked: the answer is about before. A cookie it renews is the browser's.
+            const late = this.#asked.get(request) !== this.#session;
+            if (late && this.mode === 'token') return;
+            if (!late && data !== undefined) this.#sessionRead(sessionOf(data?.session?.token), user);
           }
           if (LOGOUTS.some((logout) => path.endsWith(logout))) this.#setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
@@ -372,7 +378,8 @@ export class UnobaseClient<D = AnyDatabase> {
    * refused. Also when another user logged in in another tab. Show the login, or load the page again. Returns a remover.
    *
    * Cookie mode: for a user this client knows of, who logged in here or whose session Better Auth's client read
-   * (`getSession()`, `useSession()`), and once it reads another one, or none. A `@public` function answers as to a visitor: no 401, nothing to tell.
+   * (`getSession()`, `useSession()`), and once it reads another one, or none. A `@public` function answers as to a
+   * visitor: no 401, nothing to tell.
    */
   onLoggedOut(handler: () => void): () => void {
     this.#loggedOutHandlers.add(handler);
