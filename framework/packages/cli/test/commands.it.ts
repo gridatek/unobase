@@ -165,6 +165,15 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
+  test("a function's file deleted after it ran: migrate goes on, and says that the function is still there", () => {
+    const file = join(shop, 'db', 'functions', 'R__2_010_hello.sql');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "CREATE OR REPLACE FUNCTION fn.hello() RETURNS text LANGUAGE sql AS $$ SELECT 'hello' $$;\n");
+    assert.doesNotMatch(succeeds(shop, ['migrate']), /fn\.hello: no SQL file/);
+    rmSync(file);
+    assert.match(succeeds(shop, ['migrate']), /fn\.hello: no SQL file creates this function anymore/);
+  });
+
   test('a mistake in the SQL stays the last thing said', () => {
     migration(shop, 'V4__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
     const { code, output } = unobase(shop, ['migrate']);
@@ -302,11 +311,14 @@ describe('up, migrate and db-reset', () => {
     at('9');
     says(/No database answers at \S+:9 .*db\.host.*db\.port/s, trusted);
     at(port);
+    const psql = (sql: string) => docker('exec', DEPLOYED, 'psql', '-h', 'localhost', '-U', 'postgres', '-d', id, '-Atc', sql);
+    // What the database already had: not a reason to refuse it.
+    psql('CREATE TABLE public.before_unobase ()');
     const output = succeeds(folder, ['migrate'], trusted);
     assert.match(output, /Migrating schema "public" to version "1 - notes"/);
     assert.doesNotMatch(output, /tested on/);
-    const comment = docker('exec', DEPLOYED, 'psql', '-h', 'localhost', '-U', 'postgres', '-d', id, '-Atc', "SELECT obj_description('public.notes'::regclass)");
-    assert.equal(comment, 'Of ${name}');
+    assert.equal(psql("SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
+    assert.equal(psql("SELECT count(*) FROM pg_tables WHERE schemaname || '.' || tablename IN ('public.before_unobase', 'public.flyway_schema_history', 'ub.flyway_schema_history')"), '3');
 
     // An older PostgreSQL: it may work, but nothing checks it.
     at(server(`${DEPLOYED}-older`, 'postgres:18-alpine'), (text) => text.replace('ssl: verify-full', 'ssl: disable'));

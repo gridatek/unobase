@@ -33,6 +33,7 @@ test('finds versioned and repeatable scripts, named like Flyway', () => {
     'migrations/V1__create_auth.sql': 'CREATE TABLE a ();',
     'migrations/V1_1__add_index.sql': 'SELECT 1;',
     'migrations/notes.txt': 'not sql',
+    'migrations/afterMigrate.sql': 'SELECT 0;', // a callback
     'functions/R__2_020_hello.sql': 'SELECT 2;',
     'functions/sub/R__nested.sql': 'SELECT 3;',
     'seeds/local/R__local_data.sql': 'SELECT 4;',
@@ -56,11 +57,6 @@ test('finds versioned and repeatable scripts, named like Flyway', () => {
 
 test('missing folders are skipped', () => {
   assert.deepEqual(findScripts(locations(dbFolder({}), 'local')), []);
-});
-
-test('callbacks are not migrations', () => {
-  const db = dbFolder({ 'callbacks/beforeMigrate.sql': 'SELECT 1;' });
-  assert.deepEqual(findScripts([join(db, 'callbacks')]), []);
 });
 
 test('an invalid version is refused', () => {
