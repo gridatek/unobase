@@ -10,7 +10,6 @@ test('someone plays without an account, and anyone with the link watches', async
   await expect(player(visitor, 'Ada')).toBeVisible();
   await expect(score(visitor, 'Ada')).toHaveText('Ada 0');
 
-  await at(visitor, 'Ada', await move(ada, 'Ada'));
   await takeCoin(ada, 'Ada');
   for (const page of [ada, visitor]) await expect(score(page, 'Ada')).toHaveText('Ada 1');
 
@@ -18,6 +17,10 @@ test('someone plays without an account, and anyone with the link watches', async
   const late = await open(browser, game);
   await at(late, 'Ada', await where(ada, 'Ada'));
   await expect(score(late, 'Ada')).toHaveText('Ada 1');
+
+  // Last: the step may land on the next coin.
+  const place = await move(ada, 'Ada');
+  for (const page of [visitor, late]) await at(page, 'Ada', place);
 });
 
 test('two players see each other; one who leaves is not on the board anymore, and is back where they were', async ({ browser }) => {
