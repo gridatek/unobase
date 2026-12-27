@@ -143,6 +143,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 **What changes for a project:**
 
 - **`RETURNS TABLE` of one column answers rows,** `[{ score: 1 }]`, as its types say and as Supabase does. It answered the values, `[1]`: for those, write `RETURNS SETOF integer`.
+- **The columns of `RETURNS TABLE` are `| null`,** as the guide said and the types didn't: `result[0].price.toFixed()` was accepted, and failed on a null. Name those that never are: `@notNull price` in [the function's comment](docs/database/types.md#what-may-be-null).
 - **`unobase types` writes only the functions the API has,** and names the others, with why. TypeScript accepted calls that got a 404: overloaded names, arguments without a name, a `@method` the function can't answer.
 
 **Fixed:**

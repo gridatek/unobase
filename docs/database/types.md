@@ -59,7 +59,7 @@ A shorter name for your app is a line of TypeScript: `export type Project = Tabl
   ```sql
   COMMENT ON COLUMN public.order_lines.total_cents IS '@notNull';
   ```
-- **The columns of `RETURNS TABLE`** are all `| null`, but those the function's comment names: `COMMENT ON FUNCTION fn.totals() IS E'The totals.\n@notNull day, amount';` (`@notNull` alone: all of them).
+- **The columns of `RETURNS TABLE`** are all `| null`, but those the function's comment names: `COMMENT ON FUNCTION fn.totals() IS E'The totals.\n@notNull day, amount';` (`@notNull` alone: all of them), and those PostgreSQL knows, in a body written `BEGIN ATOMIC … END`: a `NOT NULL` column, a `count(…)`. The only difference with Supabase's own file, which never says that they may be null.
 - **A composite type's fields** are all `| null`: PostgreSQL has no `NOT NULL` for them. So let a function answer a table or a view, not a composite type. The shop does: `fn.my_orders` returns `SETOF public.order_lines`, a view of the orders with their product (`projects/shop/unobase/db/functions`).
 
   ```sql
