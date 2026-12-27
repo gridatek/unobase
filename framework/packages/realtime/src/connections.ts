@@ -348,8 +348,8 @@ export class Connections {
     const joined = connection.channels.get(stored);
     if (!joined) return error('not_joined', 'Join the channel first');
     if (!user || !(await this.#isAllowed(connection, joined))) return error('listen_only', 'You only listen in this channel');
-    if (type === 'send') await this.#send(connection, user, joined, stored, message, error);
-    else await this.#track(connection, user, joined, stored, message, error);
+    if (type === 'send') return this.#send(connection, user, joined, stored, message, error);
+    if (type === 'track') return this.#track(connection, user, joined, stored, message, error);
   }
 
   async #authenticate(connection: Connection, token: unknown, reply: Reply, error: Refuse): Promise<void> {
