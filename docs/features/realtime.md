@@ -386,7 +386,7 @@ server → client
 - **None skipped, in order:** rows are read in `(tx, id)` order, and only those of finished transactions. A message saved late by a slow transaction is still delivered, in its place. The cost: while a transaction that writes is running, the saved messages of later ones wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **After a disconnect,** a restart or a deploy, on any backend: the app gives its position, and what was saved after it is sent first.
 - **Kept `realtime.retention-hours`** (24 in the files `unobase init` writes), then deleted, at start and every hour. An app away for longer gets `onResync`.
-- **Another database:** positions count one database's transactions. An app whose position is ahead of the database gets `onResync` too: the database was moved by a dump, or restored to an earlier moment. Known limit: an app that comes back only once the new database has counted past its position gets what follows, without `onResync`.
+- **Another database:** positions count one database's transactions. An app whose position is ahead of the database gets `onResync` too: the database was moved by a dump, or restored to an earlier moment. Known limit: once the new database has counted past its position, an app may get what follows without `onResync`.
 - **When a backend stops,** it tells its connections (`1001`) and takes its members away; the apps connect to another one.
 
 ## Database

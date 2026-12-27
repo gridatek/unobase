@@ -15,6 +15,7 @@ export class RealtimeSocket {
   /** The error codes of the test's own `onMessage`: the framework's are in the document. */
   readonly ownCodes = new Set<string>();
   readonly #waiting: ((message: any) => void)[] = [];
+  #joins = 0;
 
   constructor(port: number, headers: Record<string, string> = {}) {
     this.ws = new WebSocket(`ws://localhost:${port}/api/realtime/socket`, { headers });
@@ -63,13 +64,14 @@ export class RealtimeSocket {
     });
   }
 
-  /** Joins a channel, from a position if given: its answer, and what came before it. */
+  /** Joins a channel, from a position if given: its answer (by its `ref`: the members may come before), and what came before it. */
   async join(channel: string, position?: string): Promise<{ answer: any; before: any[] }> {
-    this.send({ type: 'join', channel, position });
+    const ref = String(++this.#joins);
+    this.send({ type: 'join', channel, position, ref });
     const before: any[] = [];
     for (;;) {
-      const message = await this.next();
-      if (message.channel === channel && ['joined', 'error'].includes(message.type)) return { answer: message, before };
+      const { ref: answered, ...message } = await this.next();
+      if (answered === ref) return { answer: message, before };
       before.push(message);
     }
   }

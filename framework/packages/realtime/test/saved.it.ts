@@ -34,9 +34,20 @@ const createProject = (user: User, name: string, on = server) => rpc(user, 'crea
 
 /** A new connection of the user, back in a channel from a position: what it had missed, and the answer. */
 async function back(user: User, position: string, { channel = 'user', on = server } = {}) {
-  const socket = await connect(user, [], on);
-  const { answer, before } = await socket.join(channel, position);
-  return { socket, answer, missed: before };
+  for (;;) {
+    const socket = await connect(user, [], on);
+    const joined = await Promise.race([socket.join(channel, position), socket.closed.then(() => null)]);
+    // Closed while it was joining, as the backend found its database again: it comes back, as an app does.
+    if (joined) return { socket, answer: joined.answer, missed: joined.before };
+  }
+}
+
+/** The next message's event. Not the members, which the backend sends again when its connection that listens is back. */
+async function nextEvent(socket: Joined): Promise<string> {
+  for (;;) {
+    const message = await socket.next();
+    if (message.type !== 'joined') return message.event;
+  }
 }
 
 /** In the user's own channel, from now. */
@@ -180,49 +191,130 @@ test('a position ahead of the database (moved to another server, or restored): r
   assert.equal((await socket.next()).payload.id, project.id);
 });
 
-test('the database restored to an earlier moment while the backend runs: the app comes back, and gets what is new', { timeout: 60_000 }, async () => {
-  const restored = await startDatabase();
-  // What the backend is connected to: this database, then the restored one, in its place.
-  const open = new Set<Socket>();
-  let port = Number(database.env()['db.port']);
-  const place = createServer((socket) => {
-    const other = connectTcp(port, database.env()['db.host']!);
-    for (const [from, to] of [[socket, other], [other, socket]] as const) {
-      open.add(from);
-      from.pipe(to).on('error', () => {});
-      from.on('error', () => {}).on('close', () => (open.delete(from), to.destroy()));
+test("the backend's LISTEN connection lost, on the same database: apps stay connected, and get what was saved meanwhile", async () => {
+  const alice = await signup(server);
+  const { socket } = await joined(alice);
+  const publish = (event: string) => database.owner`SELECT ub.publish(${`user:${alice.id}`}, ${event})`;
+  await publish('before');
+  assert.equal(await nextEvent(socket), 'before');
+  const lost = await database.owner`
+    SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE datname = current_database() AND query ILIKE 'listen %'`;
+  assert.ok(lost.length > 0);
+  await publish('meanwhile');
+  // And the members again, once it listens: before or after.
+  const received = [await socket.next(), await socket.next()];
+  assert.deepEqual(received.map(({ type, event }) => event ?? type).sort(), ['joined', 'meanwhile']);
+  await publish('after');
+  assert.equal(await nextEvent(socket), 'after');
+});
+
+for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
+  { what: 'still behind' },
+  { what: 'ahead again while the listener is away', catchesUp: true },
+  { what: 'behind a recent join but ahead of the last message read', quietJoin: true },
+  { what: 'after a successful poll and before LISTEN returns', pollBeforeRestore: true },
+]) {
+  test(`the database restored to an earlier moment while the backend runs, ${what}: apps come back, and none misses what is new`, { timeout: 60_000 }, async (t) => {
+    const restored = await startDatabase();
+    // What the backend is connected to: this database, then the restored one, in its place.
+    const open = new Set<Socket>();
+    let port = Number(database.env()['db.port']);
+    /** Whether the connection that listens to the database is still to come back: it tries again, at most every 20 seconds. */
+    let listenerAway = false;
+    let listener: Socket | undefined;
+    const retry = Promise.withResolvers<void>();
+    const place = createServer((socket) => {
+      socket.on('data', (sent) => {
+        if (!sent.includes('listen "unobase_realtime')) return;
+        if (!listenerAway) listener = socket;
+        else {
+          retry.resolve();
+          socket.destroy();
+        }
+      });
+      const other = connectTcp(port, database.env()['db.host']!);
+      for (const [from, to] of [[socket, other], [other, socket]] as const) {
+        open.add(from);
+        from.pipe(to).on('error', () => {});
+        from.on('error', () => {}).on('close', () => (open.delete(from), to.destroy()));
+      }
+    });
+    await once(place.listen(0), 'listening');
+    let on: RunningServer | undefined;
+    try {
+      if (pollBeforeRestore) t.mock.timers.enable({ apis: ['setInterval'] });
+      on = await start({
+        env: { ...database.env(), 'db.host': 'localhost', 'db.port': String((place.address() as AddressInfo).port) },
+        features: allFeatures(CHANNELS),
+      });
+      const alice = await signup(on);
+      for (const table of ['users', 'sessions']) {
+        const [row] = await database.owner`SELECT * FROM ${database.owner(`ub.${table}`)} WHERE ${alice.id} IN (id::text, to_jsonb(${database.owner(table)}) ->> 'user_id')`;
+        await restored.owner`INSERT INTO ${restored.owner(`ub.${table}`)} ${restored.owner(row!)}`;
+      }
+      const publish = (event: string, { to = restored, channel = `user:${alice.id}` } = {}) => to.owner`SELECT ub.publish(${channel}, ${event})`;
+      /** Its number of transactions, once it has had as many as `least`, and 1000 more. */
+      const transactions = async (on: Database, least = 0): Promise<number> => {
+        const [row] = await on.owner`SELECT CAST(pg_current_xact_id() AS text) AS tx`;
+        const count = Math.max(least - Number(row!.tx), 0) + 1000;
+        await on.owner.unsafe(`DO $$ BEGIN FOR i IN 1..${count} LOOP PERFORM pg_current_xact_id(); COMMIT; END LOOP; END $$`);
+        return Number(row!.tx) + count;
+      };
+      // Joined before the moment the database is restored to: it has nothing to come back for.
+      const quietRoom = await connect(alice, ['room:quiet'], on);
+      // The first database goes on after that moment.
+      const ahead = await transactions(database, await transactions(restored, await transactions(database)));
+      const { socket, position: startPosition } = await joined(alice, on);
+      let position = startPosition;
+      if (!quietJoin) {
+        await publish('old', { to: database });
+        const old = await socket.next();
+        assert.equal(old.event, 'old');
+        position = old.position;
+      }
+
+      listenerAway = true;
+      if (pollBeforeRestore) {
+        // Lose only LISTEN. Let one poll succeed on the original database, then keep the next poll back.
+        assert.ok(listener);
+        listener.destroy();
+        await retry.promise;
+        await publish('polled', { to: database });
+        t.mock.timers.tick(1000);
+        const polled = await socket.next();
+        assert.equal(polled.event, 'polled');
+        position = polled.position;
+      }
+      port = Number(restored.env()['db.port']);
+      for (const each of open) each.destroy();
+      const early = await back(alice, position, { on });
+      assert.equal(early.answer.resync, true);
+      await publish('early');
+      await publish('early', { channel: 'room:quiet' });
+      if (catchesUp) {
+        await transactions(restored, ahead);
+        await publish('later');
+        await publish('later', { channel: 'room:quiet' });
+        // Keep LISTEN away until polling has delivered both sides of the old position, in order.
+        assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['early', 'early']);
+        assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['later', 'later']);
+      }
+      listenerAway = false;
+      await socket.closed;
+      if (!catchesUp) assert.deepEqual([await nextEvent(early.socket), await nextEvent(quietRoom)], ['early', 'early']);
+
+      const again = await back(alice, position, { on });
+      assert.equal(again.answer.resync, true);
+      await publish('new');
+      assert.deepEqual([await nextEvent(early.socket), await nextEvent(again.socket)], ['new', 'new']);
+    } finally {
+      await on?.close();
+      place.close();
+      await restored.stop();
     }
   });
-  await once(place.listen(0), 'listening');
-  let on: RunningServer | undefined;
-  try {
-    on = await start({
-      env: { ...database.env(), 'db.host': 'localhost', 'db.port': String((place.address() as AddressInfo).port) },
-      features: allFeatures(CHANNELS),
-    });
-    const alice = await signup(on);
-    for (const table of ['users', 'sessions']) {
-      const [row] = await database.owner`SELECT * FROM ${database.owner(`ub.${table}`)} WHERE ${alice.id} IN (id::text, to_jsonb(${database.owner(table)}) ->> 'user_id')`;
-      await restored.owner`INSERT INTO ${restored.owner(`ub.${table}`)} ${restored.owner(row!)}`;
-    }
-    // Transactions the restored one never had.
-    await database.owner.unsafe('DO $$ BEGIN FOR i IN 1..3000 LOOP PERFORM pg_current_xact_id(); COMMIT; END LOOP; END $$');
-    const { socket, position } = await joined(alice, on);
-
-    port = Number(restored.env()['db.port']);
-    for (const each of open) each.destroy();
-    await socket.closed;
-
-    const again = await back(alice, position, { on });
-    assert.equal(again.answer.resync, true);
-    await restored.owner`SELECT ub.publish(${`user:${alice.id}`}, 'new')`;
-    assert.equal((await again.socket.next()).event, 'new');
-  } finally {
-    await on?.close();
-    place.close();
-    await restored.stop();
-  }
-});
+}
 
 test('an app that stops reading is disconnected; it gets the rest from its last position, however long', async () => {
   const COUNT = 6000;
