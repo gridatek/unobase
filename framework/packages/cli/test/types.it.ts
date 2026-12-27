@@ -28,7 +28,18 @@ before(async () => {
     CREATE VIEW public.totals AS SELECT day, sum(price) AS price FROM public.events GROUP BY day;
     CREATE FUNCTION fn.list_events(since date DEFAULT NULL) RETURNS SETOF public.events LANGUAGE sql AS $$ SELECT * FROM public.events $$;
     CREATE FUNCTION fn.clear_events() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.events $$;
-    CREATE FUNCTION fn.summarize(event_id bigint) RETURNS public.summary LANGUAGE sql AS $$ SELECT 'a', 1.5 $$`);
+    CREATE FUNCTION fn.summarize(event_id bigint) RETURNS public.summary LANGUAGE sql AS $$ SELECT 'a', 1.5 $$;
+    CREATE FUNCTION fn.prices() RETURNS TABLE (price numeric) LANGUAGE sql AS $$ SELECT price FROM public.events $$;
+    CREATE FUNCTION fn.days() RETURNS TABLE (day date, summary public.summary, prices numeric[], data jsonb) LANGUAGE sql AS $$ SELECT NULL::date, NULL::public.summary, NULL::numeric[], NULL::jsonb $$;
+    COMMENT ON FUNCTION fn.days() IS E'The days.\\n@notNull day';
+    CREATE FUNCTION fn.how_many() RETURNS TABLE (events bigint) LANGUAGE sql BEGIN ATOMIC SELECT count(*) FROM public.events; END;
+    CREATE FUNCTION fn.last_event() RETURNS SETOF public.events ROWS 1 LANGUAGE sql AS $$ SELECT * FROM public.events ORDER BY id DESC LIMIT 1 $$;
+    CREATE FUNCTION fn.twice(n integer) RETURNS integer LANGUAGE sql AS $$ SELECT n * 2 $$;
+    CREATE FUNCTION fn.twice(word text) RETURNS text LANGUAGE sql AS $$ SELECT word || word $$;
+    CREATE FUNCTION fn.unnamed(jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT $1 $$;
+    CREATE FUNCTION fn.writes() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.writes() IS '@method get';
+    CREATE FUNCTION public.helper(integer) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$`);
   // Inside the repository's node_modules, for the client's types.
   root = mkdtempSync(join(tmpdir(), 'unobase-types-'));
   unobase = join(root, 'unobase');
@@ -116,6 +127,33 @@ export const details: EventDetails = await client.get<EventDetails>('/api/events
   );
   for (const wrong of [`client.rpc('nothing')`, `client.rpc('summarize')`, `client.rpc('summarize', { event_id: 'a' })`]) {
     assert.equal(errors(`import { createClient } from '@unobase/client';\nimport type { Database } from './types.ts';\nconst client = createClient<Database>();\nvoid ${wrong};`).length, 1, wrong);
+  }
+});
+
+test("the functions the API has, no other, and what they answer", () => {
+  const { code, output } = types();
+  assert.equal(code, 0, output);
+  const client = `import { createClient } from '@unobase/client';\nimport type { Database } from './types.ts';\nconst client = createClient<Database>();\n`;
+  assert.deepEqual(errors(`${client}
+export const price: { price: number | null }[] = await client.rpc('prices');
+const [day] = await client.rpc('days');
+export const known: string = day!.day; // @notNull
+export const label: string | null | undefined = day!.summary?.label;
+export const most: number = Math.max(...(day!.prices ?? []));
+export const events: number = (await client.rpc('how_many'))[0]!.events; // a count
+export const at: string = (await client.rpc('last_event'))[0]!.at;`), []);
+  // The columns of RETURNS TABLE may be null, but those.
+  for (const wrong of [`(await client.rpc('prices'))[0]!.price.toFixed()`, `(await client.rpc('days'))[0]!.summary.label`, `(await client.rpc('days'))[0]!.prices.length`]) {
+    assert.deepEqual(errors(`${client}void ${wrong};`), ["Object is possibly 'null'."], wrong);
+  }
+  for (const [wrong, why] of [
+    [`client.rpc('twice', { n: 1 })`, 'overloaded name'],
+    [`client.rpc('unnamed')`, 'all arguments must have a name'],
+    [`client.rpc('writes')`, 'none of its @method methods can be answered'],
+  ] as const) {
+    assert.equal(errors(`${client}void ${wrong};`).length, 1, wrong);
+    const name = /'(\w+)'/.exec(wrong)![1];
+    assert.ok(output.includes(`fn.${name} is not exposed (${why})`), output);
   }
 });
 

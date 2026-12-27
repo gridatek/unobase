@@ -136,6 +136,23 @@ Your routes are your framework's: you no longer describe them a second time in a
 - **A row or none:** `RETURNS SETOF`, an array that may be empty. In dev mode, the backend's log names a function that answers `null` where its types say it doesn't.
 - **`/api/openapi.json`** says a function's result as its types do, without a `null` for each.
 
+### SQL functions: the types and the API say the same
+
+([guide](docs/get-started/backend.md#what-is-exposed))
+
+**What changes for a project:**
+
+- **`RETURNS TABLE` of one column answers rows,** `[{ score: 1 }]`, as its types say and as Supabase does. It answered the values, `[1]`: for those, write `RETURNS SETOF integer`.
+- **The columns of `RETURNS TABLE` are `| null`,** as the guide said and the types didn't: `result[0].price.toFixed()` was accepted, and failed on a null. Name those that never are: `@notNull price` in [the function's comment](docs/database/types.md#what-may-be-null).
+- **`unobase types` writes only the functions the API has,** and names the others, with why. TypeScript accepted calls that got a 404: overloaded names, arguments without a name, a `@method` the function can't answer.
+
+**Fixed:**
+
+- `RETURNS SETOF … ROWS 1` was typed as one row. It is a list, as in the answer.
+- In dev mode, `ub.db.fn` in a transaction waited for a second connection: 10 seconds, then an error, when there was none left.
+- A `jsonb[]` in a composite type takes any JSON, as an argument `jsonb[]` does. Lists in it were refused.
+- A result's column named `the row` hid the others.
+
 ### Under load: who waits, what they are told, and what the log says
 
 ([guide](docs/deploy/README.md#under-load), with how many connections to plan)

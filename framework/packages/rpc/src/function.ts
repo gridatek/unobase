@@ -7,6 +7,8 @@ export interface RpcFunction {
   name: string;
   /** `RETURNS SETOF …` or `RETURNS TABLE (…)`. */
   returnsSet: boolean;
+  /** The column of a `RETURNS TABLE (…)` that has only one: rows of it, which PostgreSQL gives as values. */
+  onlyColumn?: string;
   /** For example `integer`, `public.projects`, `void`. */
   returnType: string;
   /** Input arguments, in order. */
@@ -186,19 +188,47 @@ export function isVoid(fn: RpcFunction): boolean {
 /** The JSON body as columns, one per argument, of its type: PostgreSQL's own conversion. JSON null is NULL. */
 function argumentsSql(args: readonly RpcArg[]): string {
   // The body is the only parameter: a text first, so that postgres.js sends it as it is.
-  const columns = args.map((arg) => `${ident(arg.name)} ${isJsonList(arg) ? 'jsonb' : arg.type}`);
-  return `jsonb_to_record(CAST(CAST($1 AS text) AS jsonb)) AS args(${columns.join(', ')})`;
+  return `jsonb_to_record(CAST(CAST($1 AS text) AS jsonb)) AS args(${args.map((arg) => `${ident(arg.name)} ${arg.type}`).join(', ')})`;
 }
 
 const isJson = (type: ValueType): boolean => type.name === 'json' || type.name === 'jsonb';
-/** A list of any JSON: PostgreSQL would read a list among its elements as another dimension. */
-const isJsonList = (arg: RpcArg): boolean => !!arg.value.element && isJson(arg.value.element);
 
-function argumentSql(arg: RpcArg): string {
-  const column = `args.${ident(arg.name)}`;
-  if (!isJsonList(arg)) return column;
-  const elements = `ARRAY(SELECT nullif(item, 'null') FROM jsonb_array_elements(${column}) AS item)`;
-  return `CASE WHEN ${column} IS NOT NULL THEN CAST(${elements} AS ${arg.type}) END`;
+/** A list of any JSON (`jsonb[]`), or a type with one in it. */
+const hasJsonList = ({ element, fields }: ValueType): boolean =>
+  element ? isJson(element) || hasJsonList(element) : [...(fields?.values() ?? [])].some(hasJsonList);
+
+/** JSON as it was written, its numbers too: not in TypeScript's library yet. */
+const { parse, rawJSON } = JSON as unknown as {
+  parse(text: string, reviver: (name: string, value: unknown, context: { source: string }) => unknown): Record<string, unknown>;
+  rawJSON(text: string): unknown;
+};
+
+/**
+ * The body PostgreSQL gets: the one sent, but for the lists of any JSON, each as PostgreSQL's own text (`{"1","[2]"}`). As
+ * JSON, a list among their elements would be another dimension.
+ */
+export function bodyFor(fn: RpcFunction, json: string): string {
+  const args = fn.args.filter((arg) => hasJsonList(arg.value));
+  if (args.length === 0) return json;
+  const given = parse(json, (_name, value, { source }) => (typeof value === 'number' ? rawJSON(source) : value));
+  for (const { name, value } of args) {
+    if (Object.hasOwn(given, name)) given[name] = listsAsText(value, given[name]);
+  }
+  return JSON.stringify(given);
+}
+
+function listsAsText(type: ValueType, value: unknown): unknown {
+  if (value === null || !hasJsonList(type)) return value;
+  const { element, fields } = type;
+  if (fields) {
+    return Object.fromEntries(Object.entries(value as object).map(([name, item]) => [name, listsAsText(fields.get(name)!, item)]));
+  }
+  if (isJson(element!)) {
+    // Twice: the element's JSON, then quoted, with its `"` and `\` escaped as in PostgreSQL's lists.
+    const texts = (value as unknown[]).map((item) => (item === null ? 'NULL' : JSON.stringify(JSON.stringify(item))));
+    return `{${texts.join(',')}}`;
+  }
+  return (value as unknown[]).map((item) => listsAsText(Array.isArray(item) ? type : element!, item));
 }
 
 /**
@@ -207,12 +237,12 @@ function argumentSql(arg: RpcArg): string {
  */
 export function querySql(fn: RpcFunction, given: ReadonlySet<string>): string {
   const args = fn.args.filter((arg) => given.has(arg.name));
-  const call = `fn.${ident(fn.name)}(${args.map((arg) => `${ident(arg.name)} => ${argumentSql(arg)}`).join(', ')})`;
+  const call = `fn.${ident(fn.name)}(${args.map((arg) => `${ident(arg.name)} => args.${ident(arg.name)}`).join(', ')})`;
   const from = args.length > 0 ? [argumentsSql(args)] : [];
   if (fn.returnsSet) {
-    // The rows' name is no column's: `r` would be the column r of rows that have one.
-    const rows = [...from, `${call} AS "the row"`].join(', ');
-    return `SELECT CAST(coalesce(jsonb_agg(to_jsonb("the row")), CAST('[]' AS jsonb)) AS text) FROM ${rows}`;
+    const rows = `${fn.onlyColumn === undefined ? call : `LATERAL (SELECT ${call} AS ${ident(fn.onlyColumn)})`} AS "the row"`;
+    // `.*`: the row, even with a column of that name.
+    return `SELECT CAST(coalesce(jsonb_agg(to_jsonb("the row".*)), CAST('[]' AS jsonb)) AS text) FROM ${[...from, rows].join(', ')}`;
   }
   // One value, a row included: called as a value, so a function that returns no row gives SQL NULL, JSON null. (In
   // FROM, it would give one row of NULL columns: an object whose fields are all null.)
@@ -222,7 +252,7 @@ export function querySql(fn: RpcFunction, given: ReadonlySet<string>): string {
 
 /** Reads one argument only: fails as the call does, when it's the one PostgreSQL can't read. */
 export function readingSql(arg: RpcArg): string {
-  return `SELECT ${argumentSql(arg)} FROM ${argumentsSql([arg])}`;
+  return `SELECT args.${ident(arg.name)} FROM ${argumentsSql([arg])}`;
 }
 
 /** The problem with the arguments given: an unknown one, a missing one, one of another JSON type; or null. */
