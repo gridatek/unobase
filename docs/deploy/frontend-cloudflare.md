@@ -13,7 +13,7 @@ The browser knows one address, as with the dev server on your machine: the sessi
 
 ## 1. The Worker
 
-In the frontend's folder (`frontend/` in the [quick start](../../README.md)'s project), Wrangler, Cloudflare's command, as a dev dependency:
+In the frontend's folder (`frontend/` in [frontend and backend apart](../get-started/frontend-and-backend-apart.md)), Wrangler, Cloudflare's command, as a dev dependency:
 
 ```bash
 cd frontend
@@ -56,7 +56,7 @@ export default {
 
 ## 2. `config.json`
 
-The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (`frontend.config-dir`, uncommented in the quick start). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
+The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (`frontend.config-dir`, uncommented on that page). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
 
 So that a change applies on the next page load, a `_headers` file, copied into the build with the rest of `public/`, turns caching off for it:
 

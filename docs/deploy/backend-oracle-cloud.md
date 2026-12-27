@@ -44,7 +44,7 @@ Through Cloudflare:
 
 ## 3. The image
 
-`backend/Dockerfile`, for the [quick start](../../README.md)'s project (one `package.json` at its root, `backend/src/main.ts`):
+`backend/Dockerfile`, for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md) (one `package.json` at its root, `backend/src/main.ts`):
 
 ```dockerfile
 # backend/Dockerfile
@@ -71,7 +71,7 @@ frontend
 
 - **The health check** is what the deploy waits for ([step 5](#5-build-and-deploy-from-github-actions)): without one, Docker says a backend that stops at once is fine. It answers within 3 seconds, a 503 when the database doesn't answer.
 - **Not as root:** the backend runs as `node`, so its files' folder must be that account's. A folder it can't write in stops it at startup, not at the first upload.
-- **Stopping:** Docker sends `SIGTERM`, and Node ignores it unless your code handles it: the last lines of the quick start's `main.ts` do ([backend.md](../get-started/backend.md#stopping)). Without them each deploy waits, then cuts the requests in progress.
+- **Stopping:** Docker sends `SIGTERM`, and Node ignores it unless your code handles it: the last lines of that `main.ts` do ([backend.md](../get-started/backend.md#stopping)). Without them each deploy waits, then cuts the requests in progress.
 - **Inside a monorepo**, build from its root, with `-f projects/<name>/backend/Dockerfile` and the paths from there.
 
 ## 4. The files on the VM

@@ -1,9 +1,9 @@
 /**
- * Deploys the quick start's project as the guides of docs/deploy say: their files, then the commands of their GitHub
+ * Deploys the project of docs/get-started/frontend-and-backend-apart.md as the guides of docs/deploy say: their files, then the commands of their GitHub
  * workflow, in a fresh clone, their backup and its restore; then opens the page in a browser. CI runs it after
  * tools/quick-start.ts (the standalone-project job), so what the guides say works.
  *
- *   node tools/deploy-guide.ts <the quick start's folder> <a new folder>      # Docker running
+ *   node tools/deploy-guide.ts <the project's folder> <a new folder>      # Docker running
  *
  * Stand-ins for the hosts: PostgreSQL in a container, with a certificate authority of its own, for the hosted database;
  * this machine's Docker for the registry and the VM; Wrangler's local server for Cloudflare. A block whose first line is
@@ -22,7 +22,7 @@ import { ownAuthority } from '../framework/packages/testing/src/tls.ts';
 
 const REPO = resolve(import.meta.dirname, '..');
 const [from, to] = process.argv.slice(2).map((folder) => resolve(folder));
-assert.ok(from && to, "Usage: node tools/deploy-guide.ts <the quick start's folder> <a new folder>");
+assert.ok(from && to, 'Usage: node tools/deploy-guide.ts <the project\'s folder> <a new folder>');
 assert.ok(!existsSync(to), `${to} exists already`);
 
 const NAME = 'unobase-deploy-guide';
@@ -170,7 +170,7 @@ function settings(): void {
   writeFileSync(file, doc.toString());
 }
 
-/** The builder's repository: the quick start's project, with the guides' files. */
+/** The builder's repository: the project, with the guides' files. */
 function repository(authority: string): void {
   cpSync(from!, app, { recursive: true, filter: (path) => !['node_modules', 'data', 'dist'].includes(basename(path)) });
   // Its registry, as the image's build reaches it (CI's is registry.local already).

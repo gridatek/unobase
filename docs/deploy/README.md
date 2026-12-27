@@ -1,12 +1,40 @@
 # Deployment
 
-> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend and a PostgreSQL database, and each goes where you like. The framework and the examples ship no Dockerfile: locally the apps run on the machine and only the services in Docker; an image for your backend is yours to write, from the [Oracle Cloud guide's](backend-oracle-cloud.md#3-the-image) for example. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
+> Status: Unobase has no deploy tooling, by design: a project is one Node.js app and a PostgreSQL database, or a static frontend, a backend and the database, and each goes where you like. The framework and the examples ship no Dockerfile: locally the apps run on the machine and only the services in Docker; an image for your backend is yours to write, from the [Oracle Cloud guide's](backend-oracle-cloud.md#3-the-image) for example. This page is what the framework gives for it: [one folder](#one-folder-the-pages-and-the-api-together) for one app, then the frontend's `config.json` and the API on the same origin or its own; the [guides](#guides) walk through one stack.
 
 See also: [configuration.md](../get-started/configuration.md) · [client.md](../get-started/client.md) · [authentication.md](../auth/authentication.md) · [realtime.md](../features/realtime.md) · [migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)
 
+## One folder: the pages and the API together
+
+The [quick start](../../README.md)'s app is one Node.js server, which renders the pages (SSR) and answers `/api`, as are `projects/blog` (Angular) and `projects/blog-react` (React). There is one thing to deploy, on one address:
+
+```text
+build/
+  server/        what runs: the API, and the pages it renders
+  client/        what the browser downloads (Angular: browser/)
+  config.yaml    the settings, no secret
+```
+
+```bash
+npm run build
+cd unobase
+npx unobase backend-config --env production   # config.yaml, in the build: after it, a build can empty its folder
+UB_ENV=production npx unobase migrate         # the database, before the new version starts
+```
+
+Copy the folder to the server, then start it with `UB_ENV=production` and the secrets as variables (`unobase config --env production` lists them, and those of `migrate`):
+
+```bash
+node server/index.js    # Angular: server/server.mjs
+```
+
+- **The server needs only Node.js:** no `npm install`, no source, no `unobase/` folder. The packages are in the build: Angular puts them there unless `externalDependencies` lists them, Vite with `noExternal: true` for the server (`vite.config.ts`). A package with a compiled part (`sharp`…) can't be: install that one on the server.
+- **Where `config.yaml` goes** is `backend.config-dir`, the build's folder here. The server finds it one folder above its main script, whichever folder it starts in.
+- **Uploaded files stay out of this folder,** which each deployment replaces: a bucket, or with `storage.type: local` an absolute `storage.local.path` (`/var/lib/blog/files`).
+
 ## Guides
 
-One cheap stack, each piece on its own service:
+The frontend and the backend apart, in one cheap stack, each piece on its own service:
 
 ```text
 browser ──> https://app.example.com       Cloudflare Worker: the frontend's static files
@@ -24,7 +52,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 | [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storageUrl`, checking, what goes wrong |
 | [The mail server](email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
-One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the [quick start](../../README.md)'s project, which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
+One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md), which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
 
 **The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
 
@@ -53,34 +81,6 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 - **Not in Git:** the file in your working folder is your machine's (`localhost`). Each deployment writes its own ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
 - **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
-
-## One folder: the pages and the API together
-
-When one Node.js server renders the pages (SSR) and answers `/api`, as in `projects/blog` (Angular) and `projects/blog-react` (React), there is one thing to deploy, on one address:
-
-```text
-build/
-  server/        what runs: the API, and the pages it renders
-  client/        what the browser downloads (Angular: browser/)
-  config.yaml    the settings, no secret
-```
-
-```bash
-npx nx build blog-react
-cd projects/blog-react/unobase
-npx unobase backend-config --env production   # config.yaml, in the build: after it, a build can empty its folder
-UB_ENV=production npx unobase migrate         # the database, before the new version starts
-```
-
-Copy the folder to the server, then start it with `UB_ENV=production` and the secrets as variables (`unobase config --env production` lists them, and those of `migrate`):
-
-```bash
-node server/index.js    # Angular: server/server.mjs
-```
-
-- **The server needs only Node.js:** no `npm install`, no source, no `unobase/` folder. The packages are in the build: Angular puts them there unless `externalDependencies` lists them, Vite with `noExternal: true` for the server (`projects/blog-react/vite.config.ts`). A package with a compiled part (`sharp`…) can't be: install that one on the server.
-- **Where `config.yaml` goes** is `backend.config-dir`, the build's folder here. The server finds it one folder above its main script, whichever folder it starts in.
-- **Uploaded files stay out of this folder,** which each deployment replaces: a bucket, or with `storage.type: local` an absolute `storage.local.path` (`/var/lib/blog/files`).
 
 ## Where the API is: two ways
 
