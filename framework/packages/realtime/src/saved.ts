@@ -9,8 +9,13 @@ const BATCH = 500;
 /** With this many new messages waiting for the end of its replay, a connection is closed; it resumes from its last position. */
 const MAX_BEHIND = 1000;
 
+/** How far the messages were read, and when, by the database's clock. */
+interface Read extends Position {
+  at: string;
+}
+
 /** A message of `ub.publish()`, as read from `ub.events`. */
-export interface SavedMessage extends Position {
+export interface SavedMessage extends Read {
   /** The stored channel, e.g. `user:<id>` or `project:42`. */
   channel: string;
   event: string;
@@ -43,6 +48,7 @@ interface Row {
   channel: string;
   event: string;
   payload: unknown;
+  at: string;
 }
 
 /**
@@ -59,12 +65,16 @@ export class SavedMessages {
   readonly #db: Db;
   readonly #retentionHours: number;
   /** The last message read (or `(xmin, 0)` when there were no subscribers). */
-  #position: Position = { tx: 0n, id: 0n };
+  #position: Read = { tx: 0n, id: 0n, at: '-infinity' };
   readonly #registrations = new Map<Subscriber, Registration>();
   readonly #byChannel = new Map<string, Set<Registration>>();
   #reading: Promise<void> | undefined;
   #readAgain = false;
-  #reconnected = false;
+  #listening = false;
+  /** What was read when the `LISTEN` connection was lost: the database may be another one since. */
+  #lost: Read | undefined;
+  /** The database was restored: from which position on its messages are others, and when that was seen. */
+  #restored: { from: Position; seenAt: number } | undefined;
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
 
@@ -75,14 +85,18 @@ export class SavedMessages {
 
   /** Starts listening. Messages published from now on are delivered. */
   async start(): Promise<void> {
-    this.#position = { tx: await this.#xmin(), id: 0n };
+    this.#position = await this.#now();
     const listener = await this.#db.sql.listen(
       WAKE_CHANNEL,
       () => this.wake(),
       // Also called after the dedicated connection reconnects: catch up on what was published meanwhile.
       () => {
-        this.#reconnected = true;
+        this.#listening = true;
         void this.wake();
+      },
+      () => {
+        this.#listening = false;
+        this.#lost = { ...(this.#lost ?? this.#position) };
       },
     );
     this.#unlisten = () => listener.unlisten();
@@ -109,8 +123,8 @@ export class SavedMessages {
   /**
    * Adds a subscriber: replays what came after `last` (the position its client gives back), or starts from now, then
    * delivers what is new. Returns the position it is at once caught up. `resync`: it may have missed something, as
-   * `last` is unknown, too old, or ahead of the database: it comes from another one (moved to another server, or
-   * restored), whose messages it counts.
+   * `last` is unknown, too old, or not of this database: it comes from another one (moved to another server, or before
+   * it was restored), whose messages it counts.
    */
   async subscribe(subscriber: Subscriber, last?: string): Promise<{ position: Position; resync: boolean }> {
     const registration: Registration = { subscriber, position: null, buffer: [] };
@@ -121,10 +135,14 @@ export class SavedMessages {
 
     try {
       // Everything not finished now is still to come, and will be read by #readNew.
-      const now = await this.#xmin();
+      const now = await this.#now();
       const parsed = parsePosition(last);
-      const known = parsed && parsed.sentAt * 1000 >= Date.now() - this.#retentionHours * 3_600_000 && parsed.position.tx <= now;
-      let position: Position = known ? parsed.position : { tx: now, id: 0n };
+      const known =
+        parsed &&
+        parsed.sentAt * 1000 >= Date.now() - this.#retentionHours * 3_600_000 &&
+        parsed.position.tx <= now.tx &&
+        !(this.#restored && parsed.sentAt * 1000 <= this.#restored.seenAt && comparePositions(parsed.position, this.#restored.from) > 0);
+      let position: Position = known ? parsed.position : now;
       for (let more = !!known; more; ) {
         const rows = await this.#read(position, subscriber.channel);
         for (const message of rows) {
@@ -185,24 +203,23 @@ export class SavedMessages {
     );
   }
 
-  /** The oldest transaction still running: every transaction below it is finished. */
-  async #xmin(): Promise<bigint> {
-    const [row] = await this.#db.sql<{ xmin: string }[]>`
-      SELECT CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS xmin`;
-    return BigInt(row!.xmin);
+  /** Before every message still to come: at the oldest transaction still running, those below it are finished. */
+  async #now(): Promise<Read> {
+    const [row] = await this.#db.sql<{ xmin: string; at: string }[]>`
+      SELECT CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS xmin, CAST(clock_timestamp() AS text) AS at`;
+    return { tx: BigInt(row!.xmin), id: 0n, at: row!.at };
   }
 
   async #readNew(): Promise<void> {
-    if (this.#reconnected) {
-      await this.#checkPositions();
-      this.#reconnected = false;
+    const lost = this.#lost;
+    if (lost && this.#listening) {
+      await this.#checkRestored(lost);
+      if (this.#lost === lost) this.#lost = undefined; // not lost again meanwhile
     }
     if (this.#registrations.size === 0) {
       // Nobody to deliver to: skip what is already finished. A new subscriber starts at or after this position.
-      const xmin = await this.#xmin();
-      if (xmin > this.#position.tx) {
-        this.#position = { tx: xmin, id: 0n };
-      }
+      const now = await this.#now();
+      if (now.tx > this.#position.tx) this.#position = now;
       return;
     }
     for (;;) {
@@ -220,17 +237,27 @@ export class SavedMessages {
   }
 
   /**
-   * The database may have been restored to an earlier moment while it was away: its new messages would then look like old
-   * ones. The connections ahead of it start again, with a `resync`. For the others, it is read again from the lowest position
-   * of one: they haven't had what was saved before the listener was back. Each skips what it had.
+   * The database may have been restored to an earlier moment while it was away. Its new messages then have numbers that were
+   * read already: they are read again from the first one. The connections ahead of it start again, with a `resync`.
    */
-  async #checkPositions(): Promise<void> {
-    const xmin = await this.#xmin();
-    const restored = this.#position.tx > xmin;
-    if (restored) this.#position = { tx: xmin, id: 0n };
+  async #checkRestored(lost: Read): Promise<void> {
+    const now = await this.#now();
+    // Saved since, with a number read before: in the same database, there is none. By then it may count further than `lost`.
+    const [first] = await this.#db.asSystem(
+      (sql) => sql<{ tx: string }[]>`
+        SELECT CAST(tx AS text) AS tx
+        FROM ub.events
+        WHERE created_at > CAST(${lost.at} AS timestamptz)
+          AND (tx, id) <= (CAST(${lost.tx.toString()} AS xid8), CAST(${lost.id.toString()} AS bigint))
+        ORDER BY events.tx
+        LIMIT 1`,
+    );
+    if (!first && now.tx >= lost.tx) return;
+    const tx = first && BigInt(first.tx) < now.tx ? BigInt(first.tx) : now.tx;
+    this.#position = { ...now, tx };
+    this.#restored = { from: this.#position, seenAt: Date.now() };
     for (const { position, subscriber } of [...this.#registrations.values()]) {
-      if (!position || position.tx > xmin) subscriber.close();
-      else if (restored && comparePositions(position, this.#position) < 0) this.#position = position;
+      if (!position || comparePositions(position, this.#position) > 0) subscriber.close();
     }
   }
 
@@ -251,7 +278,7 @@ export class SavedMessages {
   async #read(after: Position, channel: string | null): Promise<SavedMessage[]> {
     const rows = await this.#db.asSystem(
       (sql) => sql<Row[]>`
-        SELECT CAST(tx AS text) AS tx, CAST(id AS text) AS id, channel, event, payload
+        SELECT CAST(tx AS text) AS tx, CAST(id AS text) AS id, channel, event, payload, CAST(clock_timestamp() AS text) AS at
         FROM ub.events
         WHERE (tx, id) > (CAST(${after.tx.toString()} AS xid8), CAST(${after.id.toString()} AS bigint))
           AND tx < pg_snapshot_xmin(pg_current_snapshot())
@@ -265,6 +292,7 @@ export class SavedMessages {
       channel: row.channel,
       event: row.event,
       payload: row.payload,
+      at: row.at,
     }));
   }
 }
