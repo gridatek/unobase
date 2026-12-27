@@ -57,7 +57,8 @@ test('one connection for every channel, with what is saved and what is not', asy
   const lobby = client.channel('room:lobby');
   const received: unknown[] = [];
   mine.on<{ id: string }>('project_deleted', ({ id }, { from }) => received.push([id, from]));
-  mine.on('project_created', () => received.push('not this one'));
+  // Never sent. Not project_created: it may still arrive, when another test's transaction was running at the join.
+  mine.on('project_renamed', () => received.push('not this one'));
   const events = eventsOf(watched);
   await Promise.all([mine, watched, lobby].map(joined));
   expect([client.sockets.length, client.realtime.connected, mine.joined]).toEqual([1, true, true]);

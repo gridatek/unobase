@@ -278,7 +278,7 @@ Each `on…` returns a function that removes the handler. `Moved` is a type of y
 
 - **Several parts of an app may ask for the same channel:** each has its own object, and leaves on its own. The channel is joined once.
 - **A lost connection comes back by itself** (after 1 second, then twice as long each time, up to 30), with its channels. What was saved meanwhile arrives, in order; what wasn't saved is missed, and so is what the app sent: `send` said `false`.
-- **To load data and miss nothing,** load it in `onJoined`: what comes after is sent.
+- **To load data and miss nothing,** load it in `onJoined`: what comes after is sent, and sometimes what was saved just before.
 - **`onError`:** refused (`channel_forbidden`, 403) or not logged in (`unauthorized`, 401), the app isn't in the channel and won't be by itself, until `client.channel()` is called again or someone logs in. Something wasn't sent: `payload_too_large` (413), `rate_limited` (429), `listen_only` (403, a [public channel](#public-channels)), and the errors of your `onMessage`.
 - **A handler that throws** stops neither the others nor the connection: its error is in the console.
 - **Logging out closes the connection, logging in opens it again,** for the channels still there. Another user doesn't get what was saved for the one before. After a logout, the app is back in its [public channels](#public-channels), as a visitor.
