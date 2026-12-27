@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
+import { AwsClient } from 'aws4fetch';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
 import { S3FileStore } from '../../storage/src/store.ts';
@@ -90,6 +91,24 @@ test('the public bucket: anyone can read its files, without signing; the private
   // Reading, not listing or writing.
   assert.equal((await fetch(`${endpoint}/${bucket}-public`)).status, 403);
   assert.equal((await fetch(`${endpoint}/${bucket}-public/${randomUUID()}`, { method: 'PUT', body: 'x' })).status, 403);
+});
+
+test("a public bucket made without its policy: it gets it at the next upload; one that has a policy keeps it", async () => {
+  const bucket = `unobase-${randomUUID().slice(0, 8)}`;
+  const publicStore = () => new S3FileStore(config(bucket, true), { bucket, publicRead: true });
+  const key = randomUUID();
+  const read = async () => (await fetch(`${endpoint}/${bucket}/${key}`)).status;
+  await store(bucket, true).put(key, new Uint8Array([1]), 'image/png'); // made, and nothing said of who reads it
+  assert.equal(await read(), 403);
+  await publicStore().put(key, new Uint8Array([1]), 'image/png');
+  assert.equal(await read(), 200);
+
+  const aws = new AwsClient({ accessKeyId: ACCESS_KEY, secretAccessKey: SECRET_KEY, service: 's3', region: 'us-east-1' });
+  const Statement = [{ Effect: 'Allow', Principal: { AWS: ['*'] }, Action: ['s3:GetObject'], Resource: [`arn:aws:s3:::${bucket}/logos/*`] }];
+  const own = await aws.fetch(`${endpoint}/${bucket}?policy`, { method: 'PUT', body: JSON.stringify({ Version: '2012-10-17', Statement }) });
+  assert.ok(own.ok, await own.text());
+  await publicStore().put(key, new Uint8Array([1]), 'image/png');
+  assert.equal(await read(), 403);
 });
 
 test('keys must be UUIDs', async () => {

@@ -1218,7 +1218,7 @@
               "type": ["string", "number", "boolean"]
             },
             "public-bucket": {
-              "description": "The bucket of public files. Required when storage.type is s3.",
+              "description": "The bucket of public files: another one, which anyone can read. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "access-key": {
@@ -1234,7 +1234,7 @@
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "create-bucket": {
-              "description": "s3: create the buckets when they don't exist. Not written: off.",
+              "description": "s3: create the buckets when they don't exist, and let anyone read the public one. Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             }
           }

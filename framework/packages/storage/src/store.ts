@@ -15,6 +15,9 @@ import type { UnobaseConfig } from '@unobase/core';
 export interface FileStore {
   /** A short description for the startup log. */
   readonly description: string;
+  /** Where its files are, kept with each of them (`ub.files.store`): the same wherever the backend runs. */
+  readonly place: string;
+  /** Within half an hour, or it fails: an upload has an hour to finish (`ub.deleted_files`). */
   put(key: string, content: Blob | Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<ReadableStream<Uint8Array>>;
   delete(key: string): Promise<void>;
@@ -56,9 +59,11 @@ export async function checkWritable(folder: string): Promise<void> {
 export class LocalFileStore implements FileStore {
   readonly #root: string;
   readonly description: string;
+  readonly place: string;
 
-  constructor(root: string) {
+  constructor(root: string, place = 'local') {
     this.#root = resolve(root);
+    this.place = place;
     this.description = `local disk (${this.#root})`;
   }
 
@@ -83,12 +88,14 @@ export class LocalFileStore implements FileStore {
 /**
  * Stores files in S3-compatible storage (Cloudflare R2, AWS S3, RustFS…), with SigV4-signed requests (aws4fetch).
  * Path-style URLs. With `createBucket` (development and CI), the bucket is created on first upload if missing; with
- * `publicRead` too, it gets a policy that lets anyone read its files (the public bucket, docs/features/storage.md).
+ * `publicRead` too, it gets a policy that lets anyone read its files, unless it has one (the public bucket,
+ * docs/features/storage.md).
  */
 export class S3FileStore implements FileStore {
   readonly #client: AwsClient;
   readonly #bucketUrl: string;
   readonly description: string;
+  readonly place: string;
   #bucketReady: Promise<void> | undefined;
 
   readonly #bucket: string;
@@ -109,9 +116,10 @@ export class S3FileStore implements FileStore {
       region: config.region,
       retries: 2,
     });
+    this.place = `${endpoint}/${encodeURIComponent(bucket)}`;
     // storage.s3.path-style: the bucket in the path (most S3 services), else in the host name (virtual-hosted).
     if (config.pathStyle) {
-      this.#bucketUrl = `${endpoint}/${encodeURIComponent(bucket)}`;
+      this.#bucketUrl = this.place;
     } else {
       const url = new URL(endpoint);
       url.hostname = `${bucket}.${url.hostname}`;
@@ -128,6 +136,7 @@ export class S3FileStore implements FileStore {
       method: 'PUT',
       body: content as Blob,
       headers: { 'Content-Type': contentType, 'Content-Length': String(size) },
+      signal: AbortSignal.timeout(30 * 60_000),
     });
     await expectOk(response, `PUT ${key}`);
   }
@@ -155,24 +164,29 @@ export class S3FileStore implements FileStore {
         const head = await this.#client.fetch(this.#bucketUrl, { method: 'HEAD' });
         if (head.status === 404) {
           await expectOk(await this.#client.fetch(this.#bucketUrl, { method: 'PUT' }), 'create bucket');
-          if (this.#publicRead) {
-            const policy = publicReadPolicy(this.#bucket);
-            await expectOk(
-              await this.#client.fetch(`${this.#bucketUrl}?policy`, {
-                method: 'PUT',
-                body: policy,
-                headers: { 'Content-Type': 'application/json' },
-              }),
-              'PUT bucket policy',
-            );
-          }
         } else {
           await expectOk(head, 'HEAD bucket');
         }
+        if (this.#publicRead) await this.#ensurePolicy();
       })();
       this.#bucketReady.catch(() => (this.#bucketReady = undefined));
     }
     return this.#bucketReady;
+  }
+
+  /** Looked at even when the bucket is there: the backend that made it may have stopped, or failed, before this. */
+  async #ensurePolicy(): Promise<void> {
+    const url = `${this.#bucketUrl}?policy`;
+    const policy = await this.#client.fetch(url);
+    if (policy.status !== 404) return expectOk(policy, 'GET bucket policy');
+    await expectOk(
+      await this.#client.fetch(url, {
+        method: 'PUT',
+        body: publicReadPolicy(this.#bucket),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      'PUT bucket policy',
+    );
   }
 }
 
@@ -213,5 +227,5 @@ export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
 export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {
   return storage.type === 's3'
     ? new S3FileStore(storage.s3, { bucket: storage.s3.publicBucket, publicRead: true })
-    : new LocalFileStore(join(storage.local.path, 'public'));
+    : new LocalFileStore(join(storage.local.path, 'public'), 'local/public');
 }

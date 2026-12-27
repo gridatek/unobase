@@ -4,6 +4,8 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+**A database made with 0.14 or before can't be upgraded:** the tables of jobs and files changed. Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
+
 ### Realtime: one `channel` object, one connection
 
 `client.channel('room:42')` gives your app everything about a channel: what your backend and the others send, what it sends, and who is there ([guide](docs/features/realtime.md)). It was two connections and two APIs, one for what is saved and one for what isn't.
@@ -152,6 +154,23 @@ Your routes are your framework's: you no longer describe them a second time in a
 - A call that holds a connection for more than 2 seconds is named in the log.
 - One trip less to the database for each call of a logged-in user.
 - The sockets' sessions are checked one round at a time, however many there are.
+
+### Storage: a file and its content, both or neither
+
+([guide](docs/features/storage.md#uploading))
+
+**What changes for a project:**
+
+- **`storage.s3.public-bucket` must be another bucket than `storage.s3.bucket`:** the same one is refused at startup. Private files could be read by anyone.
+- **Moving to another storage has [one more step](docs/features/storage.md#moving-to-another-storage):** each file says where its content is (`ub.files.store`), and a line of SQL says that you moved them. `ub.deleted_files` has `store` in place of `public`.
+
+**Fixed:**
+
+- An upload whose database answer was lost left a file without its content.
+- An upload that failed while the storage failed too, or the backend was killed, left its content for good: readable by anyone when it was public. It goes within the hour.
+- A storage slow to delete held a connection of the pool, and the calls waited.
+- After a change of bucket, what was still to remove from the first was forgotten, and stayed there. It is kept, and the log says so.
+- `storage.s3.create-bucket`: a public bucket made without its policy, because of a failure in between, answered 403 to browsers for good. It gets the policy at the next upload.
 
 ### Jobs: one instance at a time
 

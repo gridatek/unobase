@@ -266,6 +266,7 @@ test('storage: upload limits, and the public bucket', () => {
   };
   assert.equal(loadConfig(s3).storage.s3.publicBucket, 'files-public');
   assert.equal(loadConfig({ ...s3, 'storage.s3.public-bucket': 'avatars' }).storage.s3.publicBucket, 'avatars');
+  assert.throws(() => loadConfig({ ...s3, 'storage.s3.public-bucket': 'files' }), /storage\.s3\.public-bucket.*storage\.s3\.bucket/s);
 
   assert.throws(
     () => loadConfig({ ...REQUIRED, 'storage.max-file-size-mb': '0', 'storage.allowed-types': 'image,*/*,.pdf' }),
@@ -341,8 +342,8 @@ test('s3 storage requires its bucket and keys', () => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'storage.s3.bucket is required',
-        'storage.s3.region is required',
         'storage.s3.public-bucket is required',
+        'storage.s3.region is required',
         'storage.s3.access-key is required',
         'storage.s3.secret-key is required',
         'storage.s3.path-style is required',

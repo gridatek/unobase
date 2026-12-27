@@ -36,7 +36,7 @@ export function storage(): Feature {
       if (settings.type === 'local') await checkWritable(settings.local.path);
     },
     async ready({ db, storage, publicStore }) {
-      deleted = new DeletedFiles(db, storage!, publicStore!);
+      deleted = new DeletedFiles(db, [storage!, publicStore!]);
       await deleted.start();
     },
     async stop() {
