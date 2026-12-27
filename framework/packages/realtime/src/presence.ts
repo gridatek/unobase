@@ -1,6 +1,10 @@
 import type { Db } from '@unobase/core';
 import { logError } from '@unobase/core/internal';
 
+/** How often this instance refreshes its members. */
+const REFRESH_MS = 20_000;
+/** Members not seen for that long are removed. */
+const EXPIRY_SECONDS = (REFRESH_MS * 3) / 1000;
 /** Below PostgreSQL's 8000 bytes for a notification, with room for the rest of it. */
 const MAX_RELAY_BYTES = 7000;
 
@@ -36,20 +40,18 @@ interface PresenceListener {
  */
 export class Presence {
   readonly #db: Db;
-  readonly #refreshMs: number;
   readonly #listener: PresenceListener;
   /** This instance's. */
   readonly #mine = new Map<string, InChannel<Member>>();
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(db: Db, refreshMs: number, listener: PresenceListener) {
+  constructor(db: Db, listener: PresenceListener) {
     this.#db = db;
-    this.#refreshMs = refreshMs;
     this.#listener = listener;
   }
 
   start(): void {
-    this.#timer = setInterval(() => void this.refresh(), this.#refreshMs).unref();
+    this.#timer = setInterval(() => void this.refresh(), REFRESH_MS).unref();
   }
 
   /** Removes this instance's members, and stops. */
@@ -64,7 +66,7 @@ export class Presence {
   async members(channels: string[]): Promise<Map<string, Member[]>> {
     const rows = await this.#db.sql<InChannel<Member>[]>`
       SELECT channel, connection_id::text AS key, user_id::text AS user, state FROM ub.presence
-      WHERE channel = ANY(${channels}) AND seen_at > now() - make_interval(secs => ${this.#expirySeconds})
+      WHERE channel = ANY(${channels}) AND seen_at > now() - make_interval(secs => ${EXPIRY_SECONDS})
       ORDER BY seen_at`;
     const members = new Map<string, Member[]>(channels.map((channel) => [channel, []]));
     for (const { channel, ...member } of rows) members.get(channel)!.push(member);
@@ -117,15 +119,11 @@ export class Presence {
       }
       await this.#tellGone(await this.#db.sql<InChannel<Leave>[]>`
         DELETE FROM ub.presence
-        WHERE seen_at < now() - make_interval(secs => ${this.#expirySeconds})
+        WHERE seen_at < now() - make_interval(secs => ${EXPIRY_SECONDS})
         RETURNING channel, connection_id::text AS key, user_id::text AS user`);
     } catch (e) {
       logError('realtime presence refresh', e);
     }
-  }
-
-  get #expirySeconds(): number {
-    return (this.#refreshMs * 3) / 1000;
   }
 
   async #remove(members: InChannel<Leave>[]): Promise<void> {

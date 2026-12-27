@@ -4,6 +4,7 @@ import { comparePositions, parsePosition, type Position } from './position.ts';
 
 /** The notification `ub.publish()` sends at commit to wake the backends (it carries no data). */
 const WAKE_CHANNEL = 'unobase_realtime';
+const POLL_MS = 1000;
 const BATCH = 500;
 /** With this many new messages waiting for the end of its replay, a connection is closed; it resumes from its last position. */
 const MAX_BEHIND = 1000;
@@ -57,7 +58,6 @@ interface Row {
 export class SavedMessages {
   readonly #db: Db;
   readonly #retentionHours: number;
-  readonly #pollMs: number;
   /** The last message read (or `(xmin, 0)` when there were no subscribers). */
   #position: Position = { tx: 0n, id: 0n };
   readonly #registrations = new Map<Subscriber, Registration>();
@@ -68,10 +68,9 @@ export class SavedMessages {
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
 
-  constructor(db: Db, options: { retentionHours: number; pollMs?: number }) {
+  constructor(db: Db, options: { retentionHours: number }) {
     this.#db = db;
     this.#retentionHours = options.retentionHours;
-    this.#pollMs = options.pollMs ?? 1000;
   }
 
   /** Starts listening. Messages published from now on are delivered. */
@@ -87,7 +86,7 @@ export class SavedMessages {
       },
     );
     this.#unlisten = () => listener.unlisten();
-    this.#timers.push(setInterval(() => this.wake(), this.#pollMs));
+    this.#timers.push(setInterval(() => this.wake(), POLL_MS));
     const cleanup = () => void this.#cleanup().catch(logError);
     cleanup();
     this.#timers.push(setInterval(cleanup, 60 * 60 * 1000));

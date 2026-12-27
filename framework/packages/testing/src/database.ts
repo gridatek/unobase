@@ -16,11 +16,11 @@ import { Network, type StartedNetwork } from 'testcontainers';
 import type { Sql } from '@unobase/core';
 import { FRAMEWORK_SQL, TYPE_OPTIONS } from '@unobase/core/internal';
 
+import { FLYWAY_IMAGE } from '../../cli/src/flyway.ts';
 import { TEST_SETTINGS } from './settings.ts';
 
 /** The framework's SQL: @unobase/core's sql/ folder. */
 export { FRAMEWORK_SQL };
-export const FLYWAY_IMAGE = 'flyway/flyway:13.15.0-alpine';
 export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/unobase/db');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';

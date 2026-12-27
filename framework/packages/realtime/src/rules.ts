@@ -52,7 +52,7 @@ const OWN: RealtimeChannel = { name: 'user', authorize: () => true };
 
 /**
  * Asks the rules of the project's channels, as the user: at each join and `track`, and again for every open channel
- * (`checkMs`). A rule that fails throws: a bug, not a refusal.
+ * (`CHECK_MS`). A rule that fails throws: a bug, not a refusal.
  */
 export class ChannelRules {
   readonly #backend: FeatureContext;

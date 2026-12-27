@@ -177,6 +177,20 @@ test('every feature on: the whole fixed spec, but what is for external mode', as
   assert.deepEqual(tags, fixedSpec().tags!.map((tag: any) => tag.name));
 });
 
+test('the fixed spec has every route of the backend with its methods, and no other', () => {
+  // Better Auth's own endpoints are one route here, /api/auth/*: the document takes them from Better Auth. The socket is no
+  // route: what it says is checked wherever a test opens one (@unobase/testing's RealtimeSocket).
+  const ours = (operations: string[]) =>
+    [...new Set(operations)].filter((name) => !name.includes(' /api/auth/') && !name.endsWith(' /api/realtime/socket')).sort();
+  const served = dev.app.routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path.replace(/:\w+/g, '{}')}`);
+  const described = Object.entries(fixedSpec().paths!).flatMap(([path, item]) =>
+    Object.keys(item as object)
+      .filter((key) => key !== 'parameters')
+      .map((method) => `${method.toUpperCase()} ${path.replace(/\{\w+\}/g, '{}')}`),
+  );
+  assert.deepEqual(ours(served), ours(described));
+});
+
 test("a feature that isn't on: none of its endpoints, nor its section", async () => {
   const server = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' }, features: [auth(), rpc(), openapi()] });
   try {

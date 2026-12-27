@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { type BetterAuthPlugin } from 'better-auth';
 import { organization } from 'better-auth/plugins';
 
-import { named, withNames } from '../src/names.ts';
+import { withNames } from '../src/names.ts';
 
 /** A plugin's tables and columns, by its own names. */
 const namesOf = (plugin: BetterAuthPlugin) =>
@@ -18,15 +18,7 @@ const table = (fields: string[] = []) => ({
   fields: Object.fromEntries(fields.map((name) => [name, { type: 'string' as const }])),
 });
 
-test("Better Auth's own tables: plural, their columns in snake_case", () => {
-  assert.deepEqual(named('rateLimit'), {
-    modelName: 'rate_limits',
-    fields: { key: 'key', count: 'count', lastRequest: 'last_request' },
-  });
-  assert.equal(named('session').fields['userId'], 'user_id');
-});
-
-test("a plugin's: the same, whatever its names look like", () => {
+test("a plugin's tables: plural, their columns in snake_case, whatever its names look like", () => {
   const schema = {
     walletAddress: table(['chainId']),
     credential: table(['credentialID', 'requirePKCE']),

@@ -169,13 +169,14 @@ Controller()(OrdersController);
 class OrdersModule {}
 Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
 
-async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node', controllers: Type[] = []) {
+async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node', { controllers = [] as Type[], prefix = '' } = {}) {
   class AppModule {}
   Module({ imports: [UnobaseModule.forRoot(options), OrdersModule], controllers })(AppModule);
   const settings = { logger: false, abortOnError: false } as const;
   const app = platform === 'express'
     ? await NestFactory.create(AppModule, settings)
     : await NestFactory.create(AppModule, platform === 'node' ? new NodeAdapter() : new FastifyAdapter(), settings);
+  if (prefix) app.setGlobalPrefix(prefix);
   await app.listen(0, '127.0.0.1');
   return { server: app.getHttpServer() as Server, close: () => app.close() };
 }
@@ -304,7 +305,7 @@ for (const [name, ...decorators] of [
   for (const decorator of decorators) decorator(prototype, name, Object.getOwnPropertyDescriptor(prototype, name)!);
   Body()(prototype, name, 0);
 }
-Controller('api')(ProjectsController);
+Controller()(ProjectsController);
 
 const rewritten: Record<string, (options: UnobaseOptions) => Promise<App>> = {
   async Express(options) {
@@ -338,12 +339,12 @@ const rewritten: Record<string, (options: UnobaseOptions) => Promise<App>> = {
   },
 };
 for (const platform of ['node', 'express', 'fastify'] as const) {
-  rewritten[`NestJS on ${platform}`] = (options) => startNest(options, platform, [ProjectsController]);
+  rewritten[`NestJS on ${platform}`] = (options) => startNest(options, platform, { controllers: [ProjectsController], prefix: 'api' });
 }
 
 for (const [name, startApp] of Object.entries(rewritten)) {
   test(`${name}: a SQL function rewritten as a route of its own, as the guide writes it`, async () => {
-    const app = await startApp({ settings: database.env(), features: [auth(), rpc()] });
+    const app = await startApp({ settings: database.env(), publicRoutes: ['/api/nickname'], features: [auth(), rpc()] });
     try {
       const base = 'http://127.0.0.1:' + (app.server.address() as AddressInfo).port;
       const post = (path: string, body?: object, token = '') =>
@@ -364,7 +365,7 @@ for (const [name, startApp] of Object.entries(rewritten)) {
       const missing = await post('/api/projects', {}, token);
       assert.equal(missing.status, 400);
       assert.match(((await missing.json()) as { message: string }).message, /name/);
-      assert.deepEqual(await read(await post('/api/nickname', undefined, token)), [200, 'application/json', 'Ada']);
+      assert.deepEqual(await read(await post('/api/nickname')), [200, 'application/json', 'Ada']); // a visitor
       assert.deepEqual(await read(await post('/api/nickname', { known: false }, token)), [200, 'application/json', null]);
     } finally {
       await app.close();

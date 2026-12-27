@@ -7,13 +7,14 @@
 # unobase/compose.yaml, which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
-# are from there), the local environment's settings as variables (from unobase.yaml) and where the SQL is:
+# are from there), the local environment's settings as variables (from unobase.yaml), Flyway's image and where the SQL is:
+#   UB_FLYWAY_IMAGE         the version of the command line it downloads
 #   UB_FRAMEWORK_SQL        the framework's SQL (@unobase/core's sql/)
 #   UB_DB_DIR               the project's SQL (unobase/db/)
 
 # Flyway's settings, shared by the two migrate services below.
 x-flyway: &flyway
-  image: flyway/flyway:13.15.0-alpine
+  image: ${UB_FLYWAY_IMAGE:?run it with the unobase command}
   command: migrate
   volumes:
     - type: bind

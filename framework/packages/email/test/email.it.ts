@@ -219,6 +219,43 @@ test('auth templates render in the worker, including SQL-only notifications and 
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
 
+test("a template changes only what it has, and only the backend's own emails: a job of a request stays as written", async (t) => {
+  const server = await start({
+    env: {
+      ...database.env(),
+      'email.from': FROM,
+      'email.smtp.host': mailpit.getHost(),
+      'email.smtp.port': String(mailpit.getMappedPort(1025)),
+      'email.smtp.security': 'none',
+      'email.templates.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+      'email.templates.two-factor-enabled.subject': 'Hello',
+    },
+    features: [auth(), jobs(), email()],
+  });
+  t.after(() => server.close());
+  const { id } = await newUser();
+  const to = address();
+  const link = 'https://example.com/account?a=1&b=2';
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.send_passkey_added_email(${to}, ${link}, '<Phone "A"> & {{to}}')`;
+    await sql`SELECT ub.send_two_factor_enabled_email(${to}, ${link})`;
+    await sql`SELECT ub.send_two_factor_disabled_email(${to}, ${link})`;
+  });
+  for (const [who, subject] of [[id, 'By a user'], [null, 'By a visitor']] as const) {
+    const byHand = { to, subject, text: 'As written', auth: { kind: 'two_factor_enabled', link } };
+    await db.asUser(who, (sql) => sql`SELECT ub.enqueue_job('send_email', ${sql.json(byHand)})`);
+  }
+  const [passkey, enabled, ...others] = (await queued(to)).map(({ payload }) => payload);
+  const expected = [passkey!, { ...enabled!, subject: 'Hello' }, ...others].map(({ subject, text }) => [subject, text.trim()]);
+  const received = await inbox(to, 5);
+  const words = received.map((mail) => [mail.Subject, mail.Text.replaceAll('\r\n', '\n').trim()]);
+  assert.deepEqual(words.sort(), expected.sort());
+  assert.equal(
+    received.find((mail) => mail.Subject === passkey!.subject)!.HTML.trim(),
+    '<a href="https://example.com/account?a=1&amp;b=2">&lt;Phone &quot;A&quot;&gt; &amp; {{to}}</a>',
+  );
+});
+
 const queued = async (to: string) =>
   (await database.owner`SELECT id, payload FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`) as unknown as {
     id: string;

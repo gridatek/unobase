@@ -1,6 +1,25 @@
+import assert from 'node:assert/strict';
+
+import ajv2020 from 'ajv/dist/2020.js';
+import ajvFormats from 'ajv-formats';
 import WebSocket from 'ws';
 
-/** A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. */
+import { fixedSpec } from '../../openapi/src/routes.ts';
+
+/** Whether a message is as the API's document says (RealtimeServerMessage), with nothing it doesn't list. */
+const isDocumented = (() => {
+  const ajv = new ajv2020.default({ strict: false });
+  ajvFormats.default(ajv);
+  const { schemas } = fixedSpec().components as { schemas: Record<string, { oneOf?: object[] }> };
+  const messages = schemas['RealtimeServerMessage']!;
+  messages.oneOf = messages.oneOf!.map((message) => ({ ...message, additionalProperties: false }));
+  return ajv.compile({ $ref: '#/components/schemas/RealtimeServerMessage', components: { schemas } });
+})();
+
+/**
+ * A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. One that the
+ * API's document doesn't describe fails the test.
+ */
 export class RealtimeSocket {
   readonly ws: WebSocket;
   readonly closed: Promise<{ code: number; reason: string }>;
@@ -11,6 +30,7 @@ export class RealtimeSocket {
     this.ws = new WebSocket(`ws://localhost:${port}/api/realtime/socket`, { headers });
     this.ws.on('message', (data) => {
       const message = JSON.parse(data.toString());
+      assert.ok(isDocumented(message), `Not in openapi.yaml, RealtimeServerMessage: ${data}`);
       const waiter = this.#waiting.shift();
       if (waiter) waiter(message);
       else this.messages.push(message);

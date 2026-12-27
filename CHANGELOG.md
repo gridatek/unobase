@@ -192,6 +192,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - A storage slow to delete held a connection of the pool, and the calls waited.
 - After a change of bucket, what was still to remove from the first was forgotten, and stayed there. It is kept, and the log says so.
 - `storage.s3.create-bucket`: a public bucket made without its policy, because of a failure in between, answered 403 to browsers for good. It gets the policy at the next upload.
+- A file uploaded with a content type that isn't one was listed with it, and downloaded as `application/octet-stream`. It is `application/octet-stream` in both.
 
 ### Jobs: one instance at a time
 

@@ -13,11 +13,13 @@ import { createAuthMiddleware } from 'better-auth/api';
 import { auth } from '../../auth/src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
-import type { TransactionSql, Unobase } from '../src/index.ts';
+import { createUnobase, type TransactionSql, type Unobase } from '../src/index.ts';
 
 let db: Database;
 let server: RunningServer;
 let ub: Unobase;
+/** Another backend in the same process. */
+let other: Unobase;
 let ada: { id: string; email: string; token: string };
 let bob: typeof ada;
 /** What the job handler `relay` saw. */
@@ -25,6 +27,7 @@ const relayed: unknown[] = [];
 
 before(async () => {
   db = await startDatabase();
+  other = await createUnobase({ settings: db.env() });
   server = await start({
     env: { ...db.env(), 'jobs.concurrency': '1' },
     features: [
@@ -63,6 +66,7 @@ before(async () => {
       const call = async (name: string, args: unknown[]) => (await functions[name]!(...args)) ?? null;
       app.post('/api/open/:name', async (c) => c.json(await call(c.req.param('name'), await c.req.json())));
       app.post('/api/call/:name', async (c) => c.json(await call(c.req.param('name'), await c.req.json())));
+      app.get('/api/other', (c) => c.json(message(() => other.getCurrentUser())));
       app.get('/api/caller', async (c) => {
         await wait(Math.random() * 30);
         const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`);
@@ -99,6 +103,7 @@ before(async () => {
 
 after(async () => {
   await server?.close();
+  await other?.close();
   await db?.stop();
 });
 
@@ -217,6 +222,32 @@ test('who is calling: each request has its own, many at once', async () => {
   for (const [i, { id }] of callers.entries()) {
     assert.deepEqual(answers[i]!.body, { id, sql: id, anonymous: false, admin: false, twoFactor: false });
   }
+});
+
+test('who is calling, in the words of SQL; a name with OrThrow stops the request', async () => {
+  await ub.grantRole(bob.id, 'moderator');
+  const ask = (name: string, args: string[], who: typeof ada | null) => call(`/api/${who ? 'call' : 'open'}/${name}`, args, who);
+  for (const [name, args, forBob, forVisitor] of [
+    ['isAuthenticated', [], true, false],
+    ['isAnonymous', [], false, true],
+    ['hasRole', ['moderator'], true, false],
+    ['hasRole', ['admin'], false, false],
+    ['twoFactor', [], false, false],
+  ] as [string, string[], boolean, boolean][]) {
+    assert.deepEqual([(await ask(name, args, bob)).body, (await ask(name, args, null)).body], [forBob, forVisitor], `${name}(${args})`);
+  }
+  const { body } = await ask('getCurrentUser', [], bob);
+  assert.deepEqual([body.id, body.email, body.roles.sort()], [bob.id, bob.email, ['moderator', 'user']]);
+  assert.equal((await ask('getCurrentUserOrThrow', [], bob)).body.id, bob.id);
+  assert.equal((await ask('getCurrentUser', [], null)).body, null);
+  assert.deepEqual(await ask('hasRoleOrThrow', ['moderator'], bob), { status: 200, body: null });
+  assert.deepEqual(await ask('hasRoleOrThrow', ['admin'], bob), { status: 403, body: { error: 'forbidden', message: 'This needs the admin role' } });
+  for (const [name, args] of [['getCurrentUserOrThrow', []], ['hasRoleOrThrow', ['moderator']]] as const) {
+    assert.equal((await ask(name, [...args], null)).status, 401, name);
+  }
+  await ub.revokeRole(bob.id, 'moderator');
+  // Each backend knows its own requests only.
+  assert.match((await call('/api/other')).body, /ub\.getCurrentUser\(\) outside a request/);
 });
 
 test("in Better Auth's hooks too: the user who calls /api/auth", async () => {

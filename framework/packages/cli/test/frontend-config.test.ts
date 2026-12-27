@@ -43,18 +43,6 @@ function project(name: string): string {
 
 const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 
-test("init writes the frontend section: its URL; the config folder as a comment, in unobase.yaml", () => {
-  const folder = project('notes');
-  for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
-    const text = readFileSync(join(folder, file), 'utf8');
-    assert.match(text, /^frontend:\n {2}url: /m, file);
-    assert.doesNotMatch(text, /^app-url:/m, file);
-  }
-  // The project's folder, every environment's, not this machine's.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
-  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
-});
-
 test("local: config.json in frontend.config-dir, from the Unobase folder; the frontend's values only", () => {
   const folder = project('shop');
   const local = join(folder, 'unobase-local.yaml');

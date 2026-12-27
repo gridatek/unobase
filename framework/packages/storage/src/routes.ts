@@ -68,7 +68,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     if (file.size > maxBytes) {
       throw tooLarge();
     }
-    const contentType = file.type || 'application/octet-stream';
+    const contentType = mediaType(file.type);
     checkType(contentType, limits.allowedTypes);
     const isPublic = publicField(form.get('public'));
     const target = isPublic ? publicStore : store;
@@ -115,7 +115,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     return new Response(await storeOf(row).get(row.path), {
       status: 200,
       headers: {
-        'Content-Type': mediaType(row.content_type),
+        'Content-Type': row.content_type,
         'Content-Length': row.size,
         'Content-Disposition': contentDisposition(row.name),
         ...PRIVATE_HEADERS,
@@ -134,7 +134,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     }
     return new Response(await publicStore.get(row.path), {
       status: 200,
-      headers: { 'Content-Type': mediaType(row.content_type), 'Content-Length': row.size, ...PUBLIC_HEADERS },
+      headers: { 'Content-Type': row.content_type, 'Content-Length': row.size, ...PUBLIC_HEADERS },
     });
   });
 
@@ -220,12 +220,12 @@ function view(row: FileRow) {
 }
 
 /** `2026-12-04T16:43:32.066100` (UTC, microseconds) to `2026-12-04T16:43:32.0661Z`, the API's format. */
-export function isoTimestamp(utc: string): string {
+function isoTimestamp(utc: string): string {
   return `${utc.replace(/\.?0+$/, '')}Z`;
 }
 
-/** The stored content type if it is a valid media type, otherwise `application/octet-stream`. */
-export function mediaType(value: string): string {
+/** The declared content type if it is a valid media type, otherwise `application/octet-stream`. */
+function mediaType(value: string): string {
   return /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+(\s*;\s*[\w!#$&^.+-]+=("[^"\r\n]*"|[\w!#$&^.+-]+))*$/.test(value)
     ? value
     : 'application/octet-stream';
@@ -235,7 +235,7 @@ export function mediaType(value: string): string {
  * `attachment; filename="…"`. Names with characters outside printable ASCII also get an RFC 5987 `filename*` with the
  * exact UTF-8 name, and an ASCII fallback (`_` for each other character).
  */
-export function contentDisposition(name: string): string {
+function contentDisposition(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]/gu, '_').replace(/["\\]/g, (ch) => `\\${ch}`);
   if (/^[\x20-\x7e]*$/.test(name)) {
     return `attachment; filename="${ascii}"`;

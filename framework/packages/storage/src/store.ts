@@ -56,7 +56,7 @@ export async function checkWritable(folder: string): Promise<void> {
 }
 
 /** Stores files in a local folder (default for development and single-server deployments). */
-export class LocalFileStore implements FileStore {
+class LocalFileStore implements FileStore {
   readonly #root: string;
   readonly description: string;
   readonly place: string;
