@@ -176,6 +176,8 @@ Your routes are your framework's: you no longer describe them a second time in a
 - **Another user logs in in another tab** (external mode): the app wasn't told, and still showed the one before, while its calls were the new user's. `client.onLoggedOut` is called.
 - **In cookie mode, the channels stayed the user's before** when another tab logged out, or in as someone else: what the app sent there was still theirs. They follow the session as soon as Better Auth's client has read it, and `client.onLoggedOut` is called.
 - **`client.external.loginError()` was `null` when the login server refused the login** on the way back, or didn't answer: it says why. Whoever was logged in before still is.
+- **A call made in the app's own `onSuccess`** of Better Auth's client (`signIn.email({ … }, { onSuccess })`) got a 401 in token mode: this client didn't know of the login yet.
+- In token mode, an answer to `getSession()` that arrived after a logout could give the token back.
 - Cancelled while an error's answer arrives, a call fails with an `AbortError`, not `http_error`.
 
 **Changed:**

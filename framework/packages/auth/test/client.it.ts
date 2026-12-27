@@ -106,6 +106,53 @@ test('a guest: a login as any other; signing up gives the new session, and leavi
   assert.deepEqual(await guests(), []);
 });
 
+test("the app's own onSuccess, on a login or a logout: this client already knows", async (t) => {
+  const client = createClient({ backendUrl: base });
+  const authClient = createAuthClient(client.authOptions);
+  const whoami = () => client.rpc('whoami').catch((e) => e.status);
+  const seen: unknown[] = [];
+  const options = { onSuccess: async () => void seen.push(await whoami()) };
+  const ada = account();
+  const { id } = (await authClient.signUp.email(ada, options)).data!.user;
+  await authClient.signOut({ fetchOptions: options });
+  await authClient.signIn.email({ email: ada.email, password: ada.password }, options);
+  assert.deepEqual(seen, [id, 401, id]);
+
+  // In a browser: a channel joined there is on the connection of the login, the only one.
+  const page = inBrowser();
+  t.after(() => page.client.realtime.close());
+  let joined = 0;
+  await page.authClient.signUp.email(account(), { onSuccess: () => void page.client.channel('room:lobby').onJoined(() => joined++) });
+  await until(() => joined > 0);
+  assert.deepEqual([joined, page.opened.length], [1, 1]);
+});
+
+test('token mode: a logout, while the answer that renews the session is on its way: it stays logged out', async () => {
+  let release = () => {};
+  const late = new Promise<void>((resolve) => (release = resolve));
+  let renewed: string | null = null;
+  const client = createClient({
+    backendUrl: base,
+    fetch: async (url, init) => {
+      const response = await fetch(url, init);
+      if (String(url).endsWith('/get-session')) {
+        renewed = response.headers.get('set-auth-token');
+        await late;
+      }
+      return response;
+    },
+  });
+  const authClient = createAuthClient(client.authOptions);
+  const { id } = (await authClient.signUp.email(account())).data!.user;
+  await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE user_id = ${id}`;
+  const answer = authClient.getSession();
+  await until(() => renewed !== null);
+  await authClient.signOut();
+  release();
+  assert.equal((await answer).data!.user.id, id);
+  assert.equal(client.token, null);
+});
+
 test('cookie mode takes no token: it would never be sent', () => {
   assert.throws(() => createClient({ backendUrl: base, auth: 'cookie', token: 'saved' }), /token.*auth: 'token'/);
   assert.equal(createClient({ backendUrl: base, auth: 'cookie', token: null }).token, null);
@@ -269,6 +316,27 @@ describe("cookie mode: the browser's one cookie changes in another tab", () => {
     const ada = await signUp(open(page.device));
     assert.equal(await read(page), ada);
     await as(ada);
+  });
+
+  test('the session read, cancelled while its answer arrives: nobody is logged out', async () => {
+    const device = new Device(base, APP);
+    let cancelled = 0;
+    const page = open(device, {
+      fetch: async (url, init) => {
+        const response = await device.fetch(String(url), init);
+        if (!String(url).endsWith('/get-session')) return response;
+        cancelled++;
+        const body = new ReadableStream({ start: (controller) => controller.error(new DOMException('Cancelled', 'AbortError')) });
+        return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+      },
+    });
+    let loggedOut = 0;
+    page.client.onLoggedOut(() => loggedOut++);
+    const ada = await signUp(page);
+    const { channel, as } = join(page);
+    await as(ada);
+    await page.authClient.getSession().catch(() => undefined);
+    assert.deepEqual([cancelled, channel.joined, page.opened.length, loggedOut], [1, true, 1, 0]);
   });
 
   test('a login here, while the answer about nobody is on its way: it stays', async () => {
