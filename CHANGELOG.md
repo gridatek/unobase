@@ -2,7 +2,7 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
-## Unreleased
+## 0.15.0 (2026-12-27)
 
 **A database made with 0.14 or before can't be upgraded:** the tables of jobs and files changed. Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
 
