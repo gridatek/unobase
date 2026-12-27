@@ -1,0 +1,49 @@
+{
+  "name": "blog",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/blog",
+  "tags": ["project:blog"],
+  "implicitDependencies": ["core", "hono", "blog-unobase"],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/blog",
+        "browser": "projects/blog/app/main.ts",
+        "server": "projects/blog/app/main.server.ts",
+        "ssr": { "entry": "projects/blog/server.ts" },
+        "outputMode": "server",
+        "index": "projects/blog/app/index.html",
+        "tsConfig": "projects/blog/tsconfig.json",
+        "assets": [{ "glob": "**/*", "input": "projects/blog/public" }],
+        "styles": ["projects/blog/app/styles.css"],
+        "externalDependencies": ["@unobase/core", "@unobase/hono"]
+      },
+      "configurations": {
+        "production": { "outputHashing": "all" },
+        "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
+      }
+    },
+    "serve": {
+      "executor": "@angular/build:dev-server",
+      "continuous": true,
+      "dependsOn": ["blog-unobase:backend-config"],
+      "defaultConfiguration": "development",
+      "options": { "port": 10900 },
+      "configurations": {
+        "production": { "buildTarget": "blog:build:production" },
+        "development": { "buildTarget": "blog:build:development" }
+      }
+    },
+    "dev": {
+      "executor": "@angular/build:dev-server",
+      "continuous": true,
+      "dependsOn": ["blog-unobase:up", "blog-unobase:backend-config"],
+      "options": { "port": 10900, "buildTarget": "blog:build:development" }
+    }
+  }
+}

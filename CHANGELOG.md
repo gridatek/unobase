@@ -52,6 +52,8 @@ realtime([{ name: 'scores', public: true }]);
 
 **New: a game to read** (`projects/game`), in plain TypeScript: guests play, anyone watches, and the backend checks each move.
 
+**New: a blog to read** (`projects/blog`), in Angular, rendered on the server (SSR): its pages and its API are one Node.js app.
+
 **What changes for a project:**
 
 | Before | Now |
