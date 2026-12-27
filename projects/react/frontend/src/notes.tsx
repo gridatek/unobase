@@ -61,6 +61,8 @@ function Notes({ of, list, add }: NotesProps) {
     mutationFn: add,
     onSuccess: async () => {
       setNote('');
+      // The first list, when it is still on its way, was read before this note: without this, it isn't read again.
+      await queryClient.cancelQueries({ queryKey });
       await queryClient.invalidateQueries({ queryKey });
     },
   });
