@@ -518,10 +518,9 @@ export class App implements OnInit {
 
   protected createProject(): Promise<void> {
     return this.run(async () => {
-      await this.client.rpc('create_project', {
-        project_name: this.newProject(),
-      });
-      this.newProject.set('');
+      const name = this.newProject();
+      await this.client.rpc('create_project', { project_name: name });
+      if (this.newProject() === name) this.newProject.set('');
       await this.loadProjects();
     });
   }

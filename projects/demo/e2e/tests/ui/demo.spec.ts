@@ -3,6 +3,30 @@ import { createClient } from '@unobase/client';
 import type { Database } from '../../../shared/types';
 import { baseURL, loginWith, PASSWORD, uniqueEmail } from '../helpers';
 
+test('an interrupted login configuration request offers a way to start again', async ({ page }) => {
+  await page.route('**/api/auth/config', (route) => route.abort(), { times: 1 });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('could not start');
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.getByTestId('email')).toBeVisible();
+});
+
+test('saving a project keeps the next name typed while waiting', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  const name = page.getByTestId('project-name');
+  await name.fill('First project');
+  await page.route('**/api/rpc/create_project', async (route) => {
+    await name.fill('Next project');
+    await route.continue();
+  });
+  await page.getByTestId('create-project').click();
+  await expect(page.getByTestId('projects')).toContainText('First project');
+  await expect(name).toHaveValue('Next project');
+});
+
 test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
   // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
   const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;

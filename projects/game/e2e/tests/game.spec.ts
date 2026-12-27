@@ -2,6 +2,20 @@ import { expect, test } from '@playwright/test';
 
 import { at, move, newGame, open, PASSWORD, play, player, score, takeCoin, uniqueEmail, where } from './pages';
 
+for (const request of ['rpc/players', 'rpc/game', 'auth/get-session']) {
+  test(`an interrupted ${request} while joining the game: an error, then a fresh board on reload`, async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await page.route(`**/api/${request}`, (route) => route.abort(), { times: 1 });
+    await page.goto('/');
+    await expect(page.getByRole('alert')).toContainText('Reload');
+    await page.reload();
+    await expect(page.getByRole('alert')).toBeEmpty();
+    await play(page, 'Ada');
+    expect(errors).toEqual([]);
+  });
+}
+
 test('someone plays without an account, and anyone with the link watches', async ({ browser }) => {
   const game = newGame();
   const [ada, visitor] = [await open(browser, game), await open(browser, game)];
