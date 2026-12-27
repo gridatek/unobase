@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# blog-react on this machine: unobase.yaml's settings, with what differs here on top: the services' made-up accounts,
+# never a deployment's. A key written empty is unset here. Its ports: unobase init chose free ones, change any (two
+# projects never share one).
+# https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md
+
+frontend:
+  url: http://localhost:11000
+backend:
+  url: http://localhost:11000    # the same server
+  port: 11000
+db:
+  host: localhost
+  port: 11002
+  app-password: blog_react_app_local
+  migration-password: blog_react_owner_local
+  ssl: disable
+auth:
+  secret: blog_react_local_auth_secret_not_for_production
+  cookie-secure: false                      # plain HTTP here
+  rate-limit:
+    enabled: false                          # this machine's browsers share one address
+email:
+  from: Blog React <no-reply@blog-react.localhost>
+  smtp:
+    host: localhost                         # Mailpit
+    port: 11006                         # services.mailpit-smtp
+    username:                               # empty: Mailpit has no login, unobase.yaml's server may
+    password:
+    security: none
+storage:
+  s3:                                       # with type: s3, here: RustFS
+    endpoint: http://localhost:11003
+    region: us-east-1
+    bucket: blog-react
+    public-bucket: blog-react-public
+    access-key: blog_react_s3_local
+    secret-key: blog_react_s3_local_secret
+    path-style: true
+    create-bucket: true
+services:                                   # this machine's other services
+  s3-console: 11004
+  mailpit: 11005                      # its page, the emails
+  mailpit-smtp: 11006                 # its SMTP server, email.smtp.port here
+  keycloak: 11007

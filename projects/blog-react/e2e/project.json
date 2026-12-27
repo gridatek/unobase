@@ -1,0 +1,26 @@
+{
+  "name": "blog-react-e2e",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/blog-react/e2e/tests",
+  "tags": ["project:blog-react", "type:e2e"],
+  "implicitDependencies": ["blog-react"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/blog-react/e2e"
+      }
+    },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "playwright test -c projects/blog-react/e2e/playwright.config.ts",
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
+}

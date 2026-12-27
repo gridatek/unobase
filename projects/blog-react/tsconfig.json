@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": ["node", "vite/client", "@react-router/node"],
+    // Unobase's packages are TypeScript here, not compiled.
+    "allowImportingTsExtensions": true,
+    // React Router's types of each page (`./+types/…`).
+    "rootDirs": [".", "./.react-router/types"]
+  },
+  "include": ["*.ts", "api", "app", ".react-router/types"]
+}
