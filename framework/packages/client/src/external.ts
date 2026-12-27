@@ -95,7 +95,7 @@ export class ExternalSession implements ExternalLogin {
     } else {
       globalThis.addEventListener?.('storage', ({ storageArea, key }) => {
         // No key: all of it, cleared.
-        if (this.#storage && storageArea === this.#storage && (key === this.#key || key === null)) this.#follow();
+        if (storageArea === this.#storage && (key === this.#key || key === null)) this.#follow();
       });
       this.#ready = this.#start().catch(() => undefined);
     }
@@ -117,8 +117,9 @@ export class ExternalSession implements ExternalLogin {
 
   /** The access token for a request: after the page's login completed, refreshed when near expiry. */
   async accessToken(): Promise<string | null> {
-    await this.#ready;
+    // Whose request it is: who is logged in when the app makes it, the page still loading or not.
     const before = this.token;
+    await this.#ready;
     if (this.#tokens && this.#tokens.expiresAt - Date.now() < REFRESH_BEFORE_MS / 2) await this.#refresh();
     // Another user logged in meanwhile, in another tab: the request isn't theirs.
     return before && this.token && !sameUser(before, this.token) ? before : this.token;
@@ -220,7 +221,7 @@ export class ExternalSession implements ExternalLogin {
 
   async #renew(before: TokenSet): Promise<void> {
     // Another tab did it, or logged out, meanwhile.
-    if (this.#storage) this.#follow();
+    this.#follow();
     if (this.#tokens !== before) return;
     if (!before.refreshToken) {
       if (before.expiresAt <= Date.now()) this.#loggedOut();
@@ -232,13 +233,15 @@ export class ExternalSession implements ExternalLogin {
       tokens = { ...before, ...(await this.#token(await this.#loginServer(), form)) };
     } catch (e) {
       // The answer is about who was logged in, not another user since.
+      this.#follow();
       if (this.#tokens !== before) return;
       const refused = e instanceof UnobaseError && e.status >= 400 && e.status < 500 && e.status !== 429;
       if (refused) this.#loggedOut();
       else this.#schedule(REFRESH_AGAIN_MS);
       return;
     }
-    // A logout meanwhile stays one.
+    // A logout meanwhile stays one, and another login too.
+    this.#follow();
     if (this.#tokens !== before) return;
     // A Unobase login server's refresh token outlives its session, and then gives tokens that don't name it.
     if (sessionId(before) && !sessionId(tokens)) return this.#loggedOut();
@@ -246,8 +249,12 @@ export class ExternalSession implements ExternalLogin {
     this.deps.changed('token');
   }
 
-  /** The tokens as another tab of the app left them: refreshed, logged in, or logged out. */
+  /**
+   * The tokens as another tab of the app left them: refreshed, logged in, or logged out. The browser tells it a moment
+   * later: also read before changing them here.
+   */
   #follow(): void {
+    if (!this.#storage) return;
     const tokens = this.#saved();
     const before = this.#tokens;
     if (tokens?.accessToken === before?.accessToken) return;
@@ -312,6 +319,7 @@ export class ExternalSession implements ExternalLogin {
    * with, or null: another user's isn't one.
    */
   async refused(token: string): Promise<string | null> {
+    this.#follow();
     if (this.#tokens?.accessToken === token) {
       if (this.#tokens.refreshToken) await this.#refresh();
       else this.#loggedOut();
@@ -372,8 +380,11 @@ function resourceOf(server: LoginServer): { resource?: string } {
 /** The login server's session, when the access token is a JWT that names it. */
 const sessionId = (tokens: TokenSet): unknown => claim(tokens.accessToken, 'sid');
 
-/** Two access tokens of one user. */
-const sameUser = (a: string, b: string): boolean => claim(a, 'sub') === claim(b, 'sub');
+/** Two access tokens of one user; false when they don't say whose they are. */
+function sameUser(a: string, b: string): boolean {
+  const user = claim(a, 'sub');
+  return a === b || (user !== undefined && user === claim(b, 'sub'));
+}
 
 /** What an access token says, when it is a JWT. */
 function claim(accessToken: string, name: 'sid' | 'sub'): unknown {

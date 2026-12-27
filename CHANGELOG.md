@@ -172,7 +172,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 **Fixed:**
 
 - **A call could be sent as another user** (external mode): refused with a 401, or waiting for a new token, while someone else logged in in another tab of the app. It fails with the 401, or goes out as the user who made it ([external-auth.md](docs/auth/external-auth.md#the-client)).
-- In the same moment, a refresh refused for the user before logged the new one out, in every tab.
+- In the same moment, a refresh for the user before logged the new one out, in every tab.
 - **`client.external.loginError()` was `null` when the login server refused the login** on the way back, or didn't answer: it says why. Whoever was logged in before still is.
 - Cancelled while an error's answer arrives, a call fails with an `AbortError`, not `http_error`.
 
@@ -181,7 +181,8 @@ Your routes are your framework's: you no longer describe them a second time in a
 - **`createClient({ auth: 'external' })` has `external` in its types:** `client.external.login()`, without `!` or `?`.
 - **A `token` in cookie mode is an error:** it was never sent. In a browser: `createClient({ auth: 'token', token })`.
 - `authConfig()` takes a `signal`, as the other calls.
-- The types show only what is for your app: `client.realtime` has `connected` and `close()`; a client comes from `createClient()`, a channel from `client.channel()`.
+- The types show only what is for your app: `client.realtime` has `connected` and `close()`.
+- **Breaking: `new UnobaseClient()` is gone.** A client comes from `createClient()`, with the same options; `UnobaseClient` is its type.
 
 ### Under load: who waits, what they are told, and what the log says
 

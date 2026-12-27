@@ -393,11 +393,12 @@ test('joined again (the backend had missed changes): the members anew, and nothi
 
 /** External mode in a tab already logged in: a login server whose tokens last 5 minutes, and a backend that checks them. */
 async function external() {
+  const accessToken = (jti: string) => `e30.${btoa(JSON.stringify({ sub: 'ada', jti }))}.signature`;
   Object.assign(globalThis, { location: { origin: 'https://shop.example.com', search: '' } });
   browserStorage();
   localStorage.setItem(
     SAVED_TOKENS,
-    JSON.stringify({ accessToken: 'old', refreshToken: 'refresh', expiresAt: 0 }),
+    JSON.stringify({ accessToken: accessToken('old'), refreshToken: 'refresh', expiresAt: 0 }),
   );
   const login = { up: true };
   const expiry = new Map<string | null, number>();
@@ -415,7 +416,7 @@ async function external() {
       [`${LOGIN}/token`]: async () => {
         for (let i = 0; i < 5; i++) await turn(); // longer than a socket takes to open
         if (!login.up) throw new TypeError('fetch failed');
-        const token = `token-${expiry.size + 1}`;
+        const token = accessToken(`${expiry.size + 1}`);
         expiry.set(token, Date.now() + 300_000);
         return { access_token: token, refresh_token: 'next', expires_in: 300 };
       },

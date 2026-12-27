@@ -290,27 +290,32 @@ describe('the client, in the tabs of an app', () => {
   const left: string[] = [];
   const opened: { external: ExternalLogin }[] = [];
 
+  let storage: ReturnType<typeof browserStorage>;
+
   beforeEach(() => {
-    browserStorage();
+    storage = browserStorage();
     Object.assign(globalThis, { history: { replaceState: (_state: unknown, _title: string, url: string) => page(url) } });
     page('/');
   });
   afterEach(async () => {
+    storage.late = false;
+    storage.tell();
     for (const client of opened.splice(0)) await client.external.logout(); // their timers
   });
 
   /** What the login server answers for this user's refresh token. */
   const tokens = (claims: Person, expiresIn = 300) =>
     Response.json({ access_token: provider.accessToken(claims), refresh_token: 'next', expires_in: expiresIn });
+  const kept = () => `unobase.external.tokens ${base()}`;
   /** The user logged in in another tab. */
-  const inAnotherTab = (claims: Person): string => {
-    const accessToken = provider.accessToken(claims);
-    const saved = { accessToken, refreshToken: 'refresh', expiresAt: Date.now() + 300_000 };
-    localStorage.setItem(`unobase.external.tokens ${base()}`, JSON.stringify(saved));
+  const inAnotherTab = (who: Person | string, refreshToken: string | undefined = 'refresh'): string => {
+    const accessToken = typeof who === 'string' ? who : provider.accessToken(who);
+    localStorage.setItem(kept(), JSON.stringify({ accessToken, refreshToken, expiresAt: Date.now() + 300_000 }));
     return accessToken;
   };
+  const keptToken = () => JSON.parse(localStorage.getItem(kept()) ?? 'null')?.accessToken;
   /** The app opened in a tab. `token`: what the login server's token endpoint answers; `called`: a SQL function's answer is on its way. */
-  async function open({ token, called }: { token?: Answer; called?: () => void } = {}) {
+  function tab({ token, called }: { token?: Answer; called?: () => void } = {}) {
     const client = createClient({
       backendUrl: base(),
       auth: 'external',
@@ -322,7 +327,12 @@ describe('the client, in the tabs of an app', () => {
       },
     });
     opened.push(client);
-    await client.external.loginError(); // once the page's login is settled
+    return client;
+  }
+  /** The same, once the page's login is settled. */
+  async function open(options?: Parameters<typeof tab>[0]) {
+    const client = tab(options);
+    await client.external.loginError();
     return client;
   }
   const projectsOf = async (claims: Person): Promise<string[]> =>
@@ -353,7 +363,9 @@ describe('the client, in the tabs of an app', () => {
   });
 
   test('a call that waits for a new token, while another user logs in: not theirs, and they stay logged in', async () => {
-    for (const answer of [(user: Person) => tokens(user), () => Response.json({ error: 'invalid_grant' }, { status: 400 })]) {
+    const answers = [(user: Person) => tokens(user), () => Response.json({ error: 'invalid_grant' }, { status: 400 })];
+    // The browser tells the tab of their login at once, or later.
+    for (const [answer, late] of answers.flatMap((answer) => [[answer, false], [answer, true]] as const)) {
       const [ada, bob] = [person(), person()];
       inAnotherTab(ada);
       let bobs = '';
@@ -366,12 +378,59 @@ describe('the client, in the tabs of an app', () => {
         },
       });
       loaded = true;
+      storage.late = late;
       // Its token is over in a second: a new one first.
       await client.rpc('create_project', { project_name: "Ada's order" });
       assert.deepEqual([await projectsOf(ada), await projectsOf(bob)], [["Ada's order"], []]);
+      assert.equal(keptToken(), bobs);
+      storage.late = false;
+      storage.tell();
       assert.equal(client.token, bobs);
       await opened.pop()!.external.logout();
     }
+  });
+
+  test('a call made while the page loads, another user logging in meanwhile: not theirs', async () => {
+    const [ada, bob] = [person(), person()];
+    inAnotherTab(ada);
+    let bobs = '';
+    const client = tab({
+      token: () => {
+        bobs ||= inAnotherTab(bob);
+        return tokens(ada);
+      },
+    });
+    await client.rpc('create_project', { project_name: "Ada's order" });
+    assert.deepEqual([await projectsOf(ada), await projectsOf(bob)], [["Ada's order"], []]);
+    assert.equal(client.token, bobs);
+  });
+
+  test('refused with no refresh token, the browser yet to tell of another login: that one stays', async () => {
+    const [ada, bob] = [person(), person()];
+    inAnotherTab({ ...ada, exp: Math.floor(Date.now() / 1000) - 60 }, '');
+    let bobs = '';
+    const client = await open({
+      called: () => {
+        storage.late = true;
+        bobs ||= inAnotherTab(bob);
+      },
+    });
+    await assert.rejects(client.rpc('create_project', { project_name: "Ada's order" }), { status: 401 });
+    assert.deepEqual([keptToken(), await projectsOf(bob)], [bobs, []]);
+  });
+
+  test("tokens that don't say whose they are: never taken for one user's", async () => {
+    let calls = 0;
+    inAnotherTab('opaque');
+    const client = await open({
+      token: () => Response.json({ access_token: 'opaque', refresh_token: 'next', expires_in: 300 }),
+      called: () => {
+        calls++;
+        inAnotherTab('opaque-too');
+      },
+    });
+    await assert.rejects(client.rpc('list_my_projects'), { status: 401 });
+    assert.equal(calls, 1);
   });
 
   test('a login that fails on the way back: loginError() says why, and who was logged in still is', async () => {
