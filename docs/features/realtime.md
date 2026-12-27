@@ -2,15 +2,43 @@
 
 > Status: built.
 
-Your app joins a channel. It receives what your backend sends there, sends to the others, and sees who is there. A game:
+Your app joins a channel. It receives what your backend sends there, sends to the others, and sees who is there.
+
+## Start here: the app loads its data again
+
+Most apps need only this: something changed, so load it again. Your backend says so to the user, and the app reads the data as it always does.
+
+```sql
+-- Your backend, in the function that creates the project (in Node: ub.notifyUser)
+PERFORM ub.notify_user(owner_id, 'project_created', jsonb_build_object('id', project_id));
+```
 
 ```ts
 // The app: a website, a phone app, a game
+const channel = client.channel('user'); // the logged-in user's own, on all their devices
+
+channel.onJoined(loadProjects); // at first, and after a lost connection
+channel.on('project_created', loadProjects);
+channel.on('project_deleted', loadProjects);
+
+// When this part of the app closes
+channel.leave();
+```
+
+With `realtime()` among [your backend's features](../get-started/backend.md), there is nothing else to write: `user` is always allowed, and the message leaves once the change is saved. `loadProjects` is your own `client.rpc` call, so the user sees only what they may.
+
+## A channel for several users
+
+A game, a chat, a document people edit together. The channel is in [a list in your backend](#channels), which says who may join. The app also sends:
+
+```ts
 const channel = client.channel('room:42');
 
+channel.onJoined(loadGame);
 channel.on('moved', ({ player, x, y }: Moved) => move(player, x, y)); // from your backend, or from the others
-channel.send('move', { x: 3, y: 5 });
-channel.members; // who is here
+
+// When the player clicks. False when it couldn't be sent: the app isn't in the channel yet, or lost its connection
+board.onclick = ({ x, y }) => channel.send('move', { x, y });
 ```
 
 ```ts
@@ -22,6 +50,8 @@ await ub.publish('room:42', 'started', { round: 1 });
 -- … or in SQL
 PERFORM ub.publish('room:42', 'started', jsonb_build_object('round', 1));
 ```
+
+Then, when you need it: [a table's changes](#following-a-table) without a trigger to write, [your backend checks what the app sends](#checking-what-the-app-sends-onmessage), [who is there](#who-is-there), and [people who only watch](#public-channels).
 
 A whole game to read and to run: `projects/game`, where guests play, anyone watches, and the backend checks each move.
 
@@ -85,12 +115,20 @@ realtime(channels),
 | `onMessage(channel, event, payload, ub)` | [Gets what the app sends](#checking-what-the-app-sends-onmessage), to check it |
 | `presenceState(channel, state, ub)` | [What a member shows the others](#who-is-there) |
 
+Who may do what:
+
+| The channel has | Listen | Send, and be shown |
+|---|---|---|
+| `authorize` | Who it lets in | Who it lets in |
+| `public: true` | Everyone | Nobody: only your backend sends |
+| `public: true` and `authorize` | Everyone | Who it lets in |
+
 - **A channel that isn't in the list is closed.** So the list has every channel of your app. The database sends to them, in a trigger for example, but it doesn't decide who joins.
 - **`ub` answers for the user who asks,** as in your routes: `ub.getCurrentUser()`, `ub.hasRole('admin')`, `ub.db.transaction(…)` ([`ub` in Node](../get-started/backend.md#ub-in-node)).
 - **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`. The other channels keep working.
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **Compare the id itself,** `id = ${id}`, so that the query uses the table's index, which `'project:' || id = ${channel}` can't. Check first that a uuid is one, as above: PostgreSQL fails on any other text, which is an error, not a refusal.
-- **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
+- **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal. Nobody joins meanwhile, and who is already in stays.
 - **Names:** letters, digits, `_` and `-`, in parts separated by `:`. `project:*` is `project:42`, not `project:42:chat`, and `user` can't be listed.
 - **The first that has the name counts,** as with routes: `room:staff` goes before `room:*`. The backend refuses to start with one that would never be used, or that nobody could join.
 
@@ -182,7 +220,7 @@ channel.onJoined(() => loadMoves()); // what was there before
 - **Name the columns to send:** everyone in the channel sees them, whatever the table's [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way). In a card game, not the player's hand. Without `columns`, only the primary key is sent, and the app reads the rest with its own `rpc` call.
 - **An update that changes none of them isn't sent.** A row that goes to another channel is a `delete` in the first and an `insert` in the other.
 - **Saved,** like `ub.publish`: an app that comes back gets the changes it missed. For what moves many times a second, a cursor, `ub.broadcast` costs less: nothing is written.
-- **It never refuses a write.** A row over 4 KB is sent as its primary key, with `partial: true`. One whose column is empty, or can't be in a channel's name (a space, an accent), isn't sent.
+- **It never refuses a write.** A row over 4 KB comes with `partial: true`, and only its primary key: the columns of it that you named, or nothing (`{}`) without them, or when the key is too big too. The app then loads its data again. A row whose column is empty, or can't be in a channel's name (a space, an accent), isn't sent.
 - **One line for each channel.** The same line with other columns replaces the first; after a column is renamed, write it again. A `TRUNCATE` isn't sent.
 - **To stop,** it is a trigger with the channel in its name: `DROP TRIGGER "publish_changes room:{room_id}" ON public.moves;`
 
@@ -246,6 +284,7 @@ channel.onMembers((members) => showOnline(members));  // [{ key, user, me, state
 
 - **A member is an app that called `track`,** not a user: with two devices, a user is two members, with the same `user`. `me` is this app itself.
 - **`track` again** changes the state; `untrack`, `leave` and a lost connection take the member away. At most 4 KB.
+- **After a lost connection,** the client shows the app again by itself. For another user who logs in, it doesn't: call `track` again, with their state.
 - **The state is the app's word.** Only `user` is checked, unless the channel has `presenceState`: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, a name read from a table).
 
 ```ts
@@ -267,7 +306,7 @@ channel.onMembers((members) => showOnline(members));  // [{ key, user, me, state
 const channel = client.channel('room:42'); // connects on first use
 
 channel.on('moved', (payload: Moved, { event, from }) => …); // '*': everything. from: the sender's user id, null for your backend
-channel.send('move', { x: 3, y: 5 }); // false when it couldn't be sent: not in the channel yet, or the connection is lost
+channel.send('move', { x, y });       // when the user does something: false if not in the channel yet, or the connection is lost
 channel.joined;                       // in the channel now
 
 channel.track({ name: 'Ada' });       // show me; channel.untrack() to stop
@@ -376,7 +415,7 @@ Realtime's part of the `ub` schema:
 
 ## Code and tests
 
-The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's channels and their rules) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
+The code is in `framework/packages/realtime/src/`: `connections.ts` (the sockets, their channels, messages), `presence.ts` (who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's channels and their rules) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
 
 | | Where |
 |---|---|

@@ -236,6 +236,30 @@ test('a rule that asks for a role: given, it counts at once; taken away, the cha
   for (const authorize of rules) await withChannels([{ name: 'agents', authorize }], check);
 });
 
+test('a rule that fails does not stop the check of the other channels', async () => {
+  let [broken, allowed] = [false, true];
+  const channels: RealtimeChannel[] = [
+    {
+      name: 'room:*',
+      authorize: () => {
+        if (broken) throw new TypeError('a mistake in the rule');
+        return true;
+      },
+    },
+    { name: 'agents', authorize: () => allowed },
+  ];
+  await withChannels(channels, async (on) => {
+    const a = await connect(await signup(), ['room:42', 'agents'], on);
+    [broken, allowed] = [true, false];
+    await on.realtime.recheckAll();
+    const { code, channel } = await a.next();
+    assert.deepEqual([code, channel], [FORBIDDEN, 'agents']);
+    // The one that failed isn't a refusal.
+    await on.broadcast('room:42', 'hello');
+    assert.equal((await a.next()).event, 'hello');
+  });
+});
+
 test('a rule that fails, or never ends: an error, not a refusal; the socket goes on', async () => {
   const alice = await signup();
   const authorize = (channel: string) => {
@@ -652,13 +676,13 @@ test('presence: members not refreshed for a while are removed and announced; liv
     [a.key],
   ); // already hidden from the members
 
-  await server.realtime.refreshPresence();
+  await server.realtime.presence.refresh();
   assert.deepEqual(await a.next(), { type: 'presence', channel, joins: [], leaves: [{ key: ghost, user: bob.id }] });
   assert.deepEqual((await b.next()).leaves, [{ key: ghost, user: bob.id }]);
 
   // Alice's row removed by mistake (say her backend lost the database for a minute): her instance adds it back.
   await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-  await server.realtime.refreshPresence();
+  await server.realtime.presence.refresh();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
 
@@ -697,7 +721,7 @@ test('presenceState: what a member shows the others, asked as the user', async (
 
     // Added back by the refresh: with the checked state, not the app's.
     await database.owner`DELETE FROM ub.presence WHERE connection_id = ${a.key}`;
-    await on.realtime.refreshPresence();
+    await on.realtime.presence.refresh();
     assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
     await a.next();
 

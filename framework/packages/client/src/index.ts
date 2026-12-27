@@ -244,9 +244,10 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
    *
    * ```ts
    * const channel = client.channel('room:42');
-   * channel.on('move', ({ x, y }, { from }) => draw(from, x, y));
-   * channel.send('move', { x: 3, y: 5 });
-   * channel.leave();
+   * channel.onJoined(loadGame); // at first, and after a lost connection
+   * channel.on('moved', ({ x, y }, { from }) => draw(from, x, y));
+   * board.onclick = ({ x, y }) => channel.send('move', { x, y }); // once in the channel: false before
+   * // Later: channel.leave()
    * ```
    */
   channel(name: string): Channel {
@@ -530,7 +531,7 @@ export interface TableChange<Row = unknown> {
   change: 'insert' | 'update' | 'delete';
   /** The columns the project chose to send. */
   row: Row;
-  /** Too big for a message: `row` is only its primary key. */
+  /** Too big for a message: `row` has only its primary key, or nothing. Load it again. */
   partial?: true;
 }
 
@@ -641,11 +642,15 @@ export class Channel {
     return this.joined && this.#realtime.send({ type: 'send', channel: this.name, event, payload });
   }
 
-  /** Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave}. */
+  /**
+   * Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave},
+   * also after a lost connection, but not for another user who logs in.
+   */
   track(state: unknown = {}): void {
     if (this.#left) return;
     this.#shared.states.delete(this);
     this.#shared.states.set(this, state);
+    this.#shared.before.delete(this);
     this.#realtime.show(this.#shared);
   }
 
@@ -707,6 +712,8 @@ class Shared {
   readonly members = new Map<string, ChannelMember>();
   /** What each channel gave to `track()`: the last one is shown. */
   readonly states = new Map<Channel, unknown>();
+  /** Those of `states` given before this connection: not shown if it is another user's. */
+  before = new Set<Channel>();
 
   constructor(name: string) {
     this.name = name;
@@ -735,6 +742,11 @@ class Shared {
     for (const channel of [...this.channels]) callHandlers(channel.handlers.members, channel.members, { joins, leaves: left });
   }
 
+  /** The connection is for another user: what the app showed was about the one before. */
+  forget(): void {
+    for (const channel of this.before) this.states.delete(channel);
+  }
+
   /** Not in it anymore: nobody to see. */
   out(state: 'away' | 'refused'): void {
     this.state = state;
@@ -753,6 +765,8 @@ export class Realtime {
   #ready = false;
   /** This connection's id: its key among the members. */
   #connection = '';
+  /** Whose the last connection was: a user's id, or null for a visitor. */
+  #user: string | null | undefined;
   #refs = 0;
   #retryMs = 1000;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -892,7 +906,13 @@ export class Realtime {
       this.#ready = true;
       this.#connection = message['connection'];
       this.#retryMs = 1000;
-      for (const shared of this.#channels.values()) if (shared.state === 'away') this.#join(shared);
+      const user: string | null = message['user']?.id ?? null;
+      const another = this.#user !== undefined && this.#user !== user;
+      this.#user = user;
+      for (const shared of this.#channels.values()) {
+        if (another) shared.forget();
+        if (shared.state === 'away') this.#join(shared);
+      }
       return;
     }
     if (message['type'] === 'error') {
@@ -971,7 +991,10 @@ export class Realtime {
     clearInterval(this.#pingTimer);
     clearTimeout(this.#silenceTimer);
     this.#silenceTimer = undefined;
-    for (const shared of this.#channels.values()) if (shared.state !== 'refused') shared.out('away');
+    for (const shared of this.#channels.values()) {
+      shared.before = new Set(shared.states.keys());
+      if (shared.state !== 'refused') shared.out('away');
+    }
   }
 
   #reconnect(): void {

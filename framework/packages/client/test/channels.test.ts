@@ -290,6 +290,44 @@ test('two parts of an app that show themselves in the same channel: the last sta
   assert.deepEqual(shown(), ['a', 'b', 'a', 'untrack']);
 });
 
+test('what an app shows: kept for the same user, after a drop or in a new session, and never shown of another user', async () => {
+  Socket.answer = (socket, { type, token, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', user: { id: token.split('-')[0] }, connection: '1' });
+    if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+  };
+  const app = connect({ auth: 'token', token: 'ada-1' });
+  const channel = app.channel('room:42');
+  const shown = () => Socket.all.at(-1)!.received.filter(({ type }) => type === 'track').map(({ state }) => state);
+  channel.track('Ada');
+  await settle();
+  assert.deepEqual(shown(), ['Ada']);
+
+  Socket.all[0]!.drop(1006);
+  await settle();
+  await pass(1000);
+  assert.deepEqual([Socket.all.length, shown()], [2, ['Ada']]);
+  app.token = 'ada-2'; // they changed their password
+  await settle();
+  assert.deepEqual([Socket.all.length, shown()], [3, ['Ada']]);
+
+  // Another user, without a logout: a guest who signs up.
+  app.token = 'bob-1';
+  await settle();
+  assert.deepEqual([Socket.all.length, shown()], [4, []]);
+  channel.track('Bob');
+  assert.deepEqual(shown(), ['Bob']);
+
+  app.token = null;
+  app.token = 'ada-3';
+  await settle();
+  assert.deepEqual([Socket.all.length, shown()], [5, []]);
+  // Shown by the app at once, before the connection is back.
+  app.token = 'bob-2';
+  channel.track('Bob again');
+  await settle();
+  assert.deepEqual([Socket.all.length, shown()], [6, ['Bob again']]);
+});
+
 test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
   const channel = connect({ auth: 'token', token: 'token' }).channel('room:lobby');
   let joined = 0;

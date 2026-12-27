@@ -224,6 +224,26 @@ test('publish_changes never refuses a write: a row too big is sent as its key, a
   assert.deepEqual(await notes.sent(), [['notes:tea', { change: 'insert', row: { id: 1 }, partial: true }]]);
 });
 
+test('publish_changes, a row too big: never a column that was not named, nor a write refused', async () => {
+  const big = 'x'.repeat(5000);
+  const partial = (row: object) => ({ change: 'insert', row, partial: true });
+
+  const posts = await table('posts', 'id int PRIMARY KEY, title text');
+  await posts.publish("'posts', ARRAY['title']");
+  await database.owner`INSERT INTO public.posts VALUES (1, ${big})`;
+  assert.deepEqual(await posts.sent(), [['posts', partial({})]], 'the key was not named');
+
+  const lines = await table('lines', 'invoice int, line int, text text, PRIMARY KEY (invoice, line)');
+  await lines.publish("'lines', ARRAY['line', 'text']");
+  await database.owner`INSERT INTO public.lines VALUES (7, 1, ${big})`;
+  assert.deepEqual(await lines.sent(), [['lines', partial({ line: 1 })]], 'only a part of the key was named');
+
+  const pages = await table('pages', 'path text PRIMARY KEY');
+  await pages.publish("'pages'");
+  await database.owner`INSERT INTO public.pages VALUES (${big})`;
+  assert.deepEqual(await pages.sent(), [['pages', partial({})]], 'the key itself is too big');
+});
+
 test('publish_changes: a mistake is said when it is declared, and a column that is gone at the first write', async () => {
   const { publish } = await table('scores', 'id int, room_id int, points int');
   for (const [call, error] of [

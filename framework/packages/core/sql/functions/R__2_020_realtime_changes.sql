@@ -83,7 +83,8 @@ BEGIN
 END
 $$;
 
--- Saved with the change, like any ub.publish. A row too big for a message is sent as its key, so that no write is refused.
+-- Saved with the change, like any ub.publish. No write is refused: of a row too big for a message, only its key is sent, if
+-- the project chose to send it, and nothing if that is too big too.
 CREATE OR REPLACE FUNCTION ub.publish_row(channel text, event text, change text, changed jsonb, columns text[], key text[], table_name regclass)
 RETURNS void
 LANGUAGE plpgsql
@@ -97,7 +98,11 @@ BEGIN
     END IF;
     payload := jsonb_build_object('change', change, 'row', ub.pick(changed, columns, table_name));
     IF octet_length(CAST(payload AS text)) > 4096 THEN
+        key := ARRAY(SELECT name FROM unnest(key) AS name WHERE name = ANY (columns));
         payload := jsonb_build_object('change', change, 'row', ub.pick(changed, key, table_name), 'partial', true);
+    END IF;
+    IF octet_length(CAST(payload AS text)) > 4096 THEN
+        payload := jsonb_build_object('change', change, 'row', CAST('{}' AS jsonb), 'partial', true);
     END IF;
     PERFORM ub.publish(channel, event, payload);
 END
