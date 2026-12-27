@@ -73,7 +73,9 @@ CREATE POLICY members_read ON public.organization_notes FOR SELECT
 
 `projects/react` has all of it: the plugin, its tables, its invitations by email, [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s pages for it, and the notes of an organization. It has usernames too, a plugin that adds a column to `ub.users`.
 
-In your backend's code, call Better Auth itself: `ub.auth.betterAuth.api`.
+In a plugin's endpoints and `after` hooks, `ub.getCurrentUser()` and `ub.user_id()` inside `ub.db.transaction` refer to the caller of the request. This works with session cookies, Bearer tokens and [API keys](#api-keys) that provide a session.
+
+You can also call Better Auth directly from your backend through `ub.auth.betterAuth.api`.
 
 ## API keys
 
@@ -93,7 +95,7 @@ The key is its user everywhere: your SQL functions and policies, your routes, fi
 
 - **Its limit:** Better Auth allows a key **10 requests a day** unless you set `rateLimit`. Over it: `429`, `rate_limited`.
 - **A wrong or expired key** is refused with the plugin's own error (`401`, `invalid_api_key`), on a public function too. A banned user's key is nobody's on your functions and routes, but Better Auth's own endpoints (`/api/auth/*`) still take it: delete the key too.
-- **No second step:** `ub.two_factor()` is false for a key, and a [role that requires two-factor](two-factor.md#requiring-it) can't use one on your functions and routes.
+- **No second step:** `ub.two_factor()` is false for a key, and a [role that requires two-factor](two-factor.md#requiring-it) can't use one, on Better Auth's endpoints either.
 - **No realtime:** a channel needs a session.
 
 ## Guests

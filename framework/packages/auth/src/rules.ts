@@ -4,8 +4,8 @@
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { hashToken } from '@unobase/core/internal';
-import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'better-auth';
+import { callerState, type FoundSession, hashToken, requestState } from '@unobase/core/internal';
+import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, User as AuthUser } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
@@ -63,6 +63,7 @@ const SECOND_STEPS = new Set([
 
 /** What a session that must still pass two-factor can reach here (docs/auth/two-factor.md, "Requiring it"). */
 const TWO_FACTOR_PENDING = new Set([
+  '/get-session',
   '/sign-out',
   '/admin/stop-impersonating',
   // An app's login goes to the login page (better-auth.ts).
@@ -83,8 +84,8 @@ type User = { id: string; email: string; emailVerified: boolean };
 
 /** A request's session, as Better Auth gives it. */
 export interface RequestSession {
-  user: User & { role?: string | null; twoFactorEnabled?: boolean | null };
-  session: { createdAt: Date; twoFactor?: boolean | null };
+  user: AuthUser & { role?: string | null; twoFactorEnabled?: boolean | null };
+  session: Session & { twoFactor?: boolean | null };
 }
 
 /** The roles in Better Auth's field: names separated by commas. */
@@ -95,6 +96,32 @@ export const twoFactorMissing = (user: object, session: object, requiredRoles: r
   (session as { twoFactor?: boolean | null }).twoFactor !== true &&
   rolesIn((user as { role?: string | null }).role).some((role) => requiredRoles.includes(role));
 
+/** Banned, and until later than now (docs/features/admin.md, "The users"). */
+export function isBanned(user: object): boolean {
+  const { banned, banExpires } = user as { banned?: boolean | null; banExpires?: Date | null };
+  return banned === true && (!banExpires || banExpires > new Date());
+}
+
+/** The same caller for Better Auth's plugins, the rest of the backend and realtime. */
+export function foundSession({ user, session }: RequestSession, requiredRoles: readonly string[]): FoundSession | null {
+  // A ban ends the sessions, not the API keys.
+  if (isBanned(user)) return null;
+  return {
+    user: {
+      id: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      name: user.name,
+      image: user.image ?? null,
+      roles: rolesIn(user.role),
+      twoFactor: user.twoFactorEnabled === true,
+    },
+    twoFactor: session.twoFactor === true,
+    twoFactorMissing: twoFactorMissing(user, session, requiredRoles),
+    tokenRoles: null,
+  };
+}
+
 /** What such a session gets, everywhere else. `on`: the user has set it up. */
 export const twoFactorRequired = (on: boolean): ApiError =>
   new ApiError(
@@ -104,6 +131,15 @@ export const twoFactorRequired = (on: boolean): ApiError =>
       ? 'Enter a code from your authenticator app first'
       : 'Your role requires two-factor authentication: set it up first',
   );
+
+/** Auth routes run before the backend's session middleware. Plugin callbacks and their SQL share this state. */
+export function setCaller(db: Db, config: UnobaseConfig, path: string, session: RequestSession): void {
+  const caller = foundSession(session, config.auth.twoFactor?.requiredRoles ?? []);
+  if (caller?.twoFactorMissing && !TWO_FACTOR_PENDING.has(path) && !path.startsWith('/two-factor/')) {
+    throw twoFactorRequired(caller.user.twoFactor);
+  }
+  Object.assign(requestState('auth', db.sql), callerState(caller));
+}
 
 /** A role's name (docs/auth/authentication.md, "Roles"): the same rule as ub.grant_role's. */
 const ROLE = /^[a-z][a-z0-9_]{0,62}$/;
@@ -129,7 +165,6 @@ export function authRules(
   sessionOf: (headers: Headers) => Promise<RequestSession | null>,
 ) {
   const app = config.appUrl;
-  const requiredRoles = config.auth.twoFactor?.requiredRoles ?? [];
   /** A path is a page of the frontend, not of the backend that serves these endpoints. */
   const page = (value: string) => (/^\/(?![/\\])/.test(value) ? app + value : value);
 
@@ -351,12 +386,13 @@ export function authRules(
       before: createAuthMiddleware(async (ctx) => {
         // Not only for the rules below: without a database, Better Auth's endpoints but this one answer "not logged in".
         const session = ctx.headers && ctx.path !== '/get-session' ? await sessionOf(ctx.headers) : null;
-        // A request's: the backend's own calls (token mode's one-time code) aren't the user's.
-        if (session && ctx.request && !TWO_FACTOR_PENDING.has(ctx.path) && !ctx.path.startsWith('/two-factor/')) {
-          if (twoFactorMissing(session.user, session.session, requiredRoles)) {
-            throw twoFactorRequired(session.user.twoFactorEnabled === true);
-          }
+        // The mobile app's new session belongs to this server-side call alone. Better Auth's session middleware reuses it.
+        if (!ctx.request && ctx.path === '/one-time-token/generate') {
+          if (!session || isBanned(session.user)) throw refused('UNAUTHORIZED', 'UNAUTHORIZED', 'No active session');
+          ctx.context.session = session;
+          return;
         }
+        if (session && ctx.request) setCaller(db, config, ctx.path, session);
         if (session && TWO_FACTOR_CHANGES.has(ctx.path)) await requireRecentLogin(ctx, session);
         const confirmedFor = CONFIRMED_ADDRESS[ctx.path];
         if (session && confirmedFor && !session.user.emailVerified) {
@@ -395,6 +431,10 @@ export function authRules(
         return { context: { body } };
       }),
       after: createAuthMiddleware(async (ctx) => {
+        // It found the session itself: known now, for the plugins' hooks that add to it.
+        if (ctx.path === '/get-session' && ctx.request && ctx.context.session) {
+          setCaller(db, config, ctx.path, ctx.context.session);
+        }
         const returned = ctx.context.returned as { token?: string; user?: User } | Error | undefined;
         const account = isRightPassword(returned) && (await passwordLogin(ctx));
         if (account) await forgetPasswordTries(account);

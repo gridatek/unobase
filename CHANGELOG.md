@@ -164,7 +164,8 @@ Your routes are your framework's: you no longer describe them a second time in a
 
 - **`rememberMe: false` lasted one call:** the next one to the backend made it a session of 30 days, kept when the browser closed. It is gone with the browser again, and after a day ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)).
 - On a login server, the `session.token` a page's scripts can read got a 401 from `/api/auth/oauth2/delete-consent`, but the app's refresh tokens stopped working. It changes nothing now.
-- The login server's discovery document says how long to keep it, as Better Auth's does.
+- An API key of a user whose role requires two-factor is refused by Better Auth's own endpoints too ([plugins.md](docs/auth/plugins.md#api-keys)).
+- The login server's discovery document includes Better Auth's caching headers and appears in `/api/openapi.json` when the login server is enabled.
 
 ### Under load: who waits, what they are told, and what the log says
 

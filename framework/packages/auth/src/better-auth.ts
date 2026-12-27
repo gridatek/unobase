@@ -10,7 +10,10 @@ import { PostgresJSDialect } from 'kysely-postgres-js';
 import { named, withNames } from './names.ts';
 import { passwords } from './passwords.ts';
 import { OIDC_PROVIDER, socialProviders } from './providers.ts';
-import { type AuthEvents, authRules, PASSWORD_LOCK, PASSWORD_LOGINS, type RequestSession, RESET_PASSWORD_SECONDS, rolesIn, twoFactorMissing } from './rules.ts';
+import {
+  type AuthEvents, authRules, isBanned, PASSWORD_LOCK, PASSWORD_LOGINS, type RequestSession,
+  RESET_PASSWORD_SECONDS, rolesIn, twoFactorMissing,
+} from './rules.ts';
 import { unobasePlugin } from './unobase-plugin.ts';
 
 /** How long a login at a provider may take, in seconds: as long as its row in `ub.verifications` lasts. */
@@ -164,7 +167,6 @@ export function createBetterAuth(
     databaseHooks: rules.databaseHooks,
     hooks: rules.hooks,
     plugins: [
-      withNames(unobasePlugin(config)),
       // The signed token only, in the header of the answers that set the cookie. A page's scripts can read the one of
       // get-session and list-sessions: accepted too, it would give them what the HttpOnly cookie keeps from them.
       bearer({ requireSignature: true }),
@@ -241,8 +243,10 @@ export function createBetterAuth(
             }),
           ]
         : []),
-      // The project's, last: they build on the others. Typed as none, for the types of the endpoints we call.
+      // The project's plugins build on the others. Typed as none, for the types of the endpoints we call.
       ...((parts.plugins ?? []).map(withNames) as []),
+      // Last so we see any session a project plugin supplied.
+      withNames(unobasePlugin(config, db)),
     ],
   });
   return instance;
@@ -288,12 +292,6 @@ const SIGNUP_PATHS = [
   '/email-otp/send-verification-otp',
   '/change-email',
 ];
-
-/** Banned, and until later than now (docs/features/admin.md, "The users"). */
-export function isBanned(user: object): boolean {
-  const { banned, banExpires } = user as { banned?: boolean | null; banExpires?: Date | null };
-  return banned === true && (!banExpires || banExpires > new Date());
-}
 
 /** The emailed code is one factor, as a password: with two-factor on, that login waits for the second step too. */
 function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {

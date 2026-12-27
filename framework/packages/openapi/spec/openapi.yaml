@@ -23,7 +23,7 @@ info:
     identifier: MIT
 
 # Each operation has one tag, its feature's name: /api/openapi.json leaves out those of a feature that isn't on, and those
-# of the other auth.mode (x-auth-mode).
+# of the other auth.mode (x-auth-mode) and login server operations when it is off (x-login-server).
 tags:
   - name: health
   - name: auth
@@ -255,6 +255,23 @@ paths:
                         description: 'The API the tokens are for, sent as `resource` (docs/auth/login-server.md)'
                       scope: { type: string, examples: [openid email profile] }
                     additionalProperties: false
+
+  /api/auth/.well-known/openid-configuration:
+    get:
+      tags: [auth]
+      x-auth-mode: default
+      x-login-server: true
+      operationId: openidConfiguration
+      summary: "The login server's OpenID Connect discovery document"
+      security: []
+      responses:
+        '200':
+          description: The issuer and its OpenID Connect endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, jwks_uri]
 
   /api/auth/backchannel-logout:
     post:

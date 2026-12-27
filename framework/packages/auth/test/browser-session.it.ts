@@ -86,12 +86,24 @@ describe('a social login over HTTPS', () => {
     for (const cookie of cookies) assert.match(cookie, /;\s*Secure/i, cookie);
   });
 
-  test('without cookies (a mobile app): a code in the URL, no session left in the browser', async () => {
+  test('without cookies (a mobile app): a code in the URL, no session left in the browser', async (t) => {
     const browser = deployed();
+    const { internalAdapter } = await https.auth!.betterAuth.$context;
+    const lookups = t.mock.method(internalAdapter, 'findSession');
     const back = new URL(await browser.openLogin(provider, person()));
     assert.equal(back.origin, PUBLIC);
     assert.ok(back.searchParams.get('login_code'));
+    assert.equal(lookups.mock.callCount(), 1);
     assert.equal(await browser.user(), null);
+  });
+
+  test('a mobile login code needs an active session of a user who can log in', async () => {
+    const browser = new Browser(base);
+    const { id, token } = await browser.signUp(`user-${randomUUID()}@example.com`, PASSWORD);
+    await db.owner`UPDATE ub.users SET banned = true WHERE id = ${id}`;
+    assert.equal(await server.auth!.oneTimeCode(token), null);
+    await db.owner`DELETE FROM ub.sessions WHERE user_id = ${id}`;
+    assert.equal(await server.auth!.oneTimeCode(token), null);
   });
 
   test('logging out clears the cookie', async () => {
