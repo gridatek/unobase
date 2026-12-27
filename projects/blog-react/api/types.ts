@@ -31,6 +31,7 @@ export type Database = {
     Tables: {
       posts: {
         Row: {
+          author_id: string | null
           body: string
           published_at: string
           slug: string
@@ -38,12 +39,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          author_id?: string | null
           body: string
           published_at?: string
           slug: string
           title: string
         }
         Update: {
+          author_id?: string | null
           body?: string
           published_at?: string
           slug?: string

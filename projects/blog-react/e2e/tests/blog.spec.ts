@@ -7,7 +7,7 @@ test.describe('without JavaScript: what the server sends', () => {
 
   test('the posts, then one of them, with its title', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await expect(page.getByRole('link', { name: 'Hello', exact: true })).toBeVisible();
     await page.getByRole('link', { name: TITLE }).click();
     await expect(page).toHaveURL('/posts/one-server');
     await expect(page.getByRole('article')).toContainText('The pages and the API are the same Node.js app.');
@@ -32,7 +32,7 @@ test('in the browser: the first page asks for nothing more, the next one for its
   });
   page.on('console', (message) => void (message.type() === 'error' && errors.push(message.text())));
   await page.goto('/', { waitUntil: 'networkidle' });
-  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Hello', exact: true })).toBeVisible();
   expect(asked).toEqual(['/']);
   await page.getByRole('link', { name: TITLE }).click();
   await expect(page.getByRole('article')).toContainText('the same Node.js app');
@@ -42,7 +42,7 @@ test('in the browser: the first page asks for nothing more, the next one for its
 
 test('the API, on the same address', async ({ request }) => {
   const posts = await (await request.get('/api/posts')).json();
-  expect(posts.map((post: { slug: string }) => post.slug)).toEqual(['one-server', 'hello']);
+  expect(posts.map((post: { slug: string }) => post.slug)).toEqual(expect.arrayContaining(['one-server', 'hello']));
   const none = await request.get('/api/posts/nothing');
   expect([none.status(), (await none.json()).error]).toEqual([404, 'not_found']);
 });

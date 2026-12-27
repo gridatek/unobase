@@ -4,11 +4,12 @@
   "projectType": "application",
   "sourceRoot": "projects/blog-react",
   "tags": ["project:blog-react"],
-  "implicitDependencies": ["core", "hono", "blog-react-unobase"],
+  "implicitDependencies": ["auth", "client", "core", "hono", "blog-react-unobase"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
       "cache": true,
+      "dependsOn": ["client:build"],
       "inputs": ["production", "^production"],
       "outputs": ["{projectRoot}/build"],
       "options": { "command": "react-router build", "cwd": "projects/blog-react" }
@@ -23,20 +24,20 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "dependsOn": ["typegen"],
+      "dependsOn": ["client:build", "typegen"],
       "inputs": ["default", "^default"],
       "options": { "command": "tsc -p tsconfig.json", "cwd": "projects/blog-react" }
     },
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["blog-react-unobase:backend-config"],
+      "dependsOn": ["client:build", "blog-react-unobase:backend-config"],
       "options": { "command": "react-router dev projects/blog-react --port 11000 --strictPort" }
     },
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["blog-react-unobase:up", "blog-react-unobase:backend-config"],
+      "dependsOn": ["client:build", "blog-react-unobase:up", "blog-react-unobase:backend-config"],
       "options": { "command": "react-router dev projects/blog-react --port 11000 --strictPort" }
     }
   }

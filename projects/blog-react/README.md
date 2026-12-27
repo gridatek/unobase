@@ -14,7 +14,10 @@ unobase/    the SQL and the settings
   (`app/call-api.server.ts`).
 - **The server sends the whole page,** with its title and a 404 when there is none. The browser then takes over, and asks only for
   the next page's data.
-- **The pages are open to everyone:** Unobase is on the API's app only (`api/index.ts`), and the pages are beside it.
+- **Reading is open to everyone, writing is for authors.** `api/index.ts` lists the routes for visitors, `POST /api/posts` asks for the
+  role `author`, and so does the table's policy (`unobase/db/migrations/V2__posts_have_an_author.sql`).
+- **The server knows who is logged in:** it calls the API with the visitor's cookies, so "Hello Ada" is in the page it sends
+  (`app/root.tsx`).
 - **Types are shared directly:** the pages import `Post` from `api/posts.ts`. Only types: what both run goes outside `api/`, whose
   addresses are the API's in development.
 
@@ -25,6 +28,9 @@ npx nx dev blog-react     # the services in Docker, the migrations, then the ser
 ```
 
 The blog: http://localhost:11000. Its API: http://localhost:11000/api/posts.
+
+Log in as `ada@blog.localhost`, password `correct-horse-battery`, to write: she is this machine's only, as are the posts
+(`unobase/db/seeds/local`).
 
 ## Deploy it
 
@@ -40,7 +46,15 @@ cp projects/blog-react/api/config.yaml projects/blog-react/build/
 node projects/blog-react/build/server/index.js
 ```
 
-The posts here are this machine's: `unobase/db/seeds/local`.
+**To write on it,** make your account (the blog has no page for it), then give it the role, in its database:
+
+```bash
+curl https://blog.example.com/api/auth/sign-up/email --json '{ "name": "Ada", "email": "ada@example.com", "password": "…" }'
+```
+
+```sql
+SELECT ub.grant_role(id, 'author') FROM ub.users WHERE email = 'ada@example.com';
+```
 
 Its browser tests, with the server running:
 

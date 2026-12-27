@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Browser tests of the blog, running: npx nx dev blog (CI: .github/workflows/ci.yml).
- * They only read: the posts of unobase/db/seeds/local.
+ * They read the posts of unobase/db/seeds/local, and Ada writes one more at each run.
  */
 export default defineConfig({
   testDir: './tests',

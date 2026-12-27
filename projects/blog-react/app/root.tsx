@@ -4,8 +4,20 @@ import type { ReactNode } from 'react';
 import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
 import type { Route } from './+types/root';
+import { callApi } from './call-api.server';
+import { useUser } from './use-user';
+
+export const loader = ({ request }: Route.LoaderArgs) =>
+  callApi<{ user: { name: string; roles: string[] } } | null>(request, '/api/auth/get-session');
+
+async function logOut() {
+  const { authClient } = await import('./clients');
+  await authClient.signOut();
+  location.assign('/'); // a new page, which the server renders for a visitor
+}
 
 export function Layout({ children }: { children: ReactNode }) {
+  const user = useUser();
   return (
     <html lang="en">
       <head>
@@ -18,6 +30,17 @@ export function Layout({ children }: { children: ReactNode }) {
       <body>
         <header>
           <Link to="/">The blog</Link>
+          {user?.roles.includes('author') && <Link to="/write">Write</Link>}
+          {user ? (
+            <>
+              <span>Hello {user.name}</span>
+              <button type="button" onClick={logOut}>
+                Log out
+              </button>
+            </>
+          ) : (
+            <Link to="/login">Log in</Link>
+          )}
         </header>
         <main>{children}</main>
         <ScrollRestoration />

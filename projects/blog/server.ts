@@ -25,7 +25,11 @@ async function start() {
   const app = new Hono();
   app.all('/api/*', (c) => api.fetch(c.req.raw, c.env));
   if (isMain) app.use(serveStatic({ root: join(import.meta.dirname, '../browser') }));
-  app.get('*', async (c) => (await pages.handle(c.req.raw)) ?? c.notFound());
+  app.get('*', async (c) => {
+    const page = await pages.handle(c.req.raw);
+    page?.headers.set('cache-control', 'private, no-cache'); // it says who is logged in
+    return page ?? c.notFound();
+  });
   return { app, ub };
 }
 

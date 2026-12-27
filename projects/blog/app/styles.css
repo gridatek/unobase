@@ -9,3 +9,24 @@ body {
 time {
   color: #666;
 }
+
+header {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+label {
+  display: grid;
+  width: 100%;
+}
+
+[role='alert'] {
+  color: #b00020;
+}
