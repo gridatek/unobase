@@ -49,7 +49,7 @@ export class App implements OnInit, OnDestroy {
 
   protected readonly subject = signal('');
   protected readonly body = signal('');
-  protected readonly replyBody = signal('');
+  protected readonly drafts = signal<Record<string, string>>({});
 
   /** "an agent", "the customer": who else has the ticket open. */
   protected readonly here = computed(() => {
@@ -99,9 +99,13 @@ export class App implements OnInit, OnDestroy {
 
   protected async openTicket(): Promise<void> {
     await this.run(async () => {
-      const ticket = await this.client.rpc('open_ticket', { subject: this.subject(), body: this.body() });
-      this.subject.set('');
-      this.body.set('');
+      const subject = this.subject();
+      const body = this.body();
+      const ticket = await this.client.rpc('open_ticket', { subject, body });
+      if (this.subject() === subject && this.body() === body) {
+        this.subject.set('');
+        this.body.set('');
+      }
       await this.loadTickets();
       await this.show(ticket);
     });
@@ -136,8 +140,8 @@ export class App implements OnInit, OnDestroy {
     await this.run(() => this.loadTickets());
   }
 
-  protected typed(text: string): void {
-    this.replyBody.set(text);
+  protected typed(id: string, text: string): void {
+    this.drafts.update((drafts) => ({ ...drafts, [id]: text }));
     const now = Date.now();
     if (now - this.lastTypingSent > TYPING_MS / 2) {
       this.lastTypingSent = now;
@@ -149,9 +153,13 @@ export class App implements OnInit, OnDestroy {
     const ticket = this.ticket();
     if (!ticket) return;
     await this.run(async () => {
-      await this.client.rpc('reply', { ticket_id: ticket.id, body: this.replyBody() });
-      this.replyBody.set('');
-      await this.loadMessages();
+      const body = this.drafts()[ticket.id] ?? '';
+      await this.client.rpc('reply', { ticket_id: ticket.id, body });
+      if (this.drafts()[ticket.id] === body) {
+        const { [ticket.id]: sent, ...remaining } = this.drafts();
+        this.drafts.set(remaining);
+      }
+      if (this.ticket()?.id === ticket.id) await this.loadMessages();
     });
   }
 
@@ -159,7 +167,8 @@ export class App implements OnInit, OnDestroy {
     const ticket = this.ticket();
     if (!ticket) return;
     await this.run(async () => {
-      this.ticket.set(await this.client.rpc('close_ticket', { ticket_id: ticket.id }));
+      const closed = await this.client.rpc('close_ticket', { ticket_id: ticket.id });
+      if (this.ticket()?.id === ticket.id) this.ticket.set(closed);
       await this.loadTickets();
     });
   }
@@ -188,19 +197,23 @@ export class App implements OnInit, OnDestroy {
 
   private async loadMessages(): Promise<void> {
     const ticket = this.ticket();
-    if (ticket) this.messages.set(await this.client.rpc('ticket_messages', { ticket_id: ticket.id }));
+    if (!ticket) return;
+    const messages = await this.client.rpc('ticket_messages', { ticket_id: ticket.id });
+    if (this.ticket()?.id === ticket.id) this.messages.set(messages);
   }
 
   private async reloadTicket(): Promise<void> {
     const id = this.ticket()?.id;
     await this.loadTickets();
     const found = [...this.myTickets(), ...this.allTickets()].find((t) => t.id === id);
-    if (found) this.ticket.set(found);
+    if (found && this.ticket()?.id === id) this.ticket.set(found);
   }
 
   private closeTicketView(): void {
     this.channel?.leave();
     this.channel = null;
+    if (this.typingTimer) clearTimeout(this.typingTimer);
+    this.lastTypingSent = 0;
     this.others.set([]);
     this.typing.set(false);
     this.ticket.set(null);
@@ -209,6 +222,7 @@ export class App implements OnInit, OnDestroy {
 
   private stopAll(): void {
     this.closeTicketView();
+    this.drafts.set({});
     this.agents?.leave();
     this.agents = null;
   }

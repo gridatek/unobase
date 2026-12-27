@@ -54,7 +54,7 @@
           <form (submit)="$event.preventDefault(); reply()">
             <label>
               Your message
-              <textarea data-testid="reply-body" rows="3" [value]="replyBody()" (input)="typed(value($event))"></textarea>
+              <textarea data-testid="reply-body" rows="3" [value]="drafts()[current.id] ?? ''" (input)="typed(current.id, value($event))"></textarea>
             </label>
             <div class="row">
               <button type="submit" data-testid="send-reply">Send</button>
