@@ -32,7 +32,6 @@ export class App implements OnInit, OnDestroy {
   /** Admins: the new product's form. */
   protected readonly productName = signal('');
   protected readonly productPrice = signal('');
-  protected readonly productPicture = signal<File | null>(null);
 
   async ngOnInit(): Promise<void> {
     // Logged out on the login server: the backend refuses the token at once (back-channel logout,
@@ -65,10 +64,6 @@ export class App implements OnInit, OnDestroy {
     return (event.target as HTMLInputElement).value;
   }
 
-  protected picture(event: Event): void {
-    this.productPicture.set((event.target as HTMLInputElement).files?.[0] ?? null);
-  }
-
   protected isAdmin(): boolean {
     return this.user()?.roles.includes('admin') ?? false;
   }
@@ -83,7 +78,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected async login(): Promise<void> {
-    await this.client.external.login();
+    await this.run(() => this.client.external.login());
   }
 
   protected async logout(): Promise<void> {
@@ -98,18 +93,20 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  protected async addProduct(): Promise<void> {
+  protected async addProduct(input: HTMLInputElement): Promise<void> {
     await this.run(async () => {
-      const file = this.productPicture();
+      const name = this.productName();
+      const price = this.productPrice();
+      const file = input.files?.[0];
       const picture = file ? await this.client.storage.upload(file, { public: true }) : null;
       await this.client.rpc('create_product', {
-        product_name: this.productName(),
-        price_cents: Math.round(Number(this.productPrice()) * 100),
+        product_name: name,
+        price_cents: Math.round(Number(price) * 100),
         image_file_id: picture?.id,
       });
-      this.productName.set('');
-      this.productPrice.set('');
-      this.productPicture.set(null);
+      if (this.productName() === name) this.productName.set('');
+      if (this.productPrice() === price) this.productPrice.set('');
+      if (input.files?.[0] === file) input.value = '';
       this.products.set(await this.client.rpc('list_products'));
     });
   }

@@ -16,6 +16,19 @@ async function adminRoutes(page: Page) {
   };
 }
 
+test('saving a wish keeps the next draft typed while waiting', async ({ page }) => {
+  await partnerLogin(page, uniqueEmail(), { signup: true, allow: true });
+  const wish = page.getByTestId('new-wish');
+  await wish.fill('A bicycle');
+  await page.route('**/api/rpc/add_wish', async (route) => {
+    await wish.fill('A helmet');
+    await route.continue();
+  });
+  await page.getByTestId('add-wish').click();
+  await expect(page.getByTestId('wish')).toHaveText(['A bicycle']);
+  await expect(wish).toHaveValue('A helmet');
+});
+
 test("an app of another company asks first: refused, allowed, then remembered; it gets the address, and gives its own role", async ({
   page,
 }) => {

@@ -27,4 +27,13 @@ async function start(): Promise<void> {
   });
 }
 
-start().catch((err) => console.error(err));
+start().catch((err) => {
+  console.error(err);
+  const message = document.createElement('p');
+  message.role = 'alert';
+  message.textContent = 'The demo could not start. Check your connection and try again.';
+  const reload = document.createElement('button');
+  reload.textContent = 'Reload';
+  reload.onclick = () => location.reload();
+  document.querySelector('app-root')!.replaceChildren(message, reload);
+});

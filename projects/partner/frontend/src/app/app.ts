@@ -60,7 +60,7 @@ export class App implements OnInit {
   }
 
   protected async login(): Promise<void> {
-    await this.client.external.login();
+    await this.run(() => this.client.external.login());
   }
 
   protected async logout(): Promise<void> {
@@ -69,8 +69,9 @@ export class App implements OnInit {
 
   protected async addWish(): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('add_wish', { wish: this.wish() });
-      this.wish.set('');
+      const wish = this.wish();
+      await this.client.rpc('add_wish', { wish });
+      if (this.wish() === wish) this.wish.set('');
       this.wishes.set(await this.client.rpc('my_wishes'));
     });
   }

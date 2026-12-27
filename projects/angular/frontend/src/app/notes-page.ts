@@ -70,9 +70,10 @@ export class NotesPage {
 
   private async add(): Promise<void> {
     try {
-      await unobase.rpc('add_note', this.model());
+      const draft = this.model();
+      await unobase.rpc('add_note', draft);
       this.problem.set('');
-      this.model.set({ note: '' });
+      if (this.model() === draft) this.model.set({ note: '' });
       this.notes.reload();
     } catch (e) {
       this.problem.set((e as Error).message);

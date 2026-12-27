@@ -3,6 +3,19 @@ import { expect, test } from '@playwright/test';
 /** unobase/db/seeds/local: she has the role `author`. */
 const ADA = { email: 'ada@blog.localhost', password: 'correct-horse-battery' };
 
+test('an interrupted logout keeps the page open and lets the author try again', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(ADA.email);
+  await page.getByLabel('Password').fill(ADA.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  const logout = page.getByRole('button', { name: 'Log out' });
+  await page.route('**/api/auth/sign-out', (route) => route.abort(), { times: 1 });
+  await logout.click();
+  await expect(page.getByRole('alert')).toContainText('Could not log out');
+  await logout.click();
+  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+});
+
 test('a visitor reads, and has a link to log in; writing is for authors', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('banner').getByRole('link')).toHaveText(['The blog', 'Log in']);

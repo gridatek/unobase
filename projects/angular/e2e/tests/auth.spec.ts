@@ -5,6 +5,17 @@ import { addNote, button, field, logIn, logOut, notes, PASSWORD, signUp } from '
 
 const NEW_PASSWORD = 'another-horse-battery';
 
+test('saving a note keeps the next draft typed while waiting', async ({ page }) => {
+  await signUp(page);
+  const input = field(page, 'New note');
+  await page.route('**/api/rpc/add_note', async (route) => {
+    await input.fill('Next draft');
+    await route.continue();
+  });
+  await addNote(page, 'First note');
+  await expect(input).toHaveValue('Next draft');
+});
+
 test('sign up, notes of my own through SQL, log out, log in', async ({ page }) => {
   const email = await signUp(page);
   await addNote(page, 'Follow Better Auth');

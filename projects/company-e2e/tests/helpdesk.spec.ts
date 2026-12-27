@@ -4,6 +4,35 @@ import { ACCOUNTS, ADMIN, helpdeskLogin, shopLogin, uniqueEmail } from './apps';
 
 const subject = () => `Help ${Math.random().toString(36).slice(2, 8)}`;
 
+test('a reply draft stays with its ticket, even while the previous reply is being sent', async ({ page }) => {
+  await helpdeskLogin(page, uniqueEmail(), true);
+  const first = subject();
+  const second = subject();
+  const open = async (title: string) => {
+    await page.getByTestId('new-subject').fill(title);
+    await page.getByTestId('new-body').fill(`Question about ${title}`);
+    await page.getByTestId('open-ticket').click();
+    await expect(page.getByTestId('ticket-subject')).toHaveText(title);
+  };
+  await open(first);
+  const reply = page.getByTestId('reply-body');
+  await reply.fill('First reply');
+  await page.route('**/api/rpc/reply', async (route) => {
+    await reply.fill('Next draft');
+    await route.continue();
+  });
+  await page.getByTestId('send-reply').click();
+  await expect(page.getByTestId('messages')).toContainText('First reply');
+  await expect(reply).toHaveValue('Next draft');
+  await page.getByTestId('back').click();
+  await open(second);
+  await expect(reply).toHaveValue('');
+  await reply.fill('About the second ticket');
+  await page.getByTestId('back').click();
+  await page.getByTestId(`my-ticket-${first}`).getByRole('button').click();
+  await expect(reply).toHaveValue('Next draft');
+});
+
 test('a customer opens a ticket; the agent sees it at once, and they talk live: who is here, typing, messages', async ({
   browser,
 }) => {

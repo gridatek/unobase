@@ -35,6 +35,27 @@ test('the tabs of the shop share one login: a new one is logged in, out of one i
   await expect(first.getByTestId('error')).toHaveText('You were logged out.');
 });
 
+test('a picture uploads with the submitted product, even while typing the next one', async ({ page }) => {
+  await shopLogin(page, ADMIN);
+  const name = `Print ${Date.now()}`;
+  const product = page.getByTestId('product-name');
+  const price = page.getByTestId('product-price');
+  const picture = page.getByTestId('product-picture');
+  await product.fill(name);
+  await price.fill('12.50');
+  await picture.setInputFiles({ name: 'print.png', mimeType: 'image/png', buffer: PNG });
+  await page.route('**/api/storage/files', async (route) => {
+    await product.fill('Next print');
+    await price.fill('25');
+    await route.continue();
+  });
+  await page.getByTestId('add-product').click();
+  await expect(page.getByTestId(`product-${name}`)).toContainText('12.50 €');
+  await expect(product).toHaveValue('Next print');
+  await expect(price).toHaveValue('25');
+  await expect(picture).toHaveValue('');
+});
+
 test("the shop's admin adds a product with a picture, read straight from the storage", async ({ page }) => {
   await shopLogin(page, ADMIN);
   await expect(page.getByTestId('admin')).toBeVisible();

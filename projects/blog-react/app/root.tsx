@@ -1,6 +1,6 @@
 import './styles.css';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
 import type { Route } from './+types/root';
@@ -11,15 +11,21 @@ import { useUser } from './use-user';
 export const loader = ({ request }: Route.LoaderArgs) =>
   callApi<{ user: { id: string; name: string; roles: string[] } } | null>(request, '/api/auth/get-session');
 
-async function logOut() {
-  const { authClient } = await import('./clients');
-  await authClient.signOut();
-  location.assign('/'); // a new page, which the server renders for a visitor
-}
-
 export function Layout({ children }: { children: ReactNode }) {
   const user = useUser();
   const ready = useReady();
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  async function logOut() {
+    setLogoutFailed(false);
+    try {
+      const { authClient, answered } = await import('./clients');
+      await answered(authClient.signOut());
+      location.assign('/'); // a new page, which the server renders for a visitor
+    } catch {
+      setLogoutFailed(true);
+    }
+  }
+
   return (
     <html lang="en">
       <head>
@@ -39,6 +45,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <button type="button" disabled={!ready} onClick={logOut}>
                 Log out
               </button>
+              {logoutFailed && <span role="alert">Could not log out. Try again.</span>}
             </>
           ) : (
             <Link to="/login">Log in</Link>

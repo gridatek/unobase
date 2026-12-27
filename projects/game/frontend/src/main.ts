@@ -39,15 +39,24 @@ channel.on('coin', (next: Coin) => {
 channel.onMembers(render);
 channel.onError(({ code }) => console.warn(code));
 
+const loadError = 'Could not load the game. Reload the page to try again.';
+
 // At first, after a login or a logout, and after a lost connection: the game as it is now.
 channel.onJoined(async () => {
   const since = (late = { players: new Map(), coin: null });
-  const [session, loaded, [found]] = await Promise.all([
+  const result = await Promise.all([
     authClient.getSession(),
     unobase.rpc('players', { game }),
     unobase.rpc('game', { game }),
-  ]);
+  ]).catch(() => null);
   if (late !== since) return; // joined again meanwhile
+  const problem = find('#problem');
+  if (!result || result[0].error) {
+    problem.textContent = loadError;
+    return;
+  }
+  if (problem.textContent === loadError) problem.textContent = '';
+  const [session, loaded, [found]] = result;
   user = session.data?.user ?? null;
   players = new Map([...loaded.map((player) => [player.id, player] as const), ...late.players]);
   coin = late.coin ?? (found ? { x: found.coin_x, y: found.coin_y } : null);
