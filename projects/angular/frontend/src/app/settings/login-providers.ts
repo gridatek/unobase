@@ -2,7 +2,7 @@ import { Component, inject, input, linkedSignal, resource } from '@angular/core'
 import { ScButton, ScToaster } from '@semantic-components/ui';
 
 import { loginProviders, providerProblem } from '../account/providers';
-import { authClient, refusal } from '../clients';
+import { answered, authClient, refusal } from '../clients';
 import { Problem } from '../layout/problem';
 import { Section } from './section';
 
@@ -11,31 +11,33 @@ import { Section } from './section';
   selector: 'app-login-providers',
   imports: [Problem, ScButton, Section],
   template: `
-    @if (providers.value()?.length) {
+    @if (providers.error() || providers.value()?.length) {
       <app-section name="Login providers" description="Log in with an account you have elsewhere.">
-        <ul class="flex flex-col gap-3">
-          @for (provider of providers.value(); track provider.id) {
-            <li class="flex items-center gap-2 text-sm">
-              <span class="flex-1">{{ provider.name }}</span>
-              @if (provider.accountId; as accountId) {
-                <button
-                  scButton
-                  variant="outline"
-                  size="sm"
-                  [attr.aria-label]="'Unlink ' + provider.name"
-                  (click)="unlink(accountId)"
-                >
-                  Unlink
-                </button>
-              } @else {
-                <button scButton size="sm" [attr.aria-label]="'Link ' + provider.name" (click)="link(provider.id)">
-                  Link
-                </button>
-              }
-            </li>
-          }
-        </ul>
-        <app-problem [text]="problem()" />
+        @if (providers.hasValue()) {
+          <ul class="flex flex-col gap-3">
+            @for (provider of providers.value(); track provider.id) {
+              <li class="flex items-center gap-2 text-sm">
+                <span class="flex-1">{{ provider.name }}</span>
+                @if (provider.accountId; as accountId) {
+                  <button
+                    scButton
+                    variant="outline"
+                    size="sm"
+                    [attr.aria-label]="'Unlink ' + provider.name"
+                    (click)="unlink(accountId)"
+                  >
+                    Unlink
+                  </button>
+                } @else {
+                  <button scButton size="sm" [attr.aria-label]="'Link ' + provider.name" (click)="link(provider.id)">
+                    Link
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        }
+        <app-problem [text]="problem() || providers.error()?.message" />
       </app-section>
     }
   `,
@@ -47,10 +49,11 @@ export class LoginProviders {
   protected readonly problem = linkedSignal(() => providerProblem(this.refused()));
   protected readonly providers = resource({
     loader: async () => {
-      const [providers, accounts] = await Promise.all([loginProviders(), authClient.listAccounts()]);
+      const [providers, answer] = await Promise.all([loginProviders(), authClient.listAccounts()]);
+      const accounts = answered(answer);
       return providers.map((provider) => ({
         ...provider,
-        accountId: accounts.data?.find(({ providerId }) => providerId === provider.id)?.id,
+        accountId: accounts.find(({ providerId }) => providerId === provider.id)?.id,
       }));
     },
   });
@@ -70,7 +73,8 @@ export class LoginProviders {
         ? 'Log out and in again first: your login is more than a day old.'
         : refusal(answer),
     );
-    if (!this.problem()) this.toaster.show({ variant: 'success', title: 'The provider is unlinked' });
+    if (this.problem()) return;
+    this.toaster.show({ variant: 'success', title: 'The provider is unlinked' });
     this.providers.reload();
   }
 }

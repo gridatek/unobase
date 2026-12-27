@@ -34,12 +34,14 @@ export const providerProblem = (code: string | undefined): string =>
   selector: 'app-provider-buttons',
   imports: [Problem, ScButton],
   template: `
-    @for (provider of providers.value(); track provider.id) {
-      <button scButton type="button" variant="outline" (click)="continueWith(provider.id)">
-        Continue with {{ provider.name }}
-      </button>
+    @if (providers.hasValue()) {
+      @for (provider of providers.value(); track provider.id) {
+        <button scButton type="button" variant="outline" (click)="continueWith(provider.id)">
+          Continue with {{ provider.name }}
+        </button>
+      }
     }
-    <app-problem [text]="problem()" />
+    <app-problem [text]="problem() || providers.error()?.message" />
   `,
   host: { class: 'contents' },
 })

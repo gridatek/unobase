@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { button, signUp } from './pages';
+import { ADMIN, button, logIn, signUp } from './pages';
 
 /**
  * Login with a provider (docs/auth/social-login.md): no real one here. The browser is told that GitHub and an OpenID Connect
@@ -40,6 +40,23 @@ test('back from a provider that refused: why', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Login cancelled.');
   await page.goto('/login?error=something_new');
   await expect(page.getByRole('alert')).toHaveText("This login didn't work (something_new).");
+});
+
+test('providers that cannot be read: said, and the password still logs in', async ({ page }) => {
+  await page.route('**/api/auth/config', (route) => route.abort());
+  await page.goto('/login');
+  await expect(page.getByRole('alert')).toHaveText('No connection to the server. Try again.');
+  await logIn(page, ADMIN);
+  await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
+});
+
+test('in the settings, linked accounts that cannot be read: said, none to link again', async ({ page }) => {
+  await signUp(page);
+  await page.route('**/api/auth/list-accounts', (route) => route.abort());
+  await page.goto('/settings');
+  const section = page.getByRole('region', { name: 'Login providers' });
+  await expect(section.getByRole('alert')).toHaveText('No connection to the server. Try again.');
+  await expect(section.getByRole('button')).toHaveCount(0);
 });
 
 test('in the settings: linked, unlinked, refused', async ({ page }) => {
