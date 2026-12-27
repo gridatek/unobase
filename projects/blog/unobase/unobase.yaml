@@ -19,7 +19,7 @@ backend:
   port: ${PORT:3000}                # the platform's PORT, if it gives one
   max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
   function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
-  config-dir: ../api                 # where unobase backend-config writes the config.yaml the backend reads
+  config-dir: ../../../dist/projects/blog   # the build's folder: unobase backend-config writes its config.yaml there
   # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
 db:
   host: db.example.com

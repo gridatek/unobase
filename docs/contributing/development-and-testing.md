@@ -89,7 +89,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 | **E2E (React)** | `projects/react`, its services, backend (in dev mode, with the API's documentation) and built frontend on the runner: Better Auth UI's own pages (sign up, log in, usernames, a forgotten password, two-factor, settings, organizations, the users' admin) on Unobase's endpoints |
 | **E2E (Angular)** | `projects/angular`, the same way: its own pages (sign up, log in, a forgotten password, two-factor, passkeys, settings, notes, files) and its admin pages (users, jobs, emails, files) |
 | **E2E (game)** | `projects/game`, the same way: guests who play, visitors who watch, a guest who signs up and stays the same player, and apps that send what they want |
-| **E2E (blogs)** | `projects/blog` (Angular) and `projects/blog-react`, each its services and its one server on the runner: the pages as the server sends them, without JavaScript, then the browser taking over, and the API |
+| **E2E (blogs)** | `projects/blog` (Angular) and `projects/blog-react`, each its services on the runner, and its one server from a copy of the build outside the repository, as deployed: the pages as the server sends them, without JavaScript, then the browser taking over, and the API |
 | **New project** | `unobase init` in a new folder, its services in Docker and a builder's backend on the runner |
 | **Standalone project** | The packages as published, from a local registry (Verdaccio): a builder's repository outside this one, `unobase init` and a backend, started, then used |
 

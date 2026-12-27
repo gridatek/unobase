@@ -18,7 +18,7 @@ import { startApi } from './api';
 const isMain = isMainModule(import.meta.url);
 
 async function start() {
-  const { api, ub } = await startApi();
+  const { api, ub } = await startApi(isMain ? undefined : 'projects/blog/api/config.yaml');
   // Angular renders for its own address only: unobase.yaml's `frontend.url`.
   const pages = new AngularAppEngine({ allowedHosts: [new URL(ub.config.appUrl).host] });
 

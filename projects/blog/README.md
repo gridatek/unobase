@@ -23,11 +23,17 @@ npx nx dev blog     # the services in Docker, the migrations, then the server, w
 
 The blog: http://localhost:10900. Its API: http://localhost:10900/api/posts.
 
-As in production, once its services run (`npx unobase up`) and its settings are written (`npx unobase backend-config`, both in
-`unobase/`):
+## Deploy it
+
+The build is **one folder**, `dist/projects/blog`: the pages, the API and the packages they use. With its `config.yaml`, it needs only
+Node.js and the database: [how to deploy it](../../docs/deploy/README.md#one-folder-the-pages-and-the-api-together).
+
+To try it on this machine, once its services run (`npx unobase up`) and its settings are written (`npx unobase backend-config`,
+both in `unobase/`):
 
 ```bash
 npx nx build blog
+cp projects/blog/api/config.yaml dist/projects/blog/
 node dist/projects/blog/server/server.mjs
 ```
 

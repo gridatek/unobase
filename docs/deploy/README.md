@@ -54,6 +54,34 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
 - **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
+## One folder: the pages and the API together
+
+When one Node.js server renders the pages (SSR) and answers `/api`, as in `projects/blog` (Angular) and `projects/blog-react` (React), there is one thing to deploy, on one address:
+
+```text
+build/
+  server/        what runs: the API, and the pages it renders
+  client/        what the browser downloads (Angular: browser/)
+  config.yaml    the settings, no secret
+```
+
+```bash
+npx nx build blog-react
+cd projects/blog-react/unobase
+npx unobase backend-config --env production   # config.yaml, in the build: after it, a build can empty its folder
+UB_ENV=production npx unobase migrate         # the database, before the new version starts
+```
+
+Copy the folder to the server, then start it with `UB_ENV=production` and the secrets as variables (`unobase config --env production` lists them, and those of `migrate`):
+
+```bash
+node server/index.js    # Angular: server/server.mjs
+```
+
+- **The server needs only Node.js:** no `npm install`, no source, no `unobase/` folder. The packages are in the build: Angular puts them there unless `externalDependencies` lists them, Vite with `noExternal: true` for the server (`projects/blog-react/vite.config.ts`). A package with a compiled part (`sharp`…) can't be: install that one on the server.
+- **Where `config.yaml` goes** is `backend.config-dir`, the build's folder here. The server finds it one folder above its main script, whichever folder it starts in.
+- **Uploaded files stay out of this folder,** which each deployment replaces: a bucket, or with `storage.type: local` an absolute `storage.local.path` (`/var/lib/blog/files`).
+
 ## Where the API is: two ways
 
 ### A. Same origin, through the host (recommended)
