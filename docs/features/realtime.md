@@ -52,15 +52,20 @@ A channel is a name. There is nothing to create: it is there as soon as an app j
 // channels.ts
 import type { RealtimeChannel } from '@unobase/realtime';
 
+/** A project's channel, and its id. */
+const PROJECT = /^project:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+
 export const channels: RealtimeChannel[] = [
   // Every agent.
   { name: 'agents', authorize: (_channel, ub) => ub.hasRole('agent') },
-  // A project's, for its owner: project:42.
+  // A project's, for its owner.
   {
     name: 'project:*',
     authorize: async (channel, ub) => {
+      const id = PROJECT.exec(channel)?.[1];
+      if (!id) return false;
       const found = await ub.db.transaction((sql) => sql`
-        SELECT 1 FROM public.projects WHERE 'project:' || id = ${channel} AND owner_id = ub.user_id()`);
+        SELECT 1 FROM public.projects WHERE id = ${id} AND owner_id = ub.user_id()`);
       return found.length > 0;
     },
   },
@@ -84,6 +89,7 @@ realtime(channels),
 - **`ub` answers for the user who asks,** as in your routes: `ub.getCurrentUser()`, `ub.hasRole('admin')`, `ub.db.transaction(…)` ([`ub` in Node](../get-started/backend.md#ub-in-node)).
 - **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`. The other channels keep working.
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
+- **Compare the id itself,** `id = ${id}`, so that the query uses the table's index, which `'project:' || id = ${channel}` can't. Check first that a uuid is one, as above: PostgreSQL fails on any other text, which is an error, not a refusal.
 - **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
 - **Names:** letters, digits, `_` and `-`, in parts separated by `:`. `project:*` is `project:42`, not `project:42:chat`, and `user` can't be listed.
 - **The first that has the name counts,** as with routes: `room:staff` goes before `room:*`. The backend refuses to start with one that would never be used, or that nobody could join.
@@ -101,7 +107,7 @@ realtime([
     // Who plays: they send to the game's channel, and the others see them.
     authorize: async (channel, ub) => {
       const players = await ub.db.transaction((sql) => sql`
-        SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+        SELECT 1 FROM public.players WHERE game_id = ${channel.slice('game:'.length)} AND user_id = ub.user_id()`);
       return players.length > 0;
     },
   },
@@ -192,7 +198,7 @@ export const room: RealtimeChannel = {
   // Who enters the room.
   authorize: async (channel, ub) => {
     const players = await ub.db.transaction((sql) => sql`
-      SELECT 1 FROM public.players WHERE 'room:' || room_id = ${channel} AND user_id = ub.user_id()`);
+      SELECT 1 FROM public.players WHERE room_id = ${channel.slice('room:'.length)} AND user_id = ub.user_id()`);
     return players.length > 0;
   },
   // What a player sends: checked, then sent to the room.

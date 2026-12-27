@@ -21,7 +21,7 @@ export const game: RealtimeChannel = {
 
   authorize: async (channel, ub) => {
     const players = await ub.db.transaction((sql) => sql`
-      SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+      SELECT 1 FROM public.players WHERE game_id = ${channel.slice('game:'.length)} AND user_id = ub.user_id()`);
     return players.length > 0;
   },
 
