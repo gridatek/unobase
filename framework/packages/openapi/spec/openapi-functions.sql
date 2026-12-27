@@ -15,8 +15,8 @@
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
 --   an argument whose default is NULL -> its type or null;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
--- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
--- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
+-- RETURNS TABLE (…), of one column too: an object of its columns, inline (each may be null: a function's columns can't be
+-- declared NOT NULL).
 --
 -- Hints in comments (docs/database/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
 --   @notNull [a, b]   on a composite type (or view): every field, or those, is never null. On a function: its
@@ -227,7 +227,7 @@ WITH RECURSIVE
     CROSS JOIN LATERAL unnest(fn.arg_names, fn.arg_types) WITH ORDINALITY AS a(name, type_oid, pos)
     JOIN schema_of s ON s.type_oid = a.type_oid
   ),
-  -- RETURNS TABLE (…) of several columns (a record): the row, inline.
+  -- RETURNS TABLE (…): the row, inline.
   out_rows AS (
     SELECT fn.oid,
            jsonb_build_object(
@@ -247,7 +247,6 @@ WITH RECURSIVE
       SELECT coalesce(CASE WHEN o.type_oid IN (CAST('json' AS regtype), CAST('jsonb' AS regtype))
                            THEN h.column_schemas -> o.name END, s.schema) AS schema
     ) c
-    WHERE fn.ret = CAST('record' AS regtype)
     GROUP BY fn.oid
   ),
   operations AS (

@@ -1,4 +1,4 @@
-import type { Db } from '@unobase/core';
+import type { Db, Sql } from '@unobase/core';
 import { bodySizeOf, methodsOf, publicOf, type RpcArg, type RpcFunction, type ValueType } from './function.ts';
 
 const QUERY = `
@@ -83,12 +83,44 @@ interface CatalogRow {
   comment: string | null;
 }
 
+/** The `fn` schema: what is exposed of it, and what isn't, or not as it was meant. */
+export interface Exposed {
+  functions: Map<string, RpcFunction>;
+  /** The others, each with why: "overloaded name"… */
+  refused: Map<string, string>;
+  /** The hints that aren't followed, each with its function. */
+  hints: string[];
+}
+
 /**
- * The functions exposed at `POST /api/rpc/<name>`: every function in the `fn` schema, except
- * functions that belong to an extension.
+ * The functions exposed at `POST /api/rpc/<name>`: every function in the `fn` schema, except functions that belong to an
+ * extension. The only definition of them: the API's, its document's (openapi) and the types' (`unobase types`).
  *
- * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, those of a pseudo-type
- * (`anyelement`), and functions returning a pseudo-type other than `void` (e.g. `trigger`). `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
+ * Refused: overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, those of a pseudo-type (`anyelement`), functions
+ * returning a pseudo-type other than `void` (e.g. `trigger`), and those that can't answer any of their `@method` methods.
+ * `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
+ */
+export async function exposedFunctions(sql: Sql): Promise<Exposed> {
+  // Of one moment: a migration may be running.
+  const { rows, types } = await sql.begin('ISOLATION LEVEL REPEATABLE READ READ ONLY', async (tx) => ({
+    rows: await tx.unsafe<CatalogRow[]>(QUERY),
+    types: typesOf(await tx.unsafe<TypeRow[]>(TYPES)),
+  }));
+  const counts = new Map<string, number>();
+  for (const { name } of rows) counts.set(name, (counts.get(name) ?? 0) + 1);
+
+  const exposed: Exposed = { functions: new Map(), refused: new Map(), hints: [] };
+  for (const row of rows) {
+    const { fn, problem, hints = [] } = counts.get(row.name)! > 1 ? { problem: 'overloaded name' } : toFunction(row, types);
+    exposed.hints.push(...hints.map((hint) => `fn.${row.name}: ${hint}`));
+    if (fn) exposed.functions.set(row.name, fn);
+    else exposed.refused.set(row.name, problem!);
+  }
+  return exposed;
+}
+
+/**
+ * The exposed functions ({@link exposedFunctions}), with what they are in the log.
  *
  * The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest entry of
  * Flyway's history tables; when another migration ran since the last load, it reloads the list. So after
@@ -98,7 +130,7 @@ interface CatalogRow {
 export class FunctionRegistry {
   static readonly DEFAULT_CHECK_INTERVAL_MS = 1000;
 
-  readonly #db: Db;
+  readonly #db: Pick<Db, 'sql'>;
   readonly #checkIntervalMs: number | null;
   #functions: Map<string, RpcFunction> | undefined;
   #version = '';
@@ -106,7 +138,7 @@ export class FunctionRegistry {
   #checking: Promise<Map<string, RpcFunction>> | undefined;
 
   /** @param options.checkIntervalMs how often to look for a new migration: 0 on every call, null never */
-  constructor(db: Db, options: { checkIntervalMs?: number | null } = {}) {
+  constructor(db: Pick<Db, 'sql'>, options: { checkIntervalMs?: number | null } = {}) {
     this.#db = db;
     this.#checkIntervalMs =
       options.checkIntervalMs === undefined ? FunctionRegistry.DEFAULT_CHECK_INTERVAL_MS : options.checkIntervalMs;
@@ -145,35 +177,14 @@ export class FunctionRegistry {
   }
 
   async #load(): Promise<Map<string, RpcFunction>> {
-    // Its own transaction: `ub.db.fn` may ask inside one of the caller's, where `asSystem` is refused.
-    const { rows, types } = await this.#db.sql.begin(async (sql) => ({
-      rows: await sql.unsafe<CatalogRow[]>(QUERY),
-      types: typesOf(await sql.unsafe<TypeRow[]>(TYPES)),
-    }));
-    const counts = new Map<string, number>();
-    for (const row of rows) {
-      counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
-    }
-
-    const result = new Map<string, RpcFunction>();
-    const skipped = new Set<string>();
-    for (const row of rows) {
-      const candidate = toFunction(row, types);
-      const problem = counts.get(row.name)! > 1 ? 'overloaded name' : candidate.problem;
-      if (problem) {
-        if (!skipped.has(row.name)) {
-          skipped.add(row.name);
-          console.warn(`Unobase: fn.${row.name} is not exposed (${problem})`);
-        }
-        continue;
-      }
-      result.set(row.name, candidate.fn!);
-    }
+    const { functions, refused, hints } = await exposedFunctions(this.#db.sql);
+    for (const hint of hints) console.warn(`Unobase: ${hint}`);
+    for (const [name, problem] of refused) console.warn(`Unobase: fn.${name} is not exposed (${problem})`);
     const names = (functions: RpcFunction[]) => `[${functions.map((fn) => fn.name).sort().join(', ')}]`;
-    const all = [...result.values()];
+    const all = [...functions.values()];
     const open = names(all.filter((fn) => fn.public));
-    console.log(`Unobase: exposing ${result.size} function(s) at /api/rpc: ${names(all)}; without a login: ${open}`);
-    return result;
+    console.log(`Unobase: exposing ${functions.size} function(s) at /api/rpc: ${names(all)}; without a login: ${open}`);
+    return functions;
   }
 }
 
@@ -190,7 +201,8 @@ function typesOf(rows: readonly TypeRow[]): Types {
   return types;
 }
 
-function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?: string } {
+/** The function, or the problem why it isn't exposed; and the hints of its comment that aren't followed. */
+function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?: string; hints?: string[] } {
   const modes = row.arg_modes;
   if (modes && modes.some((mode) => mode !== 'i' && mode !== 't')) {
     return { problem: 'OUT, INOUT or VARIADIC arguments are not supported' };
@@ -221,23 +233,24 @@ function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?
     });
   }
   // The methods it answers (@method in its comment): what it can't answer is said, and left out.
-  const { methods, problems } = methodsOf({ comment: row.comment, volatility: row.volatility, args });
+  const { methods, problems: hints } = methodsOf({ comment: row.comment, volatility: row.volatility, args });
   // Whether visitors may call it (@public).
   const open = publicOf(row.comment);
-  if (open.problem) problems.push(open.problem);
+  if (open.problem) hints.push(open.problem);
   // Its own limit for its body (@max-body-size-kb).
   const size = bodySizeOf(row.comment);
-  if (size.problem) problems.push(size.problem);
+  if (size.problem) hints.push(size.problem);
   const noBody = methods.length > 0 && methods.every((method) => method === 'GET');
   if (size.maxBodySizeKb !== undefined && noBody) {
-    problems.push('@max-body-size-kb limits nothing: the function only answers GET, which has no body');
+    hints.push('@max-body-size-kb limits nothing: the function only answers GET, which has no body');
   }
-  for (const problem of problems) console.warn(`Unobase: fn.${row.name}: ${problem}`);
-  if (methods.length === 0) return { problem: 'none of its @method methods can be answered' };
+  if (methods.length === 0) return { problem: 'none of its @method methods can be answered', hints };
   return {
+    hints,
     fn: {
       name: row.name,
       returnsSet: row.returns_set,
+      returnsTable: table,
       returnType: row.return_type,
       args,
       methods,

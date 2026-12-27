@@ -1,7 +1,7 @@
 import { ApiError, type TransactionSql } from '@unobase/core';
 import { databaseFunctions, type PoolDb } from '@unobase/core/internal';
 
-import { argumentProblem, isVoid, querySql, readingSql, type RpcArg, type RpcFunction } from './function.ts';
+import { argumentProblem, bodyFor, isVoid, querySql, readingSql, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
 
 /** The arguments of a call: as they were sent, for PostgreSQL, and read, to check their names and JSON types. */
@@ -32,23 +32,30 @@ export async function callFunction(transaction: Transaction, fn: RpcFunction, { 
   const problem = argumentProblem(fn, given);
   if (problem) throw ApiError.badRequest(problem.code, problem.message);
   const names = new Set(Object.keys(given));
+  let body: string;
+  try {
+    body = bodyFor(fn, json);
+  } catch (e) {
+    // JavaScript's own limit, before PostgreSQL's.
+    throw e instanceof RangeError ? nestedTooDeeply() : e;
+  }
   try {
     // The arguments ($1) are in the SQL only when some are passed: PostgreSQL refuses a parameter it doesn't use.
-    const rows = await transaction((sql) => sql.unsafe(querySql(fn, names), names.size > 0 ? [json] : []).values());
+    const rows = await transaction((sql) => sql.unsafe(querySql(fn, names), names.size > 0 ? [body] : []).values());
     return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
   } catch (error) {
     const e = error as DatabaseError;
     // Without a `where`, no function was running: the arguments, or the function's SQL as part of the call's.
-    if (!e.where && e.code === '54001') {
-      throw ApiError.badRequest('invalid_body', 'The request body is nested too deeply');
-    }
+    if (!e.where && e.code === '54001') throw nestedTooDeeply();
     if (!e.where && /^2[23]/.test(e.code ?? '')) {
-      const arg = await unreadable(transaction, fn.args.filter((arg) => names.has(arg.name)), json, e);
+      const arg = await unreadable(transaction, fn.args.filter((arg) => names.has(arg.name)), body, e);
       if (arg) e.message = `${arg.name}: ${e.message}`;
     }
     throw e;
   }
 }
+
+const nestedTooDeeply = () => ApiError.badRequest('invalid_body', 'The request body is nested too deeply');
 
 /** The argument whose value gives this error: PostgreSQL says what it can't read, not where it was. */
 async function unreadable(transaction: Transaction, args: readonly RpcArg[], json: string, error: Error): Promise<RpcArg | undefined> {

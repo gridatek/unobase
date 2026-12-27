@@ -28,7 +28,7 @@ let prod: RunningServer;
 
 before(async () => {
   db = await startDatabase();
-  // RETURNS TABLE: several columns (rows), and one column (values, as SETOF integer). OUT arguments: not exposed.
+  // RETURNS TABLE: rows, of several columns or of one. OUT arguments: not exposed.
   await db.owner`CREATE FUNCTION fn.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
     LANGUAGE sql AS $$ SELECT g, 'n' || g FROM generate_series(1, n) AS g $$`;
   await db.owner`CREATE FUNCTION fn.numbers() RETURNS TABLE (num integer)
@@ -338,7 +338,7 @@ test('hints in comments: @notNull and @schema, removed from the descriptions', a
   assert.deepEqual(result('broken'), { description: 'Not JSON: the @schema in this comment' });
 });
 
-test('RETURNS TABLE: an array of rows of its columns (each may be null), or of values for one column', async () => {
+test('RETURNS TABLE: an array of rows of its columns (each may be null), of one column too', async () => {
   const doc = await document();
   const result = (name: string) => doc.paths[`/api/rpc/${name}`].post.responses['200'].content['application/json'].schema;
   const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
@@ -356,7 +356,15 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
     Object.keys(doc.paths['/api/rpc/numbered'].post.requestBody.content['application/json'].schema.properties),
     ['n'],
   );
-  assert.deepEqual(result('numbers'), { type: 'array', items: { type: 'integer' } });
+  assert.deepEqual(result('numbers'), {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { num: nullable({ type: 'integer' }) },
+      required: ['num'],
+      additionalProperties: false,
+    },
+  });
 
   const call = async (name: string, args: object) =>
     (
@@ -371,7 +379,7 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
     { num: 2, label: 'n2' },
     { num: 3, label: 'n3' },
   ]);
-  assert.deepEqual(await call('numbers', {}), [1, 2]);
+  assert.deepEqual(await call('numbers', {}), [{ num: 1 }, { num: 2 }]);
   assert.equal((await fetch(url(dev, '/api/rpc/with_out'), { method: 'POST' })).status, 404);
 });
 

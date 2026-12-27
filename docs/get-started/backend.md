@@ -214,7 +214,7 @@ PostgreSQL reads the arguments' values, and writes the result. An argument takes
 - **`null` is `NULL`,** whatever the type. An argument left out has its SQL default.
 - **Another JSON type** answers `400 invalid_input`, naming the value: `{"name": ["Ada"]}` → `name must be string`, or `lines.0.quantity must be number`. So does a value PostgreSQL can't read, with its message: `height: invalid input syntax for type integer: "tall"`.
 - **An unknown or a missing argument** answers `400` (`unknown_argument`, `missing_argument`), an unknown function `404`.
-- **The result:** a row → an object, or `null` when there is none; `SETOF` → an array; `RETURNS TABLE (…)` → an array of objects of its columns, or of values for one column; a scalar → its value; `void` → `204`.
+- **The result:** a row → an object, or `null` when there is none; `SETOF` → an array, of values for a simple type (`SETOF integer`); `RETURNS TABLE (…)` → an array of objects of its columns, even of a single one; a scalar → its value; `void` → `204`.
 
 ### How long a function may run
 
@@ -226,7 +226,7 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 ### What is exposed
 
-The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
+The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type, functions that can't answer any of the methods of their `@method`. `/api/rpc`, `ub.db.fn`, `/api/docs` and [`unobase types`](../database/types.md) have the same ones. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
 `/api/rpc` is only for these functions. In TypeScript, write a [route of your own](#custom-endpoints), at another address: from the start, or later, to [rewrite a SQL function in Node](sql-to-node.md).
 

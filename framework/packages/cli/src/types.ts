@@ -1,6 +1,6 @@
 /**
  * `unobase types`: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md).
- * Supabase's generator writes its local database's: tables, views, types and SQL functions.
+ * Supabase's generator writes its local database's: tables, views, types, and the SQL functions the API has.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -67,12 +67,24 @@ async function generate(project: Project): Promise<string> {
 async function describe(project: Project): Promise<GeneratorMetadata> {
   const { introspect } = await import('@supabase/typegen');
   const { connectionProblem } = await import('@unobase/core/internal');
+  const { exposedFunctions } = await import('@unobase/rpc');
   // The migration account: it owns the tables, and a generator lists only what its account may see.
   const sql: Sql = await connect(project.env);
   try {
     const query = async (text: string) => ({ rows: [...(await sql.unsafe(text))] });
     const database = await introspect({ query }, { excludedSchemas: ['ub'] });
-    return { ...database, tables: database.tables.filter(({ name }) => name !== 'flyway_schema_history') };
+    const { functions, refused } = await exposedFunctions(sql);
+    for (const [name, problem] of refused) console.warn(`fn.${name} is not exposed (${problem}): not in the types`);
+    return {
+      ...database,
+      tables: database.tables.filter(({ name }) => name !== 'flyway_schema_history'),
+      functions: database.functions
+        .filter(({ schema, name }) => schema !== 'fn' || functions.has(name))
+        // ROWS 1 is typed as one row; the API answers a list all the same.
+        .map((fn) => (fn.prorows === 1 ? { ...fn, prorows: 1000 } : fn)),
+      // The generator's own view of the functions: made again from those.
+      rpcFunctions: undefined,
+    };
   } catch (e) {
     const problem = connectionProblem(e);
     if (!problem) throw e;

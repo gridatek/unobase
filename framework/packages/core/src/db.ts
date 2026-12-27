@@ -151,8 +151,9 @@ export function createDriverPool(config: UnobaseConfig['db']): Sql {
   return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
 }
 
-/** One connection of its own, for what can't wait when every other is held by a call: the health check, the jobs' leases. */
-export function createOwnConnection(config: UnobaseConfig['db'], name: 'unobase-health' | 'unobase-jobs'): Sql {
+/** One connection of its own, for what can't wait when every other is held by a call: the health check, the jobs' leases, the list
+ * of the functions in dev mode. */
+export function createOwnConnection(config: UnobaseConfig['db'], name: 'unobase-health' | 'unobase-jobs' | 'unobase-functions'): Sql {
   return postgres({ ...connection(config), max: 1, connection: { application_name: name } });
 }
 

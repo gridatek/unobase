@@ -37,6 +37,9 @@ before(async () => {
     GRANT SELECT ON public.shades TO PUBLIC;
     CREATE FUNCTION fn.shades() RETURNS SETOF public.shades STABLE LANGUAGE sql AS $$ SELECT * FROM public.shades ORDER BY id $$;
     CREATE FUNCTION fn.ratios() RETURNS TABLE (r integer, label text) STABLE LANGUAGE sql AS $$ VALUES (1, 'a'), (2, 'b') $$;
+    CREATE FUNCTION fn.scores(above integer) RETURNS TABLE (score integer) STABLE LANGUAGE sql AS $$ SELECT n FROM generate_series(1, 3) n WHERE n > above $$;
+    CREATE FUNCTION fn.numbers() RETURNS SETOF integer STABLE LANGUAGE sql AS $$ VALUES (1), (2) $$;
+    CREATE FUNCTION fn.oddly_named() RETURNS TABLE ("the row" integer, args text) STABLE LANGUAGE sql AS $$ VALUES (1, 'a') $$;
 
     CREATE FUNCTION fn.codes(country char(2), countries char(2)[], flags bit(4), masks bit(4)[]) RETURNS text[] LANGUAGE sql
       AS $$ SELECT ARRAY[country::text, countries::text, flags::text, masks::text] $$;
@@ -53,6 +56,9 @@ before(async () => {
     CREATE FUNCTION fn.domains(tags public.tag_list, options public.options, stock public.stock) RETURNS jsonb LANGUAGE sql
       AS $$ SELECT jsonb_build_array(tags, options, stock) $$;
     CREATE FUNCTION fn.documents(items jsonb[]) RETURNS jsonb LANGUAGE sql AS $$ SELECT to_jsonb(items) $$;
+    CREATE DOMAIN public.blocks AS jsonb[];
+    CREATE TYPE public.page AS (title text, blocks public.blocks);
+    CREATE FUNCTION fn.pages(pages public.page[]) RETURNS public.page[] LANGUAGE sql AS $$ SELECT pages $$;
 
     CREATE FUNCTION fn.nulls(tags text[] DEFAULT '{a}', meta jsonb DEFAULT '{}', sale public.sale DEFAULT NULL, day date DEFAULT NULL)
       RETURNS boolean[] LANGUAGE sql AS $$ SELECT ARRAY[tags IS NULL, meta IS NULL, sale IS NULL, day IS NULL] $$;
@@ -149,6 +155,13 @@ describe('results', () => {
   test('rows with a column named r: whole, like any other', async () => {
     assert.deepEqual(await call('shades'), [200, [{ id: 1, r: 10, g: 20, b: 30 }, { id: 2, r: 11, g: 21, b: 31 }]]);
     assert.deepEqual(await call('ratios'), [200, [{ r: 1, label: 'a' }, { r: 2, label: 'b' }]]);
+    assert.deepEqual(await call('oddly_named'), [200, [{ 'the row': 1, args: 'a' }]]);
+  });
+
+  test('RETURNS TABLE: rows, of one column too; SETOF a simple type: its values', async () => {
+    assert.deepEqual(await call('scores', { above: 1 }), [200, [{ score: 2 }, { score: 3 }]]);
+    assert.deepEqual(await call('scores', { above: 3 }), [200, []]);
+    assert.deepEqual(await call('numbers'), [200, [1, 2]]);
   });
 });
 
@@ -178,6 +191,12 @@ describe('arguments', () => {
     assert.deepEqual(await call('documents', { items: [] }), [200, []]);
     assert.deepEqual(await call('documents', { items: [null, 1] }), [200, [null, 1]]);
     assert.deepEqual(await call('documents', { items: null }), [200, null]);
+    // The same in a composite type, and in a list of them.
+    const pages = [{ title: 'a', blocks: [[1, ['b "c"\\\n']], '1', null, {}] }, { title: 'b', blocks: [] }, { title: 'c', blocks: null }];
+    assert.deepEqual(await call('pages', { pages }), [200, pages]);
+    // Its numbers too are as they were sent.
+    const exact = await request('documents', { method: 'POST', body: '{"items": [9007199254740993, [1.10]]}' });
+    assert.equal(await exact.text(), '[9007199254740993, [1.10]]');
   });
 
   test('null is NULL, whatever the type; left out, the default', async () => {
@@ -239,6 +258,7 @@ describe('arguments', () => {
       assert.deepEqual(await call('deep', deep(200_000)), [400, { error: 'invalid_body', message: 'The request body is nested too deeply' }]);
       // PostgreSQL's lists have six levels at most.
       assert.deepEqual(await call('grid', deep(200_000).replace('data', 'cells')), refused('cells.0.0.0.0.0.0 must be number'));
+      assert.deepEqual(await call('documents', deep(200_000).replace('data', 'items')), [400, { error: 'invalid_body', message: 'The request body is nested too deeply' }]);
     });
     assert.deepEqual(lines, []);
     const endless = await logged(async () => assert.equal((await call('endless', { n: 1 }))[0], 500));
@@ -402,8 +422,8 @@ describe('ub.db.fn: the same functions, from Node', () => {
     await db.owner`DELETE FROM public.visits`;
   });
 
-  test('a function added while the backend runs (dev mode): there, in a transaction too', async () => {
-    const dev = await start({ settings: db.env(), env: { UB_DEV_MODE: 'true' } });
+  test('a function added while the backend runs (dev mode): there, in a transaction too, which holds the only connection of the pool', async () => {
+    const dev = await start({ settings: { ...db.env(), 'db.pool-size': '1' }, env: { UB_DEV_MODE: 'true' } });
     try {
       await db.owner`CREATE FUNCTION fn.added() RETURNS integer LANGUAGE sql AS 'SELECT 42'`;
       // As a migration does: its row in the history.

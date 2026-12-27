@@ -45,6 +45,7 @@ const [row] = await ub.db.transaction(
 A shorter name for your app is a line of TypeScript: `export type Project = Tables<'projects'>;`.
 
 - **Everything of your project's schemas,** used by a function or not; not the framework's (`ub`), nor Flyway's history.
+- **The SQL functions the API has,** no other: `unobase types` names those it leaves out, with [the reason](../get-started/backend.md#what-is-exposed).
 - **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`.
 - **What your own routes answer** is typed in your code ([client.md](../get-started/client.md#your-own-routes)).
 - **No backend has to be running,** only the local database (`unobase up`).
@@ -66,6 +67,7 @@ A shorter name for your app is a line of TypeScript: `export type Project = Tabl
   ```
 
   **`security_invoker = true` matters:** without it, a view reads the tables with its owner's rights, and their policies don't protect the rows.
+- **`SETOF` is always a list,** with `ROWS 1` too.
 - **A function's result** is typed without `null`, though a SQL function can always answer it. For **a row or none**, declare it `RETURNS SETOF`: the answer is an array, empty when there is none. In dev mode, the backend's log names a function that answers `null` ([openapi.md](openapi.md#hints)).
 - **An argument** never takes `null` in the types. Give it `DEFAULT NULL`, and leave it out of the call.
 

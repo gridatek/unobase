@@ -1,5 +1,5 @@
-import type { Feature } from '@unobase/core';
-import { NO_SESSIONS, type PoolDb } from '@unobase/core/internal';
+import type { Feature, Sql } from '@unobase/core';
+import { createOwnConnection, NO_SESSIONS, type PoolDb } from '@unobase/core/internal';
 
 import { functionsFromNode } from './call.ts';
 import { FunctionRegistry } from './registry.ts';
@@ -20,13 +20,16 @@ declare module '@unobase/core' {
  * same from the backend's code, which decides who may call it.
  */
 export function rpc(): Feature {
+  let own: Sql | undefined;
   return {
     name: 'rpc',
     // The routes check it, per function.
     isOpen: (path) => path === '/api/rpc' || path.startsWith('/api/rpc/'),
     setup(backend) {
-      // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
-      backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
+      // Prod: read once, a deploy restarts the backend. Dev: pick up new and changed functions after a migrate, on a
+      // connection of its own: `ub.db.fn` may ask in a transaction, which holds one of the pool.
+      if (backend.config.devMode) own = createOwnConnection(backend.config.db, 'unobase-functions');
+      backend.functions = new FunctionRegistry(own ? { sql: own } : backend.db, { checkIntervalMs: own ? 1000 : null });
       const db = backend.db as PoolDb;
       db.fn = functionsFromNode(backend.functions, db);
     },
@@ -41,6 +44,9 @@ export function rpc(): Feature {
     // Read now: the log says what is exposed, what is open and which hints are none before anyone calls.
     async start({ functions }) {
       await functions!.all();
+    },
+    async stop() {
+      await own?.end({ timeout: 1 });
     },
   };
 }
