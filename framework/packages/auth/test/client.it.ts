@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { after, before, test } from 'node:test';
+import { after, afterEach, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // The compiled package, as apps have it (`build` first).
@@ -51,10 +51,11 @@ after(async () => {
 const account = () => ({ email: `${randomUUID()}@example.com`, password: PASSWORD, name: '' });
 
 /** The client in an app that keeps the cookies, as a browser does; the connections it opened, and what it sent there. */
-function inBrowser(options: ClientOptions = {}) {
-  const device = new Device(base, APP);
+function inBrowser(options: ClientOptions = {}, device = new Device(base, APP)) {
   const opened: string[] = [];
   const sent: string[] = [];
+  /** Until when what it sends waits: a slow connection. */
+  const slow: { until?: Promise<void> | undefined } = {};
   class Socket extends WebSocket {
     constructor(url: string) {
       const cookie = [...device.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
@@ -65,7 +66,8 @@ function inBrowser(options: ClientOptions = {}) {
       const message = JSON.parse(String(data));
       assertDocumented('RealtimeClientMessage', message);
       sent.push(message.type);
-      super.send(data);
+      if (slow.until) void slow.until.then(() => super.send(data));
+      else super.send(data);
     }
   }
   const client = createClient({
@@ -75,7 +77,7 @@ function inBrowser(options: ClientOptions = {}) {
     WebSocket: Socket as unknown as ClientOptions['WebSocket'],
     ...options,
   });
-  return { device, client, opened, sent, authClient: createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] }) };
+  return { device, client, opened, sent, slow, authClient: createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] }) };
 }
 
 async function until(what: () => boolean): Promise<void> {
@@ -156,6 +158,142 @@ test('cookie mode: no token kept; one realtime connection for the session, close
   await authClient.signOut();
   assert.equal(client.realtime.connected, false);
   await assert.rejects(client.rpc('whoami'), { status: 401 });
+});
+
+describe("cookie mode: the browser's one cookie changes in another tab", () => {
+  type Tab = ReturnType<typeof inBrowser>;
+  const tabs: Tab[] = [];
+  const open = (device?: Device, options?: ClientOptions): Tab => {
+    const tab = inBrowser(options, device);
+    tabs.push(tab);
+    return tab;
+  };
+  afterEach(() => {
+    for (const tab of tabs.splice(0)) tab.client.realtime.close();
+  });
+  const signUp = async (tab: Tab) => (await tab.authClient.signUp.email(account())).data!.user.id;
+  const read = async (tab: Tab) => (await tab.authClient.getSession()).data?.user.id ?? null;
+  /** The app joins the channel and shows itself: as whom, for the backend. */
+  const join = (tab: Tab) => {
+    const channel = tab.client.channel('room:lobby');
+    const errors: string[] = [];
+    channel.onJoined(() => channel.track());
+    channel.onError(({ code }) => errors.push(code));
+    return { channel, errors, as: (user: string) => until(() => channel.members.some((member) => member.me && member.user === user)) };
+  };
+
+  test('another user: once the app has read the session, its channels are theirs, opened before it or after', async () => {
+    const listener = open();
+    await signUp(listener);
+    const heard: (string | null)[] = [];
+    const { channel: ear } = join(listener);
+    ear.on('hello', (_payload, { from }) => heard.push(from));
+
+    for (const readBefore of [true, false]) {
+      const first = open();
+      const ada = await signUp(first);
+      const page = open(first.device);
+      let loggedOut = 0;
+      page.client.onLoggedOut(() => loggedOut++);
+      if (readBefore) assert.equal(await read(page), ada);
+      const { channel, as } = join(page);
+      await as(ada);
+
+      const bob = await signUp(open(first.device));
+      for (const _ of ['first', 'again']) assert.equal(await read(page), bob);
+      await as(bob);
+      channel.send('hello');
+      await until(() => heard.length > 0);
+      // Told of the one it knew.
+      assert.deepEqual([heard.splice(0), page.opened.length, loggedOut], [[bob], 2, readBefore ? 1 : 0]);
+    }
+  });
+
+  test('the same user, logged in again: nobody is logged out', async () => {
+    const page = open();
+    const ada = account();
+    const { id } = (await page.authClient.signUp.email(ada)).data!.user;
+    let loggedOut = 0;
+    page.client.onLoggedOut(() => loggedOut++);
+    const { as } = join(page);
+    await as(id);
+    const again = await open(page.device).authClient.signIn.email({ email: ada.email, password: ada.password });
+    assert.equal(again.data!.user.id, id);
+    assert.equal(await read(page), id);
+    await as(id);
+    assert.equal(loggedOut, 0);
+  });
+
+  test('while the connection opens: the one it was opened for, or nobody, is not who the app reads', async () => {
+    for (const before of ['ada', 'nobody']) {
+      const first = open();
+      if (before === 'ada') await signUp(first);
+      const page = open(first.device);
+      let release = () => {};
+      page.slow.until = new Promise((resolve) => (release = resolve));
+      const { as, errors } = join(page);
+      await until(() => page.sent.includes('auth'));
+      const bob = await signUp(open(first.device));
+      assert.equal(await read(page), bob);
+      page.slow.until = undefined;
+      release();
+      await as(bob);
+      assert.deepEqual([page.opened.length, errors], [2, []], before);
+    }
+  });
+
+  test('nobody anymore: the connection closes, and the app is told once, if it knew of the user', async () => {
+    for (const readBefore of [true, false]) {
+      const first = open();
+      const ada = await signUp(first);
+      const page = open(first.device);
+      let loggedOut = 0;
+      page.client.onLoggedOut(() => loggedOut++);
+      if (readBefore) await read(page);
+      const { channel, as } = join(page);
+      await as(ada);
+      page.device.cookies.clear();
+      assert.equal(await read(page), null);
+      assert.deepEqual([page.client.realtime.connected, channel.send('hello')], [false, false]);
+      await assert.rejects(page.client.rpc('whoami'), { status: 401 });
+      assert.equal(await read(page), null);
+      assert.equal(loggedOut, readBefore ? 1 : 0);
+    }
+  });
+
+  test("a visitor's channel, refused: joined once the app has read a login", async () => {
+    const page = open();
+    const { errors, as } = join(page);
+    await until(() => errors.length > 0);
+    assert.deepEqual([errors, await read(page)], [['unauthorized'], null]);
+    const ada = await signUp(open(page.device));
+    assert.equal(await read(page), ada);
+    await as(ada);
+  });
+
+  test('a login here, while the answer about nobody is on its way: it stays', async () => {
+    const device = new Device(base, APP);
+    let release = () => {};
+    const late = new Promise<void>((resolve) => (release = resolve));
+    const page = open(device, {
+      fetch: async (url, init) => {
+        const response = await device.fetch(String(url), init);
+        if (String(url).endsWith('/get-session')) await late;
+        return response;
+      },
+    });
+    let loggedOut = 0;
+    page.client.onLoggedOut(() => loggedOut++);
+    const answer = read(page);
+    await sleep(50);
+    const ada = await signUp(page);
+    const { channel, as } = join(page);
+    await as(ada);
+    release();
+    assert.equal(await answer, null);
+    await sleep(100);
+    assert.deepEqual([channel.joined, page.opened.length, loggedOut], [true, 1, 0]);
+  });
 });
 
 test('the second step passed on the same session: the connection refused until then opens, and stays open', async (t) => {

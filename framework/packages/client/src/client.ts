@@ -151,8 +151,8 @@ export class UnobaseClient<D = AnyDatabase> {
             session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),
             changed: (change) => {
               if (change === 'token') this.#connection.tokenChanged(this.token!);
-              else this.#connection.sessionChanged(change === 'login');
-              if (change === 'ended') this.#ended();
+              else this.#connection.sessionChanged(change === 'login' || change === 'replaced');
+              if (change === 'ended' || change === 'replaced') this.#ended();
             },
           })
         : null;
@@ -212,6 +212,10 @@ export class UnobaseClient<D = AnyDatabase> {
 
   /** The session Better Auth's client last got or read: another one is another login. */
   #session: string | null = null;
+  /** Whose session it is, null when the answer didn't say. */
+  #user: string | null = null;
+  /** The session known when each request of Better Auth's client left. */
+  readonly #asked = new WeakMap<object, string | null>();
 
   /**
    * For Better Auth's own client, which logs in, signs up and manages the account (docs/get-started/client.md): this
@@ -233,14 +237,18 @@ export class UnobaseClient<D = AnyDatabase> {
         customFetchImpl: this.#fetch,
         credentials: this.#credentials,
         auth: { type: 'Bearer' as const, token: async () => (await this.#bearer()) ?? undefined },
+        onRequest: (request: object): void => void this.#asked.set(request, this.#session),
         onSuccess: ({ request, response, data }: { request: { url: URL | string }; response: Response; data?: any }): void => {
           const path = new URL(request.url, 'http://localhost').pathname;
-          // Logged in before this page was loaded.
-          if (path.endsWith('/api/auth/get-session')) this.#session ??= sessionOf(data?.session?.token);
+          const user: string | null = data?.user?.id ?? null;
+          // A login or a logout here since it was asked: the answer is about before.
+          if (path.endsWith('/api/auth/get-session') && this.#asked.get(request) === this.#session) {
+            this.#sessionRead(sessionOf(data?.session?.token), user);
+          }
           if (LOGOUTS.some((logout) => path.endsWith(logout))) this.#setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
-          if (token) this.#setSession(token);
+          if (token) this.#setSession(token, user);
           // The second step may have been passed on the same session, which is no new login.
           if (path.includes('/api/auth/two-factor/verify-')) this.#connection.reopen();
         },
@@ -361,10 +369,10 @@ export class UnobaseClient<D = AnyDatabase> {
   /**
    * Called when the session ends without a logout: the backend refused the token (the user logged out on another
    * device or, in external mode, on the login server or in another tab: docs/auth/external-auth.md), or the refresh was
-   * refused. Show the login. Returns a remover.
+   * refused. Also when another user logged in in another tab. Show the login, or load the page again. Returns a remover.
    *
    * Cookie mode: for a user this client knows of, who logged in here or whose session Better Auth's client read
-   * (`getSession()`, `useSession()`). A `@public` function answers as to a visitor: no 401, nothing to tell.
+   * (`getSession()`, `useSession()`), and once it reads another one, or none. A `@public` function answers as to a visitor: no 401, nothing to tell.
    */
   onLoggedOut(handler: () => void): () => void {
     this.#loggedOutHandlers.add(handler);
@@ -381,13 +389,30 @@ export class UnobaseClient<D = AnyDatabase> {
     return this.mode === 'token' ? this.#sessionToken : null;
   }
 
+  /**
+   * The session Better Auth's client read, or nobody's. Cookie mode: the browser has one cookie for all its tabs, so it
+   * may not be the one known here, nor the one the realtime connection was opened with.
+   */
+  #sessionRead(session: string | null, user: string | null): void {
+    const before = this.#session;
+    const sameUser = user !== null && user === this.#user;
+    if (before === null || this.mode === 'cookie') [this.#session, this.#user] = [session, user];
+    if (this.mode !== 'cookie') return;
+    if (before === null) {
+      this.#connection.userRead(user);
+    } else if (session !== before) {
+      this.#connection.sessionChanged(session !== null);
+      if (!sameUser) this.#ended(); // else they logged in again
+    }
+  }
+
   /** After a login or a logout: the token (token mode), and the realtime connection, which follows the session. */
-  #setSession(token: string | null): void {
+  #setSession(token: string | null, user: string | null = null): void {
     if (this.mode === 'token') this.#sessionToken = token;
     // The same session given again (renewed, the name changed): the connection stays.
     const session = sessionOf(token);
     if (session !== null && session === this.#session) return;
-    this.#session = session;
+    [this.#session, this.#user] = [session, user];
     this.#connection.sessionChanged(token !== null);
   }
 }

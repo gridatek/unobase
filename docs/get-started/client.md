@@ -44,7 +44,7 @@ try {
 |---|---|
 | `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |
 | `authConfig({ signal? })` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
-| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401: logged out on another device, in another tab, or on the login server; a refused refresh) ([below](#session-cookie-or-token)) | — |
+| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401: logged out on another device, in another tab, or on the login server; a refused refresh; another user logged in in another tab) ([below](#session-cookie-or-token)) | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?, { method?, signal? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public?, signal? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
@@ -170,6 +170,8 @@ export default defineConfig({
 To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })` (in a browser, `createClient({ auth: 'token', token })`: cookie mode refuses one, which it would never send), or read and changed with `client.token` (realtime follows). It is the `set-auth-token` header of the login's answer, which the client reads for you: the one in Better Auth's results (`session.token`, `listSessions()`) names a session, it doesn't open it.
 
 **`client.onLoggedOut`** says that the user's session ended elsewhere, at the next call: show the login. In cookie mode, the client has to know there was a user: they logged in on this page, or your app asked Better Auth's client for the session (`getSession()`, `useSession()`), as most do when they open. A visitor's 401 calls nothing.
+
+**A login or a logout in another tab** (cookie mode): the browser has one cookie, so this tab's calls follow at once. The client knows once Better Auth's client has read the session: it then calls `onLoggedOut` when its user isn't there anymore, and the channels are the new user's, or closed. `useSession()` reads it again when the tab is looked at. With `getSession()`, ask again yourself, on `visibilitychange` for example.
 
 A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.external.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.authConfig()` (`GET /api/auth/config`) tells which mode the backend is in.
 
