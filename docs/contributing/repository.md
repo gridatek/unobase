@@ -41,6 +41,7 @@ projects/react/                  A React app with Better Auth UI's login, settin
 projects/angular/                An Angular app with settings and admin pages of its own, made with semantic components
 projects/game/                   A game in plain TypeScript: guests play, anyone watches, the backend checks each move
 projects/blog/                   A blog in Angular, rendered on the server (SSR): its pages and its API are one Node.js app
+projects/blog-react/             The same blog in React, rendered on the server by React Router
 website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 
@@ -55,7 +56,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
 - **Angular:** `projects/angular`, the same way: its accounts, settings, notes, files and admin pages.
 - **Game:** `projects/game`, the same way: its players and its visitors in several browsers, and players who cheat.
-- **Blog:** `projects/blog`, its one server: its pages without JavaScript, then in the browser, and its API.
+- **Blogs:** `projects/blog` and `projects/blog-react`, each its one server: its pages without JavaScript, then in the browser, and its API.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
 - **Standalone project:** the npm packages as published, from a local registry: the README's quick start and [Your first table](../get-started/first-table.md), typed word for word (`tools/quick-start.ts`: a change to these pages must still work); that project deployed as [the guides](../deploy/README.md) say, then its backup restored (`tools/deploy-guide.ts`: the same, for them); then a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 

@@ -421,6 +421,10 @@ jobs:
             project: blog
             ports: 109
             server: dist/projects/blog/server/server.mjs
+          - name: The blog in React, its pages and its API on one server
+            project: blog-react
+            ports: 110
+            server: projects/blog-react/build/server/index.js
     steps:
       - uses: actions/checkout@v7
 
