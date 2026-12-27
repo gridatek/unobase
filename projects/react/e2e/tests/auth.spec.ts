@@ -24,6 +24,28 @@ test('sign up, notes of my own through SQL, sign out, sign in', async ({ page })
   await expect(page.getByTestId('notes').getByRole('listitem')).toHaveCount(0);
 });
 
+test('a note added while the list is still loading is in it', async ({ page }) => {
+  let [listRead, noteSaved] = [() => {}, () => {}];
+  const read = new Promise<void>((resolve) => (listRead = resolve));
+  const saved = new Promise<void>((resolve) => (noteSaved = resolve));
+  // The first list, read before the note, arrives after it.
+  await page.route('**/api/rpc/my_notes', async (route) => {
+    const response = await route.fetch();
+    listRead();
+    await saved;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await signUp(page);
+  await read;
+
+  const added = page.waitForResponse('**/api/rpc/add_note');
+  await page.getByLabel('New note').fill('Quick');
+  await button(page, 'Add').click();
+  await (await added).finished();
+  noteSaved();
+  await expect(page.getByTestId('notes').getByRole('listitem')).toHaveText(['Quick']);
+});
+
 test('a wrong password', async ({ page }) => {
   const email = await signUp(page);
   await signOut(page);
