@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 // The types shared with the frontend: the database's, by unobase types, and what the routes below answer.
 import type { ProjectStats, ProjectSummary } from '../../shared/routes.ts';
 import type { Tables } from '../../shared/types.ts';
+import { channels } from './channels.ts';
 
 const app = new Hono();
 const ub = await mountUnobase(app, {
@@ -31,7 +32,7 @@ const ub = await mountUnobase(app, {
     auth(),
     rpc(),
     storage(),
-    realtime(),
+    realtime(channels),
     jobs({
       handlers: {
         // A code handler (docs/features/jobs.md): enqueued when a project is created

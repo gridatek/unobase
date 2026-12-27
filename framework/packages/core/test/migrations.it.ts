@@ -458,7 +458,6 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     assert.deepEqual(await uncalledFunctions(db.app), []);
     await db.owner.unsafe(`
       CREATE SCHEMA lost;
-      CREATE FUNCTION lost.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
       CREATE FUNCTION fn.auth_email(kind text, link text, details jsonb) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
       CREATE FUNCTION lost.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
       CREATE FUNCTION fn.job_search(filter jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT filter $$;
@@ -472,7 +471,6 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       assert.deepEqual(await uncalledFunctions(db.app), [
         hook('fn', 'auth_email'),
         hook('lost', 'job_report'),
-        hook('lost', 'realtime_presence_state'),
         'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.meant_for_all (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#the-rule)',
       ]);
     } finally {
@@ -483,33 +481,25 @@ describe('the schemas (docs/database/database-structure.md)', () => {
   test('a hook with other arguments than the framework calls it with is reported, with the right ones', async () => {
     await db.owner.unsafe(`
       CREATE FUNCTION ub.auth_email(kind text, link text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
-      CREATE FUNCTION ub.realtime_presence_state(channel text, state json) RETURNS json LANGUAGE sql AS $$ SELECT state $$;
       CREATE FUNCTION ub.job_report() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
-      CREATE FUNCTION ub.job_export(payload json) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
-      ALTER FUNCTION ub.realtime_authorize(text) RENAME TO authorize_kept;
-      CREATE FUNCTION ub.realtime_authorize(channel text, user_id uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$`);
+      CREATE FUNCTION ub.job_export(payload json) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$`);
     try {
       const hook = (written: string, right: string) => `${written}: the framework calls this hook with other arguments: create it as ${right} (https://github.com/gridatek/unobase/blob/main/docs/database/database-structure.md#the-rule)`;
       assert.deepEqual(await uncalledFunctions(db.app), [
         hook('ub.auth_email(text, text)', 'ub.auth_email(kind text, link text, details jsonb)'),
         hook('ub.job_export(json)', 'ub.job_export(payload jsonb)'),
         hook('ub.job_report()', 'ub.job_report(payload jsonb)'),
-        hook('ub.realtime_authorize(text, uuid)', 'ub.realtime_authorize(channel text)'),
-        hook('ub.realtime_presence_state(text, json)', 'ub.realtime_presence_state(channel text, state jsonb)'),
       ]);
       // The right one beside them: the framework calls it, whatever other functions have its name.
       await db.owner.unsafe(`
         CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE (subject text, body text, html text) LANGUAGE sql AS $$ SELECT kind, link, link WHERE false $$;
-        CREATE FUNCTION ub.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
         CREATE FUNCTION ub.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
-        CREATE FUNCTION ub.job_export(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
-        ALTER FUNCTION ub.authorize_kept(text) RENAME TO realtime_authorize`);
+        CREATE FUNCTION ub.job_export(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$`);
       assert.deepEqual(await uncalledFunctions(db.app), []);
     } finally {
       await db.owner.unsafe(`
-        DROP FUNCTION IF EXISTS ub.auth_email(text, text), ub.auth_email(text, text, jsonb), ub.realtime_presence_state(text, json), ub.realtime_presence_state(text, jsonb),
-          ub.job_report(), ub.job_report(jsonb), ub.job_export(json), ub.job_export(jsonb), ub.realtime_authorize(text, uuid);
-        DO $$ BEGIN IF to_regprocedure('ub.authorize_kept(text)') IS NOT NULL THEN ALTER FUNCTION ub.authorize_kept(text) RENAME TO realtime_authorize; END IF; END $$`);
+        DROP FUNCTION IF EXISTS ub.auth_email(text, text), ub.auth_email(text, text, jsonb),
+          ub.job_report(), ub.job_report(jsonb), ub.job_export(json), ub.job_export(jsonb)`);
     }
   });
 

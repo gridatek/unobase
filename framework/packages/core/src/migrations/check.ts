@@ -329,8 +329,6 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
 /** The project's hooks, in ub, with the arguments the framework calls each with (docs/database/migrations.md, "The framework's SQL"). */
 const HOOK_ARGUMENTS: Readonly<Record<string, string>> = {
   auth_email: 'kind text, link text, details jsonb',
-  realtime_authorize: 'channel text',
-  realtime_presence_state: 'channel text, state jsonb',
 };
 /** Those of a SQL job handler, ub.job_<kind>. */
 const JOB_ARGUMENTS = 'payload jsonb';
@@ -373,7 +371,7 @@ export async function uncalledFunctions(sql: Sql): Promise<string[]> {
   );
   const others = hooks.flatMap(({ name, types }) => {
     const right = HOOK_ARGUMENTS[name] ?? JOB_ARGUMENTS;
-    // Their types only: 'channel text, state jsonb' is (text, jsonb). With the right one there too, the hook is called.
+    // Their types only: 'kind text, details jsonb' is (text, jsonb). With the right one there too, the hook is called.
     const rightTypes = right.replace(/\w+ (\w+)/g, '$1');
     if (hooks.some((hook) => hook.name === name && hook.types === rightTypes)) return [];
     return [`ub.${name}(${types}): the framework calls this hook with other arguments: create it as ub.${name}(${right}) ${docs}`];

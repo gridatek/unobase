@@ -15,14 +15,14 @@ import { email, type Mailer } from '@unobase/email';
 import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { type JobWorker, jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
-import { realtime, type Connections } from '@unobase/realtime';
+import { realtime, type Connections, type RealtimeChannel } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
 import type { Feature, FeatureContext, Unobase, UnobaseOptions } from '@unobase/core';
 
-/** Every feature, in their order. */
-export function allFeatures(): Feature[] {
-  return [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()];
+/** Every feature, in their order, with these channels. */
+export function allFeatures(channels: RealtimeChannel[] = []): Feature[] {
+  return [auth(), rpc(), storage(), realtime(channels), jobs(), email(), openapi(), admin()];
 }
 
 export interface TestServer {

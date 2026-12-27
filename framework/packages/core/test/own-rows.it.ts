@@ -1,5 +1,5 @@
 /**
- * The examples' functions filter their rows themselves (docs/auth/authentication.md, "Whose rows"): with every policy
+ * The examples' functions, and their channels' rules, filter their rows themselves (docs/auth/authentication.md, "Whose rows"): with every policy
  * switched off, a user still reads and changes only their own. The policies stay, as a second lock. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -7,22 +7,30 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { type Database, DEMO_DB, start, startDatabase } from '@unobase/testing';
+import { type Database, DEMO_DB, openSocket, start, startDatabase } from '@unobase/testing';
 
+import { channels as demoChannels } from '../../../../projects/demo/backend/src/channels.ts';
+import { channels as helpdeskChannels } from '../../../../projects/helpdesk/backend/src/channels.ts';
 import { auth } from '../../auth/src/index.ts';
-import { dbFor } from '../../core/src/db.ts';
+import { realtime, type RealtimeChannel } from '../../realtime/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
 
 const HELPDESK_DB = join(DEMO_DB, '../../../helpdesk/unobase/db');
+const FORBIDDEN = 'channel_forbidden';
 
 interface User {
   id: string;
   rpc(name: string, args?: object): Promise<{ status: number; body: any }>;
-  mayListen(channel: string): Promise<boolean>;
+  /** `joined`, or why not. */
+  joins(channel: string): Promise<string>;
 }
 
 /** The example's backend on its own database, with row-level security off on each of its tables. */
-async function withoutPolicies(folder: string, run: (signup: () => Promise<User>, db: Database) => Promise<void>): Promise<void> {
+async function withoutPolicies(
+  folder: string,
+  channels: RealtimeChannel[],
+  run: (signup: () => Promise<User>, db: Database) => Promise<void>,
+): Promise<void> {
   const db = await startDatabase(folder);
   try {
     const tables = await db.owner`
@@ -30,7 +38,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
     assert.ok(tables.length > 0, 'the example has policies');
     for (const { name } of tables) await db.owner.unsafe(`ALTER TABLE ${name} DISABLE ROW LEVEL SECURITY`);
 
-    const server = await start({ env: db.env(), features: [auth(), rpc()] });
+    const server = await start({ env: db.env(), features: [auth(), rpc(), realtime(channels)] });
     try {
       const post = async (path: string, body: object, token?: string) => {
         const response = await fetch(`http://localhost:${server.port}${path}`, {
@@ -52,9 +60,11 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
         return {
           id,
           rpc: async (name, args = {}) => (await post(`/api/rpc/${name}`, args, token)).answer,
-          mayListen: async (channel) => {
-            const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT ub.realtime_authorize(${channel}) AS ok`);
-            return row!.ok;
+          joins: async (channel) => {
+            const socket = await openSocket(server.port, { token });
+            const { answer } = await socket.join(channel);
+            socket.close();
+            return answer.code ?? answer.type;
           },
         };
       }, db);
@@ -67,7 +77,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
 }
 
 test("the demo, without its policies: only my projects and my profile, also by another user's id", async () => {
-  await withoutPolicies(DEMO_DB, async (signup) => {
+  await withoutPolicies(DEMO_DB, demoChannels, async (signup) => {
     const [alice, bob] = [await signup(), await signup()];
     const { body: project } = await alice.rpc('create_project', { project_name: "Alice's" });
     assert.equal(project.owner_id, alice.id);
@@ -76,9 +86,10 @@ test("the demo, without its policies: only my projects and my profile, also by a
     assert.deepEqual(await bob.rpc('list_my_projects'), { status: 200, body: [] });
     assert.deepEqual(await bob.rpc('delete_project', { project_id: project.id }), { status: 200, body: false });
     assert.equal((await bob.rpc('my_profile')).body.user_id, bob.id);
-    assert.equal(await bob.mayListen(`project:${project.id}`), false);
+    for (const channel of [`project:${project.id}`, 'project:none', 'room:other']) assert.equal(await bob.joins(channel), FORBIDDEN, channel);
+    assert.equal(await bob.joins('room:lobby'), 'joined');
 
-    assert.equal(await alice.mayListen(`project:${project.id}`), true);
+    assert.equal(await alice.joins(`project:${project.id}`), 'joined');
     assert.equal((await alice.rpc('list_my_projects')).body.length, 1);
     assert.equal((await alice.rpc('my_profile')).body.user_id, alice.id);
     assert.deepEqual(await alice.rpc('delete_project', { project_id: project.id }), { status: 200, body: true });
@@ -86,7 +97,7 @@ test("the demo, without its policies: only my projects and my profile, also by a
 });
 
 test('the helpdesk, without its policies: a ticket is its customer’s and the agents’, nobody else’s', async () => {
-  await withoutPolicies(HELPDESK_DB, async (signup, db) => {
+  await withoutPolicies(HELPDESK_DB, helpdeskChannels, async (signup, db) => {
     const [alice, bob, agent] = [await signup(), await signup(), await signup()];
     await db.owner`SELECT ub.grant_role(${agent.id}, 'agent')`;
     const { body: ticket } = await alice.rpc('open_ticket', { subject: 'Broken', body: 'It is broken' });
@@ -96,10 +107,12 @@ test('the helpdesk, without its policies: a ticket is its customer’s and the a
     assert.equal((await bob.rpc('ticket_messages', { ticket_id })).status, 404);
     assert.equal((await bob.rpc('reply', { ticket_id, body: 'Me too' })).status, 404);
     assert.equal((await bob.rpc('close_ticket', { ticket_id })).status, 404);
-    assert.equal(await bob.mayListen(`ticket:${ticket_id}`), false);
+    for (const channel of [`ticket:${ticket_id}`, 'ticket:none', 'agents']) assert.equal(await bob.joins(channel), FORBIDDEN, channel);
+    assert.equal(await agent.joins('agents'), 'joined');
+    for (const channel of [`ticket:${randomUUID()}`, 'ticket:none']) assert.equal(await agent.joins(channel), FORBIDDEN, channel);
 
     for (const user of [alice, agent]) {
-      assert.equal(await user.mayListen(`ticket:${ticket_id}`), true);
+      assert.equal(await user.joins(`ticket:${ticket_id}`), 'joined');
       assert.equal((await user.rpc('reply', { ticket_id, body: 'Here' })).status, 200);
       assert.equal((await user.rpc('ticket_messages', { ticket_id })).status, 200);
     }

@@ -88,7 +88,8 @@ There is no migration tool. The ideas carry over, the names change:
 | A policy `TO anon` | No `TO`, and `ub.is_anonymous()` in its condition if it's only for visitors |
 | `auth.users` | `ub.users` |
 | `supabase.auth.signInAnonymously()` | `authClient.signIn.anonymous()`, with [the plugin](../auth/plugins.md#guests) |
-| A public Realtime channel | `realtime({ publicChannels: ['scores'] })`: anyone listens, and [your rule](../features/realtime.md#public-channels) says who sends |
+| A policy on `realtime.messages` | `authorize`, of the channel, [in your backend's list](../features/realtime.md#channels) |
+| A public Realtime channel | `public: true` there: [anyone listens](../features/realtime.md#public-channels), and `authorize` says who sends |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
 | `supabase.rpc('name', args)` | `client.rpc('name', args)`; in your backend, `ub.db.fn.name(args)` |
 | An Edge Function | A route in your backend |

@@ -1,8 +1,23 @@
-/** What both suites need: a user, and their socket. */
+/** What the suites need: a user, their socket, and channels to join. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { openSocket, type RealtimeSocket, type RunningServer } from '@unobase/testing';
+
+import type { RealtimeChannel } from '../src/index.ts';
+
+/** Rooms for every user, and a project's channel for its owner. */
+export const CHANNELS: RealtimeChannel[] = [
+  { name: 'room:*', authorize: () => true },
+  {
+    name: 'project:*',
+    authorize: async (channel, ub) => {
+      const found = await ub.db.transaction((sql) => sql`
+        SELECT 1 FROM public.projects WHERE 'project:' || id = ${channel} AND owner_id = ub.user_id()`);
+      return found.length > 0;
+    },
+  },
+];
 
 export interface User {
   id: string;

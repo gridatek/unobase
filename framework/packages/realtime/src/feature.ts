@@ -1,9 +1,7 @@
 import type { Feature } from '@unobase/core';
-import { checkOptions } from '@unobase/core/internal';
 
-import { checkPublicChannels } from './channels.ts';
 import { Connections } from './connections.ts';
-import { ChannelRules, type RealtimeOptions } from './rules.ts';
+import { ChannelRules, checkChannels, type RealtimeChannel } from './rules.ts';
 import { SavedMessages } from './saved.ts';
 
 declare module '@unobase/core' {
@@ -17,12 +15,11 @@ declare module '@unobase/core' {
 const RECHECK_CHANNEL = 'unobase_realtime_recheck';
 
 /**
- * The realtime feature (docs/features/realtime.md): channels, over one WebSocket for each app, with the project's rules for
- * them.
+ * The realtime feature (docs/features/realtime.md): the project's channels, over one WebSocket for each app. One that isn't
+ * in the list is closed, but `user`, each user's own.
  */
-export function realtime(options: RealtimeOptions = {}): Feature {
-  checkOptions('realtime', options, { publicChannels: true, authorize: true, presenceState: true, onMessage: true });
-  checkPublicChannels(options.publicChannels);
+export function realtime(channels: readonly RealtimeChannel[] = []): Feature {
+  checkChannels(channels);
   let saved: SavedMessages;
   let unlisten: (() => Promise<void>) | undefined;
   return {
@@ -32,13 +29,14 @@ export function realtime(options: RealtimeOptions = {}): Feature {
       // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       saved = new SavedMessages(db, { retentionHours: config.realtime.retentionHours });
-      const connections = new Connections(db, sessions, config, new ChannelRules(backend, options), saved);
+      const connections = new Connections(db, sessions, config, new ChannelRules(backend, channels), saved);
       sessionEvents.onLogout((key) => connections.closeSession(key));
       sessionEvents.onEnded(() => void connections.recheckAll());
       backend.realtime = connections;
     },
     async start({ db, log, realtime }) {
-      if (options.publicChannels?.length) log('channels without a login: [' + options.publicChannels.join(', ') + ']');
+      const open = channels.filter((channel) => channel.public).map((channel) => channel.name);
+      if (open.length > 0) log(`channels without a login: [${open.join(', ')}]`);
       await saved.start();
       const listener = await db.sql.listen(RECHECK_CHANNEL, (text) => {
         const { channel, user } = JSON.parse(text) as { channel: string; user: string | null };

@@ -265,7 +265,7 @@ describe('rpc', () => {
           body: '{}',
         });
       assert.equal(await (await call('in_fn')).json(), 'fn');
-      for (const name of ['in_public', 'in_billing', 'job_in_ub', 'user_id', 'realtime_authorize', 'public.in_public', 'ub.user_id']) {
+      for (const name of ['in_public', 'in_billing', 'job_in_ub', 'user_id', 'public.in_public', 'ub.user_id']) {
         assert.equal((await call(name)).status, 404, name);
       }
     } finally {

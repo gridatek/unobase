@@ -225,7 +225,7 @@ channel.onMembers((members) => showOnline(members.map((m) => m.state)));
 channel.leave();
 ```
 
-`user` is the logged-in user's own channel, on all their devices. Every other one needs [your rule](../features/realtime.md#channels), or is [public](../features/realtime.md#public-channels): anyone may listen, with nobody logged in too.
+`user` is the logged-in user's own channel, on all their devices. Every other one is in [your backend's list](../features/realtime.md#channels), which says who may join it. In a [public](../features/realtime.md#public-channels) one, anyone may listen, with nobody logged in too.
 
 ```ts
 const mine = client.channel('user');

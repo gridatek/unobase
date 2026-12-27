@@ -26,7 +26,7 @@ const ub = await mountUnobase(app, {
       plugins: [anonymous({ onLinkAccount: ({ anonymousUser, newUser }) => keepPlayers(anonymousUser.user.id, newUser.user.id) })],
     }),
     rpc(),
-    realtime(game),
+    realtime([game]),
     jobs(),
     email(),
   ],

@@ -29,10 +29,23 @@ The app gets them with `channel.on('moves', ({ change, row }: TableChange<Move>)
 
 **New: guests.** Someone plays without an account, with Better Auth's `anonymous` plugin, and keeps their place when they sign up ([guide](docs/auth/plugins.md#guests)).
 
-**New: public channels.** Anyone may listen, with nobody logged in: a live score, a game people watch ([guide](docs/features/realtime.md#public-channels)). Your rule says who may send there.
+**New: your channels are a list in your backend,** each with its rules in one place, and a channel that isn't in it is closed ([guide](docs/features/realtime.md#channels)). They were in SQL functions, `ub.realtime_authorize` and `ub.realtime_presence_state`, which are no longer asked.
 
 ```ts
-realtime({ publicChannels: ['scores', 'game:*'] });
+realtime([
+  {
+    name: 'room:*',
+    authorize: async (channel, ub) => …, // who may join, and send
+    onMessage: async (channel, event, payload, ub) => …, // what the app sends: check it, then ub.broadcast
+    presenceState: (channel, state, ub) => …, // what a member shows the others
+  },
+]);
+```
+
+**New: public channels.** Anyone may listen, with nobody logged in: a live score, a game people watch ([guide](docs/features/realtime.md#public-channels)). `authorize` says who may send there.
+
+```ts
+realtime([{ name: 'scores', public: true }]);
 ```
 
 **New: a game to read** (`projects/game`), in plain TypeScript: guests play, anyone watches, and the backend checks each move.
@@ -49,6 +62,7 @@ realtime({ publicChannels: ['scores', 'game:*'] });
 | `client.realtime.connectionId` | `member.me` |
 | `client.realtime.onError`, `client.realtime.onResync` | `channel.onError`, `channel.onResync` |
 
+- **`ub.realtime_authorize` and `ub.realtime_presence_state` move to Node:** each channel's `authorize` and `presenceState`. Then [drop the two functions](docs/database/database-structure.md#removing-a-function). A channel that isn't in your list yet is closed.
 - **`GET /api/realtime/events` is gone,** with its stream: everything goes through `GET /api/realtime/socket`. On a host or a network that blocks WebSockets, there is no realtime.
 - **Without `@unobase/client`:** on the socket, `broadcast` is `send` from the app and `message` from the backend; `join` takes a `position` ([the messages](docs/features/realtime.md#the-socket)). Their schemas are `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
 - **In Node, `ub.live` is gone:** `ub.realtime`.
@@ -67,11 +81,10 @@ realtime({ publicChannels: ['scores', 'game:*'] });
 
 - **New:** `sendEmail`, `sendEmailToUser`, `enqueueJob`, `publish`, `notifyUser`, `scheduleJob`, `unscheduleJob`, `grantRole`, `revokeRole`. Inside `ub.db.transaction`, they are kept with the change, or not at all. They were SQL to write in a string.
 - **New: `ub.db.fn`, your SQL functions from Node, with their types:** `await ub.db.fn.create_project({ project_name: 'Website' })`, without HTTP. Give it the types `unobase types` writes in one declaration, the same in every framework ([guide](docs/get-started/backend.md#your-sql-functions-ubdbfn)).
-- **New: who may join a realtime channel, and what a member shows the others, in Node:** `realtime({ authorize: (channel, ub) => ub.hasRole('agent') })` and `realtime({ presenceState: (channel, state, ub) => … })`, in place of `ub.realtime_authorize` and `ub.realtime_presence_state` ([guide](docs/features/realtime.md#channels)).
-- **New: your backend in the channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the channel now, without saving it. `realtime({ onMessage })` gets what the app sends, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-the-app-sends-onmessage)).
+- **New: your backend in the channels.** `ub.broadcast('room:42', 'moved', { x: 1 })`, in SQL too, sends to everyone in the channel now, without saving it. `onMessage` gets what the app sends, checks it, and decides what the room receives ([guide](docs/features/realtime.md#checking-what-the-app-sends-onmessage)).
 - **New: `ub.recheckChannel('room:42', userId)`,** in SQL too: someone you removed from a channel is out at once, not within 30 seconds.
 - **`from` may be null** in a channel's message: the backend sent it.
-- **Fixed: `ub.has_role_or_throw` in `ub.realtime_authorize` refuses the channel.** It was an error in the log, and someone who lost the role stayed in the channels they had joined.
+- **Fixed: `ub.has_role_or_throw` in the rule of a channel refuses it.** It was an error in the log, and someone who lost the role stayed in the channels they had joined.
 
 **What changes for a project:**
 

@@ -1,5 +1,5 @@
 import { ApiError } from '@unobase/core';
-import type { RealtimeOptions } from '@unobase/realtime';
+import type { RealtimeChannel } from '@unobase/realtime';
 
 import type { Tables } from '../../shared/types.ts';
 
@@ -12,15 +12,16 @@ const STEPS: ReadonlyMap<unknown, readonly [number, number]> = new Map([
 ]);
 
 /**
- * The rules of the channels `game:<id>` (docs/features/realtime.md): anyone watches, the players move. An app only sends a
+ * The channel of each game (docs/features/realtime.md): anyone watches, the players move. An app only sends a
  * direction: where a player is, and their score, are the backend's.
  */
-export const game: RealtimeOptions = {
-  publicChannels: ['game:*'],
+export const game: RealtimeChannel = {
+  name: 'game:*',
+  public: true,
 
   authorize: async (channel, ub) => {
     const players = await ub.db.transaction((sql) => sql`
-      SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+      SELECT 1 FROM public.players WHERE game_id = ${channel.slice('game:'.length)} AND user_id = ub.user_id()`);
     return players.length > 0;
   },
 

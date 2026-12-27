@@ -144,7 +144,7 @@ CREATE POLICY own_projects ON public.projects
 
 - **`fn` is not "where functions go".** A policy's helper or a trigger's function is not the API: write it in `public` or your own schema. In `fn`, any logged-in user could call it.
 - **A function without a schema prefix is not exposed:** it goes in `public`, PostgreSQL's default. Exposing one always takes writing `fn.`.
-- **Hooks go in `ub`**, where the framework looks for them: `realtime_authorize()`, `realtime_presence_state()`, `auth_email()` and `job_<kind>()` ([migrations.md](migrations.md#the-frameworks-sql)). Create nothing else there. `unobase migrate` warns about a hook in another schema, or with other arguments than the framework calls it with, which nothing would call, and about a function outside `fn` whose comment has `@public` or `@method`.
+- **Hooks go in `ub`**, where the framework looks for them: `auth_email()` and `job_<kind>()` ([migrations.md](migrations.md#the-frameworks-sql)). Create nothing else there. `unobase migrate` warns about a hook in another schema, or with other arguments than the framework calls it with, which nothing would call, and about a function outside `fn` whose comment has `@public` or `@method`.
 - **Not exposed doesn't mean without policies, nor with them:** a table has row-level security only if you write it ([in its migrations](#policies-your-choice-and-the-recommended-way)).
 
 What `ub` holds:
@@ -170,7 +170,7 @@ database
 └── ub
       ├── ub.users, ub.files, ub.jobs…  (the framework's tables)
       ├── ub.user_id(), ub.send_email()…  (the framework's functions)
-      └── ub.realtime_authorize()     (a hook, written by the project)
+      └── ub.auth_email()             (a hook, written by the project)
 ```
 
 ### Handled by the framework

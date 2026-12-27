@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
 import { aMinuteLater, codeFor, Device, emailsTo, enableTwoFactor, socketOf } from './device.ts';
@@ -25,6 +25,7 @@ let off: RunningServer;
 before(async () => {
   db = await startDatabase();
   server = await start({
+    features: allFeatures([{ name: 'vault', authorize: (_channel, ub) => ub.twoFactor() }]),
     env: {
       ...db.env(),
       'auth.two-factor.enabled': 'true',
@@ -143,10 +144,7 @@ describe('requiring it: auth.two-factor.required-roles', () => {
     assert.equal((await socket.closed).code, 4403);
   });
 
-  test('a second step passed while the connection is open: ub.realtime_authorize knows it at the next check', { timeout: 10_000 }, async () => {
-    await db.owner.unsafe(`
-      CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean
-      LANGUAGE sql STABLE AS $$ SELECT channel = 'vault' AND ub.two_factor() $$`);
+  test('a second step passed while the connection is open: the rule of a channel knows it at the next check', { timeout: 10_000 }, async () => {
     const { id, browser } = await newUser();
     const socket = socketOf(browser);
     assert.equal((await socket.next()).type, 'ready');

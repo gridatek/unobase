@@ -95,7 +95,7 @@ test('logged out on the login server: out of the shop and the helpdesk at once, 
   await expect(helpdesk.getByTestId(`my-ticket-${title}`)).toBeVisible();
 });
 
-test("a customer's page that says it's an agent: the others still see the customer (ub.realtime_presence_state)", async ({
+test("a customer's page that says it's an agent: the others still see the customer (presenceState)", async ({
   browser,
 }) => {
   const email = uniqueEmail();
