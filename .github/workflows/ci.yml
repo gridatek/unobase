@@ -420,11 +420,13 @@ jobs:
           - name: A blog, its pages and its API on one server
             project: blog
             ports: 109
-            server: dist/projects/blog/server/server.mjs
+            folder: dist/projects/blog
+            server: server/server.mjs
           - name: The blog in React, its pages and its API on one server
             project: blog-react
             ports: 110
-            server: projects/blog-react/build/server/index.js
+            folder: projects/blog-react/build
+            server: server/index.js
     steps:
       - uses: actions/checkout@v7
 
@@ -442,13 +444,16 @@ jobs:
           path: ~/.cache/unobase/flyway
           key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
 
-      - name: Start its services, its backend, then its built frontend, which forwards /api to it; or its one server
+      - name: Start its services, its backend, then its built frontend, which forwards /api to it; or its one server, alone in a folder
         run: |
           (cd projects/${{ matrix.project }}/unobase && npx unobase up)
           if [ -n "${{ matrix.server }}" ]; then
             (cd projects/${{ matrix.project }}/unobase && npx unobase backend-config)
             npx nx run ${{ matrix.project }}:build
-            (nohup node ${{ matrix.server }} > "$RUNNER_TEMP/${{ matrix.project }}-server.log" 2>&1 &)
+            # As deployed: the build and its settings, without the repository or its node_modules.
+            cp -r ${{ matrix.folder }} "$RUNNER_TEMP/app"
+            cp projects/${{ matrix.project }}/api/config.yaml "$RUNNER_TEMP/app/"
+            (cd "$RUNNER_TEMP/app" && nohup node ${{ matrix.server }} > "$RUNNER_TEMP/${{ matrix.project }}-server.log" 2>&1 &)
           else
             UB_DEV_MODE=true tools/start-backend.sh projects/${{ matrix.project }}
             npx nx run ${{ matrix.project }}-frontend:build

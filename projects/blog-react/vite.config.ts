@@ -22,13 +22,15 @@ const server: Plugin = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [server, reactRouter()],
   environments: {
     ssr: {
       build: { rollupOptions: { input: './server.ts' } },
-      // As Node finds them: TypeScript here, not compiled.
-      resolve: { external: ['@unobase/core', '@unobase/hono'] },
+      resolve:
+        command === 'build'
+          ? { noExternal: true } // the packages too: the build needs only Node
+          : { external: ['@unobase/core', '@unobase/hono'] }, // as Node finds them: TypeScript here, not compiled
     },
   },
-});
+}));

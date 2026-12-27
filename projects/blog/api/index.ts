@@ -7,12 +7,12 @@ import { posts } from './posts';
 
 const running = globalThis as { blog?: Unobase };
 
-export async function startApi() {
+/** `config`: the settings' file; without it, the config.yaml beside the build's server/. */
+export async function startApi(config?: string) {
   // `nx serve` loads the server again at each change: the connections of the one before are closed.
   await running.blog?.close();
   const api = new Hono();
-  // Its settings, which `unobase backend-config` writes from unobase/. The server runs from the repository's folder.
-  const ub = (running.blog = await mountUnobase(api, { config: 'projects/blog/api/config.yaml' }));
+  const ub = (running.blog = await mountUnobase(api, config ? { config } : {}));
   api.route('/api/posts', posts(ub));
   api.onError(unobaseErrorHandler(ub));
   api.notFound(unobaseNotFoundHandler());

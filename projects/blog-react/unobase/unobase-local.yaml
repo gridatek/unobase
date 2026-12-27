@@ -9,6 +9,7 @@ frontend:
 backend:
   url: http://localhost:11000    # the same server
   port: 11000
+  config-dir: ../api             # for the development server
 db:
   host: localhost
   port: 11002

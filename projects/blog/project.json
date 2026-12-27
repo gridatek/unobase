@@ -20,8 +20,7 @@
         "index": "projects/blog/app/index.html",
         "tsConfig": "projects/blog/tsconfig.json",
         "assets": [{ "glob": "**/*", "input": "projects/blog/public" }],
-        "styles": ["projects/blog/app/styles.css"],
-        "externalDependencies": ["@unobase/core", "@unobase/hono"]
+        "styles": ["projects/blog/app/styles.css"]
       },
       "configurations": {
         "production": { "outputHashing": "all" },
