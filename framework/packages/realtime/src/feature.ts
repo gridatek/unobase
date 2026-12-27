@@ -35,7 +35,7 @@ export function realtime(channels: readonly RealtimeChannel[] = []): Feature {
       backend.realtime = connections;
     },
     async start({ db, log, realtime }) {
-      const open = channels.filter((channel) => channel.public === true).map((channel) => channel.name);
+      const open = channels.filter((channel) => channel.public).map((channel) => channel.name);
       if (open.length > 0) log(`channels without a login: [${open.join(', ')}]`);
       await saved.start();
       const listener = await db.sql.listen(RECHECK_CHANNEL, (text) => {

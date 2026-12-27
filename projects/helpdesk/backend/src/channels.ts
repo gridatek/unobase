@@ -8,9 +8,9 @@ export const channels: RealtimeChannel[] = [
   {
     name: 'ticket:*',
     authorize: async (channel, ub) => {
-      if (ub.hasRole('agent')) return true;
       const found = await ub.db.transaction((sql) => sql`
-        SELECT 1 FROM public.tickets WHERE 'ticket:' || id = ${channel} AND user_id = ub.user_id()`);
+        SELECT 1 FROM public.tickets
+        WHERE 'ticket:' || id = ${channel} AND (user_id = ub.user_id() OR ub.has_role('agent'))`);
       return found.length > 0;
     },
     // "An agent is here" is the role, not the app's word.

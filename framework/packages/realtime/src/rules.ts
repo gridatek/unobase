@@ -23,6 +23,7 @@ export interface RealtimeChannel {
 }
 
 const OPTIONS = { name: true, public: true, authorize: true, onMessage: true, presenceState: true } as const;
+const RULES = ['authorize', 'onMessage', 'presenceState'] as const;
 
 /** Refuses a list where a channel would stay closed, or open, without a word. */
 export function checkChannels(channels: readonly RealtimeChannel[]): void {
@@ -32,10 +33,14 @@ export function checkChannels(channels: readonly RealtimeChannel[]): void {
   const problems = channels.flatMap((channel: RealtimeChannel, i) => {
     const { name } = channel;
     if (!isValidListedChannel(name)) {
-      return [`realtime: "${name}" can't be a channel's name: use * for a whole part that varies ("room:*"), not the first; "user" is each user's own`];
+      return [`realtime: "${name}" can't be a channel's name: use * for a whole part that varies ("room:*"), not the first; at most 200 characters; "user" is each user's own`];
     }
     checkOptions(`realtime "${name}"`, channel, OPTIONS);
-    if (channel.public !== true && !channel.authorize) return [`realtime "${name}": nobody could join it: give it authorize, or public: true`];
+    // Node runs TypeScript without checking its types: `onMessage: false` would let the messages through unchecked.
+    const wrong = RULES.filter((rule) => channel[rule] !== undefined && typeof channel[rule] !== 'function');
+    if (wrong.length > 0) return wrong.map((rule) => `realtime "${name}": ${rule} must be a function`);
+    if (channel.public !== undefined && typeof channel.public !== 'boolean') return [`realtime "${name}": public must be true or false`];
+    if (!channel.public && !channel.authorize) return [`realtime "${name}": nobody could join it: give it authorize, or public: true`];
     const before = channels.slice(0, i).find((other) => isValidListedChannel(other.name) && hasChannel(other.name, name));
     return before ? [`realtime "${name}": never used, "${before.name}" comes before and has its names`] : [];
   });
@@ -57,7 +62,7 @@ export class ChannelRules {
 
   /** Visitors have something to listen to. */
   get forVisitors(): boolean {
-    return this.#channels.some((channel) => channel.public === true);
+    return this.#channels.some((channel) => channel.public);
   }
 
   /** Anyone may listen to it. */

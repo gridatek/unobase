@@ -395,6 +395,15 @@ test('channels that would stay closed, or open, without a word are refused', () 
   }
   // All the problems at once.
   refused([{ authorize }, { name: 'room:*', authorize }, { name: 'agents' }], /can't be a channel's name[^]*nobody could join it/);
+  // Longer than any channel.
+  refused([{ name: 'x'.repeat(201), authorize }], /can't be a channel's name/);
+  // Not a function: an app's messages, or its state, would go to the others unchecked.
+  for (const rule of ['authorize', 'onMessage', 'presenceState']) {
+    for (const value of [null, false, true, 'yes']) {
+      refused([{ name: 'room:*', public: true, [rule]: value }], new RegExp(`realtime "room:\\*": ${rule} must be a function`));
+    }
+  }
+  for (const value of [null, 1, 'true']) refused([{ name: 'room:*', authorize, public: value }], /realtime "room:\*": public must be true or false/);
   // Nobody could join it.
   refused([{ name: 'room:*' }], /realtime "room:\*": nobody could join it/);
   refused([{ name: 'room:*', public: false, onMessage: () => {} }], /nobody could join it/);
@@ -403,6 +412,7 @@ test('channels that would stay closed, or open, without a word are refused', () 
   refused([{ name: 'room:*', authorize }, { name: 'room:*', public: true }], /realtime "room:\*": never used/);
 
   realtime([]);
+  realtime([{ name: 'x'.repeat(200), authorize, onMessage: undefined, presenceState: undefined, public: undefined }]);
   realtime([{ name: 'room:staff', authorize }, { name: 'room:*', authorize }, { name: 'room:*:chat', authorize }, { name: 'users:online', public: true }]);
 });
 

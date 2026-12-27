@@ -109,6 +109,7 @@ test('the helpdesk, without its policies: a ticket is its customer’s and the a
     assert.equal((await bob.rpc('close_ticket', { ticket_id })).status, 404);
     for (const channel of [`ticket:${ticket_id}`, 'ticket:none', 'agents']) assert.equal(await bob.joins(channel), FORBIDDEN, channel);
     assert.equal(await agent.joins('agents'), 'joined');
+    for (const channel of [`ticket:${randomUUID()}`, 'ticket:none']) assert.equal(await agent.joins(channel), FORBIDDEN, channel);
 
     for (const user of [alice, agent]) {
       assert.equal(await user.joins(`ticket:${ticket_id}`), 'joined');
