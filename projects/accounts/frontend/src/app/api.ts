@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { createClient, UnobaseClient } from '@unobase/client';
+import { createClient, type UnobaseClient } from '@unobase/client';
 
 export type { User } from '@unobase/client';
 

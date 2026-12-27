@@ -36,7 +36,7 @@ async function open(refresh: (refreshToken: string) => Response) {
   });
   const tab = { client, loggedOut: 0 };
   client.onLoggedOut(() => void tab.loggedOut++);
-  await client.external!.loginError(); // once the page's login is settled
+  await client.external.loginError(); // once the page's login is settled
   return tab;
 }
 const tokens = (access_token: string) => () => Response.json({ access_token, refresh_token: 'next', expires_in: 300 });
@@ -46,7 +46,7 @@ async function pageLoad(before: string, refresh: () => Response) {
   saved(before);
   const { client, loggedOut } = await open(refresh);
   const result = { token: client.token, kept: localStorage.getItem(SAVED_TOKENS) !== null, loggedOut };
-  await client.external!.logout().catch(() => undefined); // its timer
+  await client.external.logout().catch(() => undefined); // its timer
   return result;
 }
 
@@ -92,7 +92,7 @@ test('the tabs of an app share one login: a refresh token sent once, a new tab l
   const now = accessToken({ sid: 'one', jti: '2' });
   assert.deepEqual(tabs.map(({ client }) => client.token), [now, now, now, now]);
 
-  await tabs[0]!.client.external!.logout().catch(() => undefined);
+  await tabs[0]!.client.external.logout().catch(() => undefined);
   assert.deepEqual(tabs.map(({ client }) => client.token), [null, null, null, null]);
   // Told where the user didn't ask for it.
   assert.deepEqual(tabs.map(({ loggedOut }) => loggedOut), [0, 1, 1, 1]);
@@ -101,6 +101,6 @@ test('the tabs of an app share one login: a refresh token sent once, a new tab l
 test("another app on the same address, or another client of this one: a login of its own", async () => {
   saved('old');
   const other = createClient({ backendUrl: 'https://api.example.com', auth: 'external', clientId: 'shop-admin' });
-  await other.external!.loginError();
+  await other.external.loginError();
   assert.equal(other.token, null);
 });

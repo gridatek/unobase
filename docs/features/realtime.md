@@ -415,7 +415,7 @@ Realtime's part of the `ub` schema:
 
 ## Code and tests
 
-The code is in `framework/packages/realtime/src/`: `connections.ts` (the sockets, their channels, messages), `presence.ts` (who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's channels and their rules) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
+The code is in `framework/packages/realtime/src/`: `connections.ts` (the sockets, their channels, messages), `presence.ts` (who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's channels and their rules) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/realtime.ts`.
 
 | | Where |
 |---|---|

@@ -1,6 +1,6 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { passkeyClient } from '@better-auth/passkey/client';
-import { createClient, UnobaseClient } from '@unobase/client';
+import { createClient, type UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 

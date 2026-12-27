@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { createClient, UnobaseClient } from '@unobase/client';
+import { createClient } from '@unobase/client';
 
 import type { Database, Tables } from './types';
 
@@ -19,7 +19,7 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
-  readonly client: UnobaseClient<Database> = createClient<Database>({
+  readonly client = createClient<Database>({
     auth: 'external',
     backendUrl: inject(BACKEND_URL),
   });

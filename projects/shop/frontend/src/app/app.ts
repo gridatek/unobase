@@ -45,9 +45,9 @@ export class App implements OnInit, OnDestroy {
     });
     try {
       // Back from the login server without logging in (the user refused, for example).
-      const refused = await this.client.external!.loginError();
+      const refused = await this.client.external.loginError();
       if (refused) this.error.set(refused.message);
-      const user = await this.client.external!.user();
+      const user = await this.client.external.user();
       this.user.set(user);
       if (user) await this.load();
     } catch (e) {
@@ -83,11 +83,11 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected async login(): Promise<void> {
-    await this.client.external!.login();
+    await this.client.external.login();
   }
 
   protected async logout(): Promise<void> {
-    await this.run(() => this.client.external!.logout());
+    await this.run(() => this.client.external.logout());
   }
 
   protected async order(product: Product): Promise<void> {
