@@ -101,7 +101,8 @@ AS $$
         SELECT c.id FROM ub.jobs c
         WHERE ((c.status = 'pending' AND c.run_at <= now() AND NOT EXISTS (
                    SELECT 1 FROM ub.jobs r WHERE r.unique_key = c.unique_key AND r.status = 'running'))
-               OR (c.status = 'running' AND c.locked_until < now()))
+               -- With no attempt left, it was locked above: failed the next time.
+               OR (c.status = 'running' AND c.locked_until < now() AND c.attempts < c.max_attempts))
           AND (c.kind = ANY (kinds) OR to_regprocedure('ub.job_' || c.kind || '(jsonb)') IS NOT NULL)
         ORDER BY c.run_at, c.id
         LIMIT how_many
@@ -114,15 +115,19 @@ $$;
 -- A claim (ub.jobs.claims, as ub.claim_jobs returned it) says whose the job is, not its attempt: those start again when a
 -- failed job is run again, while a former instance may still be running it.
 
--- Called by the backends while they run jobs: extends the lease of these claims.
+-- Called by the backends while they run jobs: extends the lease of these claims. One that is locked now is extended the
+-- next time: waiting for it would end the others' leases.
 CREATE OR REPLACE FUNCTION ub.extend_jobs(job_ids bigint[], job_claims integer[], lease_seconds integer)
 RETURNS void
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
-    UPDATE ub.jobs j SET locked_until = now() + make_interval(secs => lease_seconds)
-    FROM unnest(job_ids, job_claims) AS mine (id, claim)
-    WHERE j.id = mine.id AND j.claims = mine.claim AND j.status = 'running'
+    UPDATE ub.jobs SET locked_until = now() + make_interval(secs => lease_seconds)
+    WHERE id IN (
+        SELECT j.id FROM ub.jobs j
+        JOIN unnest(job_ids, job_claims) AS mine (id, claim) ON j.id = mine.id AND j.claims = mine.claim
+        WHERE j.status = 'running'
+        FOR UPDATE OF j SKIP LOCKED)
 $$;
 
 -- Called by the backends every minute, for their log: the kinds of the jobs due for a minute that this instance can't

@@ -350,6 +350,51 @@ test('the lease of running jobs is extended, not that of another attempt', async
   );
 });
 
+test("a running job that is locked doesn't stop the leases of the others", async () => {
+  await enqueueAs(null, 'locked');
+  await enqueueAs(null, 'other');
+  const [locked, other] = await claim(['locked', 'other'], 2, 1);
+  await db.asSystem(async (sql) => {
+    await sql`SELECT 1 FROM ub.jobs WHERE id = ${locked!.id} FOR UPDATE`;
+    await worker.asSystem(async (mine) => {
+      await mine`SET LOCAL lock_timeout = '1s'`;
+      await mine`SELECT ub.extend_jobs(${[locked!.id, other!.id]}::bigint[], ${[1, 1]}::integer[], 300)`;
+    });
+  });
+  await database.owner`SELECT pg_sleep(1.1)`;
+  assert.deepEqual((await claim(['locked', 'other'])).map((j) => j.kind), ['locked']);
+});
+
+test('a job with no attempt left is not taken again, even unlocked while the lost ones are looked for', async () => {
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job(k, max_attempts => 1) FROM unnest('{locked,lost}'::text[]) k`);
+  await claim(['locked', 'lost']);
+  await database.owner`UPDATE ub.jobs SET locked_until = now() - interval '1 second'`;
+  // Failing the lost one waits for the other transaction: 'locked' was skipped, and is free just after.
+  await database.owner.unsafe(`
+    CREATE FUNCTION public.test_waits() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+        PERFORM pg_advisory_xact_lock(4242);
+        RETURN NEW;
+    END
+    $$;
+    CREATE TRIGGER test_waits BEFORE UPDATE ON ub.jobs FOR EACH ROW WHEN (NEW.status = 'failed') EXECUTE FUNCTION public.test_waits()`);
+  try {
+    let claimed: Promise<JobRow[]>;
+    await db.asSystem(async (sql) => {
+      await sql`SELECT pg_advisory_xact_lock(4242), id FROM ub.jobs WHERE kind = 'locked' FOR UPDATE`;
+      claimed = claim(['locked', 'lost']);
+      const waits = async () => (await database.owner`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).length > 0;
+      for (let i = 0; i < 100 && !(await waits()); i++) await new Promise((r) => setTimeout(r, 20));
+      assert.ok(await waits());
+    });
+    assert.deepEqual(await claimed!, []);
+  } finally {
+    await database.owner.unsafe('DROP TRIGGER test_waits ON ub.jobs; DROP FUNCTION public.test_waits()');
+  }
+  await claim([]);
+  assert.deepEqual((await jobs()).map((j) => [j.kind, j.status, j.attempts]), [['locked', 'failed', 1], ['lost', 'failed', 1]]);
+});
+
 test('the kinds nobody runs here: due for a minute, without a handler', async () => {
   await db.asSystem(async (sql) => {
     for (const kind of ['typo', 'typo', 'mine', 'summarize_project']) {
