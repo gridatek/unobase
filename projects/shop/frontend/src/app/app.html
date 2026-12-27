@@ -60,7 +60,7 @@
       <!-- The shop's admins. -->
       <section class="card" data-testid="admin">
         <h2>Admin</h2>
-        <form (submit)="$event.preventDefault(); addProduct()">
+        <form (submit)="$event.preventDefault(); addProduct(picture)">
           <label>
             Name
             <input data-testid="product-name" [value]="productName()" (input)="productName.set(value($event))" />
@@ -72,7 +72,7 @@
           </label>
           <label>
             Picture
-            <input type="file" accept="image/*" data-testid="product-picture" (change)="picture($event)" />
+            <input #picture type="file" accept="image/*" data-testid="product-picture" />
           </label>
           <button type="submit" data-testid="add-product">Add the product</button>
         </form>
