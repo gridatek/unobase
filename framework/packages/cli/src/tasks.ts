@@ -413,6 +413,8 @@ export function flywayRuns(
     FLYWAY_CREATE_SCHEMAS: 'true',
     // A deleted function or seed file (repeatable) doesn't stop a database that ran it (docs/database/database-structure.md).
     FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
+    // Only for the framework's callbacks: ${…} is text in the project's SQL.
+    FLYWAY_PLACEHOLDER_PREFIX: '${ub:',
     FLYWAY_PLACEHOLDERS_APP_USER: get('db.app-user'),
     FLYWAY_PLACEHOLDERS_APP_PASSWORD: get('db.app-password'),
     REDGATE_DISABLE_TELEMETRY: 'true',

@@ -65,7 +65,7 @@ describe('up, migrate and db-reset', () => {
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'unobase-commands-'));
     shop = project('shop', SHOP);
-    migration(shop, 'V1__create_notes.sql', "CREATE TABLE public.notes (text text);\nINSERT INTO public.notes VALUES ('mine');\n");
+    migration(shop, 'V1__create_notes.sql', "CREATE TABLE public.notes (text text);\nCOMMENT ON TABLE public.notes IS 'Of ${name}';\nINSERT INTO public.notes VALUES ('mine');\n");
   });
 
   after(() => {
@@ -84,6 +84,7 @@ describe('up, migrate and db-reset', () => {
     assert.match(end, new RegExp(`http://localhost:${port + 5}`));
     assert.match(end, new RegExp(`http://localhost:${port + 4}`));
     assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
+    assert.equal(query(shop, SHOP, "SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
   });
 
   test("another project with the same name: refused everywhere, so never this one's database", () => {
@@ -162,6 +163,15 @@ describe('up, migrate and db-reset', () => {
     assert.match(refusal(shop, ['migrate']), /V2__late\.sql: .*V3 .*next number/);
     rmSync(join(shop, 'db', 'migrations', 'V2__late.sql'));
     succeeds(shop, ['migrate']);
+  });
+
+  test("a function's file deleted after it ran: migrate goes on, and says that the function is still there", () => {
+    const file = join(shop, 'db', 'functions', 'R__2_010_hello.sql');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "CREATE OR REPLACE FUNCTION fn.hello() RETURNS text LANGUAGE sql AS $$ SELECT 'hello' $$;\n");
+    assert.doesNotMatch(succeeds(shop, ['migrate']), /fn\.hello: no SQL file/);
+    rmSync(file);
+    assert.match(succeeds(shop, ['migrate']), /fn\.hello: no SQL file creates this function anymore/);
   });
 
   test('a mistake in the SQL stays the last thing said', () => {
@@ -277,7 +287,7 @@ describe('up, migrate and db-reset', () => {
       return /:(\d+)$/m.exec(docker('port', name, '5432'))![1]!;
     };
     const folder = deployed('remote');
-    migration(folder, 'V1__notes.sql', 'CREATE TABLE public.notes (text text);\n');
+    migration(folder, 'V1__notes.sql', "CREATE TABLE public.notes (text text);\nCOMMENT ON TABLE public.notes IS 'Of ${name}';\n");
     const written = readFileSync(join(folder, 'unobase.yaml'), 'utf8');
     const at = (port: string, change = (text: string) => text) =>
       writeFileSync(join(folder, 'unobase.yaml'), change(written.replace('host: db.unobase.test', 'host: localhost').replace('port: 5432', `port: ${port}`)));
@@ -301,9 +311,14 @@ describe('up, migrate and db-reset', () => {
     at('9');
     says(/No database answers at \S+:9 .*db\.host.*db\.port/s, trusted);
     at(port);
+    const psql = (sql: string) => docker('exec', DEPLOYED, 'psql', '-h', 'localhost', '-U', 'postgres', '-d', id, '-Atc', sql);
+    // What the database already had: not a reason to refuse it.
+    psql('CREATE TABLE public.before_unobase ()');
     const output = succeeds(folder, ['migrate'], trusted);
     assert.match(output, /Migrating schema "public" to version "1 - notes"/);
     assert.doesNotMatch(output, /tested on/);
+    assert.equal(psql("SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
+    assert.equal(psql("SELECT count(*) FROM pg_tables WHERE schemaname || '.' || tablename IN ('public.before_unobase', 'public.flyway_schema_history', 'ub.flyway_schema_history')"), '3');
 
     // An older PostgreSQL: it may work, but nothing checks it.
     at(server(`${DEPLOYED}-older`, 'postgres:18-alpine'), (text) => text.replace('ssl: verify-full', 'ssl: disable'));

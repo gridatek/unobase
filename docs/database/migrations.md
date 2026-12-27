@@ -128,7 +128,9 @@ The same settings in every environment:
 | Baseline | | Version 0, if `public` already has something: every migration still runs |
 | Ignored | `*:future,repeatable:missing`: a migration applied by a newer release (a rolling deploy), and a repeatable file deleted since it ran ([removing a function](database-structure.md#removing-a-function)) | The same |
 
-Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`db.migration-user` / `db.migration-password`).
+Both runs use the migration account, owner of the tables (`db.migration-user` / `db.migration-password`).
+
+**`${…}` in your SQL is text,** kept as you wrote it: an email's text, a JavaScript template. Flyway fills in only `${ub:app_user}` and `${ub:app_password}`, for the callbacks below (`FLYWAY_PLACEHOLDER_PREFIX`).
 
 **Not supported yet:** marking migrations as already applied (Flyway's `baseline`, for a database that had its tables before Flyway). `unobase migrate` only runs `flyway migrate`.
 
@@ -138,7 +140,7 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 
 | Callback | Does |
 |---|---|
-| `beforeMigrate.sql` | Creates the role requests run as, `ub_caller` (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `ub_caller`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
+| `beforeMigrate.sql` | Creates the role requests run as, `ub_caller` (NOLOGIN), creates or updates the app login role (`${ub:app_user}` / `${ub:app_password}`), and grants it `ub_caller`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
 | `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches): those the migration account owns, not another app's. On `ub`'s tables, removes any right the database's default privileges gave `ub_caller` or everyone (`PUBLIC`). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `ub_caller`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
 
 They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
@@ -165,7 +167,7 @@ Then the backend checks at startup, using the app login (read-only), and **refus
 | **Migration** (`db.migration-user`) | `unobase migrate` only, on your machine and in CI | `unobase-local.yaml` locally (made-up), a GitHub secret in CI. **Never given to the app.** |
 | **App login** (`db.app-user`) | The running app (its connection pool) | `unobase-local.yaml` locally (made-up), the server's environment in production (`${…}`) |
 
-The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `db.app-password`. The password must not contain a single quote (`'`).
+The app login's password is set by `beforeMigrate.sql` from `${ub:app_password}`, so the migrate step also needs `db.app-password`. The password must not contain a single quote (`'`).
 
 ## Tests
 

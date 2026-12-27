@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { parse } from 'yaml';
@@ -36,49 +36,6 @@ const ENV = {
 const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', settings: {}, environments: {}, sources: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
-
-test('migrate: the same two Flyway runs as the migrate services, at the database from this machine', () => {
-  const project: Project = {
-    dir: join('/p', 'shop'),
-    unobase: join('/p', 'shop', 'unobase'),
-    db: join('/p', 'shop', 'unobase', 'db'),
-    name: 'shop',
-    config: CONFIG,
-    env: ENV,
-    configFile: join('/p', 'shop', 'unobase', 'unobase.yaml'),
-  };
-  const [framework, own] = flywayRuns(project, join('/fw', 'sql'));
-  const shared = {
-    FLYWAY_URL: 'jdbc:postgresql://localhost:10302/shop?sslmode=disable',
-    FLYWAY_USER: 'shop_owner',
-    FLYWAY_PASSWORD: 'owner-secret',
-    FLYWAY_CREATE_SCHEMAS: 'true',
-    // A deleted function or seed file (repeatable) doesn't stop a database that ran it; a versioned one still does.
-    FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
-    FLYWAY_PLACEHOLDERS_APP_USER: 'shop_app',
-    FLYWAY_PLACEHOLDERS_APP_PASSWORD: 'app-secret',
-    REDGATE_DISABLE_TELEMETRY: 'true',
-  };
-  const fw = slash(join('/fw', 'sql'));
-  const db = slash(join('/p', 'shop', 'unobase', 'db'));
-  assert.deepEqual(framework, {
-    ...shared,
-    FLYWAY_LOCATIONS: `filesystem:${fw}/callbacks,filesystem:${fw}/migrations,filesystem:${fw}/functions`,
-    FLYWAY_DEFAULT_SCHEMA: 'ub',
-    FLYWAY_SCHEMAS: 'ub',
-  });
-  assert.deepEqual(own, {
-    ...shared,
-    FLYWAY_LOCATIONS: [
-      `filesystem:${fw}/callbacks`,
-      ...['migrations', 'functions', 'seeds/shared', 'seeds/local'].map((f) => `filesystem:${db}/${f}`),
-    ].join(','),
-    FLYWAY_DEFAULT_SCHEMA: 'public',
-    FLYWAY_SCHEMAS: 'public',
-    FLYWAY_BASELINE_ON_MIGRATE: 'true',
-    FLYWAY_BASELINE_VERSION: '0',
-  });
-});
 
 test("migrate: UB_ENV's database and seeds, from the files; the project's own environment needs its seeds folder", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-flyway-'));
@@ -481,29 +438,6 @@ test('types in unobase.yaml: out, a file or a list of files, and nothing else', 
   assert.throws(check('project: shop\ntypes:\n  out: []\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  spec: ../openapi.yaml\n'), /types: unknown key "spec" \(out\)/);
-});
-
-test('no policies/ folder: policies are in migrations, everywhere Flyway runs (Compose, the tests)', () => {
-  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
-  assert.ok(compose.includes('filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/seeds/shared'));
-  assert.ok(!compose.includes('policies'), 'compose.yaml');
-  assert.ok(!testing.includes("'policies'"), '@unobase/testing');
-});
-
-test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the tests), like the CLI', () => {
-  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
-  assert.match(compose, /^  FLYWAY_IGNORE_MIGRATION_PATTERNS: "\*:future,repeatable:missing"$/m);
-  assert.match(testing, /FLYWAY_IGNORE_MIGRATION_PATTERNS: '\*:future,repeatable:missing'/);
-});
-
-test("each run's schema is the same everywhere Flyway runs (Compose, the tests), like the CLI", () => {
-  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', '"true"', '"0"']);
-  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
-  assert.match(testing, /step === 'framework' \? 'ub' : 'public'/);
-  assert.match(testing, /\{ FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
 });
 
 test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {

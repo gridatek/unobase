@@ -85,6 +85,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       FLYWAY_SCHEMAS: schema,
       FLYWAY_CREATE_SCHEMAS: 'true',
       FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
+      FLYWAY_PLACEHOLDER_PREFIX: '${ub:',
       FLYWAY_PLACEHOLDERS_APP_USER: APP_USER,
       FLYWAY_PLACEHOLDERS_APP_PASSWORD: APP_PASSWORD,
       REDGATE_DISABLE_TELEMETRY: 'true',

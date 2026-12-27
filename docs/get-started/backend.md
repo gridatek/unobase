@@ -663,6 +663,5 @@ When the code gives it the project's `db/` folder (`db.location`, as the framewo
 | A row with `success = false` | Failed migration |
 | Two `V` scripts with the same version (`1.0` equals `1`) | Duplicate |
 | No history table | Never migrated |
-| `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
 
 Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `fn`.
