@@ -13,11 +13,19 @@
       "outputs": ["{projectRoot}/build"],
       "options": { "command": "react-router build", "cwd": "projects/blog-react" }
     },
+    "typegen": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default"],
+      "outputs": ["{projectRoot}/.react-router"],
+      "options": { "command": "react-router typegen", "cwd": "projects/blog-react" }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
+      "dependsOn": ["typegen"],
       "inputs": ["default", "^default"],
-      "options": { "command": "react-router typegen && tsc -p tsconfig.json", "cwd": "projects/blog-react" }
+      "options": { "command": "tsc -p tsconfig.json", "cwd": "projects/blog-react" }
     },
     "serve": {
       "executor": "nx:run-commands",
