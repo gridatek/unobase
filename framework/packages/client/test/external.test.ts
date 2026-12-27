@@ -9,7 +9,7 @@ import { browserStorage, SAVED_TOKENS } from './browser-storage.ts';
 const LOGIN = 'https://login.example.com';
 
 const accessToken = (claims: object) =>
-  `e30.${Buffer.from(JSON.stringify({ name: 'Zoé', ...claims })).toString('base64url')}.signature`;
+  `e30.${Buffer.from(JSON.stringify({ sub: 'zoe', name: 'Zoé', ...claims })).toString('base64url')}.signature`;
 
 beforeEach(() => {
   browserStorage();

@@ -151,8 +151,8 @@ export class UnobaseClient<D = AnyDatabase> {
             session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),
             changed: (change) => {
               if (change === 'token') this.#connection.tokenChanged(this.token!);
-              else this.#connection.sessionChanged(change === 'login');
-              if (change === 'ended') this.#ended();
+              else this.#connection.sessionChanged(change === 'login' || change === 'replaced');
+              if (change === 'ended' || change === 'replaced') this.#ended();
             },
           })
         : null;
@@ -235,8 +235,7 @@ export class UnobaseClient<D = AnyDatabase> {
         auth: { type: 'Bearer' as const, token: async () => (await this.#bearer()) ?? undefined },
         onSuccess: ({ request, response, data }: { request: { url: URL | string }; response: Response; data?: any }): void => {
           const path = new URL(request.url, 'http://localhost').pathname;
-          // Logged in before this page was loaded.
-          if (path.endsWith('/api/auth/get-session')) this.#session ??= sessionOf(data?.session?.token);
+          if (path.endsWith('/api/auth/get-session')) this.#sessionRead(sessionOf(data?.session?.token));
           if (LOGOUTS.some((logout) => path.endsWith(logout))) this.#setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
@@ -361,7 +360,8 @@ export class UnobaseClient<D = AnyDatabase> {
   /**
    * Called when the session ends without a logout: the backend refused the token (the user logged out on another
    * device or, in external mode, on the login server or in another tab: docs/auth/external-auth.md), or the refresh was
-   * refused. Show the login. Returns a remover.
+   * refused. External mode: another user logged in in another tab, too; `client.external.user()` says who is there now.
+   * Show the login. Returns a remover.
    *
    * Cookie mode: for a user this client knows of, who logged in here or whose session Better Auth's client read
    * (`getSession()`, `useSession()`). A `@public` function answers as to a visitor: no 401, nothing to tell.
@@ -379,6 +379,18 @@ export class UnobaseClient<D = AnyDatabase> {
   async #bearer(): Promise<string | null> {
     if (this.#external) return this.#external.accessToken();
     return this.mode === 'token' ? this.#sessionToken : null;
+  }
+
+  /**
+   * The session Better Auth's client read, of a login before this page was loaded. Cookie mode: or in another tab since,
+   * the browser having one cookie: the realtime connection is then that user's.
+   */
+  #sessionRead(session: string | null): void {
+    const before = this.#session;
+    if (session === null || session === before) return;
+    if (before !== null && this.mode !== 'cookie') return;
+    this.#session = session;
+    if (before !== null) this.#connection.sessionChanged(true);
   }
 
   /** After a login or a logout: the token (token mode), and the realtime connection, which follows the session. */

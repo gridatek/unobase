@@ -51,8 +51,7 @@ after(async () => {
 const account = () => ({ email: `${randomUUID()}@example.com`, password: PASSWORD, name: '' });
 
 /** The client in an app that keeps the cookies, as a browser does; the connections it opened, and what it sent there. */
-function inBrowser(options: ClientOptions = {}) {
-  const device = new Device(base, APP);
+function inBrowser(options: ClientOptions = {}, device = new Device(base, APP)) {
   const opened: string[] = [];
   const sent: string[] = [];
   class Socket extends WebSocket {
@@ -156,6 +155,22 @@ test('cookie mode: no token kept; one realtime connection for the session, close
   await authClient.signOut();
   assert.equal(client.realtime.connected, false);
   await assert.rejects(client.rpc('whoami'), { status: 401 });
+});
+
+test('cookie mode: another user logged in in another tab: once the app has read the session, its channels are theirs', async (t) => {
+  const tab = inBrowser();
+  t.after(() => tab.client.realtime.close());
+  const ada = (await tab.authClient.signUp.email(account())).data!.user.id;
+  const channel = tab.client.channel('room:lobby');
+  channel.onJoined(() => channel.track());
+  const there = () => channel.members.map(({ user }) => user);
+  await until(() => there().includes(ada));
+
+  const bob = (await inBrowser({}, tab.device).authClient.signUp.email(account())).data!.user.id;
+  // As `useSession()` does when the tab is looked at again.
+  for (const _ of ['first', 'again']) assert.equal((await tab.authClient.getSession()).data!.user.id, bob);
+  await until(() => there().includes(bob));
+  assert.deepEqual([there(), tab.opened.length], [[bob], 2]);
 });
 
 test('the second step passed on the same session: the connection refused until then opens, and stays open', async (t) => {

@@ -82,8 +82,11 @@ export class ExternalSession implements ExternalLogin {
       token: string | null;
       /** The backend's answer about the token: whose it is. */
       session: () => Promise<{ user: User } | null>;
-      /** 'token': another one for the same user, or the first one the page has. 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
-      changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
+      /**
+       * 'token': another one for the same user, or the first one the page has. 'ended': logged out without logout(): in
+       * another tab, on the login server, or the refresh was refused. 'replaced': another user logged in, in another tab.
+       */
+      changed: (change: 'login' | 'token' | 'logout' | 'ended' | 'replaced') => void;
     },
   ) {
     this.#key = [TOKENS_KEY, deps.backendUrl, deps.clientId].filter(Boolean).join(' ');
@@ -260,7 +263,8 @@ export class ExternalSession implements ExternalLogin {
     if (tokens?.accessToken === before?.accessToken) return;
     if (!tokens) return this.#loggedOut();
     this.#use(tokens);
-    this.deps.changed(before && sameUser(before.accessToken, tokens.accessToken) ? 'token' : 'login');
+    if (!before) this.deps.changed('login');
+    else this.deps.changed(sameUser(before.accessToken, tokens.accessToken) ? 'token' : 'replaced');
   }
 
   async #token(server: LoginServer, form: Record<string, string>): Promise<TokenSet> {

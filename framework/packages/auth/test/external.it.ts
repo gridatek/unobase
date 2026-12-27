@@ -433,6 +433,21 @@ describe('the client, in the tabs of an app', () => {
     assert.equal(calls, 1);
   });
 
+  test('another user logs in in another tab: the app is told that its own is logged out, and can ask who is there', async () => {
+    const [ada, bob] = [person(), person()];
+    const client = await open({ token: () => tokens(ada) });
+    const told: (string | null)[] = [];
+    client.onLoggedOut(async () => told.push((await client.external.user())?.email ?? null));
+    inAnotherTab(ada); // nobody was logged in
+    inAnotherTab(ada); // their new token
+    assert.equal((await client.external.user())?.email, ada['email']);
+    assert.deepEqual(told, []);
+
+    inAnotherTab(bob);
+    for (let i = 0; i < 100 && told.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(told, [bob['email']]);
+  });
+
   test('a login that fails on the way back: loginError() says why, and who was logged in still is', async () => {
     /** To the login server and back, with a code it refuses: the tests' takes only its own client. */
     const comeBack = async () => {

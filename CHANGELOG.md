@@ -173,6 +173,8 @@ Your routes are your framework's: you no longer describe them a second time in a
 
 - **A call could be sent as another user** (external mode): refused with a 401, or waiting for a new token, while someone else logged in in another tab of the app. It fails with the 401, or goes out as the user who made it ([external-auth.md](docs/auth/external-auth.md#the-client)).
 - In the same moment, a refresh for the user before logged the new one out, in every tab.
+- **Another user logs in in another tab** (external mode): the app wasn't told, and still showed the one before, while its calls were the new user's. `client.onLoggedOut` is called.
+- In cookie mode, the channels stayed the user's before, once Better Auth's client had read another user's session. They follow it.
 - **`client.external.loginError()` was `null` when the login server refused the login** on the way back, or didn't answer: it says why. Whoever was logged in before still is.
 - Cancelled while an error's answer arrives, a call fails with an `AbortError`, not `http_error`.
 
