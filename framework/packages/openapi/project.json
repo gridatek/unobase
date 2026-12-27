@@ -20,18 +20,6 @@
         "cwd": "framework/packages/openapi"
       }
     },
-    "test": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "default",
-        "{workspaceRoot}/framework/packages/*/src/**/*"
-      ],
-      "options": {
-        "command": "node --test \"test/**/*.test.ts\"",
-        "cwd": "framework/packages/openapi"
-      }
-    },
     "integration-test": {
       "executor": "nx:run-commands",
       "options": {

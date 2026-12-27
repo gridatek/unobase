@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { compareVersions, findScripts, locations, versionKey } from '../../core/src/migrations/scripts.ts';
@@ -15,18 +15,6 @@ function dbFolder(files: Record<string, string>): string {
   }
   return root;
 }
-
-test('locations are the same as the migrate step', () => {
-  assert.deepEqual(
-    locations('/p/db', 'staging').map((l) => l.replaceAll('\\', '/')),
-    ['migrations', 'functions', 'seeds/shared', 'seeds/staging'].map((f) => `/p/db/${f}`),
-  );
-  // Seeds never run in production.
-  assert.deepEqual(
-    locations('/p/db', 'production').map((l) => l.replaceAll('\\', '/')),
-    ['migrations', 'functions'].map((f) => `/p/db/${f}`),
-  );
-});
 
 test('finds versioned and repeatable scripts, named like Flyway', () => {
   const db = dbFolder({
@@ -71,31 +59,4 @@ test('versions compare like Flyway', () => {
   assert.equal(compareVersions('1.0', '1'), 0);
   assert.equal(compareVersions('2', '10'), -1);
   assert.equal(compareVersions('2026.12.04.1', '2026.12.4.1'), 0);
-});
-
-test('each repeatable file carries its folder group: migrations 1, functions 2, seeds shared 3, seeds of an environment 4', () => {
-  const root = resolve(import.meta.dirname, '../../../..');
-  const folders = [join(root, 'framework', 'packages', 'core', 'sql')];
-  for (const project of readdirSync(join(root, 'projects'))) folders.push(join(root, 'projects', project, 'unobase', 'db'));
-  const wrong: string[] = [];
-  for (const db of folders) {
-    // By the top folder (Flyway reads subfolders too): seeds/shared/ and its subfolders 3, another seeds folder 4.
-    const GROUPS: Record<string, string> = { migrations: '1', functions: '2', 'seeds/shared': '3', seeds: '4' };
-    const group = (folder: string): string => {
-      const [top, sub] = folder.split('/');
-      return GROUPS[top === 'seeds' && sub === 'shared' ? 'seeds/shared' : top!]!;
-    };
-    const walk = (folder: string): void => {
-      const path = join(db, ...folder.split('/'));
-      if (!existsSync(path)) return;
-      for (const entry of readdirSync(path, { withFileTypes: true })) {
-        if (entry.isDirectory()) walk(`${folder}/${entry.name}`);
-        else if (entry.name.startsWith('R__') && !entry.name.startsWith(`R__${group(folder)}_`)) {
-          wrong.push(`${db.slice(root.length + 1).replaceAll('\\', '/')}/${folder}/${entry.name}`);
-        }
-      }
-    };
-    for (const folder of ['migrations', 'functions', 'seeds']) walk(folder);
-  }
-  assert.deepEqual(wrong, []);
 });

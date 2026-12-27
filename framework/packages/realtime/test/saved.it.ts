@@ -4,6 +4,8 @@
  * instance, or is told to reload; order with a slow transaction, a client that stops reading, retention. Needs Docker.
  */
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
 import { after, before, test } from 'node:test';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -89,7 +91,7 @@ test('channel names: the same rule as ub.publish, at most 20 for a connection', 
   const alice = await signup(server);
   const socket = await connect(alice, [], server);
   const answer = async (channel: string) => {
-    socket.send({ type: 'join', channel });
+    socket.ws.send(JSON.stringify({ type: 'join', channel })); // wrong ones too
     const { type, code } = await socket.next();
     return code ?? type;
   };
@@ -176,6 +178,50 @@ test('a position ahead of the database (moved to another server, or restored): r
   assert.ok(BigInt(answer.position.split('-')[0]) < BigInt(row!.tx as string));
   const project = await createProject(alice, 'After the move');
   assert.equal((await socket.next()).payload.id, project.id);
+});
+
+test('the database restored to an earlier moment while the backend runs: the app comes back, and gets what is new', { timeout: 60_000 }, async () => {
+  const restored = await startDatabase();
+  // What the backend is connected to: this database, then the restored one, in its place.
+  const open = new Set<Socket>();
+  let port = Number(database.env()['db.port']);
+  const place = createServer((socket) => {
+    const other = connectTcp(port, database.env()['db.host']!);
+    for (const [from, to] of [[socket, other], [other, socket]] as const) {
+      open.add(from);
+      from.pipe(to).on('error', () => {});
+      from.on('error', () => {}).on('close', () => (open.delete(from), to.destroy()));
+    }
+  });
+  await once(place.listen(0), 'listening');
+  let on: RunningServer | undefined;
+  try {
+    on = await start({
+      env: { ...database.env(), 'db.host': 'localhost', 'db.port': String((place.address() as AddressInfo).port) },
+      features: allFeatures(CHANNELS),
+    });
+    const alice = await signup(on);
+    for (const table of ['users', 'sessions']) {
+      const [row] = await database.owner`SELECT * FROM ${database.owner(`ub.${table}`)} WHERE ${alice.id} IN (id::text, to_jsonb(${database.owner(table)}) ->> 'user_id')`;
+      await restored.owner`INSERT INTO ${restored.owner(`ub.${table}`)} ${restored.owner(row!)}`;
+    }
+    // Transactions the restored one never had.
+    await database.owner.unsafe('DO $$ BEGIN FOR i IN 1..3000 LOOP PERFORM pg_current_xact_id(); COMMIT; END LOOP; END $$');
+    const { socket, position } = await joined(alice, on);
+
+    port = Number(restored.env()['db.port']);
+    for (const each of open) each.destroy();
+    await socket.closed;
+
+    const again = await back(alice, position, { on });
+    assert.equal(again.answer.resync, true);
+    await restored.owner`SELECT ub.publish(${`user:${alice.id}`}, 'new')`;
+    assert.equal((await again.socket.next()).event, 'new');
+  } finally {
+    await on?.close();
+    place.close();
+    await restored.stop();
+  }
 });
 
 test('an app that stops reading is disconnected; it gets the rest from its last position, however long', async () => {

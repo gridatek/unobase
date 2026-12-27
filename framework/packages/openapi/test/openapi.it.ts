@@ -4,6 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { type IncomingMessage, request } from 'node:http';
+import { json } from 'node:stream/consumers';
 import { after, before, describe, test } from 'node:test';
 
 import ajv2020 from 'ajv/dist/2020.js';
@@ -171,10 +174,89 @@ const framework = (doc: any) => ({
   tags: doc.tags.map((tag: { name: string }) => tag.name).filter((name: string) => fixedSpec().tags!.some((tag: any) => tag.name === name)),
 });
 
-test('every feature on: the whole fixed spec, but what is for external mode', async () => {
+test('every feature on: the whole fixed spec, but what is for external mode and the login server', async () => {
   const { paths, tags } = framework(await document());
-  assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => path !== '/api/auth/backchannel-logout'));
+  const others = ['/api/auth/backchannel-logout', '/api/auth/.well-known/openid-configuration'];
+  assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => !others.includes(path)));
   assert.deepEqual(tags, fixedSpec().tags!.map((tag: any) => tag.name));
+});
+
+/** The operations of a document's paths, as `GET /api/storage/files/{}`. */
+const operations = (paths: object) =>
+  Object.entries(paths).flatMap(([path, item]) =>
+    Object.keys(item as object)
+      .filter((key) => key !== 'parameters')
+      .map((method) => `${method.toUpperCase()} ${path.replace(/\{\w+\}/g, '{}')}`),
+  );
+
+/**
+ * Every route of a backend is in its document, with its methods; and what else the document has is Better Auth's (one route
+ * here, `/api/auth/*`), a function (one route too), or the socket, which is no route: what it says is checked wherever a
+ * test opens one (@unobase/testing's RealtimeSocket).
+ */
+async function sameRoutes(server: RunningServer): Promise<void> {
+  const described = operations((await document(server)).paths);
+  const served = server.app.routes
+    .filter(({ method, path }) => method !== 'ALL' && path !== '/api/auth/*')
+    .map(({ method, path }) => `${method} ${path.replace(/:\w+/g, '{}')}`);
+  const betterAuth = operations((await server.authEndpoints?.())?.paths ?? {});
+  assert.deepEqual(served.filter((route) => !described.includes(route)), []);
+  assert.deepEqual(
+    described.filter((name) => ![...served, ...betterAuth, 'GET /api/realtime/socket'].includes(name) && !/ \/api\/rpc\/\w+$/.test(name)),
+    [],
+  );
+}
+
+test('every route of the backend is in the document, and no other', async () => {
+  await sameRoutes(dev);
+  const loginServer = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'auth.login-server': 'true' } });
+  try {
+    await sameRoutes(loginServer);
+  } finally {
+    await loginServer.close();
+  }
+});
+
+/** Announces a body that is too large to the operations that take one: each refuses it, and the document says so. */
+async function tooLarge(server: RunningServer, isAsked: (path: string) => boolean): Promise<void> {
+  const { paths } = await document(server);
+  for (const [path, item] of Object.entries<Record<string, any>>(paths).filter(([path]) => isAsked(path))) {
+    for (const [method, { requestBody, responses }] of Object.entries(item)) {
+      if (!requestBody) continue;
+      const asked = request(url(server, path.replace('{id}', randomUUID())), {
+        method: method.toUpperCase(),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': Object.keys(requestBody.content)[0]!, 'Content-Length': 12 * 1024 * 1024 },
+      });
+      asked.flushHeaders();
+      const [response] = (await once(asked, 'response')) as [IncomingMessage];
+      const { error } = (await json(response)) as { error: string };
+      asked.destroy();
+      assert.deepEqual([response.statusCode, error, '413' in responses], [413, 'payload_too_large', true], `${method} ${path}`);
+    }
+  }
+}
+
+test('a body too large: refused by every operation that takes one, and the document says so', async () => {
+  await db.owner`SELECT ub.grant_role(id, 'admin') FROM ub.users`; // for the admin's endpoints
+  // Better Auth's other endpoints describe themselves; a function is asked by its name.
+  await tooLarge(dev, (path) => path !== '/api/rpc/{function}' && (path in fixedSpec().paths! || path.startsWith('/api/rpc/')));
+  await db.owner`SELECT ub.revoke_role(id, 'admin') FROM ub.users`;
+});
+
+test("the framework's JSON is in camelCase; a standard's form fields (logout_token) and the project's own names stay", async () => {
+  const { paths, components } = await document();
+  const fixed = (given: object, own: object) => Object.entries(given).filter(([name]) => name in own);
+  const found: string[] = [];
+  const walk = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'application/x-www-form-urlencoded') continue;
+      if (key === 'properties') found.push(...Object.keys(value).filter((name) => !/^[a-z][A-Za-z0-9]*$/.test(name)));
+      walk(value);
+    }
+  };
+  walk([fixed(paths, fixedSpec().paths!), fixed(components.schemas, fixedSpec().components!['schemas']!)]);
+  assert.deepEqual(found, []);
 });
 
 test("a feature that isn't on: none of its endpoints, nor its section", async () => {
@@ -212,6 +294,8 @@ test('external mode: only the auth endpoints it has', async () => {
       Object.keys((await document(server)).paths).filter((path) => path.startsWith('/api/auth/')),
       ['/api/auth/get-session', '/api/auth/config', '/api/auth/backchannel-logout'],
     );
+    await sameRoutes(server);
+    await tooLarge(server, (path) => path === '/api/auth/backchannel-logout');
   } finally {
     await server?.close();
     await provider.stop();

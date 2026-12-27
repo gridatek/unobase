@@ -156,6 +156,6 @@ Step by step, with Brevo and Cloudflare DNS: [email-provider.md](../deploy/email
 
 ## Tests
 
-- **Unit:** the settings, the payload and a mail server that doesn't answer (`email.test.ts`, `config.test.ts`).
-- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for the authentication emails, a working verification link, SQL hook precedence, its variables and its mistakes, an email whose link has ended, text and HTML from the sender, nothing sent on rollback, `ub.send_email_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
+- **Unit:** the templates' settings, and a mail server that doesn't answer (`email.test.ts`).
+- **Integration (Node, real PostgreSQL and Mailpit):** `framework/packages/email/test/email.it.ts`: custom templates for the authentication emails, what they leave as it was, a working verification link, SQL hook precedence, its variables and its mistakes, an email whose link has ended, text and HTML from the sender, nothing sent on rollback, `ub.send_email_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
 - **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (localhost:10106, none)` line.

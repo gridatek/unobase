@@ -1,16 +1,29 @@
+import assert from 'node:assert/strict';
+
 import WebSocket from 'ws';
 
-/** A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. */
+import { assertDocumented, REALTIME_ERROR_CODES } from './contract.ts';
+
+/**
+ * A realtime socket (docs/features/realtime.md, "The socket"), with a queue of the messages it received. A message that
+ * the API's document doesn't describe, either way, fails the test: a wrong one on purpose goes through `ws.send`.
+ */
 export class RealtimeSocket {
   readonly ws: WebSocket;
   readonly closed: Promise<{ code: number; reason: string }>;
   readonly messages: any[] = [];
+  /** The error codes of the test's own `onMessage`: the framework's are in the document. */
+  readonly ownCodes = new Set<string>();
   readonly #waiting: ((message: any) => void)[] = [];
 
   constructor(port: number, headers: Record<string, string> = {}) {
     this.ws = new WebSocket(`ws://localhost:${port}/api/realtime/socket`, { headers });
     this.ws.on('message', (data) => {
       const message = JSON.parse(data.toString());
+      assertDocumented('RealtimeServerMessage', message);
+      if (message.type === 'error' && !this.ownCodes.has(message.code)) {
+        assert.ok(REALTIME_ERROR_CODES.has(message.code), `Not in openapi.yaml, RealtimeErrorCode: ${message.code}`);
+      }
       const waiter = this.#waiting.shift();
       if (waiter) waiter(message);
       else this.messages.push(message);
@@ -29,7 +42,9 @@ export class RealtimeSocket {
   }
 
   send(message: object): void {
-    this.ws.send(JSON.stringify(message));
+    const text = JSON.stringify(message);
+    assertDocumented('RealtimeClientMessage', JSON.parse(text));
+    this.ws.send(text);
   }
 
   next(timeoutMs = 5000): Promise<any> {

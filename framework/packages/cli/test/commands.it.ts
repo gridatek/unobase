@@ -78,6 +78,7 @@ describe('up, migrate and db-reset', () => {
   test("up: this machine's database, whatever UB_ENV says; it names it, and ends with where everything is", () => {
     const output = succeeds(shop, ['up'], { UB_ENV: 'staging' });
     const port = block(shop);
+    assert.doesNotMatch(output, /tested on/);
     assert.match(output, new RegExp(`Migrating local: ${SHOP.replaceAll('-', '_')} at localhost:${port + 2}$`, 'm'));
     const end = output.slice(output.lastIndexOf('Running'));
     assert.match(end, new RegExp(`localhost:${port + 2}/${SHOP.replaceAll('-', '_')}`));
@@ -85,6 +86,29 @@ describe('up, migrate and db-reset', () => {
     assert.match(end, new RegExp(`http://localhost:${port + 4}`));
     assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
     assert.equal(query(shop, SHOP, "SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
+  });
+
+  test("the project's own services, on top of the framework's; their paths from its Unobase folder", () => {
+    writeFileSync(join(shop, 'compose.yaml'), 'services:\n  search:\n    image: example/search\n    volumes: [./search:/data]\n');
+    writeFileSync(join(shop, 'compose.override.yaml'), 'services:\n  search:\n    command: from-the-override\n');
+    const said = succeeds(shop, ['compose', 'config', '--format', 'json']);
+    const { services } = JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1));
+    for (const file of ['compose.yaml', 'compose.override.yaml']) rmSync(join(shop, file));
+    assert.deepEqual(Object.keys(services).sort(), ['mailpit', 'migrate', 'migrate-framework', 'postgres', 'rustfs', 'search']);
+    const { image, command, volumes } = services.search;
+    assert.deepEqual([image, command, volumes[0].source], ['example/search', ['from-the-override'], join(shop, 'search')]);
+  });
+
+  test('migrate.runner: docker or download, and one of them', () => {
+    const written = ['unobase.yaml', 'unobase-local.yaml'].map((file) => [file, readFileSync(join(shop, file), 'utf8')] as const);
+    try {
+      edit(shop, 'unobase-local.yaml', (text) => text.replace('runner: docker', 'runner: podman'));
+      assert.match(refusal(shop, ['migrate']), /migrate\.runner must be docker or download, got: podman/);
+      for (const [file, text] of written) writeFileSync(join(shop, file), text.replace(/^migrate:\n {2}runner: .*\n/m, ''));
+      assert.match(refusal(shop, ['migrate']), /migrate\.runner is not set for local: docker or download/);
+    } finally {
+      for (const [file, text] of written) writeFileSync(join(shop, file), text);
+    }
   });
 
   test("another project with the same name: refused everywhere, so never this one's database", () => {
@@ -165,13 +189,28 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
-  test("a function's file deleted after it ran: migrate goes on, and says that the function is still there", () => {
-    const file = join(shop, 'db', 'functions', 'R__2_010_hello.sql');
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "CREATE OR REPLACE FUNCTION fn.hello() RETURNS text LANGUAGE sql AS $$ SELECT 'hello' $$;\n");
-    assert.doesNotMatch(succeeds(shop, ['migrate']), /fn\.hello: no SQL file/);
-    rmSync(file);
-    assert.match(succeeds(shop, ['migrate']), /fn\.hello: no SQL file creates this function anymore/);
+  test('migrate goes on, and says which functions are still there without a file, still open to visitors, or never called', () => {
+    const write = (name: string, file: string, comment: string) =>
+      writeFileSync(join(shop, 'db', 'functions', file), `CREATE OR REPLACE FUNCTION ${name} RETURNS text LANGUAGE sql AS $$ SELECT 'hello' $$;\n${comment}`);
+    write('fn.hello()', 'R__2_010_hello.sql', '');
+    write('ub.job_old(payload jsonb)', 'R__2_020_job_old.sql', '');
+    write('fn.list()', 'R__2_030_list.sql', "COMMENT ON FUNCTION fn.list() IS '@public';\n");
+    assert.doesNotMatch(succeeds(shop, ['migrate']), /unobase: warning/);
+
+    for (const file of ['R__2_010_hello.sql', 'R__2_020_job_old.sql']) rmSync(join(shop, 'db', 'functions', file));
+    write('fn.list()', 'R__2_030_list.sql', '');
+    write('public.auth_email()', 'R__2_040_auth_email.sql', '');
+    const warnings = succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
+    assert.equal(warnings.length, 4, warnings.join('\n'));
+    for (const said of [
+      /fn\.hello: no SQL file creates this function anymore, still exposed at \/api\/rpc: drop it in a migration/,
+      /ub\.job_old: no SQL file creates this function anymore, still in the database: drop it/,
+      /fn\.list: visitors can still call it: .*write the comment again without it/,
+      /public\.auth_email/,
+    ]) {
+      assert.equal(warnings.filter((line) => said.test(line)).length, 1, `${said}\n${warnings.join('\n')}`);
+    }
+    for (const file of ['R__2_030_list.sql', 'R__2_040_auth_email.sql']) rmSync(join(shop, 'db', 'functions', file));
   });
 
   test('a mistake in the SQL stays the last thing said', () => {
@@ -319,6 +358,19 @@ describe('up, migrate and db-reset', () => {
     assert.doesNotMatch(output, /tested on/);
     assert.equal(psql("SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
     assert.equal(psql("SELECT count(*) FROM pg_tables WHERE schemaname || '.' || tablename IN ('public.before_unobase', 'public.flyway_schema_history', 'ub.flyway_schema_history')"), '3');
+
+    // Another environment on it: its seeds, after those of every environment; production's had none.
+    for (const environment of ['shared', 'local', 'staging']) {
+      writeFileSync(join(folder, 'db', 'seeds', environment, `R__4_010_${environment}.sql`), `INSERT INTO public.notes VALUES ('${environment}');\n`);
+    }
+    succeeds(folder, ['migrate'], trusted);
+    assert.equal(psql('SELECT count(*) FROM public.notes'), '0');
+    // An encrypted connection, whoever the server is: no authority to give.
+    at(port, (text) => text.replace('ssl: verify-full', 'ssl: require'));
+    succeeds(folder, ['migrate'], production({ UB_ENV: 'staging' }));
+    assert.equal(psql("SELECT string_agg(text, ' ' ORDER BY text) FROM public.notes"), 'shared staging');
+    says(/UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/, production({ UB_ENV: 'qa' }));
+    says(new RegExp(`db\\.migration-password: \\$\\{${NAME}_DB_MIGRATION_PASSWORD\\} is not set`), production({ [`${NAME}_DB_MIGRATION_PASSWORD`]: '' }));
 
     // An older PostgreSQL: it may work, but nothing checks it.
     at(server(`${DEPLOYED}-older`, 'postgres:18-alpine'), (text) => text.replace('ssl: verify-full', 'ssl: disable'));

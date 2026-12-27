@@ -43,16 +43,12 @@ const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 /** Time to say goodbye, when the backend stops: an app that is asleep would hold it up. */
 const GOODBYE_MS = 1000;
 
-export interface ConnectionsTiming {
-  /** Time to log in with an `auth` message. */
-  authMs?: number;
-  /** A connection that sent nothing for this long is closed (clients ping every 25 seconds). */
-  idleMs?: number;
-  /** How often sessions and channels are checked again. */
-  checkMs?: number;
-  /** How often this instance refreshes its presence members; members not seen for 3 times this are removed. */
-  presenceMs?: number;
-}
+/** Time to log in with an `auth` message. */
+const AUTH_MS = 10_000;
+/** A connection that sent nothing for this long is closed (clients ping every 25 seconds). */
+const IDLE_MS = 60_000;
+/** How often sessions and channels are checked again. */
+const CHECK_MS = 30_000;
 
 /**
  * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a message, or a
@@ -150,9 +146,6 @@ export class Connections {
   readonly #config: UnobaseConfig;
   readonly #rules: ChannelRules;
   readonly #saved: SavedMessages;
-  readonly #authMs: number;
-  readonly #idleMs: number;
-  readonly #checkMs: number;
   readonly #presence: Presence;
   readonly #instance = randomUUID();
   readonly #wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
@@ -168,17 +161,13 @@ export class Connections {
     config: UnobaseConfig,
     rules: ChannelRules,
     saved: SavedMessages,
-    timing: ConnectionsTiming = {},
   ) {
     this.#db = db;
     this.#sessions = sessions;
     this.#config = config;
     this.#rules = rules;
     this.#saved = saved;
-    this.#authMs = timing.authMs ?? 10_000;
-    this.#idleMs = timing.idleMs ?? 60_000;
-    this.#checkMs = timing.checkMs ?? 30_000;
-    this.#presence = new Presence(db, timing.presenceMs ?? 20_000, {
+    this.#presence = new Presence(db, {
       changed: (channel, joins, leaves) => this.#tell(channel, { type: 'presence', joins, leaves }),
       relay: (change) => this.#relay(change),
     });
@@ -207,10 +196,10 @@ export class Connections {
       () => void this.#sendMembers(),
     );
     this.#unlisten = () => listener.unlisten();
-    this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
+    this.#timers.push(setInterval(() => this.#closeIdle(), 10_000));
     // A round at a time: with many sockets, or a slow database, one may last longer than that.
     let round: Promise<void> | undefined;
-    this.#timers.push(setInterval(() => void (round ??= this.recheckAll().finally(() => (round = undefined))), this.#checkMs));
+    this.#timers.push(setInterval(() => void (round ??= this.recheckAll().finally(() => (round = undefined))), CHECK_MS));
     for (const timer of this.#timers) timer.unref();
     this.#presence.start();
   }
@@ -268,7 +257,7 @@ export class Connections {
       if (token && (await this.#login(connection, token))) return;
       setTimeout(() => {
         if (!connection.user && !connection.visitor) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
-      }, this.#authMs).unref();
+      }, AUTH_MS).unref();
     }).catch((e: unknown) => {
       // The session couldn't be read (the database doesn't answer): the client connects again.
       logError('realtime socket', e);
@@ -513,7 +502,7 @@ export class Connections {
   }
 
   #closeIdle(): void {
-    const limit = Date.now() - this.#idleMs;
+    const limit = Date.now() - IDLE_MS;
     for (const connection of this.#connections) {
       if (connection.lastSeen < limit) connection.close(CLOSE_IDLE, 'Nothing received for too long');
     }

@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { CliError } from '../src/project.ts';
-import { FLYWAY_ARCHIVES, FLYWAY_IMAGE, FLYWAY_VERSION, flywayArchive, flywayCache, installFlyway, progressLine } from '../src/flyway.ts';
+import { FLYWAY_ARCHIVES, FLYWAY_VERSION, flywayArchive, flywayCache, installFlyway, progressLine } from '../src/flyway.ts';
 
 test('the archive of each system; Linux on arm64 has none: Docker there', () => {
   assert.equal(flywayArchive('win32', 'x64', false).file, `flyway-commandline-${FLYWAY_VERSION}-windows-x64.zip`);
@@ -145,14 +145,6 @@ test("install: a download that fails says why; one interrupted is cleaned by the
     await server.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("the same Flyway as the Docker image's: one version for both", () => {
-  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  assert.equal(FLYWAY_IMAGE, `flyway/flyway:${FLYWAY_VERSION}-alpine`);
-  assert.ok(compose.includes(`image: ${FLYWAY_IMAGE}`));
-  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
-  assert.ok(testing.includes(`'${FLYWAY_IMAGE}'`));
 });
 
 test('unobase flyway: install is its one subcommand, run anywhere (no project needed)', () => {

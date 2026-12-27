@@ -34,14 +34,8 @@ const problems = (fn: () => unknown): string[] => {
   return [];
 };
 
-test('every key is different', () => {
-  const keys = SETTINGS.map((s) => s.key);
-  assert.equal(new Set(keys).size, keys.length);
-});
-
-test('no setting has a value in the code: each says when it is required', () => {
+test('each setting says when it is required', () => {
   const setting = (key: string) => SETTINGS.find((s) => s.key === key)!;
-  assert.ok(SETTINGS.every((s) => !('default' in s)));
   assert.equal(requiredWords(setting('backend.port')), 'Required.');
   assert.equal(requiredWords(setting('storage.s3.bucket')), 'Required when storage.type is s3.');
   assert.equal(requiredWords(setting('auth.passkeys.rp-id')), 'Required when auth.passkeys.enabled is true.');

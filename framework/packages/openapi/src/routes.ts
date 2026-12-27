@@ -68,7 +68,8 @@ function leaveOut(document: Document, { features, config }: Served): void {
   document.paths = Object.fromEntries(
     Object.entries(document.paths as Record<string, Record<string, Operation>>).filter(([, item]) =>
       Object.values(item).every(
-        ({ tags = [], 'x-auth-mode': mode = config.auth.mode }) => tags.every(isOn) && mode === config.auth.mode,
+        ({ tags = [], 'x-auth-mode': mode = config.auth.mode, 'x-login-server': loginServer = false }) =>
+          tags.every(isOn) && mode === config.auth.mode && (!loginServer || config.auth.loginServer),
       ),
     ),
   );
@@ -89,6 +90,8 @@ interface Operation {
   tags?: string[];
   /** The only `auth.mode` that has it. */
   'x-auth-mode'?: string;
+  /** Only with `auth.login-server`. */
+  'x-login-server'?: boolean;
 }
 
 /**

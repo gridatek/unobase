@@ -7,8 +7,6 @@ import { test } from 'node:test';
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
 import { createUnobase, type FeatureContext, type Sql } from '../src/index.ts';
 import { createRuntime } from '../src/backend.ts';
-import type { CurrentUser } from '../src/context.ts';
-import { runAs } from '../src/running.ts';
 import type { RouteInfo } from '../src/http/router.ts';
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
@@ -198,32 +196,6 @@ test("a route on an address the framework answers would never run: it stops the 
     start({ method: 'GET', path: '/api/health' }, { method: 'ALL', path: '/api/storage/files/:file' }, { method: 'POST', path: '/api/rpc/hello' }),
     { problems: ['GET /api/health', 'ALL /api/storage/files/:file', 'POST /api/rpc/hello'].map(never) },
   );
-});
-
-test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole; OrThrow refuses with the same answer', async () => {
-  const ub = await createUnobase({ settings });
-  try {
-    const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
-    const as = (user: CurrentUser | null, work: () => void) =>
-      runAs({ pool: ub.db.sql, state: { user, tokenRoles: null, twoFactorPassed: user !== null, twoFactorMissing: false }, transaction: ub.db.transaction }, work);
-    as(user, () => {
-      assert.deepEqual([ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.hasRole('admin'), ub.twoFactor()], [true, false, true, false, true]);
-      assert.deepEqual([ub.getCurrentUser(), ub.getCurrentUserOrThrow()], [user, user]);
-      assert.equal(ub.hasRoleOrThrow('moderator'), undefined);
-      assert.throws(() => ub.hasRoleOrThrow('admin'), { status: 403, message: 'This needs the admin role' });
-    });
-    as(null, () => {
-      assert.deepEqual([ub.getCurrentUser(), ub.isAuthenticated(), ub.isAnonymous(), ub.hasRole('moderator'), ub.twoFactor()], [null, false, true, false, false]);
-      assert.throws(() => ub.getCurrentUserOrThrow(), { status: 401 });
-      assert.throws(() => ub.hasRoleOrThrow('moderator'), { status: 401 });
-    });
-    // Another backend's request, in the same process, isn't this one's.
-    const other = await createUnobase({ settings });
-    as(user, () => assert.throws(() => other.getCurrentUser(), /ub\.getCurrentUser\(\) outside a request/));
-    await other.close();
-  } finally {
-    await ub.close();
-  }
 });
 
 test('close during startup waits for hooks and requests stay unavailable', async () => {

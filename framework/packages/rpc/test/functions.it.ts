@@ -97,6 +97,12 @@ before(async () => {
     COMMENT ON FUNCTION fn.hint_plural() IS '@methods get';
     CREATE FUNCTION fn.hint_twice() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.hint_twice() IS E'@method get\\n@method query';
+    CREATE FUNCTION fn.hint_changes() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_changes() IS '@method get, query, post';
+    CREATE FUNCTION fn.hint_unknown() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_unknown() IS '@method fetch PUT patch';
+    CREATE FUNCTION fn.hint_json(filter jsonb, tags text[]) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.hint_json(jsonb, text[]) IS '@method get, query';
     CREATE FUNCTION fn.hint_word() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.hint_word() IS 'Its @method is POST: in a sentence.';`);
   startup = await logged(async () => {
@@ -455,15 +461,22 @@ describe('ub.db.fn: the same functions, from Node', () => {
   });
 });
 
-test('at startup, before any call, the log says what is exposed, what is open, and which hints are none', () => {
+test('at startup, before any call, the log says what is exposed, what is open, and which hints are none', async () => {
   assert.match(startup.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/api\/rpc: \[.*\bbox\b.*\]; without a login: \[hello, order_of, slow\]$/m);
   const none = (name: string, line: string) =>
     `Unobase: fn.${name}: "${line}" is not the hint: write @method and its methods (@method get, post), at the start of its line; the function answers POST`;
   assert.deepEqual(startup.filter((line) => /fn\.(hint_|any_type)/.test(line)).sort(), [
     'Unobase: fn.any_type is not exposed (value has the pseudo-type anyelement)',
     none('hint_alone', '@method'),
+    ...['get', 'query'].map((method) => `Unobase: fn.hint_changes: @method ${method}: GET and QUERY only read, so the function must be STABLE or IMMUTABLE`),
     none('hint_indented', ' @method get'),
+    'Unobase: fn.hint_json: @method get: its arguments come from the query string (text, numbers, booleans, dates, uuids, enums, arrays of them), not filter jsonb: QUERY takes a JSON body',
     none('hint_plural', '@methods get'),
     'Unobase: fn.hint_twice: @method is written 2 times: keep one; until then, the function answers POST',
+    'Unobase: fn.hint_unknown: @method fetch: not a method (get, query, post, put, patch, delete)',
   ]);
+  // The other methods of the same hint are answered.
+  for (const [name, methods] of [['hint_changes', 'POST'], ['hint_unknown', 'PUT, PATCH'], ['hint_json', 'QUERY']] as const) {
+    assert.equal((await request(name, { method: 'DELETE', body: '{}' })).headers.get('Allow'), methods, name);
+  }
 });

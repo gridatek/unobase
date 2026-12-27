@@ -420,8 +420,8 @@ The code is in `framework/packages/realtime/src/`: `connections.ts` (the sockets
 | | Where |
 |---|---|
 | **SQL** | `framework/packages/realtime/test/realtime-sql.it.ts` |
-| **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, an app that stops reading, order with a slow transaction, rollback, retention |
-| **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, each channel's rules, `onMessage`, someone removed, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
+| **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, a database restored while the backend runs, an app that stops reading, order with a slow transaction, rollback, retention |
+| **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, each channel's rules, `onMessage`, someone removed, errors, login by token and by cookie, logout, limits, a slow database, a backend that stops; members, their changes on both backends, ghosts |
 | **Public channels** | `public-channels.it.ts`: what a visitor gets and doesn't, someone who starts to play, a player refused later, logging in and out |
 | **Guests** | `guests.it.ts`: a game's room, a rule that knows them, signing up, logging in, leaving, the job that deletes them |
 | **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |

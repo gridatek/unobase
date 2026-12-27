@@ -797,15 +797,17 @@ describe('storage (local disk)', () => {
     assert.equal((await user.api.get(`/api/storage/files/${stored.id}`)).status, 404);
   });
 
-  test('non-ASCII names are kept and sent with an RFC 5987 file name', async () => {
+  test('names are kept, and sent in ASCII then as they are (RFC 5987); a content type that is none is octet-stream', async () => {
     const user = await signup();
-    const stored = await (await user.api.post('/api/storage/files', file('x', 'résumé été.txt'))).json();
-    assert.equal(stored.name, 'résumé été.txt');
-    const download = await user.api.get(`/api/storage/files/${stored.id}`);
-    assert.equal(
-      download.headers.get('content-disposition'),
-      `attachment; filename="r_sum_ _t_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%C3%A9t%C3%A9.txt`,
-    );
+    for (const [name, type, sentType, disposition] of [
+      ['say "hi".txt', 'text/plain; charset=utf-8', 'text/plain; charset=utf-8', 'attachment; filename="say \\"hi\\".txt"'],
+      ['résumé 😀.txt', 'nonsense', 'application/octet-stream', `attachment; filename="r_sum_ _.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%F0%9F%98%80.txt`],
+    ] as const) {
+      const stored = await (await user.api.post('/api/storage/files', file('x', name, type))).json();
+      assert.deepEqual([stored.name, stored.contentType], [name, sentType]);
+      const download = await user.api.get(`/api/storage/files/${stored.id}`);
+      assert.deepEqual([download.headers.get('content-type'), download.headers.get('content-disposition')], [sentType, disposition]);
+    }
   });
 
   test("users cannot see, download or delete another user's file", async () => {
@@ -870,6 +872,7 @@ describe('storage (local disk)', () => {
     assert.equal(secret.public, false);
     assert.equal((await anon.get(`/api/storage/public/${secret.id}`)).status, 404);
     assert.equal((await anon.get('/api/storage/public/not-a-uuid')).status, 404);
+    assert.equal((await anon.get(`/api/storage/public/${encodeURIComponent(`../${secret.id}`)}`)).status, 404);
 
     assert.equal((await alice.api.delete(`/api/storage/files/${stored.id}`)).status, 204);
     assert.equal((await anon.get(`/api/storage/public/${stored.id}`)).status, 404);

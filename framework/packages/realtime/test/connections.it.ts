@@ -5,7 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import type { Socket } from 'node:net';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import WebSocket from 'ws';
 
@@ -336,6 +339,7 @@ test('onMessage: what an app sends goes to the project, as the user, and the cha
     assert.deepEqual(seen, [{ on: channel, event: 'move', payload: { x: 1, points: 1000 }, player: alice.id, sql: alice.id }]);
 
     // Refused: only the player who sent it is told, and why.
+    a.ownCodes.add('too_far');
     move({ x: 1000 }, 'r1');
     assert.deepEqual(await a.next(), { type: 'error', code: 'too_far', message: 'One step at a time', channel, ref: 'r1' });
     // One player's messages keep their order.
@@ -362,6 +366,7 @@ test("onMessage: its errors are a route's, for the sender; the socket goes on", 
   };
   await withChannels([{ name: 'room:*', authorize: () => true, onMessage }], async (on) => {
     const a = await connect(await signup(), ['room:game'], on);
+    for (const code of ['forbidden', 'function_error']) a.ownCodes.add(code);
     const answer = async (event: string) => {
       a.send({ type: 'send', channel: 'room:game', event });
       const { code, message, type } = await a.next();
@@ -556,6 +561,80 @@ test('a slow rule: the connection still answers, so the app keeps it', async () 
     let_in(true);
     assert.equal((await a.next()).type, 'joined');
   });
+});
+
+/** Runs `work` while the database doesn't say who is logged in: the sessions are locked. */
+const sessionsLocked = (work: () => Promise<void>) =>
+  database.owner.begin(async (sql) => {
+    await sql`LOCK TABLE ub.sessions`;
+    await work();
+  });
+
+test("messages that wait for a slow database aren't read further: the rest stays with the app", async () => {
+  const COUNT = 4000;
+  const { token } = await signup();
+  // The backend's end of it.
+  let connection!: Socket;
+  const received = (message: unknown) => void (connection = (message as { socket: Socket }).socket);
+  subscribe('net.server.socket', received);
+  const socket = new RealtimeSocket(server.port);
+  await socket.opened();
+  unsubscribe('net.server.socket', received);
+  await sessionsLocked(async () => {
+    socket.send({ type: 'auth', token });
+    // 60 MB.
+    const message = JSON.stringify({ type: 'unknown', padding: 'x'.repeat(15_000) });
+    for (let i = 0; i < COUNT; i++) socket.ws.send(message);
+    await sleep(1000);
+    assert.ok(connection.bytesRead > 0 && connection.bytesRead < 5_000_000, `${connection.bytesRead} bytes read`);
+  });
+  // Then all of them are read and answered: `ready`, and an error each.
+  assert.equal((await socket.next()).type, 'ready');
+  for (let i = 0; i < COUNT; i++) assert.equal((await socket.next()).type, 'error');
+  socket.close();
+});
+
+test('the sessions are checked one round at a time, when one lasts longer than the time between them', async (t) => {
+  closeSockets(); // those of the other tests, which their backends check too
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  await withChannels([], async (on) => {
+    await connect(await signup(), [], on);
+    const checks = async () => {
+      const [row] = await database.owner`
+        SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%"sessions"%'`;
+      return row!.n;
+    };
+    await sessionsLocked(async () => {
+      for (let round = 0; round < 3; round++) {
+        t.mock.timers.tick(30_000);
+        await sleep(200);
+        assert.equal(await checks(), 1);
+      }
+    });
+  });
+});
+
+test('no login in time: closed, but a visitor of the public channels', async () => {
+  await withChannels([{ name: 'news', public: true }], async (on) => {
+    const [silent, visitor] = [new RealtimeSocket(on.port), new RealtimeSocket(on.port)];
+    await Promise.all([silent.opened(), visitor.opened()]);
+    visitor.send({ type: 'auth' });
+    assert.equal((await visitor.next()).type, 'ready');
+    assert.equal((await silent.closed).code, 4401);
+    await sleep(100);
+    assert.equal(visitor.ws.readyState, WebSocket.OPEN);
+    visitor.close();
+  });
+});
+
+test("an app that doesn't answer (a phone asleep) doesn't hold up the backend's stop", { timeout: 20_000 }, async () => {
+  const stopping = await start({ env: database.env(), features: allFeatures(CHANNELS) });
+  const { ws } = await connect(await signup(), [], stopping);
+  ws.pause();
+  const from = Date.now();
+  await stopping.close();
+  assert.ok(Date.now() - from < 5000, `${Date.now() - from} ms`);
+  ws.terminate();
 });
 
 test('other upgrade paths are refused', async () => {

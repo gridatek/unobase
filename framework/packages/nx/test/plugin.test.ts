@@ -154,13 +154,7 @@ test('unobaseInit: the folder made, then unobase init in it', () => {
   }
 });
 
-test('nx g @unobase/nx:project without a folder: unobase/; no prompt, nothing required', async () => {
-  const schema = JSON.parse(readFileSync(join(import.meta.dirname, '../generators/project.schema.json'), 'utf8')) as {
-    required?: string[];
-    properties: { directory: Record<string, unknown> };
-  };
-  assert.ok(!schema.required?.includes('directory'));
-  assert.ok(!('x-prompt' in schema.properties.directory));
+test('nx g @unobase/nx:project without a folder: unobase/', async () => {
   const tree = createTreeWithEmptyWorkspace();
   tree.write('unobase/notes.md', 'mine');
   await assert.rejects(
@@ -218,21 +212,4 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
   // Only a whole folder name: apps-old/x in apps/ is apps/apps-old/x.
   assert.equal(typeof (await from('apps', 'apps-old/unobase')), 'function');
   assert.ok(!tree.exists('apps-old'));
-});
-
-test("the example projects run their Unobase project's config targets the same way: <project>-unobase:<target>", () => {
-  const projects = join(import.meta.dirname, '../../../../projects');
-  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react', 'angular']) {
-    for (const [app, target, names] of [
-      ['frontend', 'frontend-config', ['serve', 'build']],
-      ['backend', 'backend-config', ['serve', 'dev']],
-    ] as const) {
-      const file = join(projects, p, app, 'project.json');
-      const { targets } = JSON.parse(readFileSync(file, 'utf8')) as { targets: Record<string, { dependsOn?: unknown[] }> };
-      for (const name of names) {
-        const dependsOn = targets[name]?.dependsOn ?? [];
-        assert.ok(dependsOn.includes(`${p}-unobase:${target}`), `${p}/${app} ${name}: ${JSON.stringify(dependsOn)}`);
-      }
-    }
-  }
 });

@@ -152,6 +152,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - In dev mode, `ub.db.fn` in a transaction waited for a second connection: 10 seconds, then an error, when there was none left.
 - A `jsonb[]` in a composite type takes any JSON, as an argument `jsonb[]` does. Lists in it were refused.
 - A result's column named `the row` hid the others.
+- `/api/openapi.json` lists the error codes an answer may have, instead of any lowercase word, and has a login server's discovery document.
 
 ### Your SQL: `${…}` is text
 
@@ -192,6 +193,7 @@ Your routes are your framework's: you no longer describe them a second time in a
 - A storage slow to delete held a connection of the pool, and the calls waited.
 - After a change of bucket, what was still to remove from the first was forgotten, and stayed there. It is kept, and the log says so.
 - `storage.s3.create-bucket`: a public bucket made without its policy, because of a failure in between, answered 403 to browsers for good. It gets the policy at the next upload.
+- A file uploaded with a content type that isn't one was listed with it, and downloaded as `application/octet-stream`. It is `application/octet-stream` in both.
 
 ### Jobs: one instance at a time
 

@@ -263,4 +263,5 @@ The client is tested against the real backend, with no mocks:
 
 - **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, cancelled calls, the backend's own routes and storage (text and binary files), and cookie mode's session that ended elsewhere.
 - **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser. The React example's (`projects/react/e2e/tests/client.spec.ts`): `config.json` from any page, and a web worker.
+- **With Better Auth's client:** `framework/packages/auth/test/client.it.ts`: guests, cookie mode, a second step passed later, and the realtime connection that follows.
 - **CI typecheck:** `nx run-many -t typecheck` also checks the `@ts-expect-error` lines, which prove that wrong function names and arguments fail to compile.

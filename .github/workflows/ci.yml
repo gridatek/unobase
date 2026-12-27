@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # Every project: no list, which would forget the next one (framework/packages/cli/test/typecheck.test.ts).
+      # Every project: no list, which would forget the next one.
       - name: Build and typecheck
         run: npx nx run-many -t build typecheck --output-style=static
         env:

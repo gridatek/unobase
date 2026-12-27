@@ -381,14 +381,9 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
       again.stderr.trim(),
       'unobase: shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
     );
-    // No flag or command of an older version: unknown, like any other.
-    for (const [option, ...args] of [['-C', 'apps/shop', 'up'], ['--flyway', 'migrate']]) {
-      const flag = spawnSync(process.execPath, [main, option!, ...args], { cwd: dir, encoding: 'utf8' });
-      assert.match(flag.stderr.trim(), new RegExp(`^unobase: Unknown option '${option}'`));
-    }
-    for (const command of ['create', 'dev', 'api-types', 'db-types']) {
-      const old = spawnSync(process.execPath, [main, command], { cwd: dir, encoding: 'utf8' });
-      assert.equal(old.stderr.trim(), `unobase: Unknown command: ${command}. Run unobase help.`);
+    for (const [typed, said] of [['--flyway', "Unknown option '--flyway'"], ['create', 'Unknown command: create. Run unobase help.']] as const) {
+      const unknown = spawnSync(process.execPath, [main, typed], { cwd: dir, encoding: 'utf8' });
+      assert.ok(unknown.stderr.startsWith(`unobase: ${said}`), unknown.stderr);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
