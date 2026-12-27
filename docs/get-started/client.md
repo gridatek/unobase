@@ -43,7 +43,7 @@ try {
 | API | Endpoint |
 |---|---|
 | `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |
-| `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
+| `authConfig({ signal? })` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
 | `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401: logged out on another device, in another tab, or on the login server; a refused refresh) ([below](#session-cookie-or-token)) | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?, { method?, signal? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
@@ -167,7 +167,7 @@ export default defineConfig({
 | **`cookie`** | Running in a browser, its web workers too | The backend sets an HttpOnly session cookie, the only thing that opens the session: the page's scripts can't read it, and what Better Auth's client gives them (`session.token`) isn't accepted in its place. |
 | **`token`** | Running elsewhere (Node, tests) | The client keeps the token of the signup or login in memory and sends `Authorization: Bearer <token>`. |
 
-To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token` (realtime follows). It is the `set-auth-token` header of the login's answer, which the client reads for you: the one in Better Auth's results (`session.token`, `listSessions()`) names a session, it doesn't open it.
+To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })` (in a browser, `createClient({ auth: 'token', token })`: cookie mode refuses one, which it would never send), or read and changed with `client.token` (realtime follows). It is the `set-auth-token` header of the login's answer, which the client reads for you: the one in Better Auth's results (`session.token`, `listSessions()`) names a session, it doesn't open it.
 
 **`client.onLoggedOut`** says that the user's session ended elsewhere, at the next call: show the login. In cookie mode, the client has to know there was a user: they logged in on this page, or your app asked Better Auth's client for the session (`getSession()`, `useSession()`), as most do when they open. A visitor's 401 calls nothing.
 
@@ -262,6 +262,7 @@ Published as **`@unobase/client`** (MIT), **with every other package and the sam
 The client is tested against the real backend, with no mocks:
 
 - **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, cancelled calls, the backend's own routes and storage (text and binary files), and cookie mode's session that ended elsewhere.
+- **External mode, in the tabs of an app:** `framework/packages/auth/test/external.it.ts`: a new token for a call, another user who logs in meanwhile, a login that fails on the way back.
 - **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser. The React example's (`projects/react/e2e/tests/client.spec.ts`): `config.json` from any page, and a web worker.
-- **With Better Auth's client:** `framework/packages/auth/test/client.it.ts`: guests, cookie mode, a second step passed later, and the realtime connection that follows.
+- **With Better Auth's client:** `framework/packages/auth/test/client.it.ts`: guests, cookie mode, a call cancelled while an error arrives, a second step passed later, and the realtime connection that follows.
 - **CI typecheck:** `nx run-many -t typecheck` also checks the `@ts-expect-error` lines, which prove that wrong function names and arguments fail to compile.

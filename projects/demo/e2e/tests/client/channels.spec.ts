@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
-import { createClient, type MembersChange, type Channel, type ChannelMessage, UnobaseClient, type UnobaseError, type WebSocketFactory } from '@unobase/client';
+import { createClient, type MembersChange, type Channel, type ChannelMessage, type UnobaseClient, type UnobaseError, type WebSocketFactory } from '@unobase/client';
 
 import type { Database } from '../../../shared/types';
 import { authClient, baseURL, loginWith, signupWith } from '../helpers';

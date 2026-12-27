@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
+import { createClient, type UnobaseClient, UnobaseError } from '@unobase/client';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ProjectStats, ProjectSummary } from '../../../shared/routes';

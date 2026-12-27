@@ -5,6 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -100,6 +102,31 @@ test('a guest: a login as any other; signing up gives the new session, and leavi
   assert.equal((await authClient.deleteAnonymousUser()).error, null);
   assert.equal(client.token, null);
   assert.deepEqual(await guests(), []);
+});
+
+test('cookie mode takes no token: it would never be sent', () => {
+  assert.throws(() => createClient({ backendUrl: base, auth: 'cookie', token: 'saved' }), /token.*auth: 'token'/);
+  assert.equal(createClient({ backendUrl: base, auth: 'cookie', token: null }).token, null);
+});
+
+test('cancelled while an error arrives: an AbortError, as at any other moment', async () => {
+  const leave = new AbortController();
+  // An answer that begins, and never ends.
+  const slow = createServer((_, response) => void response.writeHead(500, { 'Content-Type': 'application/json' }).write('{"error":')).listen(0);
+  try {
+    const client = createClient({
+      backendUrl: `http://localhost:${(slow.address() as AddressInfo).port}`,
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        setTimeout(() => leave.abort(), 20);
+        return response;
+      },
+    });
+    await assert.rejects(client.rpc('whoami', {}, { signal: leave.signal }), { name: 'AbortError' });
+  } finally {
+    slow.closeAllConnections();
+    slow.close();
+  }
 });
 
 test('cookie mode: no token kept; one realtime connection for the session, closed by the logout', async (t) => {

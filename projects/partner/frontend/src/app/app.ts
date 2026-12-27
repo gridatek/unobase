@@ -32,7 +32,7 @@ export class App implements OnInit {
     });
     try {
       // Back from the login server without logging in: refused on the consent page (access_denied), for example.
-      const refused = await this.client.external!.loginError();
+      const refused = await this.client.external.loginError();
       if (refused) {
         this.error.set(
           refused.code === 'access_denied'
@@ -40,7 +40,7 @@ export class App implements OnInit {
             : refused.message,
         );
       }
-      const user = await this.client.external!.user();
+      const user = await this.client.external.user();
       this.user.set(user);
       if (user) this.wishes.set(await this.client.rpc('my_wishes'));
     } catch (e) {
@@ -60,11 +60,11 @@ export class App implements OnInit {
   }
 
   protected async login(): Promise<void> {
-    await this.client.external!.login();
+    await this.client.external.login();
   }
 
   protected async logout(): Promise<void> {
-    await this.run(() => this.client.external!.logout());
+    await this.run(() => this.client.external.logout());
   }
 
   protected async addWish(): Promise<void> {

@@ -75,6 +75,7 @@ test("the project's own routes: any path, with the type given to the call; a sig
     await client.put<Project>('/api/projects/1', { name: 'x' }); await client.patch('/api/projects/1', new FormData());
     await client.delete('/api/projects/1', undefined, { signal });
     client.request('GET', '/elsewhere', undefined, { signal });
+    await client.authConfig({ signal });
     client.storage.upload(new Blob([]), { name: 'a.txt', signal });
     client.storage.list({ signal });
     client.storage.download('1', { signal });
@@ -82,5 +83,29 @@ test("the project's own routes: any path, with the type given to the call; a sig
   assert.deepEqual(errors(DATABASE + calls), []);
   for (const wrong of ["const answer = await createClient<Database>().get('/api/projects/1'); export const id: string = answer;", 'export const client = createClient<Database, {}>();']) {
     assert.equal(errors(DATABASE + wrong).length, 1, wrong);
+  }
+});
+
+test("external mode's login is there when the app asks for external mode; maybe null when it can't be known", () => {
+  const right = `
+    const client = createClient<Database>({ auth: 'external', backendUrl: '' });
+    await client.external.login({ redirect: '/' });
+    export const greeting: string = await client.rpc('hello');
+    export const any: import('../src/index.ts').UnobaseClient<Database> = client;
+    export const maybe = createClient({ auth: Math.random() > 0.5 ? 'external' : 'cookie' }).external?.login();`;
+  assert.deepEqual(errors(DATABASE + right), []);
+  for (const options of ['', "{ auth: 'cookie' }", '{} as { auth?: "external" }']) {
+    assert.equal(errors(`${DATABASE}createClient(${options}).external.login();`).length, 1, options);
+  }
+});
+
+test('what the client keeps for itself is not in its types', () => {
+  const client = `${DATABASE}const client = createClient(); const channel = client.channel('user'); client.realtime.close(); void channel.joined;`;
+  assert.deepEqual(errors(client), []);
+  for (const inside of [
+    'client.realtime.sessionChanged(true)', "client.realtime.tokenChanged('')", 'client.realtime.reopen()', 'client.realtime.send({})',
+    "client.realtime.channel('user')", 'channel.handlers', "client.send('GET', '/api/x', undefined, {}, true)",
+  ]) {
+    assert.equal(errors(`${client} void ${inside};`).length, 1, inside);
   }
 });

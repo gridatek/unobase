@@ -4,12 +4,15 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 
 import WebSocket from 'ws';
 
+// The compiled package, as apps have it (`build` first).
+import { createClient, type ExternalLogin } from '@unobase/client';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
+import { browserStorage } from '../../client/test/browser-storage.ts';
 import { FakeOidcProvider } from './fake-oidc.ts';
 
 const AUDIENCE = 'demo-api';
@@ -271,6 +274,134 @@ test("the backend doesn't start when the login server can't be reached", async (
     }),
     /can't read the login server's discovery document at http:\/\/127\.0\.0\.1:9\/realms\/none/,
   );
+});
+
+describe('the client, in the tabs of an app', () => {
+  const APP = 'https://shop.example.com';
+  type Answer = (form: URLSearchParams) => Response | Promise<Response>;
+  type Person = ReturnType<typeof person>;
+  const base = () => `http://localhost:${server.port}`;
+  let address = '';
+  const page = (to: string) => {
+    const { origin, pathname, search, hash } = new URL(to, APP);
+    address = pathname + search + hash;
+    Object.assign(globalThis, { location: { origin, pathname, search, hash, assign: (url: string) => void left.push(url) } });
+  };
+  const left: string[] = [];
+  const opened: { external: ExternalLogin }[] = [];
+
+  beforeEach(() => {
+    browserStorage();
+    Object.assign(globalThis, { history: { replaceState: (_state: unknown, _title: string, url: string) => page(url) } });
+    page('/');
+  });
+  afterEach(async () => {
+    for (const client of opened.splice(0)) await client.external.logout(); // their timers
+  });
+
+  /** What the login server answers for this user's refresh token. */
+  const tokens = (claims: Person, expiresIn = 300) =>
+    Response.json({ access_token: provider.accessToken(claims), refresh_token: 'next', expires_in: expiresIn });
+  /** The user logged in in another tab. */
+  const inAnotherTab = (claims: Person): string => {
+    const accessToken = provider.accessToken(claims);
+    const saved = { accessToken, refreshToken: 'refresh', expiresAt: Date.now() + 300_000 };
+    localStorage.setItem(`unobase.external.tokens ${base()}`, JSON.stringify(saved));
+    return accessToken;
+  };
+  /** The app opened in a tab. `token`: what the login server's token endpoint answers; `called`: a SQL function's answer is on its way. */
+  async function open({ token, called }: { token?: Answer; called?: () => void } = {}) {
+    const client = createClient({
+      backendUrl: base(),
+      auth: 'external',
+      fetch: async (input, init) => {
+        if (token && String(input) === `${provider.issuer}/token`) return token(new URLSearchParams(String(init!.body)));
+        const response = await fetch(input, init);
+        if (String(input).includes('/api/rpc/')) called?.();
+        return response;
+      },
+    });
+    opened.push(client);
+    await client.external.loginError(); // once the page's login is settled
+    return client;
+  }
+  const projectsOf = async (claims: Person): Promise<string[]> =>
+    (await (await call('/api/rpc/list_my_projects', { token: provider.accessToken(claims), body: {} })).json()).map((p: { name: string }) => p.name);
+
+  test("a call refused: sent again with the same user's new token, never as another user who logged in meanwhile", async () => {
+    const [ada, bob] = [person(), person()];
+    // The backend refuses it before the client knows it is over.
+    const over = { ...ada, exp: Math.floor(Date.now() / 1000) - 60 };
+
+    inAnotherTab(ada);
+    const answers = [tokens(over), tokens(ada)];
+    const refreshed = await open({ token: () => answers.shift()! });
+    await refreshed.rpc('create_project', { project_name: 'Refreshed here' });
+
+    inAnotherTab(ada);
+    const elsewhere = await open({ token: () => tokens(over), called: () => void inAnotherTab(ada) });
+    await elsewhere.rpc('create_project', { project_name: 'Refreshed in another tab' });
+    assert.deepEqual((await projectsOf(ada)).sort(), ['Refreshed here', 'Refreshed in another tab']);
+
+    let bobs = '';
+    inAnotherTab(ada);
+    const changed = await open({ token: () => tokens(over), called: () => void (bobs ||= inAnotherTab(bob)) });
+    await assert.rejects(changed.rpc('create_project', { project_name: "Ada's order" }), { status: 401 });
+    assert.deepEqual(await projectsOf(bob), []);
+    assert.equal(changed.token, bobs);
+    assert.deepEqual(await changed.rpc('list_my_projects'), []);
+  });
+
+  test('a call that waits for a new token, while another user logs in: not theirs, and they stay logged in', async () => {
+    for (const answer of [(user: Person) => tokens(user), () => Response.json({ error: 'invalid_grant' }, { status: 400 })]) {
+      const [ada, bob] = [person(), person()];
+      inAnotherTab(ada);
+      let bobs = '';
+      let loaded = false;
+      const client = await open({
+        token: () => {
+          if (!loaded) return tokens(ada, 1);
+          bobs ||= inAnotherTab(bob);
+          return answer(ada);
+        },
+      });
+      loaded = true;
+      // Its token is over in a second: a new one first.
+      await client.rpc('create_project', { project_name: "Ada's order" });
+      assert.deepEqual([await projectsOf(ada), await projectsOf(bob)], [["Ada's order"], []]);
+      assert.equal(client.token, bobs);
+      await opened.pop()!.external.logout();
+    }
+  });
+
+  test('a login that fails on the way back: loginError() says why, and who was logged in still is', async () => {
+    /** To the login server and back, with a code it refuses: the tests' takes only its own client. */
+    const comeBack = async () => {
+      provider.next({ sub: randomUUID() });
+      page('/orders?page=2');
+      const client = await open({ token: () => tokens(person()) });
+      void client.external.login();
+      while (left.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+      page((await fetch(left.pop()!, { redirect: 'manual' })).headers.get('location')!);
+    };
+    await comeBack();
+    const refused = await open();
+    assert.deepEqual(await refused.external.loginError(), { code: 'invalid_grant', message: 'The login server refused the login' });
+    assert.equal(await refused.external.user(), null);
+    assert.equal(address, '/orders?page=2');
+
+    await comeBack();
+    const ada = person();
+    inAnotherTab(ada);
+    const down = await open({
+      token: (form) => {
+        if (form.get('grant_type') === 'refresh_token') return tokens(ada);
+        throw new TypeError('fetch failed');
+      },
+    });
+    assert.deepEqual(await down.external.loginError(), { code: 'login_failed', message: 'fetch failed' });
+    assert.equal((await down.external.user())?.email, ada['email']);
+  });
 });
 
 describe('realtime with short tokens', () => {
