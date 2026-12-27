@@ -263,6 +263,8 @@ export class Connection implements Realtime {
   #connection = '';
   /** Whose the last connection was, since the login: a user's id, or null for a visitor. */
   #user: string | null | undefined;
+  /** Who the app read is logged in, while this connection was opening ({@link userRead}). */
+  #read: string | null | undefined;
   #refs = 0;
   #retryMs = 1000;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -339,6 +341,15 @@ export class Connection implements Realtime {
     if (this.#channels.size > 0) this.#connect();
   }
 
+  /**
+   * Who is logged in, null for nobody, as the app has just read (cookie mode). The connection may have been opened with
+   * the cookie of before: then again, with today's.
+   */
+  userRead(user: string | null): void {
+    if (this.#ws && !this.#ready) this.#read = user; // not known yet whose it is
+    else if (this.#ready ? user !== this.#user : this.#refused && user !== null) this.sessionChanged(user !== null);
+  }
+
   /** After a login or a logout. */
   sessionChanged(loggedIn: boolean): void {
     this.#disconnect();
@@ -386,11 +397,13 @@ export class Connection implements Realtime {
     };
     ws.onclose = (event) => {
       if (this.#ws !== ws) return;
+      const read = this.#read;
       this.#dropped();
       if (event.code !== 4401 && event.code !== 4403) {
         this.#reconnect();
         return;
       }
+      if (read) return this.sessionChanged(true);
       this.#refused = true;
       const error =
         event.code === 4401
@@ -403,10 +416,11 @@ export class Connection implements Realtime {
 
   #receive(message: Record<string, any>): void {
     if (message['type'] === 'ready') {
+      const user: string | null = message['user']?.id ?? null;
+      if (this.#read !== undefined && this.#read !== user) return this.sessionChanged(true);
       this.#ready = true;
       this.#connection = message['connection'];
       this.#retryMs = 1000;
-      const user: string | null = message['user']?.id ?? null;
       if (this.#user !== undefined && this.#user !== user) this.#forgetUser(); // a login in another tab
       this.#user = user;
       for (const shared of this.#channels.values()) if (shared.state === 'away') this.#join(shared);
@@ -487,6 +501,7 @@ export class Connection implements Realtime {
   #dropped(): void {
     this.#ws = null;
     this.#ready = false;
+    this.#read = undefined;
     clearInterval(this.#pingTimer);
     clearTimeout(this.#silenceTimer);
     this.#silenceTimer = undefined;
