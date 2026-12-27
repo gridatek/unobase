@@ -10,7 +10,8 @@ time {
   color: #666;
 }
 
-header {
+header,
+footer {
   display: flex;
   gap: 1rem;
   align-items: baseline;

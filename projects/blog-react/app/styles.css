@@ -14,7 +14,8 @@ article p {
   white-space: pre-line;
 }
 
-header {
+header,
+footer {
   display: flex;
   gap: 1rem;
   align-items: baseline;

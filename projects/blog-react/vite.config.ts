@@ -30,7 +30,7 @@ export default defineConfig(({ command }) => ({
       resolve:
         command === 'build'
           ? { noExternal: true } // the packages too: the build needs only Node
-          : { external: ['@unobase/auth', '@unobase/core', '@unobase/hono'] }, // as Node finds them: TypeScript here, not compiled
+          : { external: ['@unobase/auth', '@unobase/core', '@unobase/email', '@unobase/hono', '@unobase/jobs'] }, // as Node finds them: TypeScript here, not compiled
     },
   },
 }));
