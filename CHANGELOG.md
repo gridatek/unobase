@@ -80,6 +80,7 @@ realtime([{ name: 'scores', public: true }]);
 - A phone or a computer asleep held up the backend's stop for up to 30 seconds.
 - A slow database made connections close: their pings waited behind it.
 - A channel the backend failed to open is asked again after 5 seconds. It never was.
+- A database restored to an earlier moment while the backend runs: apps in their channels missed what was saved before the backend was listening to it again (up to 20 seconds).
 
 ### `ub` in Node: the names of SQL, in every framework
 

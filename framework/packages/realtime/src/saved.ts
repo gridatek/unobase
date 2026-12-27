@@ -221,13 +221,16 @@ export class SavedMessages {
 
   /**
    * The database may have been restored to an earlier moment while it was away: its new messages would then look like old
-   * ones. The connections ahead of it start again, with a `resync`.
+   * ones. The connections ahead of it start again, with a `resync`. For the others, it is read again from the lowest position
+   * of one: they haven't had what was saved before the listener was back. Each skips what it had.
    */
   async #checkPositions(): Promise<void> {
     const xmin = await this.#xmin();
-    if (this.#position.tx > xmin) this.#position = { tx: xmin, id: 0n };
+    const restored = this.#position.tx > xmin;
+    if (restored) this.#position = { tx: xmin, id: 0n };
     for (const { position, subscriber } of [...this.#registrations.values()]) {
       if (!position || position.tx > xmin) subscriber.close();
+      else if (restored && comparePositions(position, this.#position) < 0) this.#position = position;
     }
   }
 
