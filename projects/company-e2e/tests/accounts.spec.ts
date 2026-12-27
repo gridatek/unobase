@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-import { ACCOUNTS, PASSWORD, shopLogin, uniqueEmail } from './apps';
+import { ACCOUNTS, HELPDESK, PARTNER, PASSWORD, SHOP, shopLogin, uniqueEmail } from './apps';
+
+for (const app of [SHOP, HELPDESK, PARTNER]) {
+  test(`an interrupted login from ${app} can be tried again`, async ({ page }) => {
+    await page.goto(app);
+    await page.route('**/api/auth/config', (route) => route.abort(), { times: 1 });
+    await page.getByTestId('login').click();
+    await expect(page.getByTestId('error')).not.toBeEmpty();
+    await page.getByTestId('login').click();
+    await expect(page.getByTestId('login-request')).toBeVisible();
+  });
+}
 
 test('logging out on the login server logs the user out of the shop at once (back-channel logout)', async ({
   context,

@@ -87,7 +87,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected async login(): Promise<void> {
-    await this.client.external.login();
+    await this.run(() => this.client.external.login());
   }
 
   protected async logout(): Promise<void> {
