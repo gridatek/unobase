@@ -209,20 +209,30 @@ test("the backend's LISTEN connection lost, on the same database: apps stay conn
   assert.equal(await nextEvent(socket), 'after');
 });
 
-for (const { what, catchesUp, quietJoin } of [
-  { what: 'still behind', catchesUp: false, quietJoin: false },
-  { what: 'ahead again while the listener is away', catchesUp: true, quietJoin: false },
-  { what: 'behind a recent join but ahead of the last message read', catchesUp: false, quietJoin: true },
+for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
+  { what: 'still behind' },
+  { what: 'ahead again while the listener is away', catchesUp: true },
+  { what: 'behind a recent join but ahead of the last message read', quietJoin: true },
+  { what: 'after a successful poll and before LISTEN returns', pollBeforeRestore: true },
 ]) {
-  test(`the database restored to an earlier moment while the backend runs, ${what}: apps come back, and none misses what is new`, { timeout: 60_000 }, async () => {
+  test(`the database restored to an earlier moment while the backend runs, ${what}: apps come back, and none misses what is new`, { timeout: 60_000 }, async (t) => {
     const restored = await startDatabase();
     // What the backend is connected to: this database, then the restored one, in its place.
     const open = new Set<Socket>();
     let port = Number(database.env()['db.port']);
     /** Whether the connection that listens to the database is still to come back: it tries again, at most every 20 seconds. */
     let listenerAway = false;
+    let listener: Socket | undefined;
+    const retry = Promise.withResolvers<void>();
     const place = createServer((socket) => {
-      socket.on('data', (sent) => void (listenerAway && sent.includes('listen "unobase_realtime') && socket.destroy()));
+      socket.on('data', (sent) => {
+        if (!sent.includes('listen "unobase_realtime')) return;
+        if (!listenerAway) listener = socket;
+        else {
+          retry.resolve();
+          socket.destroy();
+        }
+      });
       const other = connectTcp(port, database.env()['db.host']!);
       for (const [from, to] of [[socket, other], [other, socket]] as const) {
         open.add(from);
@@ -233,6 +243,7 @@ for (const { what, catchesUp, quietJoin } of [
     await once(place.listen(0), 'listening');
     let on: RunningServer | undefined;
     try {
+      if (pollBeforeRestore) t.mock.timers.enable({ apis: ['setInterval'] });
       on = await start({
         env: { ...database.env(), 'db.host': 'localhost', 'db.port': String((place.address() as AddressInfo).port) },
         features: allFeatures(CHANNELS),
@@ -264,6 +275,17 @@ for (const { what, catchesUp, quietJoin } of [
       }
 
       listenerAway = true;
+      if (pollBeforeRestore) {
+        // Lose only LISTEN. Let one poll succeed on the original database, then keep the next poll back.
+        assert.ok(listener);
+        listener.destroy();
+        await retry.promise;
+        await publish('polled', { to: database });
+        t.mock.timers.tick(1000);
+        const polled = await socket.next();
+        assert.equal(polled.event, 'polled');
+        position = polled.position;
+      }
       port = Number(restored.env()['db.port']);
       for (const each of open) each.destroy();
       const early = await back(alice, position, { on });

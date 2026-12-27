@@ -94,6 +94,8 @@ export class SavedMessages {
       // Also called after the dedicated connection reconnects: catch up on what was published meanwhile.
       () => {
         this.#listening = true;
+        // A poll may have succeeded before the database was restored. Check again when LISTEN returns.
+        this.#lost ??= { ...this.#furthest() };
         void this.wake();
       },
       () => {
