@@ -290,6 +290,87 @@ test('two parts of an app that show themselves in the same channel: the last sta
   assert.deepEqual(shown(), ['a', 'b', 'a', 'untrack']);
 });
 
+test('what an app shows: kept after a lost connection, never shown of another user', async () => {
+  let user = 'ada';
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', user: { id: user }, connection: '1' });
+    if (type === 'join') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+  };
+  const app = connect({ auth: 'token', token: 'ada' });
+  const channel = app.channel('room:42');
+  const shown = async () => {
+    await settle();
+    return Socket.all.at(-1)!.received.filter(({ type }) => type === 'track').map(({ state }) => state);
+  };
+  const login = (name: string) => {
+    user = name;
+    app.token = `${name}-${Socket.all.length}`;
+  };
+  channel.track('Ada');
+  login('bob'); // before Ada's connection is ready
+  assert.deepEqual(await shown(), []);
+
+  channel.track('Bob');
+  assert.deepEqual(await shown(), ['Bob']);
+  Socket.all.at(-1)!.drop(1006);
+  await settle();
+  await pass(1000);
+  assert.deepEqual(await shown(), ['Bob'], 'the same user, after a lost connection');
+
+  login('ada');
+  assert.deepEqual(await shown(), []);
+  login('bob');
+  channel.track('Bob again'); // before the connection is back
+  assert.deepEqual(await shown(), ['Bob again']);
+
+  // Logged in as another user in another tab, which this one learns when its connection comes back.
+  user = 'ada';
+  Socket.all.at(-1)!.drop(1006);
+  await settle();
+  await pass(1000);
+  assert.deepEqual(await shown(), []);
+});
+
+test('a login in another tab: the channels refused to the user before are asked again', async () => {
+  let user = 'ada';
+  Socket.answer = (socket, { type, channel, ref }) => {
+    if (type === 'auth') socket.say({ type: 'ready', user: { id: user }, connection: '1' });
+    if (type !== 'join') return;
+    if (user === 'bob') socket.say({ type: 'joined', channel, presence: [], position: '1-0-1', ref });
+    else socket.say({ type: 'error', code: 'channel_forbidden', message: 'No', channel, ref });
+  };
+  const channel = connect({ auth: 'cookie' }).channel('agents');
+  const comesBack = async () => {
+    Socket.all.at(-1)!.drop(1006);
+    await settle();
+    await pass(1000);
+  };
+  await settle();
+  await comesBack();
+  assert.deepEqual([channel.joined, typesOf(Socket.all.at(-1)!)], [false, ['auth']], 'the same user: refused once is enough');
+
+  user = 'bob';
+  await comesBack();
+  assert.equal(channel.joined, true);
+});
+
+test('track in onJoined: shown once each time the channel is joined, and again when the app asks', async () => {
+  const channel = connect({ auth: 'token', token: 'token' }).channel('room:42');
+  const tracks = () => typesOf(Socket.all.at(-1)!).filter((type) => type === 'track').length;
+  channel.onJoined(() => channel.track({ name: 'Ada' }));
+  await settle();
+  assert.equal(tracks(), 1);
+
+  Socket.all[0]!.drop(1006);
+  await settle();
+  await pass(1000);
+  assert.deepEqual([Socket.all.length, tracks()], [2, 1]);
+
+  // What the backend shows for it may have changed (presenceState).
+  channel.track({ name: 'Ada' });
+  assert.equal(tracks(), 2);
+});
+
 test('joined again (the backend had missed changes): the members anew, and nothing else', async () => {
   const channel = connect({ auth: 'token', token: 'token' }).channel('room:lobby');
   let joined = 0;
@@ -340,14 +421,20 @@ async function external() {
       },
     },
   );
-  await client.external!.loginError(); // the page's login is settled
   const channel = client.channel('room:lobby');
+  channel.track('here');
+  await client.external!.loginError(); // the page's login is settled
   const errors: string[] = [];
   channel.onError((error) => errors.push(error.code));
   await settle();
   assert.deepEqual([channel.joined, errors], [true, []]);
   return { login, errors, channel };
 }
+
+test('external mode: what the app shows while its page loads is shown once logged in', async () => {
+  await external();
+  assert.deepEqual(Socket.all.at(-1)!.received.filter(({ type }) => type === 'track').map(({ state }) => state), ['here']);
+});
 
 test('external mode, after a sleep longer than the token: the socket logs in with a new one', async () => {
   const { errors, channel } = await external();

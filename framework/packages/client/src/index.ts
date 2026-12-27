@@ -244,9 +244,10 @@ export class UnobaseClient<D = AnyDatabase> implements Transport {
    *
    * ```ts
    * const channel = client.channel('room:42');
-   * channel.on('move', ({ x, y }, { from }) => draw(from, x, y));
-   * channel.send('move', { x: 3, y: 5 });
-   * channel.leave();
+   * channel.onJoined(loadGame); // at first, and after a lost connection
+   * channel.on('moved', ({ x, y }, { from }) => draw(from, x, y));
+   * board.onclick = ({ x, y }) => channel.send('move', { x, y }); // once in the channel: false before
+   * // Later: channel.leave()
    * ```
    */
   channel(name: string): Channel {
@@ -530,7 +531,7 @@ export interface TableChange<Row = unknown> {
   change: 'insert' | 'update' | 'delete';
   /** The columns the project chose to send. */
   row: Row;
-  /** Too big for a message: `row` is only its primary key. */
+  /** Too big for a message: `row` has only its primary key, or nothing. Load it again. */
   partial?: true;
 }
 
@@ -641,7 +642,10 @@ export class Channel {
     return this.joined && this.#realtime.send({ type: 'send', channel: this.name, event, payload });
   }
 
-  /** Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave}. */
+  /**
+   * Shows this app to the others in the channel, with `state` (a name, a color…). Kept until {@link untrack} or {@link leave},
+   * also after a lost connection. A login or a logout forgets it: call it in {@link onJoined}, to be shown again.
+   */
   track(state: unknown = {}): void {
     if (this.#left) return;
     this.#shared.states.delete(this);
@@ -707,6 +711,8 @@ class Shared {
   readonly members = new Map<string, ChannelMember>();
   /** What each channel gave to `track()`: the last one is shown. */
   readonly states = new Map<Channel, unknown>();
+  /** Sent since it was joined. */
+  shown = false;
 
   constructor(name: string) {
     this.name = name;
@@ -753,6 +759,8 @@ export class Realtime {
   #ready = false;
   /** This connection's id: its key among the members. */
   #connection = '';
+  /** Whose the last connection was, since the login: a user's id, or null for a visitor. */
+  #user: string | null | undefined;
   #refs = 0;
   #retryMs = 1000;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -814,12 +822,14 @@ export class Realtime {
   }
 
   /** @internal Shows the others the last state given to `track()`, or nothing anymore. */
-  show({ name, state, states }: Shared): void {
+  show(shared: Shared): void {
+    const { name, state, states } = shared;
     if (state !== 'joined') return;
+    shared.shown = true;
     this.send(states.size > 0 ? { type: 'track', channel: name, state: [...states.values()].at(-1) } : { type: 'untrack', channel: name });
   }
 
-  /** @internal The same user's new access token (external mode): the connection stays open, with its channels. */
+  /** @internal The same user's new access token, or the page's first one (external mode): an open connection stays, with its channels. */
   tokenChanged(token: string): void {
     if (this.#refused) this.reopen();
     else this.send({ type: 'auth', token });
@@ -835,12 +845,19 @@ export class Realtime {
   /** @internal After a login or a logout. */
   sessionChanged(loggedIn: boolean): void {
     this.#disconnect();
-    for (const shared of this.#channels.values()) {
-      shared.state = 'away'; // maybe another user, whom the backend lets in
-      shared.position = undefined; // and from now, not from where the other one was
-    }
+    this.#forgetUser();
     this.#refused = true;
     if (loggedIn || [...this.#channels.values()].some(({ isPublic }) => isPublic)) this.reopen();
+  }
+
+  /** Maybe another user, whom the backend lets in: from now, not from where the other one was, nor shown with their state. */
+  #forgetUser(): void {
+    this.#user = undefined;
+    for (const shared of this.#channels.values()) {
+      shared.state = 'away';
+      shared.position = undefined;
+      shared.states.clear();
+    }
   }
 
   #join(shared: Shared): void {
@@ -892,6 +909,9 @@ export class Realtime {
       this.#ready = true;
       this.#connection = message['connection'];
       this.#retryMs = 1000;
+      const user: string | null = message['user']?.id ?? null;
+      if (this.#user !== undefined && this.#user !== user) this.#forgetUser(); // a login in another tab
+      this.#user = user;
       for (const shared of this.#channels.values()) if (shared.state === 'away') this.#join(shared);
       return;
     }
@@ -920,9 +940,11 @@ export class Realtime {
         if (!answer) return;
         shared.position = message['position'];
         shared.isPublic = message['public'] === true;
-        if (shared.states.size > 0) this.show(shared);
+        shared.shown = false;
         if (message['resync']) shared.tell('resync');
         shared.tell('joined');
+        // As before the connection was lost, unless the app just did it.
+        if (shared.states.size > 0 && !shared.shown) this.show(shared);
         break;
       }
       case 'presence':
@@ -1161,7 +1183,7 @@ class ExternalSession implements ExternalLogin {
       token: string | null;
       /** The backend's answer about the token: whose it is. */
       session: () => Promise<{ user: User } | null>;
-      /** 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
+      /** 'token': another one for the same user, or the first one the page has. 'ended': logged out without logout(): in another tab, on the login server, or the refresh was refused. */
       changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
     },
   ) {
@@ -1266,7 +1288,7 @@ class ExternalSession implements ExternalLogin {
             code_verifier: pending.verifier,
           }),
         );
-        this.deps.changed('login');
+        this.deps.changed('token');
         return;
       }
       // Cancelled, or refused (?error=…): the user said no on the consent page, for example.
@@ -1275,7 +1297,7 @@ class ExternalSession implements ExternalLogin {
     }
     this.#tokens = this.#saved();
     await this.#refresh();
-    if (this.#tokens) this.deps.changed('login');
+    if (this.#tokens) this.deps.changed('token');
   }
 
   /** A new access token with the refresh token; the login server's session ended: logged out. Once at a time. */

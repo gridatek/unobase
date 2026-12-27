@@ -211,27 +211,30 @@ The type is your word: nothing checks that the route answers it. In a monorepo, 
 
 ## Realtime
 
-The app joins a channel: it receives what your backend sends there, sends to the others, and sees who is there ([realtime.md](../features/realtime.md)):
+The app joins a channel, and hears from your backend at once ([realtime.md](../features/realtime.md)). Usually, to load its data again:
 
 ```ts
-const channel = client.channel('room:lobby');
+const channel = client.channel('user'); // the logged-in user's own, on all their devices
 
-channel.on('message', ({ text }: { text: string }, { from }) => show(text, from));
-channel.send('message', { text: 'Hello' }); // to the others, or to your backend's onMessage
+channel.onJoined(loadProjects); // at first, and after a lost connection
+channel.on('project_created', loadProjects);
 
-channel.track({ name: 'Ada' });             // show me to the others
-channel.onMembers((members) => showOnline(members.map((m) => m.state)));
-
-channel.leave();
+channel.leave(); // when this part of the app closes
 ```
 
-`user` is the logged-in user's own channel, on all their devices. Every other one is in [your backend's list](../features/realtime.md#channels), which says who may join it. In a [public](../features/realtime.md#public-channels) one, anyone may listen, with nobody logged in too.
+In a channel of several users, it also sends to the others, and sees who is there:
 
 ```ts
-const mine = client.channel('user');
-mine.on('project_created', () => reload());
-mine.onResync(() => reload()); // away too long: something may be missing
+const lobby = client.channel('room:lobby');
+
+lobby.on('message', ({ text }: { text: string }, { from }) => show(text, from));
+form.onsubmit = () => lobby.send('message', { text: input.value }); // to the others, or to your backend's onMessage
+
+lobby.onJoined(() => lobby.track({ name: 'Ada' })); // show me to the others
+lobby.onMembers((members) => showOnline(members.map((m) => m.state)));
 ```
+
+Every channel but `user` is in [your backend's list](../features/realtime.md#channels), which says who may join it. In a [public](../features/realtime.md#public-channels) one, anyone may listen, with nobody logged in too.
 
 The changes of a table can come to a channel by themselves, with [one line of SQL](../features/realtime.md#following-a-table).
 

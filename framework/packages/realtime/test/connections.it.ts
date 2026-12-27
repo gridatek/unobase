@@ -236,6 +236,30 @@ test('a rule that asks for a role: given, it counts at once; taken away, the cha
   for (const authorize of rules) await withChannels([{ name: 'agents', authorize }], check);
 });
 
+test('a rule that fails does not stop the check of the other channels', async () => {
+  let [broken, allowed] = [false, true];
+  const channels: RealtimeChannel[] = [
+    {
+      name: 'room:*',
+      authorize: () => {
+        if (broken) throw new TypeError('a mistake in the rule');
+        return true;
+      },
+    },
+    { name: 'agents', authorize: () => allowed },
+  ];
+  await withChannels(channels, async (on) => {
+    const a = await connect(await signup(), ['room:42', 'agents'], on);
+    [broken, allowed] = [true, false];
+    await on.realtime.recheckAll();
+    const { code, channel } = await a.next();
+    assert.deepEqual([code, channel], [FORBIDDEN, 'agents']);
+    // The one that failed isn't a refusal.
+    await on.broadcast('room:42', 'hello');
+    assert.equal((await a.next()).event, 'hello');
+  });
+});
+
 test('a rule that fails, or never ends: an error, not a refusal; the socket goes on', async () => {
   const alice = await signup();
   const authorize = (channel: string) => {

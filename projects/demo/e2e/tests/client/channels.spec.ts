@@ -37,6 +37,9 @@ async function loggedIn(email?: string): Promise<Connected> {
 const userId = async (client: UnobaseClient<Database>): Promise<string> =>
   (await authClient(client).getSession()).data!.user.id;
 
+const emailOf = async (client: UnobaseClient<Database>): Promise<string> =>
+  (await authClient(client).getSession()).data!.user.email;
+
 /** An event name of this test only: room:lobby is shared by the tests running in parallel. */
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
@@ -150,32 +153,34 @@ test('members: who is there, with what they show; me; and who left', async () =>
   // room:lobby is shared with tests running in parallel: look only at this test's members.
   const [alice, bob] = [await loggedIn(), await loggedIn()];
   const ids = [await userId(alice), await userId(bob)];
+  // What the demo's backend shows (channels.ts): the account's email, not what the app says.
+  const [aliceState, bobState] = [{ name: await emailOf(alice) }, { name: await emailOf(bob) }];
   const [a, b] = [alice.channel('room:lobby'), bob.channel('room:lobby')];
   const seen = (channel: Channel) =>
     channel.members
       .filter((m) => ids.includes(m.user))
       .map((m) => [m.user === ids[0] ? 'alice' : 'bob', m.me, m.state])
       .sort();
-  a.track({ name: 'Alice' }); // before it is joined: shown once it is
-  await expect.poll(() => seen(a)).toEqual([['alice', true, { name: 'Alice' }]]);
+  a.track({ name: 'Not Alice' }); // before it is joined: shown once it is
+  await expect.poll(() => seen(a)).toEqual([['alice', true, aliceState]]);
   await joined(b);
-  expect(seen(b)).toEqual([['alice', false, { name: 'Alice' }]]);
+  expect(seen(b)).toEqual([['alice', false, aliceState]]);
 
   const changes: MembersChange<{ name: string }>[] = [];
   a.onMembers<{ name: string }>((_members, change) => changes.push(change));
-  b.track({ name: 'Bob' });
-  await expect.poll(() => seen(a)).toEqual([['alice', true, { name: 'Alice' }], ['bob', false, { name: 'Bob' }]]);
+  b.track();
+  await expect.poll(() => seen(a)).toEqual([['alice', true, aliceState], ['bob', false, bobState]]);
   b.leave();
-  await expect.poll(() => seen(a)).toEqual([['alice', true, { name: 'Alice' }]]);
-  expect(changes.flatMap((c) => c.leaves).find((m) => m.user === ids[1])?.state).toEqual({ name: 'Bob' });
+  await expect.poll(() => seen(a)).toEqual([['alice', true, aliceState]]);
+  expect(changes.flatMap((c) => c.leaves).find((m) => m.user === ids[1])?.state).toEqual(bobState);
   expect(b.members).toEqual([]);
 
   // Shown again after a drop, once.
   const viewer = bob.channel('room:lobby');
-  await expect.poll(() => seen(viewer)).toEqual([['alice', false, { name: 'Alice' }]]);
+  await expect.poll(() => seen(viewer)).toEqual([['alice', false, aliceState]]);
   alice.sockets.at(-1)!.close(4000, 'test: dropped');
   await expect.poll(() => seen(viewer)).toEqual([]);
-  await expect.poll(() => seen(viewer), { timeout: 8000 }).toEqual([['alice', false, { name: 'Alice' }]]);
+  await expect.poll(() => seen(viewer), { timeout: 8000 }).toEqual([['alice', false, aliceState]]);
 });
 
 test('logout closes the connection; logging in again opens it, for the same channels', async () => {

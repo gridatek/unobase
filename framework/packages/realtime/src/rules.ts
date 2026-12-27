@@ -47,6 +47,9 @@ export function checkChannels(channels: readonly RealtimeChannel[]): void {
   if (problems.length > 0) throw new ConfigError(problems);
 }
 
+/** Each user's own channel, always theirs. */
+const OWN: RealtimeChannel = { name: 'user', authorize: () => true };
+
 /**
  * Asks the rules of the project's channels, as the user: at each join and `track`, and again for every open channel
  * (`checkMs`). A rule that fails throws: a bug, not a refusal.
@@ -65,38 +68,29 @@ export class ChannelRules {
     return this.#channels.some((channel) => channel.public);
   }
 
-  /** Anyone may listen to it. */
-  isPublic(name: string): boolean {
-    return this.#find(name)?.public === true;
+  /** The project's channel that has this name: the first one, as with routes. `user:<id>` has none: it is only `user`. */
+  find(name: string): RealtimeChannel | undefined {
+    return name === OWN.name ? OWN : this.#channels.find((channel) => hasChannel(channel.name, name));
   }
 
-  /** Whether the user may use a channel: `user` always, one that isn't listed never (`user:<id>` is only `user`). */
-  async mayUse(caller: RequestState, name: string): Promise<boolean> {
-    if (name === 'user') return true;
-    const authorize = this.#find(name)?.authorize;
+  /** Whether the user may use a channel. */
+  async mayUse(caller: RequestState, { authorize }: RealtimeChannel, name: string): Promise<boolean> {
     if (!authorize) return false;
     return (await this.#ask('authorize', caller, (ub) => authorize(name, ub))) === true;
   }
 
   /** The presence state to store for a member; null: refused. Without a rule, the state as sent. */
-  async presenceState(caller: RequestState, name: string, sent: unknown): Promise<{ state: unknown } | null> {
-    const presenceState = this.#find(name)?.presenceState;
+  async presenceState(caller: RequestState, { presenceState }: RealtimeChannel, name: string, sent: unknown): Promise<{ state: unknown } | null> {
     if (!presenceState) return { state: sent };
     const state = await this.#ask('presenceState', caller, (ub) => presenceState(name, sent, ub));
     return state === null || state === undefined ? null : { state };
   }
 
   /** Gives an app's message to the project. False: it doesn't take it, and the message goes to the channel. */
-  async onMessage(caller: RequestState, name: string, event: string, payload: unknown): Promise<boolean> {
-    const onMessage = this.#find(name)?.onMessage;
+  async onMessage(caller: RequestState, { onMessage }: RealtimeChannel, name: string, event: string, payload: unknown): Promise<boolean> {
     if (!onMessage) return false;
     await this.#run('onMessage', caller, (ub) => onMessage(name, event, payload, ub));
     return true;
-  }
-
-  /** The first that has this name, as with routes. */
-  #find(name: string): RealtimeChannel | undefined {
-    return this.#channels.find((channel) => hasChannel(channel.name, name));
   }
 
   /** The rule's answer; undefined when it refuses by an error. */
