@@ -5,7 +5,7 @@
   "prefix": "app",
   "sourceRoot": "projects/blog",
   "tags": ["project:blog"],
-  "implicitDependencies": ["core", "hono", "blog-unobase"],
+  "implicitDependencies": ["auth", "client", "core", "hono", "blog-unobase"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
@@ -30,13 +30,14 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
+      "dependsOn": ["client:build"],
       "inputs": ["default", "^default"],
       "options": { "command": "tsc -p tsconfig.json --noEmit", "cwd": "projects/blog" }
     },
     "serve": {
       "executor": "@angular/build:dev-server",
       "continuous": true,
-      "dependsOn": ["blog-unobase:backend-config"],
+      "dependsOn": ["client:build", "blog-unobase:backend-config"],
       "defaultConfiguration": "development",
       "options": { "port": 10900 },
       "configurations": {
@@ -47,7 +48,7 @@
     "dev": {
       "executor": "@angular/build:dev-server",
       "continuous": true,
-      "dependsOn": ["blog-unobase:up", "blog-unobase:backend-config"],
+      "dependsOn": ["client:build", "blog-unobase:up", "blog-unobase:backend-config"],
       "options": { "port": 10900, "buildTarget": "blog:build:development" }
     }
   }

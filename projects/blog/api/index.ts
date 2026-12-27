@@ -1,4 +1,5 @@
 /** The backend: Hono with Unobase, for what is under /api. */
+import { auth } from '@unobase/auth';
 import type { Unobase } from '@unobase/core';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { Hono } from 'hono';
@@ -12,7 +13,11 @@ export async function startApi(config?: string) {
   // `nx serve` loads the server again at each change: the connections of the one before are closed.
   await running.blog?.close();
   const api = new Hono();
-  const ub = (running.blog = await mountUnobase(api, config ? { config } : {}));
+  const ub = (running.blog = await mountUnobase(api, {
+    config,
+    features: [auth()],
+    publicRoutes: ['/api/posts', '/api/posts/:slug'], // to read; writing needs a login
+  }));
   api.route('/api/posts', posts(ub));
   api.onError(unobaseErrorHandler(ub));
   api.notFound(unobaseNotFoundHandler());

@@ -19,7 +19,11 @@ export const app = new Hono();
 app.all('/api/*', (c) => api.fetch(c.req.raw, c.env));
 // In development, Vite listens and has the browser's files (vite.config.ts).
 if (import.meta.env.PROD) app.use(serveStatic({ root: join(import.meta.dirname, '../client') }));
-app.all('*', (c) => pages(c.req.raw));
+app.all('*', async (c) => {
+  const page = await pages(c.req.raw);
+  page.headers.set('cache-control', 'private, no-cache'); // it says who is logged in
+  return page;
+});
 
 if (import.meta.env.PROD) {
   const server = createServer(getRequestListener(app.fetch));

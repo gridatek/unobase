@@ -12,7 +12,10 @@ unobase/    the SQL and the settings
 
 - **The server sends the whole page,** with its title and a 404 for a post there is none of. The browser then takes over, without
   asking the API again for what the page already has.
-- **The pages are open to everyone:** Unobase is on the API's app only (`api/index.ts`), and the pages are beside it.
+- **Reading is open to everyone, writing is for authors.** `api/index.ts` lists the routes for visitors, `POST /api/posts` asks for the
+  role `author`, and so does the table's policy (`unobase/db/migrations/V2__posts_have_an_author.sql`).
+- **The server knows who is logged in:** it calls the API with the visitor's cookies, so "Hello Ada" is in the page it sends
+  (`app/main.server.ts`).
 - **Types are shared directly:** the pages import `Post` from `api/posts.ts`.
 
 ## Run it
@@ -22,6 +25,9 @@ npx nx dev blog     # the services in Docker, the migrations, then the server, w
 ```
 
 The blog: http://localhost:10900. Its API: http://localhost:10900/api/posts.
+
+Log in as `ada@blog.localhost`, password `correct-horse-battery`, to write: she is this machine's only, as are the posts
+(`unobase/db/seeds/local`).
 
 ## Deploy it
 
@@ -37,8 +43,17 @@ cp projects/blog/api/config.yaml dist/projects/blog/
 node dist/projects/blog/server/server.mjs
 ```
 
-- **On your domain,** set `frontend.url` and `backend.url` in `unobase/unobase.yaml`: Angular refuses to render for another address.
-- The posts here are this machine's: `unobase/db/seeds/local`.
+**On your domain,** set `frontend.url` and `backend.url` in `unobase/unobase.yaml`: Angular refuses to render for another address.
+
+**To write on it,** make your account (the blog has no page for it), then give it the role, in its database:
+
+```bash
+curl https://blog.example.com/api/auth/sign-up/email --json '{ "name": "Ada", "email": "ada@example.com", "password": "…" }'
+```
+
+```sql
+SELECT ub.grant_role(id, 'author') FROM ub.users WHERE email = 'ada@example.com';
+```
 
 Its browser tests, with the server running:
 

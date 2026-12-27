@@ -1,4 +1,5 @@
 /** The backend: Hono with Unobase, for what is under /api. */
+import { auth } from '@unobase/auth';
 import type { Unobase } from '@unobase/core';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { Hono } from 'hono';
@@ -11,7 +12,11 @@ await running.blog?.close();
 
 export const api = new Hono();
 // Its settings, which `unobase backend-config` writes from unobase/. Built: the config.yaml beside the build's server/.
-export const ub = (running.blog = await mountUnobase(api, import.meta.env.PROD ? {} : { config: 'projects/blog-react/api/config.yaml' }));
+export const ub = (running.blog = await mountUnobase(api, {
+  config: import.meta.env.PROD ? undefined : 'projects/blog-react/api/config.yaml',
+  features: [auth()],
+  publicRoutes: ['/api/posts', '/api/posts/:slug'], // to read; writing needs a login
+}));
 api.route('/api/posts', posts(ub));
 api.onError(unobaseErrorHandler(ub));
 api.notFound(unobaseNotFoundHandler());
