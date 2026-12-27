@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>Coins</title>
+  </head>
+  <body>
+    <main>
+      <h1>Coins</h1>
+      <p>Take the coins before the others do. Share this address: anyone may watch, or play.</p>
+      <p id="status" role="status"></p>
+
+      <div id="board" data-testid="board"></div>
+
+      <form id="play">
+        <label>Your name <input name="name" required maxlength="20" autocomplete="nickname" /></label>
+        <button>Play</button>
+      </form>
+      <div id="arrows" hidden>
+        <button value="left" aria-label="Left">←</button>
+        <button value="up" aria-label="Up">↑</button>
+        <button value="down" aria-label="Down">↓</button>
+        <button value="right" aria-label="Right">→</button>
+        <span>or the arrow keys</span>
+      </div>
+
+      <h2 id="scores-title">Scores</h2>
+      <ol id="scores" aria-labelledby="scores-title"></ol>
+
+      <section id="login">
+        <h2>Keep your score</h2>
+        <form>
+          <label>Email <input name="email" type="email" required autocomplete="email" /></label>
+          <label>Password <input name="password" type="password" required minlength="8" autocomplete="current-password" /></label>
+          <button value="sign-up">Sign up</button>
+          <button value="log-in">Log in</button>
+        </form>
+      </section>
+      <p id="logged-in" hidden><span id="account" data-testid="account"></span> <button id="log-out">Log out</button></p>
+      <p id="problem" role="alert"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

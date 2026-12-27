@@ -23,6 +23,8 @@ await ub.publish('room:42', 'started', { round: 1 });
 PERFORM ub.publish('room:42', 'started', jsonb_build_object('round', 1));
 ```
 
+A whole game to read and to run: `projects/game`, where guests play, anyone watches, and the backend checks each move.
+
 An app has **one connection** (a WebSocket), whatever the number of its channels. Calls stay plain HTTP (`/api/rpc`, `/api/auth`, `/api/storage`).
 
 See also: [client.md](../get-started/client.md) · [backend.md](../get-started/backend.md) · [authentication.md](../auth/authentication.md) · [architecture.md](../contributing/architecture.md)
@@ -380,3 +382,4 @@ The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, w
 | **Guests** | `guests.it.ts`: a game's room, a rule that knows them, signing up, logging in, leaving, the job that deletes them |
 | **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |
 | **In the demo** | `projects/demo/e2e/tests/ui/demo.spec.ts`: the project list updates at once, two users in the lobby |
+| **In the game** | `projects/game/e2e/tests/`: playing, watching, signing up, cheating |

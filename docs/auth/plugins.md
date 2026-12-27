@@ -121,6 +121,8 @@ auth({
 ```sql
 -- unobase/db/migrations/V7__guests.sql
 ALTER TABLE ub.users ADD COLUMN is_anonymous boolean DEFAULT false;
+
+CREATE POLICY backend_players ON public.players USING (NOT ub.is_authenticated() AND NOT ub.is_anonymous());
 ```
 
 ```ts
@@ -133,7 +135,10 @@ const { data: session } = await authClient.getSession();
 if (!session) await authClient.signIn.anonymous(); // a guest, until they sign up or log in
 ```
 
+`projects/game` has all of it: a guest plays, then signs up and stays the same player.
+
 - **Signing up gives them another id,** and so does logging in: the guest is deleted just after `onLinkAccount`, with the rows it didn't move (`REFERENCES ub.users (id) ON DELETE CASCADE`). An error in `onLinkAccount` refuses the login, so think of what the user has already, as above. With `auth.require-verified-email`, they stay a guest until they have confirmed their address and log in.
+- **On a table with a policy, let the backend's own work in,** as the last line above: `onLinkAccount` runs outside a request, and policies apply to it. Without that line, no row is moved, without an error, and the guest's rows are deleted ([everyone's rows](../get-started/sql-to-node.md#everyones-rows)).
 - **A guest is logged in.** `ub.is_authenticated()` is true, and `ub.is_anonymous()` false: that one is for a visitor, who has no session. In the app, `session.user.isAnonymous`. In SQL, for what guests may not do, a function of yours:
 
   ```sql
