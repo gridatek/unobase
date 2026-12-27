@@ -169,7 +169,7 @@ test('a unique key: a failed attempt is not retried when a newer job waits, whic
   await claim(['report']);
   const second = await enqueueReport();
   const [failed] = await db.asSystem((sql) => sql<{ s: string }[]>`SELECT ub.fail_job(${first}, 1, 'boom') AS s`);
-  assert.equal(failed!.s, 'failed');
+  assert.equal(failed!.s, 'a newer job with its unique key runs instead');
   assert.deepEqual(
     (await jobs()).map((j) => [j.id, j.status, j.last_error]),
     [
@@ -192,7 +192,14 @@ test('enqueue refuses invalid kinds, payloads and max_attempts', async () => {
   await refuse(`ub.enqueue_job('Bad-Kind')`, /Invalid job kind/);
   await refuse(`ub.enqueue_job('x', jsonb_build_object('a', repeat('x', 70000)))`, /at most 64 KB/);
   await refuse(`ub.enqueue_job('x', max_attempts => 0)`, /max_attempts must be from 1 to 100/);
+  // PostgreSQL cuts a function's name at 63 characters: a longer kind would run the SQL handler of another one.
+  await refuse(`ub.enqueue_job(repeat('x', 60))`, /Invalid job kind/);
+  // A schedule's jobs have the same rules, said when it is declared.
+  await refuse(`ub.schedule_job('n', '* * * * *', 'Bad-Kind')`, /Invalid job kind/);
+  await refuse(`ub.schedule_job('n', '* * * * *', repeat('x', 60))`, /Invalid job kind/);
+  await refuse(`ub.schedule_job('n', '* * * * *', 'x', jsonb_build_object('a', repeat('x', 70000)))`, /at most 64 KB/);
   assert.deepEqual(await jobs(), []);
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job(repeat('x', 59))`);
 });
 
 test('requests can enqueue, but not read the queue, claim, or schedule', async () => {
@@ -257,7 +264,7 @@ test('a failed attempt is retried later with backoff, then fails for good after 
       async (sql) => (await sql<{ s: string | null }[]>`SELECT ub.fail_job(${id}, ${attempt}, 'boom') AS s`)[0]!.s,
     );
 
-  assert.equal(await fail(1), 'pending');
+  assert.equal(await fail(1), 'will retry');
   let [job] = await jobs();
   const delay = (Date.parse(job!.run_at) - Date.now()) / 1000;
   assert.ok(delay > 3 && delay <= 5.5, `retried in about 5 s, got ${delay}`);
@@ -267,7 +274,7 @@ test('a failed attempt is retried later with backoff, then fails for good after 
   await database.owner`UPDATE ub.jobs SET run_at = now()`;
   assert.equal((await claim(['flaky']))[0]!.attempts, 2);
   assert.equal(await fail(1), null, 'an older attempt changes nothing');
-  assert.equal(await fail(2), 'failed');
+  assert.equal(await fail(2), 'no attempt left');
   [job] = await jobs();
   assert.equal(job!.status, 'failed');
   assert.deepEqual(await claim(['flaky']), []);
@@ -296,6 +303,39 @@ test('a job whose lease ended is taken again, or failed when no attempt is left'
     (await db.asSystem((sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${first!.id}, 1) AS ok`))[0]!.ok,
     false,
   );
+});
+
+test("a job run again after it failed isn't its former attempt's, still running somewhere: that one changes nothing", async () => {
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job('slow', max_attempts => 1)`);
+  const [{ id }] = (await claim(['slow'])) as [JobRow];
+  await database.owner`UPDATE ub.jobs SET locked_until = now() - interval '1 second'`;
+  assert.deepEqual(await claim(['slow']), [], 'its instance is thought to be gone: failed');
+  // By hand, as an admin's route does (docs/features/jobs.md, "Retries and failures").
+  await database.owner`UPDATE ub.jobs SET status = 'pending', attempts = 0, run_at = now() WHERE id = ${id}`;
+  assert.deepEqual((await claim(['slow'])).map((j) => [j.id, j.attempts]), [[id, 1]]);
+
+  const [former] = await db.asSystem((sql) => sql`SELECT ub.fail_job(${id}, 1, 'boom') AS failed, ub.finish_job(${id}, 1) AS finished`);
+  assert.deepEqual({ ...former }, { failed: null, finished: false });
+  assert.equal((await jobs())[0]!.status, 'running');
+  const [now] = await db.asSystem((sql) => sql`SELECT ub.finish_job(${id}, 2) AS finished`);
+  assert.equal(now!['finished'], true);
+});
+
+test("a job that can't be locked now, its lease ended and no attempt left, doesn't hold up the others", async () => {
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job('lost', max_attempts => 1)`);
+  await claim(['lost']);
+  await database.owner`UPDATE ub.jobs SET locked_until = now() - interval '1 second'`;
+  await enqueueAs(null, 'other');
+  await db.asSystem(async (sql) => {
+    await sql`SELECT 1 FROM ub.jobs WHERE kind = 'lost' FOR UPDATE`;
+    const claimed = await worker.asSystem(async (other) => {
+      await other`SET LOCAL lock_timeout = '1s'`;
+      return other<JobRow[]>`SELECT * FROM ub.claim_jobs(${['other', 'lost']}, 10)`;
+    });
+    assert.deepEqual(claimed.map((j) => j.kind), ['other']);
+  });
+  await claim(['lost']);
+  assert.equal((await jobs()).find((j) => j.kind === 'lost')!.status, 'failed', 'the next time');
 });
 
 test('the lease of running jobs is extended, not that of another attempt', async () => {
@@ -333,6 +373,9 @@ test('cron: the next run time, in UTC', async () => {
   assert.equal(await nextRun('0 0 * * 7', from), '2026-12-06T00:00:00.000Z', '7 is Sunday');
   assert.equal(await nextRun('0 0 1 * *', from), '2027-01-01T00:00:00.000Z');
   assert.equal(await nextRun('0 0 29 2 *', from), '2028-02-29T00:00:00.000Z');
+  assert.equal(await nextRun('0 0 29 2 *', '2096-03-01T00:00:00Z'), '2104-02-29T00:00:00.000Z', '2100 has no February 29');
+  assert.equal(await nextRun('0 0 29 2 */7', from), '2032-02-29T00:00:00.000Z', 'February 29, a Sunday');
+  assert.equal(await nextRun('0 0 29 2 */7', '2088-03-01T00:00:00Z'), '2128-02-29T00:00:00.000Z', 'the longest wait: 40 years');
   assert.equal(await nextRun('0 12 15 * 1', from), '2026-12-07T12:00:00.000Z', 'day 15 or a Monday');
   // A step of * is kept, and isn't a restricted day: both days must match, as in cron.
   assert.equal(await nextRun('0 3 */2 * *', from), '2026-12-07T03:00:00.000Z', 'odd days');
@@ -384,6 +427,23 @@ test('schedules: one job per due run, as system, no overlap, then the next run t
     created.reduce((a, b) => a + b, 0),
     1,
   );
+});
+
+test('schedules: a run that starts while the next one is due is seen, and the next one skipped', async () => {
+  await database.owner`SELECT ub.schedule_job('every_minute', '* * * * *', 'tick')`;
+  const enqueueDue = async () => {
+    await database.owner`UPDATE ub.schedules SET next_run_at = now() - interval '1 second'`;
+    return db.asSystem(async (sql) => (await sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`)[0]!.n);
+  };
+  assert.equal(await enqueueDue(), 1);
+  let next: Promise<number>;
+  await worker.asSystem(async (sql) => {
+    await sql`SELECT * FROM ub.claim_jobs('{tick}', 1)`; // not committed yet
+    next = enqueueDue();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  assert.equal(await next!, 0);
+  assert.deepEqual((await jobs()).map((j) => j.status), ['running']);
 });
 
 test('declaring a schedule again keeps its next run time, unless its cron changed', async () => {

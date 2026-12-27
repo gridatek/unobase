@@ -1,14 +1,14 @@
 import type { Db } from '@unobase/core';
-import { DOCS, logError as log, runAs } from '@unobase/core/internal';
+import { DOCS, logError as log, runAs, type Sql } from '@unobase/core/internal';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 const JOBS_CHANNEL = 'unobase_jobs';
-const KIND = /^[a-z][a-z0-9_]{0,62}$/;
+const KIND = /^[a-z][a-z0-9_]{0,58}$/;
 
-/** Refuses a job kind `ub.enqueue_job()` would refuse: lowercase letters, digits and _, starting with a letter. */
+/** Refuses a job kind `ub.enqueue_job()` would refuse. */
 export function checkKind(kind: string): void {
   if (!KIND.test(kind)) {
-    throw new Error(`Invalid job kind: ${kind} (lowercase letters, digits and _, starting with a letter)`);
+    throw new Error(`Invalid job kind: ${kind} (at most 59 lowercase letters, digits and _, starting with a letter)`);
   }
 }
 
@@ -60,9 +60,11 @@ interface JobRow {
   user_id: string | null;
   attempts: number;
   max_attempts: number;
+  /** Whose the job is: another instance that takes it has the next one. */
+  claims: number;
 }
 
-/** The job is no longer this attempt's: its lease ended and another instance took it. */
+/** The job is no longer this claim's: its lease ended. */
 class LeaseLost extends Error {}
 
 /**
@@ -78,6 +80,7 @@ class LeaseLost extends Error {}
  */
 export class JobWorker {
   readonly #db: Db;
+  readonly #leaseConnection: Sql;
   readonly #concurrency: number;
   readonly #retentionDays: number;
   readonly #pollMs: number;
@@ -85,7 +88,7 @@ export class JobWorker {
   readonly #leaseSeconds: number;
   readonly #stopTimeoutMs: number;
   readonly #handlers = new Map<string, JobHandler>();
-  readonly #running = new Map<Promise<void>, Job>();
+  readonly #running = new Map<Promise<void>, JobRow>();
   readonly #unhandled = new Set<string>();
   #filling: Promise<void> | undefined;
   #fillAgain = false;
@@ -95,8 +98,10 @@ export class JobWorker {
   #leases: NodeJS.Timeout | undefined;
   #unlisten: (() => Promise<void>) | undefined;
 
-  constructor(db: Db, options: JobWorkerOptions) {
+  /** `leases`: a connection of its own. When the handlers hold the whole pool, their jobs stay this instance's. Closed by `stop()`. */
+  constructor(db: Db, leases: Sql, options: JobWorkerOptions) {
     this.#db = db;
+    this.#leaseConnection = leases;
     this.#concurrency = options.concurrency;
     this.#retentionDays = options.retentionDays;
     this.#pollMs = options.pollMs ?? 1000;
@@ -165,6 +170,7 @@ export class JobWorker {
       clearTimeout(timeout);
     }
     clearInterval(this.#leases);
+    await this.#leaseConnection.end({ timeout: 1 });
   }
 
   /** Looks for due jobs now, filling the free slots. */
@@ -218,10 +224,8 @@ export class JobWorker {
     const jobs = [...this.#running.values()];
     if (jobs.length === 0) return;
     const ids = jobs.map((job) => job.id);
-    const attempts = jobs.map((job) => job.attempt);
-    await this.#db.asSystem(
-      (sql) => sql`SELECT ub.extend_jobs(${ids}::bigint[], ${attempts}::integer[], ${this.#leaseSeconds})`,
-    );
+    const claims = jobs.map((job) => job.claims);
+    await this.#leaseConnection`SELECT ub.extend_jobs(${ids}::bigint[], ${claims}::integer[], ${this.#leaseSeconds})`;
   }
 
   async #fill(): Promise<void> {
@@ -235,16 +239,15 @@ export class JobWorker {
         (sql) =>
           sql<
             JobRow[]
-          >`SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts
+          >`SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts, claims
              FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
       );
       for (const row of rows) {
-        const job = this.#job(row);
-        const run: Promise<void> = this.#run(job, row.payload).finally(() => {
+        const run: Promise<void> = this.#run(row).finally(() => {
           this.#running.delete(run);
           this.wake();
         });
-        this.#running.set(run, job);
+        this.#running.set(run, row);
       }
       if (rows.length < free) {
         return;
@@ -252,59 +255,49 @@ export class JobWorker {
     }
   }
 
-  async #run(job: Job, payload: string): Promise<void> {
+  async #run(row: JobRow): Promise<void> {
+    const job = this.#job(row);
     const handler = this.#handlers.get(job.kind);
     try {
       if (handler) {
         await runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job));
-        const [done] = await this.#db.asSystem(
-          (sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`,
-        );
+        const [done] = await this.#db.asSystem((sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${row.claims}) AS ok`);
         if (!done?.ok) {
           throw new LeaseLost();
         }
       } else {
-        await this.#runSql(job, payload);
+        await this.#runSql(job, row);
       }
     } catch (e) {
       if (e instanceof LeaseLost) {
         console.warn(
-          `Unobase: job ${job.kind} #${job.id} finished after its lease ended: another instance took it again`,
+          `Unobase: job ${job.kind} #${job.id} finished after its lease ended: that run doesn't count`,
         );
         return;
       }
       const message = errorText(e);
-      const retry = !(e instanceof NoRetry);
       const [failed] = await this.#db
         .asSystem(
-          (sql) => sql<{ s: string | null }[]>`SELECT ub.fail_job(${job.id}, ${job.attempt}, ${message}, ${retry}) AS s`,
+          (sql) => sql<{ next: string | null }[]>`SELECT ub.fail_job(${job.id}, ${row.claims}, ${message}, ${!(e instanceof NoRetry)}) AS next`,
         )
         .catch((error: unknown) => {
           logError(error);
-          return [];
+          return [{ next: 'taken again when its lease ends' }];
         });
-      const next =
-        failed?.s !== 'failed'
-          ? 'will retry'
-          : !retry
-            ? 'not retried'
-            : job.attempt < job.maxAttempts
-              ? 'a newer job with its unique key runs instead'
-              : 'no attempt left';
       console.warn(
-        `Unobase: job ${job.kind} #${job.id} failed (attempt ${job.attempt} of ${job.maxAttempts}, ${next}): ${message}`,
+        `Unobase: job ${job.kind} #${job.id} failed (attempt ${job.attempt} of ${job.maxAttempts}, ${failed?.next ?? 'its lease had ended'}): ${message}`,
       );
     }
   }
 
   /** A SQL handler: its changes and marking the job done, in one transaction as the job's identity. */
-  async #runSql(job: Job, payload: string): Promise<void> {
+  async #runSql(job: Job, { payload, claims }: JobRow): Promise<void> {
     await this.#as(job)(async (sql) => {
       // The kind matches KIND (checked by the table): a safe identifier.
       // The payload's text through a text parameter: postgres.js would serialize a jsonb one once more.
       await sql.unsafe(`SELECT ub.job_${job.kind}($1::text::jsonb)`, [payload]);
       await sql`RESET ROLE`;
-      const [done] = await sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`;
+      const [done] = await sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${claims}) AS ok`;
       if (!done?.ok) {
         throw new LeaseLost(); // rolls the handler's changes back
       }

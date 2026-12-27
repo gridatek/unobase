@@ -98,12 +98,12 @@ What the backend answers (`cors.ts`):
 
 ## Under load
 
-**How many connections to plan.** One backend opens, when it needs them, up to **2 × `db.pool-size` + 2**: its own pool, Better Auth's, one that listens for events and jobs, one for the health check. With `pool-size: 10`, 22. While a deployment replaces the backend, the old one and the new one run together: count both. PostgreSQL keeps 3 for its administrator, and the migration takes a few. So, at most:
+**How many connections to plan.** One backend opens, when it needs them, up to **2 × `db.pool-size` + 3**: its own pool, Better Auth's, one that listens for events and jobs, one for the health check, one that keeps the running jobs its own. With `pool-size: 10`, 23. While a deployment replaces the backend, the old one and the new one run together: count both. PostgreSQL keeps 3 for its administrator, and the migration takes a few. So, at most:
 
 | Your database's `max_connections` | One backend | Two backends |
 |---|---|---|
-| 25 | `pool-size: 4` | Too few |
-| 50 | `pool-size: 10` | `pool-size: 4` |
+| 25 | `pool-size: 3` | Too few |
+| 50 | `pool-size: 9` | `pool-size: 4` |
 | 100 | `pool-size: 20` | `pool-size: 10` |
 
 A larger pool isn't faster by itself: most calls take a few milliseconds of a connection. It helps when calls are slow, and making them faster helps more. A backend is one Node process, so one processor core: for more calls than it can answer, run several. They share the work through the database.

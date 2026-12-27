@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { connect } from 'node:net';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
-import { type Database, start, startDatabase } from '@unobase/testing';
+import { APP_PASSWORD, APP_USER, type Database, start, startDatabase } from '@unobase/testing';
 
 import { createUnobase } from '@unobase/core';
 import { type Db, dbFor } from '../../core/src/db.ts';
@@ -45,7 +45,7 @@ afterEach(async () => {
 });
 
 function worker(options: Partial<JobWorkerOptions> = {}, pool: Db = db): JobWorker {
-  const w = new JobWorker(pool, { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100, ...options });
+  const w = new JobWorker(pool, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100, ...options });
   workers.push(w);
   return w;
 }
@@ -236,6 +236,29 @@ test('a job longer than its lease runs once: the lease is extended while it runs
   const id = await enqueue('long');
   await waitFor('the job', async () => ['done', 'failed'].includes((await job(id)).status));
   assert.deepEqual([runs, await job(id)], [1, { status: 'done', attempts: 1, last_error: null }]);
+});
+
+test('a job keeps its lease while every connection of the pool is held', async () => {
+  const pool = database.pool(APP_USER, APP_PASSWORD, 1);
+  try {
+    const small = dbFor(pool);
+    let runs = 0;
+    // One transaction, longer than the lease: nothing is left of the pool.
+    const handler = async (on: Db) => {
+      runs++;
+      await on.asSystem((sql) => sql`SELECT pg_sleep(3)`);
+    };
+    const options = { concurrency: 1, leaseSeconds: 1 };
+    await worker(options, small).handle('holds_all', () => handler(small)).start();
+    const id = await enqueue('holds_all');
+    await waitFor('the handler', async () => runs === 1);
+    await worker(options).handle('holds_all', () => handler(db)).start();
+    await waitFor('done', async () => (await job(id)).status === 'done');
+    assert.deepEqual([runs, (await job(id)).attempts], [1, 1]);
+  } finally {
+    await Promise.all(workers.splice(0).map((w) => w.stop()));
+    await pool.end();
+  }
 });
 
 test('no more jobs at once than the concurrency', async () => {

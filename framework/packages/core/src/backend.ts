@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
-import { createDb, createHealthPool, type Db, type Sql } from './db.ts';
+import { createDb, createOwnConnection, type Db, type Sql } from './db.ts';
 import { DOCS } from './docs.ts';
 import { ApiError, createErrorHandler, requestName } from './errors.ts';
 import { Context } from './http/context.ts';
@@ -246,7 +246,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     log(`warning: ${warning}`);
   }
 
-  const healthPool = createHealthPool(config.db);
+  const healthPool = createOwnConnection(config.db, 'unobase-health');
   const unwatch = watchConnections(config);
   const backend: FeatureContext = {
     ...currentUserFunctions(db.sql),

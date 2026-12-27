@@ -153,6 +153,24 @@ Your routes are your framework's: you no longer describe them a second time in a
 - One trip less to the database for each call of a logged-in user.
 - The sockets' sessions are checked one round at a time, however many there are.
 
+### Jobs: one instance at a time
+
+([guide](docs/features/jobs.md))
+
+**What changes for a project:**
+
+- **A job's kind has at most 59 characters.** PostgreSQL cuts a function's name at 63: a longer kind could run the SQL handler of another one.
+- **One more connection for each backend,** to keep the running jobs its own: 2 × `db.pool-size` + 3 ([how many to plan](docs/deploy/README.md#under-load)).
+- **A schedule's kind and payload** (64 KB) are checked when it is declared, as a job's.
+
+**Fixed:**
+
+- A failed job run again could be marked done by its former attempt, still running on another instance.
+- When the handlers or the requests held every connection of the pool, a running job lost its lease, and another instance ran it too.
+- One locked job, its lease ended, held up all the others.
+- A schedule could add a run while the one before was starting.
+- A cron that comes less than every 5 years was refused, or stopped every schedule: a February 29 on a Sunday.
+
 ### The admin: many rows, and mistakes that are said
 
 **What changes for your admin pages:**

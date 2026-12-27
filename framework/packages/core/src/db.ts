@@ -151,9 +151,9 @@ export function createDriverPool(config: UnobaseConfig['db']): Sql {
   return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
 }
 
-/** One connection of its own, for the health check: the database answers, when every other is held by a call. */
-export function createHealthPool(config: UnobaseConfig['db']): Sql {
-  return postgres({ ...connection(config), max: 1, connection: { application_name: 'unobase-health' } });
+/** One connection of its own, for what can't wait when every other is held by a call: the health check, the jobs' leases. */
+export function createOwnConnection(config: UnobaseConfig['db'], name: 'unobase-health' | 'unobase-jobs'): Sql {
+  return postgres({ ...connection(config), max: 1, connection: { application_name: name } });
 }
 
 /** Holding a connection longer than this is said in the log, for a call. */

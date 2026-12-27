@@ -1,11 +1,12 @@
 CREATE TABLE ub.jobs (
     id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    kind         text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,62}$'),
+    kind         text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,58}$'),
     payload      jsonb       NOT NULL DEFAULT '{}',
     run_as       text        NOT NULL CHECK (run_as IN ('user', 'anonymous', 'system')),
     user_id      uuid        REFERENCES ub.users (id) ON DELETE CASCADE,
     status       text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
     attempts     integer     NOT NULL DEFAULT 0,
+    claims       integer     NOT NULL DEFAULT 0,
     max_attempts integer     NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 100),
     run_at       timestamptz NOT NULL DEFAULT now(),
     locked_until timestamptz,
@@ -25,7 +26,7 @@ CREATE UNIQUE INDEX jobs_unique_key_idx ON ub.jobs (unique_key, status) WHERE st
 CREATE TABLE ub.schedules (
     name        text        PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]{0,62}$'),
     cron        text        NOT NULL,
-    kind        text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,62}$'),
+    kind        text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,58}$'),
     payload     jsonb       NOT NULL DEFAULT '{}',
     next_run_at timestamptz NOT NULL,
     last_run_at timestamptz
