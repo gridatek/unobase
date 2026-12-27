@@ -6,9 +6,9 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { closeSockets, connect, type Joined, quiet, rpc, signup, type User } from './users.ts';
+import { CHANNELS, closeSockets, connect, type Joined, quiet, rpc, signup, type User } from './users.ts';
 
 let database: Database;
 let server: RunningServer;
@@ -16,9 +16,9 @@ let other: RunningServer;
 
 before(async () => {
   database = await startDatabase();
-  server = await start({ env: database.env() });
+  server = await start({ env: database.env(), features: allFeatures(CHANNELS) });
   // A second instance on the same database: any instance delivers any message.
-  other = await start({ env: database.env() });
+  other = await start({ env: database.env(), features: allFeatures(CHANNELS) });
 });
 
 after(async () => {
@@ -94,7 +94,7 @@ test('channel names: the same rule as ub.publish, at most 20 for a connection', 
     return code ?? type;
   };
   // Refused: a valid name, not hers to enter.
-  const valid = ['room:general.v2', 'a_b-C:1:2', 'x'.repeat(200)];
+  const valid = ['general:chat.v2', 'a_b-C:1:2', 'x'.repeat(200)];
   const invalid = ['bad channel', 'a:', ':a', 'a::b', 'a.b', 'é', '', 'x'.repeat(201)];
   for (const name of [...valid, ...invalid]) {
     const ok = valid.includes(name);

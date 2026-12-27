@@ -46,59 +46,66 @@ What an app sends with `channel.send` isn't saved.
 A channel is a name. There is nothing to create: it is there as soon as an app joins it, or your backend sends to it.
 
 - **`user`**: the logged-in user's own, on all their devices. Always allowed. Your backend sends to it with `ub.notifyUser(userId, …)`, or names it `user:<user id>`.
-- **Your own**, named as you want: `project:42`, `room:general`. Letters, digits, `_` and `-`, in parts separated by `:`.
-
-**Who may join** is decided by a rule the project writes, in SQL or in Node, run as the user. In SQL, a function:
-
-```sql
--- unobase/db/functions/R__…_realtime_authorize.sql
-CREATE OR REPLACE FUNCTION ub.realtime_authorize(channel text) RETURNS boolean
-LANGUAGE sql STABLE AS $$
-    SELECT CASE
-        WHEN channel LIKE 'project:%' THEN EXISTS (
-            SELECT 1 FROM public.projects
-            WHERE id = CAST(split_part(channel, ':', 2) AS uuid) AND owner_id = ub.user_id())
-        ELSE false
-    END
-$$;
-```
-
-It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. In Node, an option of the feature:
+- **Your own**, in a list in your backend, each with its rules:
 
 ```ts
-realtime({
-  authorize: async (channel, ub) => {
-    if (channel === 'admins') return ub.hasRole('admin');
-    if (!/^project:[0-9a-f-]{36}$/.test(channel)) return false;
-    const found = await ub.db.transaction((sql) => sql`
-      SELECT 1 FROM public.projects
-      WHERE id = ${channel.split(':')[1]!} AND owner_id = ub.user_id()`);
-    return found.length > 0;
+// channels.ts
+import type { RealtimeChannel } from '@unobase/realtime';
+
+export const channels: RealtimeChannel[] = [
+  // Every agent.
+  { name: 'agents', authorize: (_channel, ub) => ub.hasRole('agent') },
+  // A project's, for its owner: project:42.
+  {
+    name: 'project:*',
+    authorize: async (channel, ub) => {
+      const found = await ub.db.transaction((sql) => sql`
+        SELECT 1 FROM public.projects WHERE 'project:' || id = ${channel} AND owner_id = ub.user_id()`);
+      return found.length > 0;
+    },
   },
-}),
+];
 ```
 
+```ts
+// main.ts, among the features
+realtime(channels),
+```
+
+| | |
+|---|---|
+| `name` | `agents`, or `project:*`, where `*` is any one part of the name |
+| `authorize(channel, ub)` | Who may join, and send |
+| `public: true` | [Anyone may listen](#public-channels) |
+| `onMessage(channel, event, payload, ub)` | [Gets what the app sends](#checking-what-the-app-sends-onmessage), to check it |
+| `presenceState(channel, state, ub)` | [What a member shows the others](#who-is-there) |
+
+- **A channel that isn't in the list is closed.** So the list has every channel of your app. The database sends to them, in a trigger for example, but it doesn't decide who joins.
 - **`ub` answers for the user who asks,** as in your routes: `ub.getCurrentUser()`, `ub.hasRole('admin')`, `ub.db.transaction(…)` ([`ub` in Node](../get-started/backend.md#ub-in-node)).
-- **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`, `PERFORM ub.has_role_or_throw('admin')` in SQL. The other channels keep working.
-- **Without a rule, only `user` is allowed.** `unobase init` doesn't write one: add it when the project has channels of its own.
-- **One rule:** with `authorize`, the SQL function is no longer asked. [Remove it](../database/database-structure.md#removing-a-function).
+- **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`. The other channels keep working.
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal.
+- **Names:** letters, digits, `_` and `-`, in parts separated by `:`. `project:*` is `project:42`, not `project:42:chat`, and `user` can't be listed.
+- **The first that has the name counts,** as with routes: `room:staff` goes before `room:*`. The backend refuses to start with one that would never be used, or that nobody could join.
 
 ### Public channels
 
-Anyone may listen to the channels you list, logged in or not: a live score, a game people watch.
+With `public: true`, anyone may listen, logged in or not: a live score, a game people watch.
 
 ```ts
-realtime({
-  publicChannels: ['scores', 'game:*'],
-  // Who plays: they send to the game's channel, and the others see them.
-  authorize: async (channel, ub) => {
-    const players = await ub.db.transaction((sql) => sql`
-      SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
-    return players.length > 0;
+realtime([
+  { name: 'scores', public: true },
+  {
+    name: 'game:*',
+    public: true,
+    // Who plays: they send to the game's channel, and the others see them.
+    authorize: async (channel, ub) => {
+      const players = await ub.db.transaction((sql) => sql`
+        SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+      return players.length > 0;
+    },
   },
-}),
+]),
 ```
 
 ```ts
@@ -107,12 +114,11 @@ client.channel('scores').on('goal', (goal: Goal) => show(goal));
 ```
 
 - **A visitor only listens.** They get what your backend and the players send, and see who is there. What they `send` or `track` is refused: `listen_only` (403), in `channel.onError`.
-- **Someone logged in listens too, and sends if [your rule](#channels) lets them in.** It is asked when they send or `track`, not when they join: thousands may watch, and someone who starts to play is already in the channel. Without a rule, only your backend sends there.
-- **A player your rule refuses later** isn't shown anymore, hears `listen_only`, and keeps listening.
+- **Someone logged in listens too, and sends if `authorize` lets them in.** It is asked when they send or `track`, not when they join: thousands may watch, and someone who starts to play is already in the channel. Without `authorize`, only your backend sends there.
+- **A player it refuses later** isn't shown anymore, hears `listen_only`, and keeps listening.
 - **Nothing private:** everyone gets each message, and the user id and state of who is there.
-- **`*` is one part of the name:** `game:*` is `game:42`, not `game:42:team`. `user` can't be listed.
 - **In the other channels,** a visitor hears `unauthorized` (401). Once they log in, or play as a guest, the app's channels are joined again as that user.
-- **The backend logs the list** when it starts: `channels without a login: [scores, game:*]`.
+- **The backend logs them** when it starts: `channels without a login: [scores, game:*]`.
 
 ### Guests
 
@@ -166,7 +172,7 @@ channel.onJoined(() => loadMoves()); // what was there before
 ```
 
 - **`{room_id}` is the row's column.** `'user:{owner_id}'` is a user's own channel, and a name without a column gets every row of the table: `'agents'`.
-- **The event is the table's name.** Your [rule](#channels) decides who is in the channel, as for any message.
+- **The event is the table's name.** The channel's [`authorize`](#channels) decides who is in it, as for any message.
 - **Name the columns to send:** everyone in the channel sees them, whatever the table's [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way). In a card game, not the player's hand. Without `columns`, only the primary key is sent, and the app reads the rest with its own `rpc` call.
 - **An update that changes none of them isn't sent.** A row that goes to another channel is a `delete` in the first and an `insert` in the other.
 - **Saved,** like `ub.publish`: an app that comes back gets the changes it missed. For what moves many times a second, a cursor, `ub.broadcast` costs less: nothing is written.
@@ -181,7 +187,8 @@ An app can send anything to a channel it is in, and the others receive it as it 
 With `onMessage`, what an app sends goes to your code, and to nobody else. The channel gets what your code sends it. A game, where a player can't cheat:
 
 ```ts
-realtime({
+export const room: RealtimeChannel = {
+  name: 'room:*',
   // Who enters the room.
   authorize: async (channel, ub) => {
     const players = await ub.db.transaction((sql) => sql`
@@ -198,7 +205,7 @@ realtime({
     if (!(await canMove(channel, player, x, y))) throw ApiError.badRequest('not_allowed', 'You can\'t go there');
     await ub.broadcast(channel, 'moved', { player, x, y });
   },
-}),
+};
 ```
 
 - **The player who sent it gets the answer too,** as everyone in the channel.
@@ -207,11 +214,11 @@ realtime({
 - **`ub` answers for the user who sent it.** The session isn't read again for each message, to stay fast: a logout elsewhere, or a role taken away, counts within 30 seconds in `ub.hasRole`, and at once in SQL.
 - **Several backend instances:** the players of a room may be on different ones. Keep what they share in the database, not in a variable.
 - **Not for the `user` channel,** between a user's own devices.
-- **In SQL,** there is no such function: the app calls `client.rpc`, and the function calls `ub.broadcast`.
+- **Or a SQL function,** without `onMessage`: the app calls `client.rpc`, and the function calls `ub.broadcast`.
 
 ### Removing someone from a channel
 
-[The rule](#channels) is asked again every 30 seconds. To have it asked now, with the change that removes them:
+[`authorize`](#channels) is asked again every 30 seconds. To have it asked now, with the change that removes them:
 
 ```ts
 await ub.db.transaction(async (sql) => {
@@ -220,7 +227,7 @@ await ub.db.transaction(async (sql) => {
 });
 ```
 
-In SQL, `PERFORM ub.recheck_channel('room:' || room_id, user_id)`. Without a user, everyone in the channel is checked. Whoever the rule refuses is out: their app hears it in `channel.onError` (`channel_forbidden`).
+In SQL, `PERFORM ub.recheck_channel('room:' || room_id, user_id)`. Without a user, everyone in the channel is checked. Whoever it refuses is out: their app hears it in `channel.onError` (`channel_forbidden`).
 
 ## Who is there
 
@@ -233,24 +240,18 @@ channel.onMembers((members) => showOnline(members));  // [{ key, user, me, state
 
 - **A member is an app that called `track`,** not a user: with two devices, a user is two members, with the same `user`. `me` is this app itself.
 - **`track` again** changes the state; `untrack`, `leave` and a lost connection take the member away. At most 4 KB.
-- **The state is the app's word.** Only `user` is checked, unless you write a rule: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, a name read from a table).
-
-```sql
--- unobase/db/functions/R__…_realtime_presence_state.sql: "an agent is here" is the role, not the app's word
-CREATE OR REPLACE FUNCTION ub.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
-    SELECT state || jsonb_build_object('agent', ub.has_role('agent'))
-$$;
-```
+- **The state is the app's word.** Only `user` is checked, unless the channel has `presenceState`: run as the user, it returns the state to show, so it can replace what the app says with facts (a role, a name read from a table).
 
 ```ts
-// In Node, in its place. `state` is what the app sent: nothing has checked it.
-realtime({
+{
+  name: 'ticket:*',
+  authorize: …,
+  // "An agent is here" is the role, not the app's word. `state` is what the app sent: nothing has checked it.
   presenceState: (_channel, state, ub) => ({ ...(state as { name?: string }), agent: ub.hasRole('agent') }),
-}),
+}
 ```
 
-- **`null` refuses the state** (`presence_forbidden`: the one before stays), and so does a role it asks for (`ub.hasRoleOrThrow`). A rule that fails refuses it too (`internal_error`, and the backend logs why): the app's state is never taken as sent while there is a rule.
+- **`null` refuses the state** (`presence_forbidden`: the one before stays), and so does a role it asks for (`ub.hasRoleOrThrow`). One that fails refuses it too (`internal_error`, and the backend logs why): the app's state is never shown as sent.
 - **In SQL,** who is there is in `ub.presence` (channel, connection, user, state, last seen).
 - **No ghosts:** each backend refreshes its members every 20 seconds, and those not seen for 60 seconds (a backend that crashed) are removed, for everyone.
 
@@ -319,7 +320,7 @@ server → client
 - **Login:** the session cookie counts from your app's own pages only, as everywhere ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Otherwise the token, in the first message.
 - **Errors** (the connection stays open): `unauthorized` (not logged in, or not yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `listen_only`, `not_joined`, `too_many_channels`, `payload_too_large`, `presence_forbidden`, `rate_limited` (the message is dropped), `internal_error`, and those of your `onMessage`.
 - **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4403` the user's role [requires two-factor](../auth/two-factor.md#requiring-it) and the session hasn't passed it, `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client connects again after anything but `4401` and `4403`.
-- **Checked every 30 seconds:** the session, and each channel's rule. A logout closes the connection at once.
+- **Checked every 30 seconds:** the session, and each channel's `authorize`. A logout closes the connection at once.
 - **The same, as JSON Schemas,** in the framework's OpenAPI document: `RealtimeClientMessage`, `RealtimeServerMessage`, `RealtimeErrorCode` ([openapi.md](../database/openapi.md#the-fixed-spec-frameworkpackagesopenapispecopenapiyaml)).
 
 ## Limits
@@ -352,13 +353,11 @@ Realtime's part of the `ub` schema:
 | `ub.publish()`, `ub.notify_user()` | Send to a channel, or to a user: saved |
 | `ub.broadcast()` | Send to a channel: not saved |
 | `ub.publish_changes()` | Send the changes of a table to a channel: saved |
-| `ub.recheck_channel()` | Ask the rule of a channel again now |
-| `ub.realtime_authorize()` | Written by the project, unless its rule is in Node: who may join |
-| `ub.realtime_presence_state()` | Written by the project, if it wants, unless its rule is in Node: the state to show, from what the app sent |
+| `ub.recheck_channel()` | Ask a channel's `authorize` again now |
 | `ub.events` | The saved messages: id, transaction id, channel, event, payload, created at |
 | `ub.presence` | Who is there: channel, connection id, user, state, last seen |
 
-`ub.publish()` and `ub.notify_user()` are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `R__2_015_realtime_publish.sql` and `R__2_020_realtime_changes.sql` in `framework/packages/core/sql/functions/`. In the demo's `unobase/db/functions/`: `R__2_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a chat for every logged-in user) and `R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner). The helpdesk follows its tables with `ub.publish_changes`.
+`ub.publish()` and `ub.notify_user()` are `SECURITY DEFINER`, so a trigger fired by a request can send; nothing else can write the tables. In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realtime.sql` (tables) and `R__2_015_realtime_publish.sql` and `R__2_020_realtime_changes.sql` in `framework/packages/core/sql/functions/`. In the demo: `backend/src/channels.ts` (`project:<id>` for its owner, and `room:lobby`, a chat for every logged-in user) and `unobase/db/functions/R__2_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner). The helpdesk follows its tables with `ub.publish_changes`.
 
 **Order:** each saved message records its transaction (`tx`, a `xid8`); the backends read them in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 
@@ -371,13 +370,13 @@ Realtime's part of the `ub` schema:
 
 ## Code and tests
 
-The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's rules, in Node or SQL) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
+The code is in `framework/packages/realtime/src/`: `connections.ts` (messages, who is there), `saved.ts` and `position.ts` (saved messages), `rules.ts` (the project's channels and their rules) and `channels.ts` (their names). The app's side is `Channel` in `framework/packages/client/src/index.ts`.
 
 | | Where |
 |---|---|
 | **SQL** | `framework/packages/realtime/test/realtime-sql.it.ts` |
 | **Saved messages** | `saved.it.ts`: delivery, coming back on another backend, resync, an app that stops reading, order with a slow transaction, rollback, retention |
-| **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, `onMessage`, someone removed, rules in SQL and in Node, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
+| **Channels** | `connections.it.ts`: messages between apps and from the backend, on two backends, each channel's rules, `onMessage`, someone removed, errors, login by token and by cookie, logout, limits; members, their changes on both backends, ghosts |
 | **Public channels** | `public-channels.it.ts`: what a visitor gets and doesn't, someone who starts to play, a player refused later, logging in and out |
 | **Guests** | `guests.it.ts`: a game's room, a rule that knows them, signing up, logging in, leaving, the job that deletes them |
 | **The client** | `framework/packages/client/test/channels.test.ts`, and with a real backend `projects/demo/e2e/tests/client/channels.spec.ts` |

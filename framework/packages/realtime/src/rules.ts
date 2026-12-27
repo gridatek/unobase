@@ -1,82 +1,101 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { FeatureContext, Sql, TransactionSql } from '@unobase/core';
-import { ApiError, type RequestState, runAsCaller } from '@unobase/core/internal';
+import { ConfigError, type FeatureContext } from '@unobase/core';
+import { ApiError, checkOptions, type RequestState, runAsCaller } from '@unobase/core/internal';
 
-import { isPublicChannel } from './channels.ts';
+import { hasChannel, isValidListedChannel } from './channels.ts';
 
-/** The project's code for its channels (docs/features/realtime.md). `ub` answers for the user. */
-export interface RealtimeOptions {
-  /**
-   * The channels anyone may listen to, visitors too: `['scores', 'game:*']`, where `*` is any one part of the name. To send
-   * there, or to be shown, someone needs `authorize`, as in the other channels.
-   */
-  publicChannels?: readonly string[];
-  /** Who may join a channel: only `true` lets in. In place of `ub.realtime_authorize(channel)`. */
+/** A channel of the project, or a kind of channels, with its rules (docs/features/realtime.md). `ub` answers for the user. */
+export interface RealtimeChannel {
+  /** Its name: `agents`, or `room:*`, where `*` is any one part of the name. */
+  name: string;
+  /** Anyone may listen, visitors too. To send, or to be shown, someone needs `authorize`. */
+  public?: boolean;
+  /** Who may join, and send: only `true` lets in. */
   authorize?: (channel: string, ub: FeatureContext) => Promise<boolean> | boolean;
   /**
-   * What a member of a channel shows the others, from the state their app sent, which nothing has checked; null
-   * refuses it. In place of `ub.realtime_presence_state(channel, state)`.
-   */
-  presenceState?: (channel: string, state: unknown, ub: FeatureContext) => unknown;
-  /**
-   * Gets what an app sends to a channel, which nothing has checked: the others get only what it sends them, with
-   * `ub.broadcast()`. Its errors are a route's, for the app that sent the message. Without it, an app's message goes to
-   * the others as it is. Not for `user`, between a user's own devices.
+   * Gets what an app sends, which nothing has checked: the others get only what it sends them, with `ub.broadcast()`.
+   * Its errors are a route's, for the app that sent the message. Without it, an app's message goes to the others as it is.
    */
   onMessage?: (channel: string, event: string, payload: unknown, ub: FeatureContext) => Promise<void> | void;
+  /** What a member shows the others, from the state their app sent, which nothing has checked; null refuses it. */
+  presenceState?: (channel: string, state: unknown, ub: FeatureContext) => unknown;
+}
+
+const OPTIONS = { name: true, public: true, authorize: true, onMessage: true, presenceState: true } as const;
+
+/** Refuses a list where a channel would stay closed, or open, without a word. */
+export function checkChannels(channels: readonly RealtimeChannel[]): void {
+  if (!Array.isArray(channels) || !channels.every((channel) => typeof channel === 'object' && channel !== null)) {
+    throw new ConfigError(["realtime: a list of channels, such as [{ name: 'room:*', authorize: … }]"]);
+  }
+  const problems = channels.flatMap((channel: RealtimeChannel, i) => {
+    const { name } = channel;
+    if (!isValidListedChannel(name)) {
+      return [`realtime: "${name}" can't be a channel's name: use * for a whole part that varies ("room:*"), not the first; "user" is each user's own`];
+    }
+    checkOptions(`realtime "${name}"`, channel, OPTIONS);
+    if (channel.public !== true && !channel.authorize) return [`realtime "${name}": nobody could join it: give it authorize, or public: true`];
+    const before = channels.slice(0, i).find((other) => isValidListedChannel(other.name) && hasChannel(other.name, name));
+    return before ? [`realtime "${name}": never used, "${before.name}" comes before and has its names`] : [];
+  });
+  if (problems.length > 0) throw new ConfigError(problems);
 }
 
 /**
- * Asks the project's rules, in Node or else in SQL, as the user: at each join and `track`, and again for every open
- * channel (`checkMs`). A rule that fails throws: a bug, not a refusal.
+ * Asks the rules of the project's channels, as the user: at each join and `track`, and again for every open channel
+ * (`checkMs`). A rule that fails throws: a bug, not a refusal.
  */
 export class ChannelRules {
   readonly #backend: FeatureContext;
-  readonly #options: RealtimeOptions;
+  readonly #channels: readonly RealtimeChannel[];
 
-  constructor(backend: FeatureContext, options: RealtimeOptions) {
+  constructor(backend: FeatureContext, channels: readonly RealtimeChannel[]) {
     this.#backend = backend;
-    this.#options = options;
+    this.#channels = channels;
   }
 
   /** Visitors have something to listen to. */
   get forVisitors(): boolean {
-    return !!this.#options.publicChannels?.length;
+    return this.#channels.some((channel) => channel.public === true);
   }
 
   /** Anyone may listen to it. */
   isPublic(name: string): boolean {
-    return isPublicChannel(this.#options.publicChannels ?? [], name);
+    return this.#find(name)?.public === true;
   }
 
-  /** Whether the user may use a channel: `user` always, `user:<id>` never (only through `user`), others by the rule. */
+  /** Whether the user may use a channel: `user` always, one that isn't listed never (`user:<id>` is only `user`). */
   async mayUse(caller: RequestState, name: string): Promise<boolean> {
     if (name === 'user') return true;
-    if (name.startsWith('user:')) return false;
-    const authorize = this.#options.authorize ?? authorizeInSql;
+    const authorize = this.#find(name)?.authorize;
+    if (!authorize) return false;
     return (await this.#ask('authorize', caller, (ub) => authorize(name, ub))) === true;
   }
 
   /** The presence state to store for a member; null: refused. Without a rule, the state as sent. */
   async presenceState(caller: RequestState, name: string, sent: unknown): Promise<{ state: unknown } | null> {
-    const { presenceState } = this.#options;
-    const answer = await this.#ask('presenceState', caller, async (ub) =>
-      presenceState ? checked(await presenceState(name, sent, ub)) : presenceStateInSql(name, sent, ub),
-    );
-    return answer ?? null;
+    const presenceState = this.#find(name)?.presenceState;
+    if (!presenceState) return { state: sent };
+    const state = await this.#ask('presenceState', caller, (ub) => presenceState(name, sent, ub));
+    return state === null || state === undefined ? null : { state };
   }
 
   /** Gives an app's message to the project. False: it doesn't take it, and the message goes to the channel. */
   async onMessage(caller: RequestState, name: string, event: string, payload: unknown): Promise<boolean> {
-    const { onMessage } = this.#options;
-    if (!onMessage || name === 'user') return false;
+    const onMessage = this.#find(name)?.onMessage;
+    if (!onMessage) return false;
     await this.#run('onMessage', caller, (ub) => onMessage(name, event, payload, ub));
     return true;
   }
 
+  /** The first that has this name, as with routes. */
+  #find(name: string): RealtimeChannel | undefined {
+    return this.#channels.find((channel) => hasChannel(channel.name, name));
+  }
+
   /** The rule's answer; undefined when it refuses by an error. */
-  async #ask<T>(rule: keyof RealtimeOptions, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T | undefined> {
+  async #ask<T>(rule: keyof RealtimeChannel, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T | undefined> {
     try {
       return await this.#run(rule, caller, work);
     } catch (e) {
@@ -85,7 +104,7 @@ export class ChannelRules {
     }
   }
 
-  async #run<T>(what: keyof RealtimeOptions, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T> {
+  async #run<T>(what: keyof RealtimeChannel, caller: RequestState, work: (ub: FeatureContext) => T | Promise<T>): Promise<T> {
     const { db, config } = this.#backend;
     const name = `realtime ${what}`;
     const seconds = config.functionTimeoutSeconds;
@@ -109,35 +128,4 @@ function isRefusal(e: unknown): boolean {
   if (e instanceof ApiError) return e.status === 403;
   const { code, routine } = (e ?? {}) as { code?: unknown; routine?: unknown };
   return code === '42501' && routine === 'exec_stmt_raise';
-}
-
-const checked = (state: unknown) => (state === null || state === undefined ? null : { state });
-
-/** Without the SQL function: only `user`. */
-async function authorizeInSql(channel: string, { db }: FeatureContext): Promise<boolean> {
-  try {
-    const [row] = await db.transaction((sql) => sql<{ ok: boolean | null }[]>`SELECT ub.realtime_authorize(${channel}) AS ok`);
-    return row?.ok === true;
-  } catch (e) {
-    if ((e as { code?: string }).code === '42883' && !(await hasFunction(db.sql, 'realtime_authorize'))) return false;
-    throw e;
-  }
-}
-
-function presenceStateInSql(channel: string, sent: unknown, { db }: FeatureContext): Promise<{ state: unknown } | null> {
-  return db.transaction(async (sql) => {
-    if (!(await hasFunction(sql, 'realtime_presence_state'))) return { state: sent };
-    const [row] = await sql<{ state: unknown }[]>`
-      SELECT ub.realtime_presence_state(${channel}, CAST(${JSON.stringify(sent)} AS text)::jsonb) AS state`;
-    return checked(row?.state);
-  });
-}
-
-/** Whether the project wrote this function, whatever its arguments: one written with others must fail, not be skipped. */
-async function hasFunction(sql: Sql | TransactionSql, name: string): Promise<boolean> {
-  const [row] = await sql<{ found: boolean }[]>`
-    SELECT EXISTS (
-      SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'ub' AND p.proname = ${name}) AS found`;
-  return row!.found;
 }

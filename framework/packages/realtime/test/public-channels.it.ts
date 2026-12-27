@@ -9,7 +9,7 @@ import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { type Database, RealtimeSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { realtime } from '../src/index.ts';
+import { realtime, type RealtimeChannel } from '../src/index.ts';
 
 import { closeSockets, connect as connectTo, quiet, rpc as callOn, signup as signupOn, type User } from './users.ts';
 
@@ -17,9 +17,28 @@ const GAME = 'game:1';
 
 let db: Database;
 let server: RunningServer;
-/** The channels the rule was asked about, and what `onMessage` got. */
+/** The channels a rule was asked about, and what `onMessage` got. */
 let asked: string[] = [];
 let sent: string[] = [];
+
+const CHANNELS: RealtimeChannel[] = [
+  { name: 'scores', public: true },
+  {
+    name: 'game:*',
+    public: true,
+    authorize: async (channel, ub) => {
+      asked.push(channel);
+      const players = await ub.db.transaction((sql) => sql`
+        SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()`);
+      return players.length > 0;
+    },
+    onMessage: async (channel, event, payload, ub) => {
+      sent.push(event);
+      await ub.broadcast(channel, event, payload as object);
+    },
+  },
+  { name: 'members', authorize: (channel) => asked.push(channel) > 0 },
+];
 
 before(async () => {
   db = await startDatabase();
@@ -37,26 +56,7 @@ before(async () => {
         DELETE FROM public.players WHERE game_id = game AND user_id = ub.user_id();
         SELECT ub.recheck_channel('game:' || game, ub.user_id());
       $$;`);
-  server = await start({
-    env: db.env(),
-    features: [
-      auth(),
-      rpc(),
-      realtime({
-        publicChannels: ['scores', 'game:*'],
-        authorize: async (channel, ub) => {
-          asked.push(channel);
-          const [row] = await ub.db.transaction((sql) => sql`
-            SELECT EXISTS (SELECT 1 FROM public.players WHERE 'game:' || game_id = ${channel} AND user_id = ub.user_id()) AS ok`);
-          return (row as { ok: boolean }).ok || channel === 'members';
-        },
-        onMessage: async (channel, event, payload, ub) => {
-          sent.push(event);
-          await ub.broadcast(channel, event, payload as object);
-        },
-      }),
-    ],
-  });
+  server = await start({ env: db.env(), features: [auth(), rpc(), realtime(CHANNELS)] });
 });
 
 beforeEach(() => {
@@ -155,6 +155,10 @@ test('someone logged in listens as anyone, and sends once the rule lets them in,
   watching.send({ type: 'track', channel: GAME, state: {} });
   assert.equal((await watching.next()).code, 'listen_only');
   assert.deepEqual([asked, sent], [[GAME, GAME], []]);
+  // Without a rule, only the backend sends.
+  await watching.join('scores');
+  watching.send({ type: 'send', channel: 'scores', event: 'goal', payload: {} });
+  assert.equal((await watching.next()).code, 'listen_only');
 
   await call(bob, 'play');
   watching.send({ type: 'send', channel: GAME, event: 'move', payload: { x: 1 } });
@@ -204,14 +208,8 @@ test('a visitor who logs in on their connection; a wrong token closes it, and so
   assert.equal((await back.next()).user, null);
 });
 
-test('publicChannels lists channels, or it is refused', async () => {
-  const refused = (publicChannels: unknown) =>
-    assert.throws(() => realtime({ publicChannels: publicChannels as string[] }), /publicChannels/, JSON.stringify(publicChannels));
-  for (const list of ['scores', [1], [''], ['a b'], ['game:'], ['game*'], ['game:*x'], ['*'], ['*:1'], ['user'], ['user:*']]) refused(list);
-  realtime({ publicChannels: ['scores', 'game:*', 'game:*:chat', 'users:online'] });
-
-  // None: a login is needed, as without the option.
-  const closed = await start({ env: db.env(), features: [auth(), realtime({ publicChannels: [] })] });
+test('no public channel: a login is needed to connect', async () => {
+  const closed = await start({ env: db.env(), features: [auth(), realtime([CHANNELS[2]!])] });
   try {
     const visitor = new RealtimeSocket(closed.port);
     await visitor.opened();

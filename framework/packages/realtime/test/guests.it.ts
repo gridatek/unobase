@@ -76,17 +76,26 @@ before(async () => {
         ],
       }),
       rpc(),
-      realtime({
-        authorize: async (channel, ub) => {
-          const [row] = await ub.db.transaction((sql) => sql`
-            SELECT CASE WHEN ${channel} = 'members' THEN NOT public.is_guest()
-                   ELSE EXISTS (SELECT 1 FROM public.players WHERE 'room:' || room_id = ${channel} AND user_id = ub.user_id()) END AS ok`);
-          return row!.ok;
+      realtime([
+        {
+          name: 'members',
+          authorize: async (_channel, ub) => {
+            const [row] = await ub.db.transaction((sql) => sql`SELECT NOT public.is_guest() AS ok`);
+            return row!.ok;
+          },
         },
-        onMessage: async (channel, _event, payload, ub) => {
-          await ub.broadcast(channel, 'moved', { ...(payload as object), player: ub.getCurrentUserOrThrow().id });
+        {
+          name: 'room:*',
+          authorize: async (channel, ub) => {
+            const players = await ub.db.transaction((sql) => sql`
+              SELECT 1 FROM public.players WHERE 'room:' || room_id = ${channel} AND user_id = ub.user_id()`);
+            return players.length > 0;
+          },
+          onMessage: async (channel, _event, payload, ub) => {
+            await ub.broadcast(channel, 'moved', { ...(payload as object), player: ub.getCurrentUserOrThrow().id });
+          },
         },
-      }),
+      ]),
     ],
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The realtime SQL foundation (docs/features/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
- * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and
- * ub.realtime_authorize, and the changes of a table (ub.publish_changes). What the backends do with it: saved.it.ts and connections.it.ts. Needs Docker.
+ * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and the
+ * changes of a table (ub.publish_changes). What the backends do with it: saved.it.ts and connections.it.ts. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -93,24 +93,6 @@ test("deleting a project notifies its owner and the project's channel, in one tr
     [`user:${user}`, `project:${project.id}`],
   );
   assert.equal(deleted[0]!.tx, deleted[1]!.tx, 'same transaction: delivered together');
-});
-
-test('ub.realtime_authorize decides who may subscribe, as the user (RLS)', async () => {
-  const alice = await newUser();
-  const bob = await newUser();
-  const project = await createProject(alice, 'Private');
-  const may = (user: string | null, channel: string) =>
-    db.asUser(
-      user,
-      async (sql) => (await sql<{ ok: boolean }[]>`SELECT ub.realtime_authorize(${channel}) AS ok`)[0]!.ok,
-    );
-
-  assert.equal(await may(alice, `project:${project.id}`), true);
-  assert.equal(await may(bob, `project:${project.id}`), false, "another user's project");
-  assert.equal(await may(null, `project:${project.id}`), false, 'anonymous');
-  assert.equal(await may(alice, `user:${bob}`), false, "someone else's user channel");
-  assert.equal(await may(alice, 'project:not-a-uuid'), false);
-  assert.equal(await may(alice, 'anything'), false);
 });
 
 test('requests publish only through the functions, and never read events', async () => {

@@ -14,8 +14,8 @@ const app = new Hono();
 const ub = await mountUnobase(app, {
   features: [
     auth(),
-    // Who may join a channel. Or in SQL: the function ub.realtime_authorize.
-    realtime({ authorize: (channel, ub) => channel === 'agents' && ub.hasRole('agent') }),
+    // Your channels, and who may join each.
+    realtime([{ name: 'agents', authorize: (_channel, ub) => ub.hasRole('agent') }]),
   ],
 });
 const server = createServer(getRequestListener(app.fetch));
