@@ -43,6 +43,8 @@ export class Presence {
   readonly #listener: PresenceListener;
   /** This instance's. */
   readonly #mine = new Map<string, InChannel<Member>>();
+  /** A quick untrack and track must not let the earlier deletion remove the new state. */
+  readonly #leaving = new Map<string, Promise<void>>();
   #timer: NodeJS.Timeout | undefined;
 
   constructor(db: Db, listener: PresenceListener) {
@@ -59,6 +61,7 @@ export class Presence {
     clearInterval(this.#timer);
     const mine = [...this.#mine.values()];
     this.#mine.clear();
+    await Promise.all(this.#leaving.values());
     if (mine.length > 0) await this.#remove(mine).catch(() => undefined);
   }
 
@@ -76,6 +79,9 @@ export class Presence {
   /** Shows a member, or its new state. `stays`, asked once it is written: false when it left, or was refused, meanwhile. */
   async show(channel: string, member: Member, stays: () => boolean): Promise<void> {
     const { key, user, state } = member;
+    const id = mineKey(channel, key);
+    const leaving = this.#leaving.get(id);
+    if (leaving) await leaving;
     await this.#db.sql`
       INSERT INTO ub.presence (channel, connection_id, user_id, state)
       VALUES (${channel}, ${key}, ${user}, CAST(${JSON.stringify(state)} AS text)::jsonb)
@@ -84,16 +90,20 @@ export class Presence {
       await this.#delete([{ channel, key }]);
       return;
     }
-    this.#mine.set(mineKey(channel, key), { channel, ...member });
+    this.#mine.set(id, { channel, ...member });
     await this.#tell(channel, [member], []);
   }
 
   /** Doesn't show it anymore, if it was. */
   hide(channel: string, key: string): void {
-    const member = this.#mine.get(mineKey(channel, key));
+    const id = mineKey(channel, key);
+    const member = this.#mine.get(id);
     if (!member) return;
-    this.#mine.delete(mineKey(channel, key));
-    this.#remove([member]).catch((e: unknown) => logError('realtime presence', e));
+    this.#mine.delete(id);
+    const leaving = this.#remove([member])
+      .catch((e: unknown) => logError('realtime presence', e))
+      .finally(() => this.#leaving.delete(id));
+    this.#leaving.set(id, leaving);
   }
 
   /**

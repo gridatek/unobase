@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
+import { Presence } from '../src/presence.ts';
 import { CHANNELS, closeSockets, connect, type Joined, quiet, rpc, signup, type User } from './users.ts';
 
 let database: Database;
@@ -416,4 +417,40 @@ test('retention: when a backend starts, messages older than the retention (plus 
   } finally {
     await restarted.close();
   }
+});
+
+test('a saved message during the presence read is included in the join position', async (t) => {
+  const user = await signup(server);
+  const socket = await connect(user, [], server);
+  const reading = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const members = Presence.prototype.members;
+  t.mock.method(Presence.prototype, 'members', async function (this: Presence, channels: string[]) {
+    reading.resolve();
+    await resume.promise;
+    return members.call(this, channels);
+  }, { times: 1 });
+  socket.send({ type: 'join', channel: 'user', ref: 'a' });
+  try {
+    await reading.promise;
+    await createProject(user, 'During join');
+    assert.equal((await socket.next()).event, 'project_created');
+  } finally {
+    resume.resolve();
+  }
+  const answer = await socket.next();
+  assert.equal(answer.type, 'joined');
+  assert.deepEqual((await back(user, answer.position)).missed, []);
+});
+
+test('retrying a join after a failed presence read still gives a resume position', async (t) => {
+  const user = await signup(server);
+  const socket = await connect(user, [], server);
+  t.mock.method(Presence.prototype, 'members', async () => { throw new Error('presence unavailable'); }, { times: 1 });
+  assert.equal((await socket.join('user')).answer.code, 'internal_error');
+  const { answer } = await socket.join('user');
+  assert.match(answer.position, /^\d+-\d+-\d+$/);
+  socket.close();
+  await createProject(user, 'While away');
+  assert.deepEqual((await back(user, answer.position)).missed.map((m) => m.event), ['project_created']);
 });
