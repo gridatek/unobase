@@ -13,10 +13,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
 
 import { auth } from '@unobase/auth';
-import { ApiError } from '@unobase/core';
+import { ApiError, type TransactionSql } from '@unobase/core';
 import { allFeatures, type Database, RealtimeSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { realtime, type RealtimeChannel } from '../src/index.ts';
+import { Presence } from '../src/presence.ts';
 
 import { CHANNELS, closeSockets, connect as connectTo, quiet, signup as signupOn, type User } from './users.ts';
 
@@ -809,3 +810,70 @@ test('presenceState: what a member shows the others, asked as the user', async (
   });
 });
 
+/** Wait for the backend to reach a lock held by this test's transaction. */
+async function waitForBlockedQuery(sql: TransactionSql) {
+  for (let i = 0; i < 100; i++) {
+    const [waiting] = await sql`SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+    if (waiting) return;
+    await sleep(20);
+  }
+  assert.fail('the presence query did not reach the lock');
+}
+
+test('presence: leaving while a refresh runs cannot bring the member back', { timeout: 15_000 }, async () => {
+  const channel = room();
+  const member = { key: randomUUID(), user: (await signup()).id, state: {} };
+  const left = Promise.withResolvers<void>();
+  const events: string[] = [];
+  const presence = new Presence(server.db, {
+    changed: (_, joins, leaves) => {
+      events.push(joins.length ? 'joined' : 'left');
+      if (leaves.length) left.resolve();
+    },
+    relay: async () => {},
+  });
+  await presence.show(channel, member, () => true);
+  let refresh!: Promise<void>;
+  await database.owner.begin(async (sql) => {
+    // The refresh needs the users table to reinsert members. Deletion can still run.
+    await sql`LOCK TABLE ub.users`;
+    refresh = presence.refresh();
+    await waitForBlockedQuery(sql);
+    presence.hide(channel, member.key);
+    await Promise.race([left.promise, sleep(300)]);
+  });
+  await Promise.all([refresh, left.promise]);
+  assert.deepEqual((await presence.members([channel])).get(channel), []);
+  assert.deepEqual(events, ['joined', 'left']);
+});
+
+test('presence: tracking again waits for the previous removal on this connection only', async (t) => {
+  const channel = room();
+  const user = await signup();
+  const a = await connect(user, [channel]);
+  const b = await connect(user, [channel]);
+  a.send({ type: 'track', channel, state: 'writing' });
+  assert.equal((await b.next()).joins[0].state, 'writing');
+  // Pause the delete before it locks the row. A row lock would serialize the writes even without the fix.
+  await database.owner.unsafe(`
+    CREATE FUNCTION public.hold_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      PERFORM pg_advisory_xact_lock(8823);
+      RETURN NULL;
+    END $$;
+    CREATE TRIGGER hold_delete BEFORE DELETE ON ub.presence FOR EACH STATEMENT EXECUTE FUNCTION public.hold_delete()`);
+  t.after(async () => { await database.owner`DROP FUNCTION public.hold_delete() CASCADE`; });
+  await database.owner.begin(async (sql) => {
+    await sql`SELECT pg_advisory_xact_lock(8823)`;
+    a.send({ type: 'untrack', channel });
+    await waitForBlockedQuery(sql);
+    a.send({ type: 'track', channel, state: 'reading' });
+    b.send({ type: 'track', channel });
+    assert.equal((await b.next()).joins[0].key, b.key);
+    await quiet(b, 200);
+  });
+  assert.equal((await b.next()).leaves[0].key, a.key);
+  assert.equal((await b.next()).joins[0].state, 'reading');
+  const [row] = await database.owner`SELECT state FROM ub.presence WHERE connection_id = ${a.key}`;
+  assert.equal(row!.state, 'reading');
+});
