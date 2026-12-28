@@ -3,7 +3,7 @@
  * `<project>-unobase`, with no project.json: its targets are the unobase commands, run in that folder. Registered in
  * nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import {
@@ -26,7 +26,7 @@ export interface UnobaseNxOptions {
   /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
   typesCheckTargetName?: string;
-  /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
+  /** Only when the project or an environment has frontend.config-dir: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
 }
 
@@ -42,7 +42,7 @@ const TARGETS = {
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
-  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
+  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in frontend.config-dir"],
 } as const;
 
 type TargetKey = keyof typeof TARGETS;
@@ -64,13 +64,26 @@ function targetName(key: TargetKey, options: UnobaseNxOptions | undefined): stri
   return (options?.[`${key}TargetName` as keyof UnobaseNxOptions] as string | undefined) ?? DEFAULT_NAMES[key];
 }
 
+function settings(file: string): Record<string, unknown> {
+  return parse(readFileSync(file, 'utf8'), { schema: 'failsafe' }) ?? {};
+}
+
+function hasConfigDir(block: unknown): boolean {
+  if (!block || typeof block !== 'object') return false;
+  const data = block as Record<string, unknown>;
+  const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
+  const dir = data['frontend.config-dir'] ?? frontend?.['config-dir'];
+  return typeof dir === 'string' && dir !== '';
+}
+
 /** The Nx project of one unobase.yaml (`file`, from the workspace's root). */
 export function unobaseProject(
   file: string,
   options: UnobaseNxOptions | undefined,
   context: Pick<CreateNodesContext, 'workspaceRoot'>,
 ): CreateNodesResult {
-  const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8'), { schema: 'failsafe' }) ?? {}) as Record<string, unknown>;
+  const path = join(context.workspaceRoot, file);
+  const data = settings(path);
   const project = typeof data['project'] === 'string' ? data['project'] : basename(dirname(dirname(file)));
   const types = data['types'] as { out?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
@@ -80,8 +93,15 @@ export function unobaseProject(
   if (typeof out === 'string' || (Array.isArray(out) && out.length > 0)) {
     keys.push('types', 'typesCheck');
   }
-  const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
-  if (typeof (data['frontend.config-dir'] ?? frontend?.['config-dir']) === 'string') keys.push('frontendConfig');
+  // The target can also be run with --env, even if local has no frontend.
+  const folder = dirname(path);
+  if (
+    hasConfigDir(data) ||
+    Object.values(data['environments'] ?? {}).some(hasConfigDir) ||
+    readdirSync(folder).some((name) => /^unobase-[a-z][a-z0-9-]*\.ya?ml$/.test(name) && hasConfigDir(settings(join(folder, name))))
+  ) {
+    keys.push('frontendConfig');
+  }
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
     const [command, description] = TARGETS[key];

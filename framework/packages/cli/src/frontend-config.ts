@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { environmentPlace, environmentSettings, resolvePlaceholders } from '@unobase/core/settings';
+import { booleanSetting, environmentPlace, environmentSettings, resolvePlaceholders } from '@unobase/core/settings';
 
 import { checkAddresses, cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
@@ -64,7 +64,9 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
 
 /** UB_DEV_MODE, as the backend reads it: true or false, not set: false; anything else a problem. */
 function devMode(env: NodeJS.ProcessEnv, problems: string[]): boolean {
-  const raw = (env['UB_DEV_MODE'] ?? '').toLowerCase();
-  if (raw !== '' && raw !== 'true' && raw !== 'false') problems.push(`UB_DEV_MODE must be true or false, got: ${raw}`);
-  return raw === 'true';
+  const raw = env['UB_DEV_MODE'];
+  if (!raw) return false;
+  const value = booleanSetting(raw);
+  if (value === undefined) problems.push(`UB_DEV_MODE must be true or false, got: ${raw}`);
+  return value ?? false;
 }
