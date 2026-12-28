@@ -117,6 +117,8 @@ ENV NODE_EXTRA_CA_CERTS=/app/database-authority.pem
 
 ## Backups
 
+See [Backing up a project](backups.md) for a scheduled workflow, uploaded files and local backups. **Keep workers stopped during recovery.** An email sent after the dump can be sent again when you start the restored app.
+
 - **The provider's**: hosted databases keep a history to restore from (point-in-time restore). Check how far back the plan goes.
 - **Your own copy**, if you want one: `pg_dump` with the owner's account, below, in a scheduled workflow for example, the file stored elsewhere (an R2 or S3 bucket). It has everything in the database: the accounts of your users, your tables, the migrations' history.
 - **Files are not in the database**: back up the storage too, unless it is a bucket that keeps its own copies ([storage.md](../features/storage.md)).
@@ -146,11 +148,13 @@ In an empty database, on the same server or another. The copy hasn't PostgreSQL'
    docker run --rm -v "$PWD:/backup" postgres:19 pg_restore --dbname "$DATABASE_URL" --clean --if-exists --no-owner --single-transaction /backup/myapp.dump
    ```
 
-4. **Migrate again**, for what is newer than the copy, then deploy the backend with the new address:
+4. **Migrate again** for what is newer than the copy.
 
    ```bash
    cd unobase
    UB_ENV=production npx unobase migrate
    ```
+
+5. [Restore the files and reconcile queued work](backups.md#restoring-files-and-rows-together) before deploying the backend with the new address.
 
 Try it once before you need it.

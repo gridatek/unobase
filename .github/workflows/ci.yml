@@ -104,6 +104,9 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      - name: Scheduled backups and recovery with PostgreSQL, RustFS and Mailpit
+        run: node tools/backups.ts
+
   e2e:
     name: E2E (Playwright, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
     runs-on: ubuntu-latest

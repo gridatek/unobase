@@ -88,6 +88,20 @@ describe('up, migrate and db-reset', () => {
     assert.equal(query(shop, SHOP, "SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
   });
 
+  test('the local backup and restore commands in the guide', () => {
+    const compose = (...args: string[]) => succeeds(shop, ['compose', ...args]);
+    const pg = (...args: string[]) => compose('exec', '-T', 'postgres', ...args);
+    pg('pg_dump', '--format=custom', '--file=/tmp/local.dump');
+    compose('cp', 'postgres:/tmp/local.dump', '../../local.dump');
+    assert.match(pg('pg_restore', '--list', '/tmp/local.dump'), /TABLE DATA public notes/);
+    pg('rm', '/tmp/local.dump');
+    query(shop, SHOP, 'DELETE FROM public.notes');
+    compose('cp', '../../local.dump', 'postgres:/tmp/local.dump');
+    pg('sh', '-ec', 'pg_restore --dbname "$PGDATABASE" --clean --if-exists --no-owner --single-transaction /tmp/local.dump');
+    succeeds(shop, ['migrate']);
+    assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
+  });
+
   test("the project's own services, on top of the framework's; their paths from its Unobase folder", () => {
     writeFileSync(join(shop, 'compose.yaml'), 'services:\n  search:\n    image: example/search\n    volumes: [./search:/data]\n');
     writeFileSync(join(shop, 'compose.override.yaml'), 'services:\n  search:\n    command: from-the-override\n');
