@@ -227,7 +227,9 @@ export class ExternalSession implements ExternalLogin {
     this.#follow();
     if (this.#tokens !== before) return;
     if (!before.refreshToken) {
-      if (before.expiresAt <= Date.now()) this.#loggedOut();
+      const remaining = before.expiresAt - Date.now();
+      if (remaining <= 0) this.#loggedOut();
+      else if (Number.isFinite(remaining)) this.#schedule(remaining);
       return;
     }
     let tokens: TokenSet;
@@ -310,7 +312,8 @@ export class ExternalSession implements ExternalLogin {
 
   #schedule(delayMs: number): void {
     if (this.#timer) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => void this.#refresh(), delayMs);
+    // A long-lived token can outlast the largest delay supported by setTimeout.
+    this.#timer = setTimeout(() => void this.#refresh(), Math.min(delayMs, 2_147_483_647));
   }
 
   #loggedOut(): void {
