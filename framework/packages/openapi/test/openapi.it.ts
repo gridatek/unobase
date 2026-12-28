@@ -694,3 +694,12 @@ test('the generated schemas are valid and match what the functions return', asyn
   }
 });
 
+test('without auth every RPC operation allows anonymous calls', async () => {
+  const app = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' }, features: [rpc(), openapi()] });
+  try {
+    const spec = await document(app);
+    assert.deepEqual(spec.paths['/api/rpc/list_my_projects'].post.security[0], {});
+  } finally {
+    await app.close();
+  }
+});

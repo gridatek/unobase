@@ -10,6 +10,7 @@ import { type Database, ownAuthority, type RunningServer, start, startDatabase, 
 
 import { auth } from '../../auth/src/index.ts';
 import { email } from '../../email/src/index.ts';
+import { createUnobase } from '../src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
 
@@ -228,4 +229,21 @@ test("verify-full, a certificate from an authority this machine doesn't know: ho
   );
   // Encrypted without checking it: as before.
   await (await start({ env: { ...db.env(), 'db.ssl': 'require' }, features: [auth()] })).close();
+});
+
+test('closing one server leaves the other registry open, including while its requests drain', async () => {
+  const options = { settings: { ...db.env(), UB_DEV_MODE: 'true' }, features: [rpc()] };
+  const first = await createUnobase(options);
+  const second = await createUnobase(options);
+  try {
+    await first.start();
+    await second.start();
+    await first.close();
+    await second.stop();
+    // In dev mode the next lookup needs the registry connection again after one second.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.ok(await second.functions!.find('hello'));
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+  }
 });

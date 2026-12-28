@@ -1,4 +1,4 @@
-import type { Feature, Sql } from '@unobase/core';
+import type { Feature, FeatureContext, Sql } from '@unobase/core';
 import { createOwnConnection, NO_SESSIONS, type PoolDb } from '@unobase/core/internal';
 
 import { functionsFromNode } from './call.ts';
@@ -20,7 +20,7 @@ declare module '@unobase/core' {
  * same from the backend's code, which decides who may call it.
  */
 export function rpc(): Feature {
-  let own: Sql | undefined;
+  const connections = new WeakMap<FeatureContext, Sql>();
   return {
     name: 'rpc',
     // The routes check it, per function.
@@ -28,7 +28,8 @@ export function rpc(): Feature {
     setup(backend) {
       // Prod: read once, a deploy restarts the backend. Dev: pick up new and changed functions after a migrate, on a
       // connection of its own: `ub.db.fn` may ask in a transaction, which holds one of the pool.
-      if (backend.config.devMode) own = createOwnConnection(backend.config.db, 'unobase-functions');
+      const own = backend.config.devMode ? createOwnConnection(backend.config.db, 'unobase-functions') : undefined;
+      if (own) connections.set(backend, own);
       backend.functions = new FunctionRegistry(own ? { sql: own } : backend.db, { checkIntervalMs: own ? 1000 : null });
       const db = backend.db as PoolDb;
       db.fn = functionsFromNode(backend.functions, db);
@@ -45,8 +46,9 @@ export function rpc(): Feature {
     async start({ functions }) {
       await functions!.all();
     },
-    async stop() {
-      await own?.end({ timeout: 1 });
+    // A request already running can still call db.fn after stop().
+    async close(backend) {
+      await connections.get(backend)?.end({ timeout: 1 });
     },
   };
 }
