@@ -419,7 +419,7 @@ test('retention: when a backend starts, messages older than the retention (plus 
   }
 });
 
-test('a saved message during the presence read is included in the join position', async (t) => {
+test('a saved message during the presence read is included in the join position', { timeout: 15_000 }, async (t) => {
   const user = await signup(server);
   const socket = await connect(user, [], server);
   const reading = Promise.withResolvers<void>();
@@ -440,6 +440,7 @@ test('a saved message during the presence read is included in the join position'
   }
   const answer = await socket.next();
   assert.equal(answer.type, 'joined');
+  socket.close();
   assert.deepEqual((await back(user, answer.position)).missed, []);
 });
 
