@@ -124,6 +124,16 @@ What the backend answers (`cors.ts`):
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
 | Anything else (same origin, other origins, no `Origin`) | Without CORS headers: the browser blocks other origins from reading the answer. From another origin, the session cookie is ignored |
 
+## Replacing running copies
+
+Keep the same database, authentication secret and public address across copies. Run `unobase migrate` once before starting the new version. Add columns or tables that the old code can operate without. Wait until the old version is out of service before removing anything it uses.
+
+1. Start one replacement. Wait for its `GET /api/health` to return 200. This is a readiness check. A database outage can make all copies return 503, so using it to decide when to restart a process can restart the whole fleet.
+2. Route new traffic to the healthy copies and remove the retiring one from the proxy. Allow time for the routing change to reach every proxy **before sending SIGTERM**. The Node example closes its listener immediately. A proxy still opening connections to it received 502 in the rolling deployment test.
+3. Allow time for active requests to finish and for the worker's ten-second shutdown wait. Repeat for the next copy. A forced kill can lose a response even if its write committed. Check the operation's outcome before retrying it.
+
+The SDK reconnects and resumes saved messages within retention. Live-only messages can be missed while disconnected. A job that outlives its worker can run again after its lease expires. Make external effects safe to repeat. The [Docker test](https://github.com/gridatek/unobase/blob/main/tools/rollout/run.ts) exercises both shutdown paths, including shared sessions, login limits, jobs and mail.
+
 ## Under load
 
 **How many connections to plan.** One backend opens, when it needs them, up to **2 × `db.pool-size` + 3**: its own pool, Better Auth's, one that listens for events and jobs, one for the health check, one that keeps the running jobs its own. With `pool-size: 10`, 23. While a deployment replaces the backend, the old one and the new one run together: count both. PostgreSQL keeps 3 for its administrator, and the migration takes a few. So, at most:
@@ -133,6 +143,8 @@ What the backend answers (`cors.ts`):
 | 25 | `pool-size: 3` | Too few |
 | 50 | `pool-size: 9` | `pool-size: 4` |
 | 100 | `pool-size: 20` | `pool-size: 10` |
+
+Count the temporary extra copy too. During a rolling replacement of two backends with `pool-size: 10`, three copies can use up to 69 connections in total. Leave room for administration, migrations and other clients.
 
 A larger pool isn't faster by itself: most calls take a few milliseconds of a connection. It helps when calls are slow, and making them faster helps more. A backend is one Node process, so one processor core: for more calls than it can answer, run several. They share the work through the database.
 

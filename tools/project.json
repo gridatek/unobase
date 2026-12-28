@@ -6,6 +6,7 @@
   "tags": ["scope:framework", "type:tool"],
   "targets": {
     "typecheck": {
+      "dependsOn": ["client:build"],
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": ["default", "^default"],
