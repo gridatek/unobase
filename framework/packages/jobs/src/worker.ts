@@ -243,7 +243,7 @@ export class JobWorker {
              FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
       );
       for (const row of rows) {
-        const run: Promise<void> = this.#run(row).finally(() => {
+        const run: Promise<void> = this.#run(row).catch(logError).finally(() => {
           this.#running.delete(run);
           this.wake();
         });
@@ -326,16 +326,21 @@ export class JobWorker {
  * A failed job's error, never empty: a connection refused on every address of a host is an
  * AggregateError without a message, e.g. an SMTP server that is down.
  */
-function errorText(e: unknown): string {
-  if (e instanceof AggregateError && !e.message) {
-    const inner = e.errors.map(errorText).filter((text, i, all) => all.indexOf(text) === i);
-    if (inner.length > 0) return inner.join('; ');
+function errorText(e: unknown, depth = 0): string {
+  try {
+    if (e instanceof AggregateError && !e.message && depth < 5) {
+      const inner = new Set(e.errors.map((cause) => errorText(cause, depth + 1)));
+      if (inner.size) return [...inner].join('; ');
+    }
+    if (e instanceof Error) {
+      const code = (e as { code?: unknown }).code;
+      return e.message || (typeof code === 'string' ? code : '') || e.name;
+    }
+    return String(e);
+  } catch {
+    // A handler can reject with any value, even a dictionary without a toString method.
+    return 'Job handler failed with an unreadable error';
   }
-  if (e instanceof Error) {
-    const code = (e as { code?: unknown }).code;
-    return e.message || (typeof code === 'string' ? code : '') || e.name;
-  }
-  return String(e);
 }
 
 const logError = (e: unknown): void => log('jobs', e);

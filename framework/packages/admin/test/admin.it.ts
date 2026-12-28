@@ -396,3 +396,24 @@ test('at most backend.function-timeout-seconds, then a 504', async () => {
     await hasty.close();
   }
 });
+
+test('bulk retry leaves a job alone when another retry has already finished it', async () => {
+  const [job] = await db.owner`
+    INSERT INTO ub.jobs (kind, run_as, status) VALUES ('overlap', 'system', 'failed') RETURNING id`;
+  let retry!: Promise<Response>;
+  await db.owner.begin(async (sql) => {
+    await sql`UPDATE ub.jobs SET status = 'done', finished_at = now() WHERE id = ${job!.id}`;
+    retry = call('/api/admin/jobs/retry?kind=overlap', { method: 'POST' });
+    // The bulk statement sees the old failure and waits for this transaction to commit.
+    for (let i = 0; i < 100; i++) {
+      const [waiting] = await sql`
+        SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+      if (waiting) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail('bulk retry did not wait for the job');
+  });
+  assert.deepEqual(await (await retry).json(), { retried: 0 });
+  const [after] = await db.owner`SELECT status FROM ub.jobs WHERE id = ${job!.id}`;
+  assert.equal(after!.status, 'done');
+});

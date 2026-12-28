@@ -164,7 +164,8 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     const retried = await change((sql) => sql`
       UPDATE ub.jobs
       SET ${again(sql)}
-      WHERE id IN (
+      -- The candidate list can predate a concurrent retry. Recheck the locked row too.
+      WHERE status = 'failed' AND id IN (
         SELECT DISTINCT ON (j.unique_key, CASE WHEN j.unique_key IS NULL THEN j.id END) j.id
         FROM ub.jobs j
         WHERE j.status = 'failed' AND ${chosen(c, sql)}
