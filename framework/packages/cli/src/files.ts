@@ -31,11 +31,19 @@ export function slug(name: string): string {
   return value;
 }
 
+function migration(file: string) {
+  try {
+    return versionedScript(basename(file));
+  } catch (e) {
+    throw new CliError((e as Error).message);
+  }
+}
+
 /** The next migration version: one more than the highest V<n>__ in the folder (1 when there is none). */
 export function nextVersion(files: string[]): number {
   let max = 0;
   for (const file of files) {
-    const script = versionedScript(basename(file));
+    const script = migration(file);
     if (script) max = Math.max(max, Number(script.version.split('.')[0]));
   }
   if (!Number.isSafeInteger(max + 1)) throw new CliError('The next migration number is too large to generate');
@@ -137,7 +145,7 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   const file = plan(kind, name, existing, env);
   const id = slug(name);
   const sameName = existing.find((file) => kind === 'migration'
-    ? versionedScript(basename(file))?.description === id
+    ? migration(file)?.description === id
     : file.replace(/^R__\d_\d{3}_/, '') === `${id}.sql`);
   if (sameName) {
     throw new CliError(`${inFolder(project, 'db', file.folder, sameName)} already exists: pick another name.`);

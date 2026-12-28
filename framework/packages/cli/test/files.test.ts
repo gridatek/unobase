@@ -91,3 +91,20 @@ test('unobase new: a kind of file there is none of (a policy goes in the migrati
   const help = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'help'], { encoding: 'utf8' });
   assert.doesNotMatch(help.stdout, /new policy/);
 });
+
+test('unobase new migration reports an invalid version without a stack trace', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
+  try {
+    mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
+    writeFileSync(join(dir, 'unobase.yaml'), 'project: shop\n');
+    writeFileSync(join(dir, 'db', 'migrations', 'V1a__x.sql'), '');
+    const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'new', 'migration', 'tax'], {
+      cwd: dir, encoding: 'utf8',
+    });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /V1a__x.sql: invalid version '1a'/);
+    assert.doesNotMatch(run.stderr, /\n\s+at /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

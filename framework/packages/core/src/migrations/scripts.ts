@@ -23,8 +23,8 @@ export function locations(dbLocation: string, environment: string): string[] {
 }
 
 /**
- * The seeds the environment runs: shared/, then its own. None in production (docs/database/database-structure.md,
- * "Seeds"): its database changes on its own, and the data it needs goes in migrations.
+ * Relative folders for both the host and Flyway container. Every environment runs migrations and functions.
+ * Outside production, shared seeds run before the environment's own seeds.
  */
 export function migrationFolders(environment: string): string[] {
   const folders = ['migrations', 'functions'];
