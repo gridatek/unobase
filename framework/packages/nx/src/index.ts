@@ -70,7 +70,7 @@ export function unobaseProject(
   options: UnobaseNxOptions | undefined,
   context: Pick<CreateNodesContext, 'workspaceRoot'>,
 ): CreateNodesResult {
-  const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8')) ?? {}) as Record<string, unknown>;
+  const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8'), { schema: 'failsafe' }) ?? {}) as Record<string, unknown>;
   const project = typeof data['project'] === 'string' ? data['project'] : basename(dirname(dirname(file)));
   const types = data['types'] as { out?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
@@ -81,7 +81,7 @@ export function unobaseProject(
     keys.push('types', 'typesCheck');
   }
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
-  if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
+  if (typeof (data['frontend.config-dir'] ?? frontend?.['config-dir']) === 'string') keys.push('frontendConfig');
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
     const [command, description] = TARGETS[key];

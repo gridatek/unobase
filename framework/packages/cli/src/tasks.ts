@@ -14,6 +14,7 @@ import {
   DOCS,
   environmentPlace,
   environmentSettings,
+  migrationFolders,
   missingSettings,
   placeholders,
   resolvePlaceholders,
@@ -390,9 +391,7 @@ function flywayRuns(project: Project, environment: string, { framework, db, auth
       ...shared,
       FLYWAY_LOCATIONS: [
         callbacks,
-        ...['migrations', 'functions', ...seedFolders(environment)].map((f) =>
-          location(db, f),
-        ),
+        ...migrationFolders(environment).map((f) => location(db, f)),
       ].join(','),
       FLYWAY_DEFAULT_SCHEMA: 'public',
       FLYWAY_SCHEMAS: 'public',
@@ -451,11 +450,6 @@ function migrationSettings(project: Project, environment: string): Record<string
   if (problems.length > 0) throw new CliError(problems.join('\n'));
   checkAddresses(settings, environmentPlace(project.config, environment, (file) => inFolder(project, file)));
   return settings;
-}
-
-/** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
-function seedFolders(environment: string): string[] {
-  return environment === 'production' ? [] : ['seeds/shared', `seeds/${environment}`];
 }
 
 /** What Flyway reads: the framework's SQL, the project's, and with verify-full the authorities. */

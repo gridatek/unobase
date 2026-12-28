@@ -6,7 +6,7 @@ import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { isOrigin } from './cors.ts';
 import { DOCS } from './docs.ts';
-import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS } from './settings.ts';
+import { BODY_SIZE_KB, booleanSetting, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS } from './settings.ts';
 
 export { ConfigError, type Env } from './settings.ts';
 
@@ -333,11 +333,10 @@ export function loadConfig(
     return value;
   };
   const bool = (name: string, fallback?: string): boolean => {
-    const raw = get(name, fallback).toLowerCase();
-    if (raw !== '' && raw !== 'true' && raw !== 'false') {
-      problems.push(`${name} must be true or false, got: ${raw}`);
-    }
-    return raw === 'true';
+    const raw = get(name, fallback);
+    const value = booleanSetting(raw);
+    if (raw !== '' && value === undefined) problems.push(`${name} must be true or false, got: ${raw}`);
+    return value ?? false;
   };
   /** A feature switch: off when not written. */
   const flag = (name: string): boolean => (optional(name) === '' ? false : bool(name));

@@ -19,19 +19,30 @@ export interface Script {
 
 /** The project's Flyway locations, the same as the migrate step (docs/database/migrations.md). */
 export function locations(dbLocation: string, environment: string): string[] {
-  return ['migrations', 'functions', ...seedFolders(environment)].map((folder) => join(dbLocation, folder));
+  return migrationFolders(environment).map((folder) => join(dbLocation, folder));
 }
 
 /**
  * The seeds the environment runs: shared/, then its own. None in production (docs/database/database-structure.md,
  * "Seeds"): its database changes on its own, and the data it needs goes in migrations.
  */
-function seedFolders(environment: string): string[] {
-  return environment === 'production' ? [] : [join('seeds', 'shared'), join('seeds', environment)];
+export function migrationFolders(environment: string): string[] {
+  const folders = ['migrations', 'functions'];
+  if (environment !== 'production') folders.push('seeds/shared', `seeds/${environment}`);
+  return folders;
 }
 
 /** The version ends at the first `__` separator. */
-const VERSIONED = /^V(.+?)__(.+)\.sql$/;
+export function versionedScript(name: string): { version: string; description: string } | null {
+  const match = /^V(.+?)__(.+)\.sql$/.exec(name);
+  if (!match) return null;
+  const version = match[1]!.replaceAll('_', '.');
+  if (!/^\d+(\.\d+)*$/.test(version)) {
+    throw new Error(`${name}: invalid version '${match[1]}' (only numbers separated by . or _)`);
+  }
+  return { version, description: match[2]! };
+}
+
 const REPEATABLE = /^R__(.+)\.sql$/;
 
 /**
@@ -49,22 +60,15 @@ export function findScripts(folders: readonly string[]): Script[] {
     }
     for (const path of sqlFiles(folder)) {
       const name = path.slice(path.lastIndexOf(sep) + 1);
-      const versioned = VERSIONED.exec(name);
+      const versioned = versionedScript(name);
       const repeatable = versioned ? null : REPEATABLE.exec(name);
       if (!versioned && !repeatable) {
         continue;
       }
-      let version: string | null = null;
-      if (versioned) {
-        version = versioned[1].replaceAll('_', '.');
-        if (!/^\d+(\.\d+)*$/.test(version)) {
-          throw new Error(`${name}: invalid version '${versioned[1]}' (only numbers separated by . or _)`);
-        }
-      }
       scripts.push({
         kind: versioned ? 'versioned' : 'repeatable',
-        version,
-        description: (versioned ? versioned[2] : repeatable![1]).replaceAll('_', ' '),
+        version: versioned?.version ?? null,
+        description: (versioned?.description ?? repeatable![1]).replaceAll('_', ' '),
         script: relative(folder, path).split(sep).join('/'),
         path,
         checksum: flywayChecksum(readFileSync(path, 'utf8')),

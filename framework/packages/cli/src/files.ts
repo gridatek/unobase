@@ -3,9 +3,9 @@
  * content to fill in.
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 
-import { DOCS } from '@unobase/core/settings';
+import { DOCS, versionedScript } from '@unobase/core/settings';
 
 import { addEnvironment } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
@@ -35,9 +35,10 @@ export function slug(name: string): string {
 export function nextVersion(files: string[]): number {
   let max = 0;
   for (const file of files) {
-    const match = /^V(\d+)__/.exec(file);
-    if (match) max = Math.max(max, Number(match[1]));
+    const script = versionedScript(basename(file));
+    if (script) max = Math.max(max, Number(script.version.split('.')[0]));
   }
+  if (!Number.isSafeInteger(max + 1)) throw new CliError('The next migration number is too large to generate');
   return max + 1;
 }
 
@@ -132,10 +133,12 @@ COMMENT ON FUNCTION fn.${id}() IS 'TODO: what it does (shown in the API document
 export function createFile(project: Project, kind: FileKind, name: string, env?: string): string {
   const dryRun = plan(kind, name, [], env); // the folder, before reading it
   const folder = join(project.db, dryRun.folder);
-  const existing = existsSync(folder) ? readdirSync(folder) : [];
+  const existing = existsSync(folder) ? readdirSync(folder, { encoding: 'utf8', recursive: kind === 'migration' }) : [];
   const file = plan(kind, name, existing, env);
   const id = slug(name);
-  const sameName = existing.find((f) => f.replace(/^(V\d+__|R__\d_\d{3}_)/, '') === `${id}.sql`);
+  const sameName = existing.find((file) => kind === 'migration'
+    ? versionedScript(basename(file))?.description === id
+    : file.replace(/^R__\d_\d{3}_/, '') === `${id}.sql`);
   if (sameName) {
     throw new CliError(`${inFolder(project, 'db', file.folder, sameName)} already exists: pick another name.`);
   }

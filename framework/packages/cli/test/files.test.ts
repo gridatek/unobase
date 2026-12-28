@@ -18,6 +18,7 @@ test('names become snake_case', () => {
 
 test('migrations: one more than the highest version', () => {
   assert.equal(nextVersion([]), 1);
+  assert.equal(nextVersion(['V1__init.sql', 'V7_2__later.sql', 'V5.3__other.sql']), 8);
   assert.equal(nextVersion(['V1__a.sql', 'V12__b.sql', 'V9__c.sql', 'README.md']), 13);
 });
 
@@ -64,6 +65,11 @@ test('creates the file in the project, once per name', () => {
     assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
     assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- /);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
+    const older = join(project.db, 'migrations', 'older');
+    mkdirSync(older);
+    writeFileSync(join(older, 'V12.1__payments.sql'), '');
+    assert.equal(createFile(project, 'migration', 'tax'), 'db/migrations/V13__tax.sql');
+    assert.throws(() => createFile(project, 'migration', 'payments'), /V12.1__payments.sql already exists/);
     // A missing folder is created; a new environment gets its own file (none in unobase.yaml), so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');
     assert.match(readFileSync(join(dir, 'unobase', 'unobase-staging.yaml'), 'utf8'), /^# The staging environment/);

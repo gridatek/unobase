@@ -213,3 +213,9 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
   assert.equal(typeof (await from('apps', 'apps-old/unobase')), 'function');
   assert.ok(!tree.exists('apps-old'));
 });
+
+test('a dotted frontend.config-dir gives the same target as nested YAML', async () => {
+  write('store/db/unobase.yaml', 'project: store\nfrontend.config-dir: ../pages\n');
+  const found = await projects(['store/db/unobase.yaml']);
+  assert.equal(found['store/db'].targets['frontend-config'].options.command, 'unobase frontend-config');
+});

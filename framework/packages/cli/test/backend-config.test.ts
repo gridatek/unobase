@@ -133,3 +133,18 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   assert.equal(config.db.host, 'db.helpdesk.test');
 });
 
+test('backend-config preserves mixed-case booleans and refuses typos', () => {
+  const folder = project('flags');
+  const local = join(folder, 'unobase-local.yaml');
+  set(local, ['backend', 'config-dir'], '../backend');
+  set(local, ['storage', 's3', 'path-style'], 'True');
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '../backend/config.yaml');
+  assert.equal(fileSettings(out, {})['storage.s3.path-style'], 'true');
+  set(local, ['storage', 's3', 'path-style'], 'typo');
+  const refused = unobase(folder, ['backend-config']);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /storage.s3.path-style must be true or false/);
+  assert.equal(fileSettings(out, {})['storage.s3.path-style'], 'true');
+});
