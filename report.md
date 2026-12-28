@@ -16,7 +16,7 @@ The numbered findings below describe the original behavior. The links in this ta
 | 10, 14 | The SDK rejects GET arguments that would lose information and expires idle sessions without a refresh token. | [RPC arguments](framework/packages/client/test/rpc.test.ts) and [sessions](framework/packages/client/test/external.test.ts) |
 | 13 | OpenAPI allows anonymous calls when the backend has no session provider. | [OpenAPI](framework/packages/openapi/test/openapi.it.ts) |
 
-**SDK compatibility** ? When an RPC argument is `null`, an array containing `null`, or `[""]`, use QUERY or POST if the function allows it. The SDK now rejects these GET calls with a `TypeError`. Omitting an argument with `undefined` and passing an empty array still work.
+**SDK compatibility** · When an RPC argument is `null`, an array containing `null`, or `[""]`, use QUERY or POST if the function allows it. The SDK now rejects these GET calls with a `TypeError`. Omitting an argument with `undefined` and passing an empty array still work.
 
 ## Fix first
 
@@ -131,4 +131,8 @@ These observations describe the reviewed commit. Some tests control timing by de
 
 Controls were loaded only in individual processes. The complete suites exercised the original checkout. The experiments preceded the implementation commits.
 
-**Scope limit** · In the earlier example-app review I observed a Windows Playwright WebKit login failure on both the PR and its base. This framework pass did not rerun that full browser flow. It remains separate from the findings above.
+### Separate browser issue from the example-app review
+
+I reran the local sign-up and login flows for Shop, Helpdesk and Partner on Windows. Chromium completed all three. Playwright WebKit received HTTP 403 from the token endpoint in all three, as in the earlier example-app review. In the Shop flow, WebKit sent a cookie to the login server on a cross-origin request between localhost ports even when I explicitly set `credentials: 'omit'`. Chromium sent no cookie. The login server reported an invalid origin.
+
+The explicit fetch option did not fix the issue, so I left it out of this PR. The server still checks the origin of requests that carry cookies. This remains open for Windows Playwright WebKit. I have not established whether it affects Safari or deployments on separate hosts.
