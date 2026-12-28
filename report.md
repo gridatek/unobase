@@ -2,6 +2,22 @@
 
 Reviewed [`main` at c060b3d4](https://github.com/gridatek/unobase/tree/c060b3d48d3dafebbc0a7aa7d386e39a42fa09c8/framework/packages) on Windows with Node 26.5.0. All 17 packages were in scope, including the SQL shipped by core and OpenAPI. This was a targeted correctness and maintainability review. I followed lifecycle, concurrency, error handling and configuration paths across package boundaries. The findings describe the baseline before the fixes in this branch.
 
+## Implementation in [PR #269](https://github.com/gridatek/unobase/pull/269)
+
+The numbered findings below describe the original behavior. The links in this table point to regression coverage on this branch. The source links in the findings stay pinned to the reviewed commit.
+
+| Findings | What changed | Regression coverage |
+| --- | --- | --- |
+| 1, 2, 9 | A failed join releases its subscription. A successful join acknowledges messages delivered while presence loads. Tracking waits for an earlier removal of the same member. | [Saved delivery](framework/packages/realtime/test/saved.it.ts) and [presence](framework/packages/realtime/test/presence.test.ts) |
+| 3, 4 | Bulk retry rechecks the job status. The worker records an error even when a thrown value cannot be converted to text. | [Admin](framework/packages/admin/test/admin.it.ts) and [jobs](framework/packages/jobs/test/jobs.it.ts) |
+| 5 | CORS preserves the fields that private downloads already list in `Vary`. | [Shared adapter tests](framework/packages/testing/src/frameworks.ts) |
+| 6, 11, 12 | Core and the CLI share boolean parsing, migration versions and seed folders. Nx finds nested and dotted frontend settings in project and environment files. | [Backend config](framework/packages/cli/test/backend-config.test.ts), [migrations](framework/packages/cli/test/files.test.ts) and [Nx](framework/packages/nx/test/plugin.test.ts) |
+| 7, 8, 15 | Each backend owns its resources. RPC keeps its registry open through request draining. The test server closes the runtime even if stopping fails. | [Feature lifecycle](framework/packages/core/test/features.it.ts) and [test server](framework/packages/core/test/runtime.test.ts) |
+| 10, 14 | The SDK rejects GET arguments that would lose information and expires idle sessions without a refresh token. | [RPC arguments](framework/packages/client/test/rpc.test.ts) and [sessions](framework/packages/client/test/external.test.ts) |
+| 13 | OpenAPI allows anonymous calls when the backend has no session provider. | [OpenAPI](framework/packages/openapi/test/openapi.it.ts) |
+
+**SDK compatibility** ? When an RPC argument is `null`, an array containing `null`, or `[""]`, use QUERY or POST if the function allows it. The SDK now rejects these GET calls with a `TypeError`. Omitting an argument with `undefined` and passing an empty array still work.
+
 ## Fix first
 
 ### 1. A retried realtime join loses its resume position
@@ -72,7 +88,7 @@ I had a test handler reject with a validation dictionary created with `Object.cr
 - **Keep the database and Node responsibilities clear.** PostgreSQL already claims jobs, compares leases and schedules work. Keep those guarantees there. Node runs the handler and reports outcomes. [Email](https://github.com/gridatek/unobase/blob/c060b3d48d3dafebbc0a7aa7d386e39a42fa09c8/framework/packages/email/src/mailer.ts#L78-L92) already follows that model. Avoid another scheduler or email retry abstraction.
 - **Keep the adapter boundary.** Express and Nest use the Node bridge. Fastify and Hono have distinct lifecycle hooks. A shared behavior test is more useful here than another base adapter. Keep Better Auth responsible for its own endpoints and session reads. The Unobase-specific SQL user context and login-server integration still have separate purposes.
 
-## Verification
+## Verification on the original commit
 
 | Package | Unit passes | Integration passes | Focus |
 | --- | ---: | ---: | --- |
