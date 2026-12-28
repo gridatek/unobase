@@ -385,6 +385,7 @@ export class Connections {
     const isPublic = definition?.public === true;
     if (!connection.user && !isPublic) return error('unauthorized', 'Log in to use this channel');
     const resume: { position?: string; resync?: true } = {};
+    let afterResync: (() => void) | undefined;
     if (!connection.channels.has(stored)) {
       if (connection.channels.size >= MAX_CHANNELS) {
         return error('too_many_channels', `At most ${MAX_CHANNELS} channels per connection`);
@@ -409,9 +410,10 @@ export class Connections {
       if (!set) this.#byChannel.set(stored, (set = new Set()));
       set.add(connection);
       try {
-        const { position, resync } = await this.#saved.subscribe(saved, last === undefined ? undefined : String(last));
-        resume.position ??= formatPosition(position);
-        if (resync) resume.resync = true;
+        const subscription = await this.#saved.subscribe(saved, last === undefined ? undefined : String(last));
+        resume.position ??= formatPosition(subscription.position);
+        afterResync = subscription.afterResync;
+        if (afterResync) resume.resync = true;
       } catch (e) {
         this.#leave(connection, stored);
         throw e;
@@ -425,6 +427,7 @@ export class Connections {
     });
     if (!connection.channels.has(stored)) return; // refused meanwhile, by a check
     reply({ type: 'joined', channel: name, presence: members.get(stored), ...(isPublic && { public: true }), ...resume });
+    afterResync?.();
   }
 
   async #send(connection: Connection, user: CurrentUser, joined: JoinedChannel, stored: string, message: Message, error: Refuse): Promise<void> {
