@@ -282,7 +282,11 @@ export class UnobaseClient<D = AnyDatabase> {
     // GET: the arguments in the query string, an array as its name repeated.
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries((args ?? {}) as Record<string, unknown>)) {
-      if (value === undefined || value === null) continue;
+      if (value === undefined) continue;
+      // An omitted argument takes the SQL default. A single empty string in a list would become [].
+      if (value === null || (Array.isArray(value) && (value.includes(null) || (value.length === 1 && value[0] === '')))) {
+        return Promise.reject(new TypeError(`GET can't represent the value of ${key}: use QUERY or POST`));
+      }
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
       if (Array.isArray(value) && value.length === 0) query.append(key, '');
       for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));

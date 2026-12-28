@@ -351,8 +351,12 @@ describe('how long a function may run', () => {
         assert.deepEqual((await Promise.allSettled(calls)).map((result) => result.status), Array(6).fill('rejected'));
         const began = performance.now();
         assert.equal((await fetch(`http://localhost:${small.port}/api/health`)).status, 200);
+        // Health can answer on its own connection before PostgreSQL processes both cancellations.
+        while ((await running()) > 0) {
+          assert.ok(performance.now() - began < 3000, 'a cancelled call is still running');
+          await sleep(20);
+        }
         assert.ok(performance.now() - began < 3000, `the connections came back after ${performance.now() - began} ms`);
-        assert.equal(await running(), 0);
       });
       assert.equal(await visits(), 0);
       assert.deepEqual(lines, [], 'nobody made a mistake: nothing to say');

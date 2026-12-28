@@ -4,7 +4,20 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+**RPC GET calls now reject `null`.** The [client](docs/get-started/client.md) rejects `null`, arrays containing `null` and `[""]` with a `TypeError` because GET would change their meaning. Use QUERY or POST if the function allows it. Pass `undefined` to omit an argument and use its SQL default. An empty array still works.
+
 **The [quick start](README.md#quick-start) is one app:** its pages, rendered on the server, and its API are one Node.js server, and one folder to deploy. [Frontend and backend apart](docs/get-started/frontend-and-backend-apart.md) has the one of before.
+
+### Fixes
+
+- Realtime joins can retry after a failed presence lookup without losing saved messages or a pending `onResync`. A message received while joining no longer repeats after reconnecting.
+- Leaving during a presence refresh no longer brings a member back. Quickly untracking and tracking again keeps the new state.
+- Retrying all failed jobs skips jobs that another retry has already finished. A job handler can throw a value that cannot be converted to text without crashing the worker.
+- With CORS enabled, private downloads keep `Cookie` and `Authorization` alongside `Origin` in the `Vary` header.
+- Backends that share a feature list can shut down independently. Development servers keep RPC available until active requests finish. Test servers release the database even when stopping fails.
+- OpenAPI describes anonymous RPC calls on backends without authentication. External clients now log out at token expiry even on an idle page when there is no refresh token.
+- The CLI accepts mixed-case booleans and reports invalid values. `unobase new migration` counts versions such as `V7_2` and migrations in subfolders, and reports invalid versions without a stack trace.
+- Nx detects `frontend.config-dir` in dotted and nested YAML, including environment blocks and files.
 
 ## 0.15.0 (2026-12-27)
 

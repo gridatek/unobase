@@ -213,3 +213,22 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
   assert.equal(typeof (await from('apps', 'apps-old/unobase')), 'function');
   assert.ok(!tree.exists('apps-old'));
 });
+
+test('a dotted frontend.config-dir gives the same target as nested YAML', async () => {
+  write('store/db/unobase.yaml', 'project: store\nfrontend.config-dir: ../pages\n');
+  const found = await projects(['store/db/unobase.yaml']);
+  assert.equal(found['store/db'].targets['frontend-config'].options.command, 'unobase frontend-config');
+});
+
+test('frontend-config also sees inline environments and their own YAML files', async () => {
+  write('inline/unobase.yaml', 'project: inline\nenvironments:\n  local:\n    frontend.config-dir: ../public\n');
+  write('separate/unobase.yml', 'project: separate\n');
+  write('separate/unobase-local.yaml', 'frontend.config-dir:\n');
+  write('separate/unobase-staging.yml', 'frontend:\n  config-dir: ../public\n');
+  write('empty/unobase.yaml', 'project: empty\nfrontend.config-dir:\n');
+  const found = await projects(['inline/unobase.yaml', 'separate/unobase.yml', 'empty/unobase.yaml']);
+  for (const root of ['inline', 'separate']) {
+    assert.deepEqual(found[root].targets['frontend-config'].options, { command: 'unobase frontend-config', cwd: root });
+  }
+  assert.equal(found.empty.targets['frontend-config'], undefined);
+});

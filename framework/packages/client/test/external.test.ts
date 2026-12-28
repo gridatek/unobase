@@ -104,3 +104,15 @@ test("another app on the same address, or another client of this one: a login of
   await other.external.loginError();
   assert.equal(other.token, null);
 });
+
+test('a restored login without a refresh token ends at expiry even on an idle page', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  localStorage.setItem(SAVED_TOKENS, JSON.stringify({ accessToken: 'short', expiresAt: Date.now() + 60_000 }));
+  const tab = await open(() => assert.fail('nothing to refresh'));
+  t.mock.timers.tick(59_999);
+  assert.equal(tab.client.token, 'short');
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tab.client.token, null);
+  assert.equal(tab.loggedOut, 1);
+});

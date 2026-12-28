@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { createRuntime, type Handled, type UnobaseOptions, type Unobase } from './backend.ts';
 import { ApiError, type ErrorBody } from './errors.ts';
+import { mergeVary } from './http/context.ts';
 import { sendResponse, toRequest } from './http/node.ts';
 import type { RouteInfo } from './http/router.ts';
 
@@ -47,15 +48,9 @@ export function addHeaders(headers: Headers, response: ProjectResponse): void {
   for (const [name, value] of headers) {
     const own = response.get(name);
     if (name === 'set-cookie') response.append(name, value);
-    else if (name === 'vary') response.set(name, joined(own, value));
+    else if (name === 'vary') response.set(name, mergeVary(own, value));
     else if (!own || name.startsWith('access-control-')) response.set(name, value);
   }
-}
-
-/** The names of two `Vary` headers, each once. */
-function joined(own: string | null | undefined, more: string): string {
-  const names = `${own ?? ''},${more}`.split(',').map((name) => name.trim()).filter(Boolean);
-  return names.filter((name, i) => names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === i).join(', ');
 }
 
 /** Node middleware shared by Express and Nest. Leave the body untouched for application routes. */

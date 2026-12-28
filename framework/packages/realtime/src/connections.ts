@@ -21,6 +21,7 @@ import type { SavedMessages, Subscriber } from './saved.ts';
 
 /** The notification that relays what isn't saved to the other backend instances (it carries the message). */
 const LIVE_CHANNEL = 'unobase_realtime_live';
+const RECHECK_CHANNEL = 'unobase_realtime_recheck';
 const SOCKET_PATH = '/api/realtime/socket';
 
 /** Closing codes (docs/features/realtime.md, "The socket"). */
@@ -152,7 +153,7 @@ export class Connections {
   readonly #connections = new Set<Connection>();
   readonly #byChannel = new Map<string, Set<Connection>>();
   #timers: NodeJS.Timeout[] = [];
-  #unlisten: (() => Promise<void>) | undefined;
+  readonly #unlisten: (() => Promise<void>)[] = [];
   #detach?: () => void;
 
   constructor(
@@ -189,13 +190,19 @@ export class Connections {
   }
 
   async start(): Promise<void> {
+    await this.#saved.start();
+    const recheck = await this.#db.sql.listen(RECHECK_CHANNEL, (text) => {
+      const { channel, user } = JSON.parse(text) as { channel: string; user: string | null };
+      void this.recheckChannel(channel, user);
+    });
+    this.#unlisten.push(() => recheck.unlisten());
     const listener = await this.#db.sql.listen(
       LIVE_CHANNEL,
       (payload) => this.#relayed(payload),
       // Also called after the dedicated connection reconnects: the other instances' changes were missed meanwhile.
       () => void this.#sendMembers(),
     );
-    this.#unlisten = () => listener.unlisten();
+    this.#unlisten.push(() => listener.unlisten());
     this.#timers.push(setInterval(() => this.#closeIdle(), 10_000));
     // A round at a time: with many sockets, or a slow database, one may last longer than that.
     let round: Promise<void> | undefined;
@@ -212,8 +219,8 @@ export class Connections {
     this.#timers = [];
     await this.#presence.stop();
     for (const connection of this.#connections) connection.close(1001, 'The backend is stopping');
-    await this.#unlisten?.().catch(() => undefined);
-    this.#unlisten = undefined;
+    for (const unlisten of this.#unlisten.splice(0)) await unlisten().catch(() => undefined);
+    await this.#saved.stop();
     const goodbye = setTimeout(() => this.#connections.forEach(({ ws }) => ws.terminate()), GOODBYE_MS);
     await new Promise<void>((resolve) => this.#wss.close(() => resolve()));
     clearTimeout(goodbye);
@@ -377,7 +384,8 @@ export class Connections {
     const definition = this.#rules.find(name);
     const isPublic = definition?.public === true;
     if (!connection.user && !isPublic) return error('unauthorized', 'Log in to use this channel');
-    let place: { position?: string; resync?: true } = {};
+    const resume: { position?: string; resync?: true } = {};
+    let afterResync: (() => void) | undefined;
     if (!connection.channels.has(stored)) {
       if (connection.channels.size >= MAX_CHANNELS) {
         return error('too_many_channels', `At most ${MAX_CHANNELS} channels per connection`);
@@ -389,8 +397,11 @@ export class Connections {
       if (connection.ws.readyState !== connection.ws.OPEN) return;
       const saved: Subscriber = {
         channel: stored,
-        deliver: ({ event, payload, ...at }) =>
-          connection.send({ type: 'message', channel: name, event, payload, from: null, position: formatPosition(at) }),
+        deliver: ({ event, payload, ...at }) => {
+          // A saved message can arrive while we read presence. The join must acknowledge it too.
+          resume.position = formatPosition(at);
+          connection.send({ type: 'message', channel: name, event, payload, from: null, position: resume.position });
+        },
         drained: () => connection.drained(),
         close: () => connection.close(CLOSE_ERROR, 'Come back from the last position'),
       };
@@ -399,17 +410,24 @@ export class Connections {
       if (!set) this.#byChannel.set(stored, (set = new Set()));
       set.add(connection);
       try {
-        const { position, resync } = await this.#saved.subscribe(saved, last === undefined ? undefined : String(last));
-        place = { position: formatPosition(position), ...(resync && { resync }) };
+        const subscription = await this.#saved.subscribe(saved, last === undefined ? undefined : String(last));
+        resume.position ??= formatPosition(subscription.position);
+        afterResync = subscription.afterResync;
+        if (afterResync) resume.resync = true;
       } catch (e) {
         this.#leave(connection, stored);
         throw e;
       }
     }
     // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
-    const presence = (await this.#presence.members([stored])).get(stored);
+    const members = await this.#presence.members([stored]).catch((e: unknown) => {
+      // A retry must subscribe again and get a resume position.
+      if (resume.position) this.#leave(connection, stored);
+      throw e;
+    });
     if (!connection.channels.has(stored)) return; // refused meanwhile, by a check
-    reply({ type: 'joined', channel: name, presence, ...(isPublic && { public: true }), ...place });
+    reply({ type: 'joined', channel: name, presence: members.get(stored), ...(isPublic && { public: true }), ...resume });
+    afterResync?.();
   }
 
   async #send(connection: Connection, user: CurrentUser, joined: JoinedChannel, stored: string, message: Message, error: Refuse): Promise<void> {

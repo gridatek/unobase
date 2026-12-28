@@ -18,6 +18,7 @@ test('names become snake_case', () => {
 
 test('migrations: one more than the highest version', () => {
   assert.equal(nextVersion([]), 1);
+  assert.equal(nextVersion(['V1__init.sql', 'V7_2__later.sql', 'V5.3__other.sql']), 8);
   assert.equal(nextVersion(['V1__a.sql', 'V12__b.sql', 'V9__c.sql', 'README.md']), 13);
 });
 
@@ -64,6 +65,11 @@ test('creates the file in the project, once per name', () => {
     assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
     assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- /);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
+    const older = join(project.db, 'migrations', 'older');
+    mkdirSync(older);
+    writeFileSync(join(older, 'V12.1__payments.sql'), '');
+    assert.equal(createFile(project, 'migration', 'tax'), 'db/migrations/V13__tax.sql');
+    assert.throws(() => createFile(project, 'migration', 'payments'), /V12.1__payments.sql already exists/);
     // A missing folder is created; a new environment gets its own file (none in unobase.yaml), so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');
     assert.match(readFileSync(join(dir, 'unobase', 'unobase-staging.yaml'), 'utf8'), /^# The staging environment/);
@@ -84,4 +90,21 @@ test('unobase new: a kind of file there is none of (a policy goes in the migrati
   assert.match(run.stderr, /Usage: unobase new migration\|function\|seed <name>/);
   const help = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'help'], { encoding: 'utf8' });
   assert.doesNotMatch(help.stdout, /new policy/);
+});
+
+test('unobase new migration reports an invalid version without a stack trace', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
+  try {
+    mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
+    writeFileSync(join(dir, 'unobase.yaml'), 'project: shop\n');
+    writeFileSync(join(dir, 'db', 'migrations', 'V1a__x.sql'), '');
+    const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'new', 'migration', 'tax'], {
+      cwd: dir, encoding: 'utf8',
+    });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /V1a__x.sql: invalid version '1a'/);
+    assert.doesNotMatch(run.stderr, /\n\s+at /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

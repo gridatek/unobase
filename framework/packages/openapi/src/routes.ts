@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import type { Db, FeatureContext } from '@unobase/core';
+import { NO_SESSIONS } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
@@ -24,7 +25,7 @@ export function fixedSpec(): Document {
 }
 
 /** What a backend serves of the framework: its features, how its users log in, and Better Auth's endpoints. */
-type Served = Pick<FeatureContext, 'features' | 'config' | 'authEndpoints'>;
+type Served = Pick<FeatureContext, 'features' | 'config' | 'authEndpoints' | 'sessions'>;
 
 /** The API's document: the fixed spec (all of it, or what `served` has), and a path per exposed function. */
 export async function openApiDocument(db: Db, functions: FunctionRegistry, served?: Served): Promise<Document> {
@@ -41,7 +42,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, serve
         fn.name,
         {
           methods: (fn.methods ?? ['POST']).map((m) => m.toLowerCase()),
-          public: fn.public ?? false,
+          public: served?.sessions === NO_SESSIONS || fn.public === true,
           maxBodySizeKb: fn.maxBodySizeKb,
         },
       ]),

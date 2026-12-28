@@ -10,6 +10,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { stringify } from 'yaml';
 
 import {
+  booleanSetting,
   environmentPlace,
   environmentSettings,
   readEmailTemplates,
@@ -132,7 +133,11 @@ function typed(key: string, type: string, value: string, out: string, unobase: s
     return relative(dirname(out), resolve(unobase, value)).replaceAll('\\', '/');
   }
   if (type === 'integer') return Number(value);
-  if (type === 'boolean') return value === 'true';
+  if (type === 'boolean') {
+    const flag = booleanSetting(value);
+    if (flag === undefined) throw new CliError(`${key} must be true or false, got: ${value}`);
+    return flag;
+  }
   if (type === 'list') return value.split(',');
   return value;
 }

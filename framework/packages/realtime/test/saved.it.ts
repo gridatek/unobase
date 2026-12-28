@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
+import { Presence } from '../src/presence.ts';
 import { CHANNELS, closeSockets, connect, type Joined, quiet, rpc, signup, type User } from './users.ts';
 
 let database: Database;
@@ -416,4 +417,70 @@ test('retention: when a backend starts, messages older than the retention (plus 
   } finally {
     await restarted.close();
   }
+});
+
+test('a saved message during the presence read is included in the join position', { timeout: 15_000 }, async (t) => {
+  const user = await signup(server);
+  const socket = await connect(user, [], server);
+  const reading = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const members = Presence.prototype.members;
+  t.mock.method(Presence.prototype, 'members', async function (this: Presence, channels: string[]) {
+    reading.resolve();
+    await resume.promise;
+    return members.call(this, channels);
+  }, { times: 1 });
+  socket.send({ type: 'join', channel: 'user', ref: 'a' });
+  try {
+    await reading.promise;
+    await createProject(user, 'During join');
+    assert.equal((await socket.next()).event, 'project_created');
+  } finally {
+    resume.resolve();
+  }
+  const answer = await socket.next();
+  assert.equal(answer.type, 'joined');
+  socket.close();
+  assert.deepEqual((await back(user, answer.position)).missed, []);
+});
+
+test('retrying a join after a failed presence read still gives a resume position', async (t) => {
+  const user = await signup(server);
+  const socket = await connect(user, [], server);
+  t.mock.method(Presence.prototype, 'members', async () => { throw new Error('presence unavailable'); }, { times: 1 });
+  assert.equal((await socket.join('user')).answer.code, 'internal_error');
+  const { answer } = await socket.join('user');
+  assert.match(answer.position, /^\d+-\d+-\d+$/);
+  socket.close();
+  await createProject(user, 'While away');
+  assert.deepEqual((await back(user, answer.position)).missed.map((m) => m.event), ['project_created']);
+});
+
+test('a failed join cannot lose a resync when a saved message arrives during the presence read', { timeout: 15_000 }, async (t) => {
+  const user = await signup(server);
+  const witness = await connect(user, ['user'], server);
+  const socket = await connect(user, [], server);
+  const expired = `1-1-${Math.floor(Date.now() / 1000) - 25 * 3600}`;
+  const members = Presence.prototype.members;
+  const published: string[] = [];
+  t.mock.method(Presence.prototype, 'members', async function (this: Presence, channels: string[]) {
+    const project = await createProject(user, `During join ${published.length + 1}`);
+    // Both subscriptions use the same reader. Make sure it has seen the publish before answering.
+    const message = await witness.next();
+    if (message.payload.id === project.id) published.push(project.id);
+    if (published.length === 1) throw new Error('presence unavailable');
+    return members.call(this, channels);
+  }, { times: 2 });
+  const first = await socket.join('user', expired);
+  assert.equal(first.answer.code, 'internal_error');
+  // Like the SDK, retry from the latest position received, even if the join failed.
+  const retry = await socket.join('user', first.before.at(-1)?.position ?? expired);
+  assert.equal(retry.answer.resync, true);
+  assert.deepEqual(first.before, []);
+  assert.deepEqual(retry.before, []);
+  assert.equal(published.length, 2);
+  // A publish during the successful retry follows its resync. Later messages arrive normally.
+  assert.equal((await socket.next()).payload.id, published[1]);
+  const after = await createProject(user, 'After retry');
+  assert.equal((await socket.next()).payload.id, after.id);
 });

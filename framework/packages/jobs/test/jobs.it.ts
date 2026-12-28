@@ -456,3 +456,15 @@ test('a standalone worker processes jobs without opening an HTTP server', async 
     await worker.close();
   }
 });
+
+test('a rejection without a string representation fails the job and frees the worker', async () => {
+  const w = worker({ concurrency: 1 }).handle('invoice', () => { throw Object.create(null); });
+  w.handle('next_invoice', () => {});
+  const [row] = await database.owner`SELECT ub.enqueue_job('invoice', max_attempts => 1) AS id`;
+  const next = await enqueue('next_invoice');
+  await w.start();
+  await waitFor('the next job', async () => (await job(next)).status === 'done');
+  assert.deepEqual(await job(row!.id), {
+    status: 'failed', attempts: 1, last_error: 'Job handler failed with an unreadable error',
+  });
+});

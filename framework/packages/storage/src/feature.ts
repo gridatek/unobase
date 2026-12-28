@@ -1,4 +1,4 @@
-import type { Feature } from '@unobase/core';
+import type { Feature, FeatureContext } from '@unobase/core';
 
 import { DeletedFiles } from './deleted-files.ts';
 import { storageRoutes } from './routes.ts';
@@ -17,7 +17,7 @@ const isPublicFile = (path: string) => path.startsWith('/api/storage/public/');
 
 /** The storage feature (docs/features/storage.md): `/api/storage`, files on local disk or S3, with their rights in SQL. */
 export function storage(): Feature {
-  let deleted: DeletedFiles | undefined;
+  const cleaners = new WeakMap<FeatureContext, DeletedFiles>();
   return {
     name: 'storage',
     // Public files, when local storage has no web address of its own: open, even with a refused token.
@@ -35,12 +35,13 @@ export function storage(): Feature {
     async start({ config: { storage: settings } }) {
       if (settings.type === 'local') await checkWritable(settings.local.path);
     },
-    async ready({ db, storage, publicStore }) {
-      deleted = new DeletedFiles(db, [storage!, publicStore!]);
+    async ready(backend) {
+      const deleted = new DeletedFiles(backend.db, [backend.storage!, backend.publicStore!]);
+      cleaners.set(backend, deleted);
       await deleted.start();
     },
-    async stop() {
-      await deleted?.stop();
+    async stop(backend) {
+      await cleaners.get(backend)?.stop();
     },
   };
 }

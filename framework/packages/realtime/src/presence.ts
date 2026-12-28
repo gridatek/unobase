@@ -43,6 +43,9 @@ export class Presence {
   readonly #listener: PresenceListener;
   /** This instance's. */
   readonly #mine = new Map<string, InChannel<Member>>();
+  /** A quick untrack and track must not let the earlier deletion remove the new state. */
+  readonly #leaving = new Map<string, Promise<void>>();
+  #refreshing: Promise<void> | undefined;
   #timer: NodeJS.Timeout | undefined;
 
   constructor(db: Db, listener: PresenceListener) {
@@ -59,6 +62,8 @@ export class Presence {
     clearInterval(this.#timer);
     const mine = [...this.#mine.values()];
     this.#mine.clear();
+    await this.#refreshing;
+    await Promise.all(this.#leaving.values());
     if (mine.length > 0) await this.#remove(mine).catch(() => undefined);
   }
 
@@ -76,6 +81,9 @@ export class Presence {
   /** Shows a member, or its new state. `stays`, asked once it is written: false when it left, or was refused, meanwhile. */
   async show(channel: string, member: Member, stays: () => boolean): Promise<void> {
     const { key, user, state } = member;
+    const id = mineKey(channel, key);
+    const leaving = this.#leaving.get(id);
+    if (leaving) await leaving;
     await this.#db.sql`
       INSERT INTO ub.presence (channel, connection_id, user_id, state)
       VALUES (${channel}, ${key}, ${user}, CAST(${JSON.stringify(state)} AS text)::jsonb)
@@ -84,23 +92,32 @@ export class Presence {
       await this.#delete([{ channel, key }]);
       return;
     }
-    this.#mine.set(mineKey(channel, key), { channel, ...member });
+    this.#mine.set(id, { channel, ...member });
     await this.#tell(channel, [member], []);
   }
 
   /** Doesn't show it anymore, if it was. */
   hide(channel: string, key: string): void {
-    const member = this.#mine.get(mineKey(channel, key));
+    const id = mineKey(channel, key);
+    const member = this.#mine.get(id);
     if (!member) return;
-    this.#mine.delete(mineKey(channel, key));
-    this.#remove([member]).catch((e: unknown) => logError('realtime presence', e));
+    this.#mine.delete(id);
+    const leaving = this.#remove([member])
+      .catch((e: unknown) => logError('realtime presence', e))
+      .finally(() => this.#leaving.delete(id));
+    this.#leaving.set(id, leaving);
   }
 
   /**
    * Refreshes the last seen of this instance's members (adding back, and announcing, any removed meanwhile), then removes the
    * members of every instance not seen for 3 refresh periods, and announces them. Runs on a timer.
    */
-  async refresh(): Promise<void> {
+  refresh(): Promise<void> {
+    this.#refreshing ??= this.#refresh().finally(() => (this.#refreshing = undefined));
+    return this.#refreshing;
+  }
+
+  async #refresh(): Promise<void> {
     try {
       const mine = [...this.#mine.values()];
       if (mine.length > 0) {
@@ -114,7 +131,7 @@ export class Presence {
           ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
           RETURNING channel, connection_id::text AS key, user_id::text AS user, state, (xmax = 0) AS inserted`;
         for (const { channel, key, user, state, inserted } of refreshed) {
-          if (inserted) await this.#tell(channel, [{ key, user, state }], []);
+          if (inserted && this.#mine.has(mineKey(channel, key))) await this.#tell(channel, [{ key, user, state }], []);
         }
       }
       await this.#tellGone(await this.#db.sql<InChannel<Leave>[]>`
@@ -127,6 +144,8 @@ export class Presence {
   }
 
   async #remove(members: InChannel<Leave>[]): Promise<void> {
+    // A refresh that still has these members in its snapshot could insert them again after the delete.
+    await this.#refreshing;
     try {
       await this.#delete(members);
     } finally {

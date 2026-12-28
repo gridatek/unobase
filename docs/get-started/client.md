@@ -40,6 +40,8 @@ try {
 }
 ```
 
+For GET calls, omit an argument or pass `undefined` to use its SQL default. An empty list becomes `?tags=`. The client rejects `null`, lists containing `null`, and a list containing only one empty string because the query string would change their meaning. Use QUERY or POST for those values if the function supports it.
+
 | API | Endpoint |
 |---|---|
 | `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |

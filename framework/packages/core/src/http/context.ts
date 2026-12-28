@@ -262,8 +262,14 @@ export function withContextHeaders(response: Response, headers: Headers): Respon
   for (const [name, value] of headers) {
     if (name === 'set-cookie') continue;
     if ((name === 'content-type' || name === 'content-length') && merged.headers.has(name)) continue;
-    merged.headers.set(name, value);
+    merged.headers.set(name, name === 'vary' ? mergeVary(merged.headers.get(name), value) : value);
   }
   for (const cookie of headers.getSetCookie()) merged.headers.append('Set-Cookie', cookie);
   return merged;
+}
+
+/** The names of two `Vary` headers, each once. */
+export function mergeVary(own: string | null | undefined, more: string): string {
+  const names = `${own ?? ''},${more}`.split(',').map((name) => name.trim()).filter(Boolean);
+  return names.filter((name, i) => names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === i).join(', ');
 }

@@ -28,6 +28,16 @@ import { oauthProviders } from './login-providers.ts';
 
 export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
+export { migrationFolders, versionedScript } from './migrations/scripts.ts';
+
+/** The CLI and the runtime read the same booleans. A typo must never turn a setting off. */
+export function booleanSetting(value: string): boolean | undefined {
+  switch (value.toLowerCase()) {
+    case 'true': return true;
+    case 'false': return false;
+    default: return undefined;
+  }
+}
 
 export type Env = Readonly<Record<string, string | undefined>>;
 

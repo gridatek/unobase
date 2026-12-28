@@ -127,11 +127,10 @@ export class SavedMessages {
 
   /**
    * Adds a subscriber: replays what came after `last` (the position its client gives back), or starts from now, then
-   * delivers what is new. Returns the position it is at once caught up. `resync`: it may have missed something, as
-   * `last` is unknown, too old, or not of this database: it comes from another one (moved to another server, or before
-   * it was restored), whose messages it counts.
+   * delivers what is new. When the position is unknown, expired or from another database, call `afterResync`
+   * only once the client has been told to reload. Until then a new position would hide the gap on retry.
    */
-  async subscribe(subscriber: Subscriber, last?: string): Promise<{ position: Position; resync: boolean }> {
+  async subscribe(subscriber: Subscriber, last?: string): Promise<{ position: Position; afterResync?: () => void }> {
     const registration: Registration = { subscriber, position: null, buffer: [] };
     this.#registrations.set(subscriber, registration);
     let set = this.#byChannel.get(subscriber.channel);
@@ -161,16 +160,21 @@ export class SavedMessages {
         await subscriber.drained();
         more = rows.length === BATCH && this.#registrations.has(subscriber); // not closed meanwhile
       }
-      // What arrived during the replay: what is after its end, in order.
-      const buffered = registration.buffer ?? [];
-      registration.buffer = null;
       registration.position = position;
-      for (const message of buffered) this.#send(registration, message);
-      return { position: registration.position, resync: last !== undefined && !known };
+      if (last !== undefined && !known) return { position, afterResync: () => this.#live(registration) };
+      this.#live(registration);
+      return { position: registration.position };
     } catch (e) {
       this.unsubscribe(subscriber);
       throw e;
     }
+  }
+
+  /** Send what arrived during the replay or while waiting for the resync reply, in order. */
+  #live(registration: Registration): void {
+    const buffered = registration.buffer ?? [];
+    registration.buffer = null;
+    for (const message of buffered) this.#send(registration, message);
   }
 
   unsubscribe(subscriber: Subscriber): void {

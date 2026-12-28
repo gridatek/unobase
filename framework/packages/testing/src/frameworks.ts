@@ -542,6 +542,8 @@ export function frameworkTests(
     const { id } = await json(upload);
     const download = await call(`/api/storage/files/${id}`);
     assert.equal(download.status, 200);
+    const vary = download.headers.get('Vary')!.toLowerCase().split(/,\s*/);
+    for (const header of ['cookie', 'authorization', 'origin']) assert.ok(vary.includes(header), header);
     assert.equal(await download.text(), 'hello file');
   });
 

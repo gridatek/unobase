@@ -222,3 +222,19 @@ test('close during startup waits for hooks and requests stay unavailable', async
   assert.deepEqual(calls, ['started', 'stopped']);
   assert.equal((await ub.handle(new Request('http://localhost/'))).response?.status, 503);
 });
+
+test('a test server closes its runtime even when a stop hook fails', async () => {
+  const { listenHttp } = await import('@unobase/testing');
+  let closed = false;
+  const runtime = await createUnobase({
+    settings: { ...settings, 'backend.port': '0' },
+    features: [{
+      name: 'worker',
+      stop() { throw new Error('stop failed'); },
+      close() { closed = true; },
+    }],
+  });
+  const server = await listenHttp(createServer(), runtime);
+  await assert.rejects(server.close(), /shutdown failed/);
+  assert.ok(closed);
+});

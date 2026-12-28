@@ -95,7 +95,7 @@ A project has one Unobase folder: one with a `unobase.yaml` already, whatever it
 | `config` | `unobase config` |
 | `backend-config` | `unobase backend-config`. A backend's `serve` and `dev` can run it first: `"dependsOn": ["shop-unobase:backend-config"]` (this repository's example projects do) |
 | `types`, `types-check` | `unobase types`, `--check`: only when `unobase.yaml` has `types.out` |
-| `frontend-config` | `unobase frontend-config`: only when `unobase.yaml` has `frontend.config-dir`. A frontend's `serve` and `build` can run it first: `"dependsOn": ["^build", "shop-unobase:frontend-config"]` (this repository's example projects do; `^build` keeps Nx's default) |
+| `frontend-config` | Nx adds `unobase frontend-config` when the project or any environment sets `frontend.config-dir`. If only a named environment sets it, pass `--env=<name>`. A frontend's `serve` and `build` can run it first: `"dependsOn": ["^build", "shop-unobase:frontend-config"]` (this repository's example projects do; `^build` keeps Nx's default) |
 
 - **Its name and tags:** `<project>-unobase` (`unobase.yaml`'s `project`), tagged `project:<project>` and `type:unobase`. Nothing is cached: each target acts on the database or Docker.
 - **Target names** are the plugin's options in `nx.json`: `{ "plugin": "@unobase/nx", "options": { "upTargetName": "db-up" } }` (`upTargetName`, `downTargetName`, `migrateTargetName`, `dbResetTargetName`, `configTargetName`, `backendConfigTargetName`, `typesTargetName`, `typesCheckTargetName`, `frontendConfigTargetName`).

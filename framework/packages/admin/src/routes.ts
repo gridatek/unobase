@@ -128,7 +128,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
   });
 
   /** The jobs asked for: of one kind, or all but one (exclude); the emails to an address, or a part of it. */
-  const chosen = (c: Context, sql: TransactionSql) => {
+  const jobFilters = (c: Context, sql: TransactionSql) => {
     const kind = c.req.query('kind') ?? '';
     const to = c.req.query('to')?.trim() ?? '';
     return sql`(${kind} = '' OR j.kind = ${kind}) AND j.kind <> ${c.req.query('exclude') ?? ''}
@@ -152,7 +152,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
                   THEN jsonb_build_object('to', j.payload -> 'to', 'subject', j.payload -> 'subject') END AS email
       FROM ub.jobs j
       LEFT JOIN ub.users u ON u.id = j.user_id
-      WHERE ${chosen(c, sql)} AND (${status} = '' OR j.status = ${status}) AND (${before}::bigint IS NULL OR j.id < ${before}::bigint)
+      WHERE ${jobFilters(c, sql)} AND (${status} = '' OR j.status = ${status}) AND (${before}::bigint IS NULL OR j.id < ${before}::bigint)
       ORDER BY j.id DESC
       LIMIT ${LIMIT + 1}`);
     return c.json({ jobs: jobs.slice(0, LIMIT), older: older(jobs, ({ id }) => String(id)) });
@@ -163,11 +163,12 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
   app.post('/api/admin/jobs/retry', async (c) => {
     const retried = await change((sql) => sql`
       UPDATE ub.jobs
-      SET ${again(sql)}
-      WHERE id IN (
+      SET ${retryFields(sql)}
+      -- The candidate list can predate a concurrent retry. Recheck the locked row too.
+      WHERE status = 'failed' AND id IN (
         SELECT DISTINCT ON (j.unique_key, CASE WHEN j.unique_key IS NULL THEN j.id END) j.id
         FROM ub.jobs j
-        WHERE j.status = 'failed' AND ${chosen(c, sql)}
+        WHERE j.status = 'failed' AND ${jobFilters(c, sql)}
           AND NOT EXISTS (SELECT 1 FROM ub.jobs w WHERE w.unique_key = j.unique_key AND w.status = 'pending')
         ORDER BY j.unique_key, CASE WHEN j.unique_key IS NULL THEN j.id END, j.id DESC)`);
     return c.json({ retried: retried.count });
@@ -178,7 +179,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     const id = Number(c.req.param('id'));
     if (!Number.isSafeInteger(id) || id <= 0) throw ApiError.badRequest('invalid_id', 'The job id must be a number');
     const { count } = await change((sql) => sql`
-      UPDATE ub.jobs SET ${again(sql)} WHERE id = ${id} AND status = 'failed'`).catch((e: { code?: string }) => {
+      UPDATE ub.jobs SET ${retryFields(sql)} WHERE id = ${id} AND status = 'failed'`).catch((e: { code?: string }) => {
       if (e.code !== '23505') throw e;
       throw new ApiError(409, 'conflict', 'Another job with its unique key is already waiting: that one runs');
     });
@@ -213,7 +214,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
 }
 
 /** A job waits again, as a new one. */
-const again = (sql: TransactionSql) =>
+const retryFields = (sql: TransactionSql) =>
   sql`status = 'pending', attempts = 0, run_at = now(), locked_until = NULL, finished_at = NULL`;
 
 /** For ILIKE: this text, anywhere. */
