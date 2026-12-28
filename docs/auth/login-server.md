@@ -33,7 +33,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 | `GET /api/auth/jwks` | The public keys the apps check tokens with |
 | `/api/auth/oauth2/continue` · `/api/auth/oauth2/public-client` · `/api/auth/oauth2/consent` · `/api/auth/oauth2/get-consents` · `/api/auth/oauth2/delete-consent` | For the login app's own pages, by Better Auth's client: [the login page](#the-login-page), [the consent page](#apps-of-other-companies-the-consent-page) |
 
-The endpoints the apps call from their own origin (discovery, token, userinfo, revoke, keys) answer any origin, without cookies. Dynamic client registration is off.
+The endpoints the apps call from their own origin (discovery, token, userinfo, revoke, keys) answer any origin, without cookies. The SDK requests tokens with cookies omitted. If a browser still attaches a session cookie, the login server ignores it on the token exchange. Authorization and consent still use the login session. Dynamic client registration is off.
 
 ## The tokens
 

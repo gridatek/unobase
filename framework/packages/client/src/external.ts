@@ -272,6 +272,7 @@ export class ExternalSession implements ExternalLogin {
   async #token(server: LoginServer, form: Record<string, string>): Promise<TokenSet> {
     const response = await this.deps.fetch(server.tokenEndpoint, {
       method: 'POST',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: server.clientId,

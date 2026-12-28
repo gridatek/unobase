@@ -120,10 +120,14 @@ function browse(url: string, session?: string): Promise<TestResponse> {
   return fetch(url, { redirect: 'manual', headers }) as Promise<TestResponse>;
 }
 
-function token(form: Record<string, string>): Promise<TestResponse> {
+function token(form: Record<string, string>, cookie?: string): Promise<TestResponse> {
   return fetch(`${base}/api/auth/oauth2/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: APP },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Origin: APP,
+      ...(cookie && { Cookie: `unobase_session=${cookie}` }),
+    },
     body: new URLSearchParams(form),
   }) as Promise<TestResponse>;
 }
@@ -264,6 +268,25 @@ describe('the login server', () => {
     });
     assert.equal(refreshed.status, 200);
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
+  });
+
+  test('the token endpoint uses the grant even when the browser sends a session cookie', async () => {
+    const user = await signup();
+    const browser = await signup();
+    const verifier = randomBytes(32).toString('base64url');
+    const back = await browse(authorizeUrl(verifier), user.token);
+    const response = await token({
+      grant_type: 'authorization_code',
+      code: new URL(back.headers.get('location')!).searchParams.get('code')!,
+      code_verifier: verifier,
+      client_id: CLIENT,
+      redirect_uri: REDIRECT,
+      resource: AUDIENCE,
+    }, browser.token);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal(claims((await response.json()).access_token).email, user.email);
   });
 
   test("an app's second client (its admin page): tokens for the same API, cut at once by a logout too", async () => {

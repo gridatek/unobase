@@ -29,10 +29,11 @@ async function open(refresh: (refreshToken: string) => Response) {
   const client = createClient({
     backendUrl: 'https://api.example.com',
     auth: 'external',
-    fetch: async (input, init) =>
-      String(input) === `${LOGIN}/token`
-        ? refresh(new URLSearchParams(String(init!.body)).get('refresh_token')!)
-        : Response.json(answers[String(input)]?.() ?? null),
+    fetch: async (input, init) => {
+      if (String(input) !== `${LOGIN}/token`) return Response.json(answers[String(input)]?.() ?? null);
+      assert.equal(init?.credentials, 'omit');
+      return refresh(new URLSearchParams(String(init.body)).get('refresh_token')!);
+    },
   });
   const tab = { client, loggedOut: 0 };
   client.onLoggedOut(() => void tab.loggedOut++);
