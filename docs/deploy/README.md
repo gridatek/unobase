@@ -130,7 +130,7 @@ Keep the same database, authentication secret and public address across copies. 
 
 1. Start one replacement. Wait for its `GET /api/health` to return 200. This is a readiness check. A database outage can make all copies return 503, so using it to decide when to restart a process can restart the whole fleet.
 2. Route new traffic to the healthy copies and remove the retiring one from the proxy. Allow time for the routing change to reach every proxy **before sending SIGTERM**. The Node example closes its listener immediately. A proxy still opening connections to it received 502 in the rolling deployment test.
-3. Allow time for active requests to finish and for the worker's ten-second shutdown wait. Repeat for the next copy. A forced kill can lose a response even if its write committed. Check the operation's outcome before retrying it.
+3. Give active requests and jobs time to finish. [Docker Compose defaults to ten seconds](https://docs.docker.com/reference/compose-file/container-spec/#stop_grace_period) before sending `SIGKILL`, as long as the worker itself waits for jobs. Set a longer grace period, such as `stop_grace_period: 40s` in the [Oracle Cloud guide](backend-oracle-cloud.md). Repeat for the next copy. A forced kill can lose a response even if its write committed. Check the operation's outcome before retrying it.
 
 The SDK reconnects and resumes saved messages within retention. Live-only messages can be missed while disconnected. A job that outlives its worker can run again after its lease expires. Make external effects safe to repeat. The [Docker test](https://github.com/gridatek/unobase/blob/main/tools/rollout/run.ts) exercises both shutdown paths, including shared sessions, login limits, jobs and mail.
 
