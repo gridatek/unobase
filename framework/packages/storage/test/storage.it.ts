@@ -108,6 +108,27 @@ test('a referenced expired upload cannot block other expirations or ordinary fil
   await waitFor('the released file', async () => (await contents()).length === 0);
 });
 
+test('one expiration sweep reports a single count and first error across batches', async (t) => {
+  const { id } = await signup();
+  const error = t.mock.method(console, 'error', () => undefined);
+  await database.owner`CREATE TABLE public.saved_files (file_id uuid REFERENCES ub.files)`;
+  try {
+    await database.owner`
+      WITH uploads AS (
+        INSERT INTO ub.files (owner_id, name, path, store, size, content_type, expires_at)
+        SELECT ${id}, 'file', gen_random_uuid(), 'local', 1, 'text/plain', now() FROM generate_series(1, 21)
+        RETURNING id)
+      INSERT INTO public.saved_files SELECT id FROM uploads`;
+    await removeNow();
+    await waitFor('the expiration summary', async () => error.mock.callCount() > 0);
+    assert.equal(error.mock.callCount(), 1);
+    assert.match(String(error.mock.calls[0]!.arguments[0]), /21 expired files.*saved_files_file_id_fkey/);
+  } finally {
+    await database.owner`DROP TABLE public.saved_files`;
+    await database.owner`DELETE FROM ub.users WHERE id = ${id}`;
+  }
+});
+
 test('bucket rules are enforced on the server before writing anything', async () => {
   const { user, upload } = await withBuckets();
   assert.equal((await user.send(true)).status, 400);

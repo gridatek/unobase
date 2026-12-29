@@ -96,7 +96,11 @@ For local disk, another `storage.local.path` is the same storage: move the whole
 
 A bucket in `storage()` is a set of upload rules in the backend. All logical buckets use the same two physical stores. There are no new S3 buckets or services to deploy. Install `sharp` in the backend for image processing (`npm install sharp@^0.35.6`). Ordinary storage has no image dependency.
 
-For a one-app build using image processing, keep `sharp` external. With Angular, add `"externalDependencies": ["sharp"]` to the build options, or append `"sharp"` to the existing list. With esbuild, use `--external:sharp`. Install `sharp` on the server for its operating system and CPU. The server loads it when an image bucket is configured.
+For a one-app build using image processing, keep `sharp` external and install it on the server for its operating system and CPU.
+
+- In the [Vite quick start](../../README.md#4-the-api-and-the-server), change the `resolve` line under `environments.ssr` in `vite.config.ts` to `resolve: command === 'build' ? { noExternal: true, external: ['sharp'] } : {}`. Vite gives [explicitly external dependencies](https://vite.dev/config/ssr-options#ssr-external) priority over `noExternal: true`.
+- With Angular, add `"externalDependencies": ["sharp"]` to the build options, or append `"sharp"` to the existing list.
+- With esbuild, use `--external:sharp`.
 
 ```ts
 storage({

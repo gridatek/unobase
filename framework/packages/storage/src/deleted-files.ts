@@ -72,6 +72,8 @@ export class DeletedFiles {
   async #expire(): Promise<void> {
     const { sql } = this.#db;
     let after: string | null = null;
+    let failed = 0;
+    let firstError: unknown;
     while (!this.#stopped) {
       const files: { id: string }[] = await sql`
         SELECT id FROM ub.files WHERE expires_at <= now() AND (${after}::uuid IS NULL OR id > ${after})
@@ -83,11 +85,16 @@ export class DeletedFiles {
           await sql`DELETE FROM ub.files WHERE id = (
             SELECT id FROM ub.files WHERE id = ${id} AND expires_at <= now() FOR UPDATE SKIP LOCKED)`;
         } catch (e) {
-          logError('storage', e);
+          if (failed === 0) firstError = e;
+          failed++;
         }
         after = id;
       }
-      if (files.length < BATCH) return;
+      if (files.length < BATCH) break;
+    }
+    if (failed) {
+      const reason = String(firstError).replace(/[\r\n]+/g, ' ');
+      console.error(`Unobase: could not remove ${failed} expired file${failed === 1 ? '' : 's'}. Will retry. First error: ${reason}`);
     }
   }
 
