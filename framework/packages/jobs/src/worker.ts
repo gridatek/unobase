@@ -193,26 +193,23 @@ export class JobWorker {
       });
   }
 
+  // Each bookkeeping call is a single atomic statement. Only handlers need the caller's transaction settings.
   /** Creates the jobs of due schedules. Returns how many. */
   async enqueueDue(): Promise<number> {
-    const [row] = await this.#db.asSystem((sql) => sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`);
+    const [row] = await this.#db.sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`;
     return row!.n;
   }
 
   /** Deletes finished jobs older than the retention. Returns how many. */
   async cleanup(): Promise<number> {
-    const [row] = await this.#db.asSystem(
-      (sql) => sql<{ n: number }[]>`SELECT ub.cleanup_jobs(${this.#retentionDays}) AS n`,
-    );
+    const [row] = await this.#db.sql<{ n: number }[]>`SELECT ub.cleanup_jobs(${this.#retentionDays}) AS n`;
     return row!.n;
   }
 
   /** Says in the log, once per kind, which jobs wait for a handler this instance doesn't have (a typo in the kind?). */
   async warnUnhandled(): Promise<void> {
     const kinds = [...this.#handlers.keys(), ...this.#unhandled];
-    const rows = await this.#db.asSystem(
-      (sql) => sql<{ kind: string }[]>`SELECT kind FROM ub.unhandled_kinds(${kinds}::text[]) AS kind`,
-    );
+    const rows = await this.#db.sql<{ kind: string }[]>`SELECT kind FROM ub.unhandled_kinds(${kinds}::text[]) AS kind`;
     for (const { kind } of rows) {
       this.#unhandled.add(kind);
       console.warn(`Unobase: jobs of kind ${kind} wait: this instance has no handler for them (${DOCS}/features/jobs.md)`);
@@ -235,13 +232,9 @@ export class JobWorker {
         return;
       }
       const kinds = [...this.#handlers.keys()];
-      const rows = await this.#db.asSystem(
-        (sql) =>
-          sql<
-            JobRow[]
-          >`SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts, claims
-             FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
-      );
+      const rows = await this.#db.sql<JobRow[]>`
+        SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts, claims
+        FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`;
       for (const row of rows) {
         const run: Promise<void> = this.#run(row).catch(logError).finally(() => {
           this.#running.delete(run);
@@ -261,7 +254,7 @@ export class JobWorker {
     try {
       if (handler) {
         await runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job));
-        const [done] = await this.#db.asSystem((sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${row.claims}) AS ok`);
+        const [done] = await this.#db.sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${row.claims}) AS ok`;
         if (!done?.ok) {
           throw new LeaseLost();
         }
@@ -276,10 +269,8 @@ export class JobWorker {
         return;
       }
       const message = errorText(e);
-      const [failed] = await this.#db
-        .asSystem(
-          (sql) => sql<{ next: string | null }[]>`SELECT ub.fail_job(${job.id}, ${row.claims}, ${message}, ${!(e instanceof NoRetry)}) AS next`,
-        )
+      const [failed] = await this.#db.sql<{ next: string | null }[]>`
+        SELECT ub.fail_job(${job.id}, ${row.claims}, ${message}, ${!(e instanceof NoRetry)}) AS next`
         .catch((error: unknown) => {
           logError(error);
           return [{ next: 'taken again when its lease ends' }];
