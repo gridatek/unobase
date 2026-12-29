@@ -53,8 +53,8 @@ async function signup() {
   });
   const { user } = (await response.json()) as { user: { id: string } };
   const token = response.headers.get('set-auth-token')!;
-  const call = (method: string, path: string, body?: FormData) =>
-    fetch(url(path), { method, headers: { Authorization: `Bearer ${token}` }, ...(body && { body }) });
+  const call = (method: string, path: string, body?: FormData, headers: Record<string, string> = {}) =>
+    fetch(url(path), { method, headers: { Authorization: `Bearer ${token}`, ...headers }, ...(body && { body }) });
   const send = (isPublic = false) => {
     const form = new FormData();
     form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
@@ -172,6 +172,83 @@ test('HEAD checks ownership and returns file headers without opening a download 
   const missing = await owner.call('HEAD', path);
   assert.equal(missing.ok, false);
   assert.equal(missing.status, (await owner.call('GET', path)).status);
+});
+
+test('a part of a file, for a video player or a download that goes on: private and public', async () => {
+  const owner = await signup();
+  for (const isPublic of [false, true]) {
+    const file = await owner.upload(isPublic);
+    const path = isPublic ? '/api/storage/public/' + file.path : '/api/storage/files/' + file.id;
+    const get = (headers: Record<string, string> = {}, method = 'GET') => owner.call(method, path, undefined, headers);
+
+    const whole = await get();
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+    assert.equal(await whole.text(), 'hello');
+
+    for (const [range, part, place] of [
+      ['bytes=0-1', 'he', '0-1'], // Safari's first request
+      ['bytes=1-', 'ello', '1-4'],
+      ['bytes=-2', 'lo', '3-4'],
+      ['bytes=3-99', 'lo', '3-4'],
+      ['bytes=-99', 'hello', '0-4'],
+    ] as const) {
+      const answer = await get({ Range: range });
+      assert.equal(answer.status, 206, range);
+      assert.equal(await answer.text(), part, range);
+      assert.equal(answer.headers.get('content-range'), `bytes ${place}/5`, range);
+      assert.equal(answer.headers.get('content-length'), String(part.length), range);
+      for (const header of ['content-type', 'content-disposition', 'cache-control', 'vary', 'content-security-policy', 'etag']) {
+        assert.equal(answer.headers.get(header), whole.headers.get(header), header);
+      }
+    }
+    // Several parts, another unit, or not a range: the whole file, as HTTP allows.
+    for (const range of ['bytes=0-0,2-3', 'lines=0-1', 'bytes=3-1', 'bytes=-', 'bytes=a-b']) {
+      const answer = await get({ Range: range });
+      assert.deepEqual([answer.status, await answer.text(), answer.headers.get('content-range')], [200, 'hello', null], range);
+    }
+    for (const range of ['bytes=5-', 'bytes=-0']) {
+      const answer = await get({ Range: range });
+      assert.deepEqual([answer.status, answer.headers.get('content-range')], [416, 'bytes */5'], range);
+      assert.equal(((await answer.json()) as { error: string }).error, 'range_not_satisfiable');
+    }
+    // Only a GET has parts.
+    const head = await get({ Range: 'bytes=0-1' }, 'HEAD');
+    assert.deepEqual([head.status, head.headers.get('content-length')], [200, '5']);
+  }
+});
+
+test('a file the browser already has: not sent again, and a download goes on only with the same one', async (t) => {
+  const owner = await signup();
+  const other = await signup();
+  for (const isPublic of [false, true]) {
+    const file = await owner.upload(isPublic);
+    const path = isPublic ? '/api/storage/public/' + file.path : '/api/storage/files/' + file.id;
+    const get = (headers: Record<string, string> = {}) => owner.call('GET', path, undefined, headers);
+    const first = await get();
+    await first.text();
+    const etag = first.headers.get('etag')!;
+    assert.match(etag, /^"[^"]+"$/);
+
+    const reading = t.mock.method(isPublic ? server.publicStore! : server.storage!, 'get');
+    for (const known of [etag, `W/${etag}`, `"another", ${etag}`, '*']) {
+      const answer = await get({ 'If-None-Match': known, Range: 'bytes=0-1' });
+      assert.deepEqual([answer.status, await answer.text()], [304, ''], known);
+      for (const header of ['etag', 'cache-control', 'vary']) {
+        assert.equal(answer.headers.get(header), first.headers.get(header), header);
+      }
+    }
+    assert.equal(reading.mock.callCount(), 0);
+    assert.equal(await (await get({ 'If-None-Match': '"another"' })).text(), 'hello');
+
+    assert.equal(await (await get({ 'If-Range': etag, Range: 'bytes=1-' })).text(), 'ello');
+    for (const before of ['"another"', `W/${etag}`, 'Tue, 29 Dec 2026 10:00:00 GMT']) {
+      const answer = await get({ 'If-Range': before, Range: 'bytes=1-' });
+      assert.deepEqual([answer.status, await answer.text()], [200, 'hello'], before);
+    }
+    // Not a way to know that someone has a file.
+    if (!isPublic) assert.equal((await other.call('GET', path, undefined, { 'If-None-Match': '*' })).status, 404);
+  }
 });
 
 test('a gallery claims both sizes once, survives account deletion and discards abandoned uploads', async (t) => {

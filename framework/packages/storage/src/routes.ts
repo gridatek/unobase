@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { BodyTooLargeError, getCurrentUserOrThrow, hasRoleOrThrow, type Router } from '@unobase/core/internal';
+import { BodyTooLargeError, type Context, getCurrentUserOrThrow, hasRoleOrThrow, type Router } from '@unobase/core/internal';
 
 import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
-import type { FileStore } from './store.ts';
+import type { ByteRange, FileStore } from './store.ts';
 
 export interface StorageOptions {
   /** Private files. */
@@ -127,14 +127,9 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
 
   app.get('/api/storage/files/:id', async (c) => {
     const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
-    return new Response(await fileBody(storeOf(row), row.path, c.req.method), {
-      status: 200,
-      headers: {
-        'Content-Type': row.content_type,
-        'Content-Length': row.size,
-        'Content-Disposition': contentDisposition(row.name),
-        ...PRIVATE_HEADERS,
-      },
+    return sendFile(c, storeOf(row), { path: row.path, size: Number(row.size), type: row.content_type }, {
+      'Content-Disposition': contentDisposition(row.name),
+      ...PRIVATE_HEADERS,
     });
   });
 
@@ -148,11 +143,8 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
       throw ApiError.notFound('File not found');
     }
     const path = c.req.param('path');
-    const size = path === row.thumbnail_path ? row.thumbnail_size! : row.size;
-    return new Response(await fileBody(publicStore, path, c.req.method), {
-      status: 200,
-      headers: { 'Content-Type': row.content_type, 'Content-Length': size, ...PUBLIC_HEADERS },
-    });
+    const size = Number(path === row.thumbnail_path ? row.thumbnail_size : row.size);
+    return sendFile(c, publicStore, { path, size, type: row.content_type }, PUBLIC_HEADERS);
   });
 
   app.delete('/api/storage/files/:id', async (c) => {
@@ -166,11 +158,56 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
   });
 }
 
-/** HEAD uses the same metadata as GET. Local and S3 stores can check availability without downloading. */
-async function fileBody(store: FileStore, path: string, method: string) {
-  if (method !== 'HEAD') return store.get(path);
-  await store.head(path);
-  return null;
+/**
+ * A file's content: whole, only the part asked for (seeking in a video, a download that goes on), or nothing when the
+ * browser has it already. HEAD has the headers of the whole file, and downloads nothing from the storage.
+ */
+async function sendFile(
+  c: Context,
+  store: FileStore,
+  { path, size, type }: { path: string; size: number; type: string },
+  headers: Readonly<Record<string, string>>,
+): Promise<Response> {
+  // What is at a path never changes: a new content has a new path.
+  const etag = `"${path}"`;
+  if (hasAlready(c.req.header('If-None-Match'), etag)) return c.body(null, 304, { ...headers, ETag: etag });
+  const all = { ...headers, ETag: etag, 'Accept-Ranges': 'bytes', 'Content-Type': type };
+  if (c.req.method === 'HEAD') {
+    await store.head(path);
+    return c.body(null, 200, { ...all, 'Content-Length': String(size) });
+  }
+  // `If-Range`: the part they have is of another file, so they need the whole of this one.
+  const goesOn = [undefined, etag].includes(c.req.header('If-Range'));
+  const range = goesOn ? rangeOf(c.req.header('Range'), size) : undefined;
+  if (range === null) {
+    c.header('Content-Range', `bytes */${size}`);
+    throw new ApiError(416, 'range_not_satisfiable', `The file has only ${size} bytes`);
+  }
+  if (!range) return c.body(await store.get(path), 200, { ...all, 'Content-Length': String(size) });
+  const { start, end } = range;
+  return c.body(await store.get(path, range), 206, {
+    ...all,
+    'Content-Length': String(end - start + 1),
+    'Content-Range': `bytes ${start}-${end}/${size}`,
+  });
+}
+
+/** Whether `If-None-Match` names the file, `W/` or not: a proxy that compresses adds it. */
+function hasAlready(header: string | undefined, etag: string): boolean {
+  return (header ?? '').split(',').some((known) => ['*', etag].includes(known.trim().replace(/^W\//, '')));
+}
+
+/**
+ * The part a `Range` header asks for (`bytes=0-499`, `bytes=500-`, the last ones `bytes=-500`); null when the file ends
+ * before it. Undefined for the whole file: no header, several parts, or not a range, which HTTP lets a server ignore.
+ */
+function rangeOf(header: string | undefined, size: number): ByteRange | null | undefined {
+  const [, first = '', last = ''] = /^bytes=(\d*)-(\d*)$/i.exec(header ?? '') ?? [];
+  if (first === '' && last === '') return undefined;
+  if (first !== '' && last !== '' && Number(first) > Number(last)) return undefined;
+  const start = first === '' ? Math.max(size - Number(last), 0) : Number(first);
+  const end = first === '' || last === '' ? size - 1 : Math.min(Number(last), size - 1);
+  return start <= end ? { start, end } : null;
 }
 
 /** Headers of what only its user may read: never kept by a shared cache, and apart by session. */
