@@ -127,7 +127,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
 
   app.get('/api/storage/files/:id', async (c) => {
     const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
-    return new Response(await storeOf(row).get(row.path), {
+    return new Response(await fileBody(storeOf(row), row.path, c.req.method), {
       status: 200,
       headers: {
         'Content-Type': row.content_type,
@@ -149,7 +149,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     }
     const path = c.req.param('path');
     const size = path === row.thumbnail_path ? row.thumbnail_size! : row.size;
-    return new Response(await publicStore.get(path), {
+    return new Response(await fileBody(publicStore, path, c.req.method), {
       status: 200,
       headers: { 'Content-Type': row.content_type, 'Content-Length': size, ...PUBLIC_HEADERS },
     });
@@ -164,6 +164,13 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     if (!rows.length) throw ApiError.notFound('File not found');
     return c.body(null, 204);
   });
+}
+
+/** HEAD uses the same metadata as GET. Local and S3 stores can check availability without downloading. */
+async function fileBody(store: FileStore, path: string, method: string) {
+  if (method !== 'HEAD') return store.get(path);
+  await store.head(path);
+  return null;
 }
 
 /** Headers of what only its user may read: never kept by a shared cache, and apart by session. */

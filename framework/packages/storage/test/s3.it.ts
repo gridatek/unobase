@@ -48,10 +48,12 @@ test('put, get and delete, creating the bucket on first upload', async () => {
   const content = new TextEncoder().encode('hello s3 ✓');
 
   await s3.put(key, content, 'text/plain');
+  await s3.head(key);
   assert.equal(await new Response(await s3.get(key)).text(), 'hello s3 ✓');
 
   await s3.delete(key);
   await assert.rejects(s3.get(key), /S3 GET .* failed: 404/);
+  await assert.rejects(s3.head(key), /S3 HEAD .* failed: 404/);
   // Deleting again is fine.
   await s3.delete(key);
 });
