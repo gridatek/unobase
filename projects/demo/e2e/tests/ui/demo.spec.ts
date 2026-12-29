@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { createClient } from '@unobase/client';
 import type { Database } from '../../../shared/types';
@@ -89,6 +90,15 @@ test('sign up, create a project, upload a file, log out and log back in', async 
     buffer: Buffer.from('some notes'),
   });
   await expect(page.getByTestId('files')).toContainText('notes.txt');
+
+  const [request, download] = await Promise.all([
+    page.waitForRequest(/\/api\/storage\/files\/[^/]+$/),
+    page.waitForEvent('download'),
+    page.getByTestId('files').getByText('notes.txt', { exact: true }).click(),
+  ]);
+  expect(new URL(request.url()).origin).toBe(process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin);
+  expect(download.suggestedFilename()).toBe('notes.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe('some notes');
 
   await page.getByTestId('logout').click();
   await expect(page.getByTestId('email')).toBeVisible();
