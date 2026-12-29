@@ -33,8 +33,10 @@ This GitHub Actions example runs at 02:17 UTC and can also run by hand. It makes
 
 Create three buckets in advance. In `rclone config`, name the read-only connection to the app's two S3 buckets `live` and the backup connection `vault`. Give the backup account access only to the destination prefix, including listing and deleting expired copies. Replace the three bucket names in the workflow. Set two Actions secrets.
 
-- `BACKUP_DATABASE_URL` is the owner's PostgreSQL connection URI with TLS verification configured for the runner. Use the direct database address.
+- `BACKUP_DATABASE_URL` is the owner's direct PostgreSQL connection URI, for example `postgresql://owner:PASSWORD@db.example.com:5432/myapp?sslmode=verify-full&sslrootcert=/certs/root.crt`. Use the host name on the server certificate and percent-encode special characters in the password.
 - `BACKUP_RCLONE_CONF` contains the two rclone configuration sections, including their provider, endpoint and credentials. Use credentials intended for unattended use.
+
+`pg_dump` runs inside the PostgreSQL container. The workflow mounts the Ubuntu runner's CA bundle read-only at `/certs/root.crt` inside that container so [`verify-full`](https://www.postgresql.org/docs/19/libpq-ssl.html) can check the certificate chain and host name. If your provider uses its own CA, save its PEM file on the runner before the backup step and set `BACKUP_CA_FILE` to its absolute path. Keep the same `sslrootcert` path in the URI.
 
 ```yaml
 # .github/workflows/backup.yml
@@ -66,7 +68,9 @@ jobs:
           }
           root=vault:myapp-backups/daily
           copy="$root/$(date -u +%Y%m%dT%H%M%SZ)"
-          docker run --rm -e DATABASE_URL postgres:19 \
+          ca="${BACKUP_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+          docker run --rm -e DATABASE_URL \
+            --mount "type=bind,src=$ca,dst=/certs/root.crt,readonly" postgres:19 \
             sh -ec 'pg_dump --format=custom "$DATABASE_URL"' > database.dump
           files copy live:myapp "$copy/private"
           files copy live:myapp-public "$copy/public"
@@ -98,14 +102,17 @@ From the project's `unobase` folder with the services running, stop the app and 
 ```bash
 npx unobase compose exec -T postgres pg_dump --format=custom --file=/tmp/local.dump
 npx unobase compose cp postgres:/tmp/local.dump ../../local.dump
-npx unobase compose exec -T postgres pg_restore --list /tmp/local.dump
+npx unobase compose cp ../../local.dump postgres:/tmp/check.dump
+npx unobase compose exec -T postgres pg_restore --list /tmp/check.dump
 ```
 
-Copy the whole `storage.local.path` folder, including `public`, elsewhere too. If using local S3, copy both buckets before resetting. Check that you can read the saved copies. **`db-reset` deletes data** and is unnecessary for taking a backup.
+Copy the whole `storage.local.path` folder, including `public`, elsewhere too. If using local S3, copy both buckets. Check that you can read the saved copies. Stop here if you only need a backup.
 
-To restore, use an empty disposable project with the same project name, settings and migration version. Run `npx unobase up` to create the roles and tables. The next commands **replace the database contents**. Verify the destination first.
+To restore, use the original project's `unobase` folder with the same settings and migration version. Verify the project and the backup first. **`db-reset` deletes the database and storage volumes and any local uploads under `data/`.** Keep the app and workers stopped while `up` recreates the roles and tables and you restore the dump.
 
 ```bash
+npx unobase db-reset
+npx unobase up
 npx unobase compose cp ../../local.dump postgres:/tmp/local.dump
 npx unobase compose exec -T postgres sh -ec 'pg_restore --dbname "$PGDATABASE" --clean --if-exists --no-owner --single-transaction /tmp/local.dump'
 npx unobase migrate

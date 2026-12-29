@@ -13,6 +13,7 @@ import { createUnobase } from '@unobase/core';
 import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
 import { startDatabase } from '../framework/packages/testing/src/database.ts';
+import { ownAuthority } from '../framework/packages/testing/src/tls.ts';
 
 const guide = readFileSync(join(import.meta.dirname, '../docs/deploy/backups.md'), 'utf8').replaceAll('\r\n', '\n');
 const workflow = parse(/```yaml\n([^]*?)```/.exec(guide)![1]!);
@@ -31,6 +32,15 @@ try {
   const mail = await new GenericContainer('axllent/mailpit:v1.35.1')
     .withExposedPorts(1025, 8025).withWaitStrategy(Wait.forHttp('/livez', 8025)).start();
   try {
+    // Keep the guide's TLS options and use the test server's own CA on the runner.
+    const url = new URL(/postgresql:\/\/[^\s`]+/.exec(guide)![0]);
+    assert.equal(url.searchParams.get('sslmode'), 'verify-full');
+    url.username = user;
+    url.password = db.container.getPassword();
+    url.hostname = 'postgres';
+    url.pathname = '/' + name;
+    const ca = join(dir, 'root.crt');
+    writeFileSync(ca, ownAuthority(db.container.getId(), ['postgres']));
     const config = ['live', 'vault'].map((remote) => `[${remote}]
 type = s3
 provider = Other
@@ -44,7 +54,7 @@ secret_access_key = test-secret
       cwd: dir, encoding: 'utf8',
       env: {
         ...process.env, MSYS_NO_PATHCONV: '1', RCLONE_CONF: config,
-        DATABASE_URL: `postgresql://${user}:${db.container.getPassword()}@postgres:5432/${name}`,
+        DATABASE_URL: url.href, BACKUP_CA_FILE: ca.replaceAll('\\', '/'),
       },
     }).trim();
     // Use the workflow's rclone image and options for setup and verification too.

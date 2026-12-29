@@ -91,15 +91,19 @@ describe('up, migrate and db-reset', () => {
   test('the local backup and restore commands in the guide', () => {
     const compose = (...args: string[]) => succeeds(shop, ['compose', ...args]);
     const pg = (...args: string[]) => compose('exec', '-T', 'postgres', ...args);
+    query(shop, SHOP, "UPDATE public.notes SET text = 'saved before reset'");
     pg('pg_dump', '--format=custom', '--file=/tmp/local.dump');
     compose('cp', 'postgres:/tmp/local.dump', '../../local.dump');
-    assert.match(pg('pg_restore', '--list', '/tmp/local.dump'), /TABLE DATA public notes/);
-    pg('rm', '/tmp/local.dump');
-    query(shop, SHOP, 'DELETE FROM public.notes');
+    compose('cp', '../../local.dump', 'postgres:/tmp/check.dump');
+    assert.match(pg('pg_restore', '--list', '/tmp/check.dump'), /TABLE DATA public notes/);
+    succeeds(shop, ['db-reset']);
+    succeeds(shop, ['up']);
+    assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
     compose('cp', '../../local.dump', 'postgres:/tmp/local.dump');
     pg('sh', '-ec', 'pg_restore --dbname "$PGDATABASE" --clean --if-exists --no-owner --single-transaction /tmp/local.dump');
     succeeds(shop, ['migrate']);
-    assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
+    assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'saved before reset');
+    query(shop, SHOP, "UPDATE public.notes SET text = 'mine'");
   });
 
   test("the project's own services, on top of the framework's; their paths from its Unobase folder", () => {
