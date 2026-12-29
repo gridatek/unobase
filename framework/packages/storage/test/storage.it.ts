@@ -91,6 +91,44 @@ async function withBuckets() {
   return { user, upload };
 }
 
+test('my files, 100 at a time: the newest first, then the older ones, none twice nor missed', async () => {
+  const [user, other] = [await signup(), await signup()];
+  await Promise.all([user.upload(), other.upload()]);
+  // Three of each time, a microsecond apart: a time alone, or in milliseconds, wouldn't say where a page ends.
+  await database.owner`
+    INSERT INTO ub.files (owner_id, name, path, store, size, content_type, created_at)
+    SELECT owner_id, name, gen_random_uuid(), store, size, content_type, now() - interval '1 day' - (n / 3) * interval '1 microsecond'
+    FROM ub.files, generate_series(1, 204) n WHERE owner_id = ${user.id}`;
+  const mine = (await database.owner<{ id: string }[]>`
+    SELECT id FROM ub.files WHERE owner_id = ${user.id} ORDER BY created_at DESC, id DESC`).map(({ id }) => id);
+  const page = async (before?: string | null) => {
+    const response = await user.call('GET', `/api/storage/files${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+    assert.equal(response.status, 200);
+    const { files, older } = (await response.json()) as { files: { id: string }[]; older: string | null };
+    return { ids: files.map(({ id }) => id), older };
+  };
+  const first = await page();
+  assert.deepEqual(first.ids, mine.slice(0, 100));
+  // The last one shown is deleted meanwhile: the next ones are the same.
+  await user.call('DELETE', `/api/storage/files/${first.ids.at(-1)}`);
+  const second = await page(first.older);
+  assert.deepEqual(second.ids, mine.slice(100, 200));
+  assert.deepEqual(await page(second.older), { ids: mine.slice(200), older: null });
+
+  // As many as a page holds: no other one.
+  await database.owner`DELETE FROM ub.files WHERE id IN ${database.owner(mine.slice(0, 105))}`;
+  assert.deepEqual(await page(), { ids: mine.slice(105), older: null });
+
+  for (const before of ['1', mine[0]!, `2026-99-99T00:00:00Z_${mine[0]}`]) {
+    const refused = await user.call('GET', `/api/storage/files?before=${before}`);
+    assert.deepEqual([refused.status, ((await refused.json()) as { error: string }).error], [400, 'invalid_before'], before);
+  }
+
+  // Nothing left for the other tests.
+  await database.owner`DELETE FROM ub.files WHERE owner_id = ${user.id}`;
+  await waitFor('the removals', async () => (await database.owner`SELECT 1 FROM ub.deleted_files`).length === 0);
+});
+
 test('a referenced expired upload cannot block other expirations or ordinary file deletion', async () => {
   const { upload } = await signup();
   const [blocked, expired, deleted] = await Promise.all([upload(), upload(), upload()]);
@@ -465,7 +503,7 @@ test('an upload the storage fails to keep: a 500, and nothing left of it', async
   });
   assert.equal((await user.send()).status, 500);
   assert.deepEqual(await contents(), []);
-  assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), []);
+  assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), { files: [], older: null });
 
   // It fails to remove it too: later.
   const removing = t.mock.method(server.storage!, 'delete', () => Promise.reject(new Error('disk error')));
@@ -486,7 +524,7 @@ test("an upload the database keeps, without the backend hearing of it: its conte
     assert.ok((await user.send()).status >= 500);
     fragile.repair();
     await waitFor('the database', async () => (await fetch(url('/api/health'))).status === 200);
-    const [file] = (await (await user.call('GET', '/api/storage/files')).json()) as { id: string }[];
+    const [file] = ((await (await user.call('GET', '/api/storage/files')).json()) as { files: { id: string }[] }).files;
     await removeNow();
     await new Promise((r) => setTimeout(r, 300)); // whatever would be removed
     const download = await user.call('GET', `/api/storage/files/${file!.id}`);
@@ -532,7 +570,7 @@ test('an upload so long that the removal of its content has begun: refused, not 
   refused();
   assert.equal(status, 500);
   await waitFor('its content to go', async () => (await contents()).length === 0);
-  assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), []);
+  assert.deepEqual(await (await user.call('GET', '/api/storage/files')).json(), { files: [], older: null });
 });
 
 test('an upload so long that its content comes after its removal: refused, and removed again', async (t) => {
@@ -601,7 +639,7 @@ test('a storage slow to remove a content holds no connection of the pool', async
   await waitFor('the removal', async () => slow.mock.callCount() === 1);
   try {
     const list = await fetch(url('/api/storage/files'), { headers: { Authorization: `Bearer ${user.token}` }, signal: AbortSignal.timeout(3000) });
-    assert.deepEqual(await list.json(), []);
+    assert.deepEqual(await list.json(), { files: [], older: null });
   } finally {
     answer();
   }

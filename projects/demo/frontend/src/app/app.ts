@@ -121,6 +121,8 @@ export class App implements OnInit {
   protected readonly projects = signal<Project[]>([]);
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
+  /** Where the files older than those start; null: there are none. */
+  protected readonly olderFiles = signal<string | null>(null);
 
   protected readonly lobby = signal<LobbyMessage[]>([]);
   protected readonly lobbyMessage = signal('');
@@ -488,6 +490,7 @@ export class App implements OnInit {
     this.lobby.set([]);
     this.projects.set([]);
     this.files.set([]);
+    this.olderFiles.set(null);
     this.avatarUrl.set(null);
     this.adminOverview.set(null);
     this.loginMethods.set([]);
@@ -536,6 +539,16 @@ export class App implements OnInit {
       await this.client.storage.upload(file);
       input.value = '';
       await this.loadFiles();
+    });
+  }
+
+  protected showOlderFiles(): Promise<void> {
+    return this.run(async () => {
+      const before = this.olderFiles();
+      const { files, older } = await this.client.storage.list({ before });
+      if (this.olderFiles() !== before) return; // another click, or a new list, meanwhile
+      this.files.update((shown) => [...shown, ...files]);
+      this.olderFiles.set(older);
     });
   }
 
@@ -659,7 +672,9 @@ export class App implements OnInit {
   }
 
   private async loadFiles(): Promise<void> {
-    this.files.set(await this.client.storage.list());
+    const { files, older } = await this.client.storage.list();
+    this.files.set(files);
+    this.olderFiles.set(older);
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

@@ -12,6 +12,26 @@ test('an interrupted login configuration request offers a way to start again', a
   await expect(page.getByTestId('email')).toBeVisible();
 });
 
+// Mocked: the backend's own tests have more than 100 files.
+test('the older files are added to the list', async ({ page }) => {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  await page.route(/\/api\/storage\/files(\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before');
+    return route.fulfill({
+      json: before === 'the_100th' ? { files: [file('old.txt')], older: null } : { files: [file('new.txt')], older: 'the_100th' },
+    });
+  });
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  const files = page.getByTestId('files').getByRole('listitem');
+  await expect(files).toHaveCount(1);
+  await page.getByTestId('older-files').click();
+  await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+  await expect(page.getByTestId('older-files')).toHaveCount(0);
+});
+
 test('saving a project keeps the next name typed while waiting', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('email').fill(uniqueEmail());

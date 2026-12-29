@@ -5,13 +5,10 @@
 import { readFileSync } from 'node:fs';
 
 import { ApiError, type Db, type TransactionSql } from '@unobase/core';
-import { type Context, hasRoleOrThrow, type Router } from '@unobase/core/internal';
+import { type Context, filePlace, hasRoleOrThrow, invalidBefore, LIST_LIMIT as LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
 
 /** The role the admin API needs (docs/features/admin.md). */
 const ADMIN_ROLE = 'admin';
-
-/** How many rows a list answers at most: the newest, then the older ones (`before`). */
-const LIMIT = 100;
 
 const JOB_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 
@@ -142,7 +139,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     if (status !== '' && !(JOB_STATUSES as readonly string[]).includes(status)) {
       throw ApiError.badRequest('invalid_status', `status must be one of ${JOB_STATUSES.join(', ')}`);
     }
-    if (before !== null && !/^\d{1,18}$/.test(before)) throw notACursor();
+    if (before !== null && !/^\d{1,18}$/.test(before)) throw invalidBefore();
     const jobs = await read(c, (sql) => sql`
       SELECT j.id, j.kind, j.status, j.run_as AS "runAs", u.email AS "userEmail", j.attempts,
              j.max_attempts AS "maxAttempts", j.run_at AS "runAt", j.created_at AS "createdAt",
@@ -196,10 +193,10 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
   });
 
   // The files (the newest first), with their owner's address (owner: a part of it): what the database knows, not their
-  // content. Their date in UTC, as the storage's: `older` goes in an address, where a `+02:00` would lose its `+`.
+  // content. Their date in UTC, as the storage's.
   app.get('/api/admin/files', async (c) => {
     const owner = c.req.query('owner')?.trim() ?? '';
-    const [at, id] = c.req.query('before') ? fileCursor(c.req.query('before')!) : [null, null];
+    const [at, id] = readFilePlace(c.req.query('before'));
     const files = await read(c, (sql) => sql`
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size,
              to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
@@ -210,7 +207,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
         AND (${at}::timestamptz IS NULL OR (f.created_at, f.id) < (${at}::timestamptz, ${id}::uuid))
       ORDER BY f.created_at DESC, f.id DESC
       LIMIT ${LIMIT + 1}`);
-    return c.json({ files: files.slice(0, LIMIT), older: older(files, ({ createdAt, id }) => `${createdAt}_${id}`) });
+    return c.json({ files: files.slice(0, LIMIT), older: older(files, ({ createdAt, id }) => filePlace({ createdAt, id })) });
   });
 }
 
@@ -220,20 +217,6 @@ const retryFields = (sql: TransactionSql) =>
 
 /** For ILIKE: this text, anywhere. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-
-/** What to ask for next (`before`), when a list has more rows than it answers: its last one's place. */
-function older<T>(rows: readonly T[], place: (row: T) => string): string | null {
-  return rows.length > LIMIT ? place(rows[LIMIT - 1]!) : null;
-}
-
-const notACursor = () => ApiError.badRequest('invalid_before', "before must be a list's older, as it is");
-
-/** Two files may have one time. */
-function fileCursor(before: string): [at: string, id: string] {
-  const [at = '', id = ''] = before.split('_');
-  if (!UUID.test(id) || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at)) throw notACursor();
-  return [at, id];
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

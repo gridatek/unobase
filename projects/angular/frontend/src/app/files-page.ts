@@ -14,6 +14,8 @@ import {
 import { SiDownloadIcon, SiTrashIcon, SiUploadIcon } from '@semantic-icons/lucide-icons';
 import type { StoredFile } from '@unobase/client';
 
+import { latest } from './admin/admin-api';
+import { Older } from './admin/list-parts';
 import { unobase } from './clients';
 import { Problem } from './layout/problem';
 import { size } from './sizes';
@@ -22,6 +24,7 @@ import { size } from './sizes';
 @Component({
   selector: 'app-files-page',
   imports: [
+    Older,
     Problem,
     ScButton,
     ScFileInput,
@@ -45,7 +48,7 @@ import { size } from './sizes';
       </div>
     </div>
     <app-problem [text]="problem() || files.error()?.message" />
-    @if (files.hasValue()) {
+    @if (found(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -56,7 +59,7 @@ import { size } from './sizes';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (file of files.value(); track file.id) {
+            @for (file of found.files; track file.id) {
               <tr scTableRow>
                 <td scTableCell>{{ file.name }}</td>
                 <td scTableCell>{{ size(file.size) }}</td>
@@ -89,17 +92,30 @@ import { size } from './sizes';
           </tbody>
         </table>
       </div>
+      @if (before() || found.older) {
+        <app-older [(before)]="before" [older]="found.older" />
+      }
     }
   `,
   host: { class: 'contents' },
 })
 export class FilesPage {
-  protected readonly files = resource({ loader: () => unobase.storage.list() });
+  /** Where the page starts (empty: the newest files). */
+  protected readonly before = signal('');
+  protected readonly files = resource({
+    params: () => ({ before: this.before() }),
+    loader: ({ params, abortSignal }) => unobase.storage.list({ ...params, signal: abortSignal }),
+  });
+  protected readonly found = latest(this.files);
   protected readonly problem = signal('');
   protected readonly size = size;
 
   protected upload([file]: File[]): Promise<void> {
-    return file ? this.run(() => unobase.storage.upload(file)) : Promise.resolve();
+    if (!file) return Promise.resolve();
+    return this.run(async () => {
+      await unobase.storage.upload(file);
+      this.before.set('');
+    });
   }
 
   protected remove(file: StoredFile): Promise<void> {

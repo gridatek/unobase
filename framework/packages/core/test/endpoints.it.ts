@@ -786,7 +786,7 @@ describe('storage (local disk)', () => {
     assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
 
     const list = await (await user.api.get('/api/storage/files')).json();
-    assert.deepEqual(list, [stored]);
+    assert.deepEqual(list, { files: [stored], older: null });
 
     const download = await user.api.get(`/api/storage/files/${stored.id}`);
     assert.equal(download.status, 200);
@@ -817,7 +817,7 @@ describe('storage (local disk)', () => {
     const bob = await signup();
     const stored = await (await alice.api.post('/api/storage/files', file('secret'))).json();
 
-    assert.deepEqual(await (await bob.api.get('/api/storage/files')).json(), []);
+    assert.deepEqual(await (await bob.api.get('/api/storage/files')).json(), { files: [], older: null });
     assert.equal((await bob.api.get(`/api/storage/files/${stored.id}`)).status, 404);
     assert.equal((await bob.api.delete(`/api/storage/files/${stored.id}`)).status, 404);
     assert.equal((await alice.api.get(`/api/storage/files/${stored.id}`)).status, 200);
@@ -851,7 +851,7 @@ describe('storage (local disk)', () => {
     const stored = await upload.json();
     assert.equal(stored.public, true);
     assert.equal(stored.url, db.env()['backend.url'] + '/api/storage/public/' + stored.path);
-    assert.equal((await (await alice.api.get('/api/storage/files')).json())[0].url, stored.url);
+    assert.equal((await (await alice.api.get('/api/storage/files')).json()).files[0].url, stored.url);
     // In the public store (local storage: the public folder), not with the private files.
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));
     assert.ok(!existsSync(join(storageDir, stored.id)));
@@ -866,7 +866,7 @@ describe('storage (local disk)', () => {
     assert.equal(await read.text(), '<svg xmlns="http://www.w3.org/2000/svg"/>');
 
     // Still one of Alice's files: listed, downloaded and deleted by her only.
-    assert.deepEqual(await (await alice.api.get('/api/storage/files')).json(), [stored]);
+    assert.deepEqual(await (await alice.api.get('/api/storage/files')).json(), { files: [stored], older: null });
     assert.equal((await alice.api.get(`/api/storage/files/${stored.id}`)).status, 200);
     assert.equal((await bob.api.get(`/api/storage/files/${stored.id}`)).status, 404);
     assert.equal((await bob.api.delete(`/api/storage/files/${stored.id}`)).status, 404);

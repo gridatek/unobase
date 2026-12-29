@@ -97,7 +97,7 @@ test('simultaneous avatar changes keep only the winning upload', async () => {
   for (const response of await Promise.all([set(a), set(b)])) expect(response.status()).toBe(200);
   const { avatar_file_id: winner } = await (await api.post('/api/rpc/my_profile', { data: {} })).json();
   expect([a, b]).toContain(winner);
-  expect(await (await api.get('/api/storage/files')).json()).toEqual([expect.objectContaining({ id: winner })]);
+  expect(await (await api.get('/api/storage/files')).json()).toEqual({ files: [expect.objectContaining({ id: winner })], older: null });
   await api.post('/api/rpc/set_avatar', { data: {} });
-  expect(await (await api.get('/api/storage/files')).json()).toEqual([]);
+  expect(await (await api.get('/api/storage/files')).json()).toEqual({ files: [], older: null });
 });

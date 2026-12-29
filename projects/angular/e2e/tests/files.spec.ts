@@ -4,6 +4,24 @@ import { expect, test } from '@playwright/test';
 
 import { button, signUp } from './pages';
 
+// Mocked: the backend's own tests have more than 100 files.
+test('the older files, and back to the newest', async ({ page }) => {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  const [first, last] = [{ files: [file('new.txt')], older: 'the_100th' }, { files: [file('old.txt')], older: null }];
+  await page.route(/\/api\/storage\/files(\?|$)/, (route) =>
+    route.fulfill({ json: new URL(route.request().url()).searchParams.get('before') === 'the_100th' ? last : first }),
+  );
+  await signUp(page);
+  await page.getByRole('link', { name: 'Files' }).click();
+  await expect(page.getByRole('cell', { name: 'new.txt', exact: true })).toBeVisible();
+  await button(page, 'Older').click();
+  await expect(page.getByRole('cell', { name: 'old.txt', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'new.txt', exact: true })).toHaveCount(0);
+  await expect(button(page, 'Older')).toBeDisabled();
+  await button(page, 'Newest').click();
+  await expect(page.getByRole('cell', { name: 'new.txt', exact: true })).toBeVisible();
+});
+
 test('my files: uploaded, downloaded, deleted', async ({ page }) => {
   await signUp(page);
   await page.getByRole('link', { name: 'Files' }).click();
