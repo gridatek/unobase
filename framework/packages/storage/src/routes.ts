@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type Db } from '@unobase/core';
-import { BodyTooLargeError, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
+import { BodyTooLargeError, getCurrentUserOrThrow, hasRoleOrThrow, type Router } from '@unobase/core/internal';
 
+import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
 import type { FileStore } from './store.ts';
 
 /** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
@@ -28,10 +29,13 @@ interface FileRow {
   size: string;
   content_type: string;
   public: boolean;
+  bucket: string | null;
+  thumbnail_path: string | null;
+  thumbnail_size: string | null;
   created_at: string;
 }
 
-const COLUMNS = `id, name, path, size, content_type, public,
+const COLUMNS = `id, name, path, size, content_type, public, bucket, thumbnail_path, thumbnail_size,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_at`;
 
 /**
@@ -46,7 +50,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Router, db: Db, { store, publicStore, limits }: StorageOptions): void {
+export function storageRoutes(app: Router, db: Db, { store, publicStore, limits }: StorageOptions, policy: StoragePolicy = {}): void {
   const maxBytes = limits.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${limits.maxFileSizeMb} MB)`);
@@ -68,34 +72,53 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     if (file.size > maxBytes) {
       throw tooLarge();
     }
-    const contentType = mediaType(file.type);
-    checkType(contentType, limits.allowedTypes);
-    const isPublic = publicField(form.get('public'));
+    const { bucket, name: bucketName } = uploadBucket(policy, form);
+    if (bucket.role) hasRoleOrThrow(c, bucket.role);
+    if (bucket.maxFileSizeMb && file.size > bucket.maxFileSizeMb * 1024 * 1024) {
+      throw new ApiError(413, 'payload_too_large', `The file is too large (at most ${bucket.maxFileSizeMb} MB)`);
+    }
+    const declared = mediaType(file.type);
+    checkType(declared, limits.allowedTypes);
+    if (bucket.allowedTypes) checkType(declared, bucket.allowedTypes);
+    const isPublic = bucket.public ?? publicField(form.get('public'));
     const target = isPublic ? publicStore : store;
     const id = randomUUID();
-    const name = file.name.trim() === '' ? id : file.name;
+    const converted = bucket.image && await picture(file, bucket.image);
+    const contentType = converted ? 'image/webp' : declared;
+    const original = file.name.trim() === '' ? id : file.name;
+    const name = converted ? original.replace(/\.[^.]*$/, '') + '.webp' : original;
+    const thumb = converted?.thumbnail;
+    const thumbnail = thumb ? randomUUID() : null;
 
-    // Before its content, so that nothing stays in the storage whatever stops the upload: removed in an hour, unless the
-    // file takes its place.
+    // Reserve both paths before writing either. A crash leaves the normal cleanup work behind.
     const [pending] = await db.sql<{ remove_at: string }[]>`
-      INSERT INTO ub.deleted_files (path, store, remove_at) VALUES (${id}, ${target.place}, now() + interval '1 hour')
+      INSERT INTO ub.deleted_files (path, store, remove_at)
+      SELECT key, ${target.place}, now() + interval '1 hour'
+      FROM (VALUES (${id}::text), (${thumbnail}::text)) paths(key) WHERE key IS NOT NULL
       RETURNING remove_at`;
-    await target.put(id, file, contentType).catch(async (e: unknown) => {
-      // What it wrote, at once: the disk may be full. And in an hour: the storage may finish it after all.
+    try {
+      await target.put(id, converted?.main ?? file, contentType);
+      if (thumb && thumbnail) await target.put(thumbnail, thumb, contentType);
+    } catch (e) {
       await target.delete(id).catch(() => undefined);
+      if (thumbnail) await target.delete(thumbnail).catch(() => undefined);
       throw e;
-    });
-    // The file takes the note's place. Another remove_at, or none: its removal has begun, and may have come before the
-    // content, which is noted again. One statement: its answer may be lost.
+    }
+    // Finalize together. If cleanup already took one reservation, schedule both objects for removal again.
     const [row] = await db.sql.unsafe<FileRow[]>(
-      `WITH finished AS (DELETE FROM ub.deleted_files WHERE path = $1 AND remove_at = $2 RETURNING path),
+      `WITH paths AS (SELECT key FROM (VALUES ($1::text), ($2::text)) paths(key) WHERE key IS NOT NULL),
+       ready AS (SELECT path FROM ub.deleted_files WHERE path IN (SELECT key FROM paths) AND remove_at = $3 FOR UPDATE),
+       complete AS (SELECT (SELECT count(*) FROM ready) = (SELECT count(*) FROM paths) AS ok),
+       finished AS (DELETE FROM ub.deleted_files WHERE path IN (SELECT path FROM ready) AND (SELECT ok FROM complete)),
        late AS (
-         INSERT INTO ub.deleted_files (path, store) SELECT $1, $3 WHERE NOT EXISTS (SELECT FROM finished)
+         INSERT INTO ub.deleted_files (path, store) SELECT key, $4 FROM paths WHERE NOT (SELECT ok FROM complete)
          ON CONFLICT (path) DO UPDATE SET remove_at = now())
-       INSERT INTO ub.files (id, owner_id, name, path, store, size, content_type, public)
-       SELECT path::uuid, $4, $5, path, $3, $6, $7, $8 FROM finished
+       INSERT INTO ub.files (id, owner_id, name, path, store, size, content_type, public, bucket, expires_at, thumbnail_path, thumbnail_size)
+       SELECT $1::text::uuid, $5, $6, $1, $4, $7, $8, $9, $10,
+              CASE WHEN $11 THEN now() + interval '1 hour' END, $2, $12 FROM complete WHERE ok
        RETURNING ${COLUMNS}`,
-      [id, pending!.remove_at, target.place, owner, name, file.size, contentType, isPublic],
+      [id, thumbnail, pending!.remove_at, target.place, owner, name, converted?.main.length ?? file.size, contentType,
+        isPublic, bucketName, bucket.temporary ?? false, thumb?.length ?? null],
     );
     if (!row) throw new Error(`The upload took more than an hour: its content is removed (${id})`);
     return c.json(view(row), 201);
@@ -126,21 +149,27 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   // Open (the feature's isOpen). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
   // By path, like the public store's own addresses (<storage URL>/<path>, client.storage.publicUrl).
   app.get('/api/storage/public/:path', async (c) => {
-    const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub.files WHERE path = $1 AND public`, [
+    const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub.files WHERE (path = $1 OR thumbnail_path = $1) AND public`, [
       c.req.param('path'),
     ]);
     if (!row) {
       throw ApiError.notFound('File not found');
     }
-    return new Response(await publicStore.get(row.path), {
+    const path = c.req.param('path');
+    const size = path === row.thumbnail_path ? row.thumbnail_size! : row.size;
+    return new Response(await publicStore.get(path), {
       status: 200,
-      headers: { 'Content-Type': row.content_type, 'Content-Length': row.size, ...PUBLIC_HEADERS },
+      headers: { 'Content-Type': row.content_type, 'Content-Length': size, ...PUBLIC_HEADERS },
     });
   });
 
   app.delete('/api/storage/files/:id', async (c) => {
-    const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
-    await db.sql`DELETE FROM ub.files WHERE id = ${row.id}`;
+    const owner = getCurrentUserOrThrow(c).id;
+    const id = c.req.param('id');
+    if (!UUID.test(id)) throw ApiError.badRequest('invalid_input', 'Invalid file id');
+    // Ownership can change while a product is being saved. Check it in the DELETE itself.
+    const rows = await db.sql`DELETE FROM ub.files WHERE id = ${id} AND owner_id = ${owner} RETURNING id`;
+    if (!rows.length) throw ApiError.notFound('File not found');
     return c.body(null, 204);
   });
 }
@@ -167,7 +196,7 @@ function publicField(value: unknown): boolean {
 }
 
 /** Refuses a content type that storage.allowed-types doesn't list: 415 `unsupported_type`. */
-function checkType(contentType: string, allowed: string[]): void {
+function checkType(contentType: string, allowed: readonly string[]): void {
   if (!isAllowedType(contentType, allowed)) {
     throw new ApiError(
       415,
@@ -178,7 +207,7 @@ function checkType(contentType: string, allowed: string[]): void {
 }
 
 /** `image/png; x=y` is accepted by `image/png` or `image/*`; an empty list accepts any type. */
-export function isAllowedType(contentType: string, allowed: string[]): boolean {
+export function isAllowedType(contentType: string, allowed: readonly string[]): boolean {
   const type = baseType(contentType);
   return (
     allowed.length === 0 ||
@@ -215,6 +244,8 @@ function view(row: FileRow) {
     contentType: row.content_type,
     path: row.path,
     public: row.public,
+    ...(row.bucket && { bucket: row.bucket }),
+    ...(row.thumbnail_path && { thumbnailPath: row.thumbnail_path }),
     createdAt: isoTimestamp(row.created_at),
   };
 }

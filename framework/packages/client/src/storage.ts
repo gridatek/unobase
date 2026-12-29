@@ -9,11 +9,15 @@ export interface StoredFile {
   path: string;
   /** Anyone can read it, without logging in, at {@link StorageApi.publicUrl}. */
   public: boolean;
+  bucket?: string;
+  thumbnailPath?: string;
   /** When it was sent, in ISO 8601: `new Date(createdAt)`. */
   createdAt: string;
 }
 
 export interface UploadOptions extends CallOptions {
+  /** A named bucket determines visibility and upload rules. Omit public when using it. */
+  bucket?: string;
   /** The file name; required for a Blob that is not a File. */
   name?: string;
   /** Anyone can read it, without logging in (e.g. a profile picture). Default `false`. */
@@ -40,10 +44,14 @@ export class StorageApi {
    * argument may be the name alone (required for a Blob that is not a File).
    */
   upload(file: Blob, options?: string | UploadOptions): Promise<StoredFile> {
-    const { name, public: isPublic, signal }: UploadOptions = typeof options === 'string' ? { name: options } : (options ?? {});
+    const { name, bucket, public: isPublic, signal }: UploadOptions = typeof options === 'string' ? { name: options } : (options ?? {});
     const form = new FormData();
     const fileName = name ?? (isNamed(file) ? file.name : 'file');
     form.append('file', file, fileName);
+    if (bucket !== undefined) {
+      if (isPublic !== undefined) throw new TypeError('The bucket determines visibility');
+      form.append('bucket', bucket);
+    }
     if (isPublic) form.append('public', 'true');
     return this.#client.request<StoredFile>('POST', '/api/storage/files', form, { signal });
   }

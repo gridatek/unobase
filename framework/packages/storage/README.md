@@ -17,4 +17,6 @@ await ub.start();
 const server = serve({ fetch: app.fetch, port: ub.config.port });
 ```
 
+For [logical buckets](https://github.com/gridatek/unobase/blob/main/docs/features/storage.md#logical-buckets), pass upload rules to `storage({ buckets })`. Install the optional peer `sharp` in backends that configure `image`. A named bucket can require a role, narrow the upload limits and expire abandoned files.
+
 On `SIGTERM` ([the lines to add](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#stopping)), call `server.close(() => void ub.close())`, then `void ub.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [storage](https://github.com/gridatek/unobase/blob/main/docs/features/storage.md).

@@ -341,6 +341,10 @@ test('schedules and files', async () => {
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 'local', 2048, 'application/pdf')`;
   const { files } = await json(`/api/admin/files?owner=${user.email.toUpperCase()}`);
   assert.deepEqual(files.map((f: any) => [f.ownerEmail, f.name, f.size]), [[user.email, 'report.pdf', 2048]]);
+  const [picture] = await db.owner`INSERT INTO ub.files (name, path, store, size, content_type, public)
+    VALUES ('product.webp', gen_random_uuid(), 'local/public', 512, 'image/webp', true) RETURNING id`;
+  const all = await json('/api/admin/files');
+  assert.equal(all.files.find((f: any) => f.id === picture!.id).ownerEmail, null);
 });
 
 test('files: the newest 100, then the older ones, those of one instant too', async () => {

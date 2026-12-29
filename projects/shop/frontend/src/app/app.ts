@@ -93,20 +93,48 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
+  private async uploadPictures(files: File[], existing = 0): Promise<string[]> {
+    if (files.length + existing > 8) throw new Error('Choose up to eight pictures per product.');
+    const ids: string[] = [];
+    for (const file of files) {
+      ids.push((await this.client.storage.upload(file, { bucket: 'products' })).id);
+    }
+    return ids;
+  }
+
+  protected async editPictures(product: Product, ids: string[], input?: HTMLInputElement): Promise<void> {
+    await this.run(async () => {
+      const files = Array.from(input?.files ?? []);
+      const added = await this.uploadPictures(files, ids.length);
+      await this.client.rpc('set_product_images', {
+        product_id: product.id, previous_ids: product.image_ids, image_ids: [...ids, ...added],
+      });
+      if (input && input.files?.[0] === files[0]) input.value = '';
+      this.products.set(await this.client.rpc('list_products'));
+    });
+  }
+
+  protected movePicture(product: Product, index: number, to: number): Promise<void> {
+    const ids = [...product.image_ids];
+    const [moved] = ids.splice(index, 1);
+    if (to >= 0) ids.splice(to, 0, moved!);
+    return this.editPictures(product, ids);
+  }
+
   protected async addProduct(input: HTMLInputElement): Promise<void> {
     await this.run(async () => {
       const name = this.productName();
       const price = this.productPrice();
-      const file = input.files?.[0];
-      const picture = file ? await this.client.storage.upload(file, { public: true }) : null;
+      const files = Array.from(input.files ?? []);
+      const images = await this.uploadPictures(files);
       await this.client.rpc('create_product', {
         product_name: name,
         price_cents: Math.round(Number(price) * 100),
-        image_file_id: picture?.id,
+        image_ids: images,
       });
       if (this.productName() === name) this.productName.set('');
       if (this.productPrice() === price) this.productPrice.set('');
-      if (input.files?.[0] === file) input.value = '';
+      if (input.files?.[0] === files[0]) input.value = '';
       this.products.set(await this.client.rpc('list_products'));
     });
   }

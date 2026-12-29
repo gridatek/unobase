@@ -151,6 +151,26 @@ async function sent() {
   return row as unknown as { jobs: Record<string, unknown>[]; events: Record<string, unknown>[] };
 }
 
+test('storage helpers respect the caller, visibility and bucket', async () => {
+  const file = randomUUID();
+  const thumb = randomUUID();
+  const receipt = randomUUID();
+  await db.owner`INSERT INTO ub.files
+    (id, owner_id, name, path, store, size, content_type, public, bucket, expires_at, thumbnail_path, thumbnail_size)
+    VALUES (${file}, ${ada.id}, 'a.webp', ${file}, 'local/public', 80, 'image/webp', true, 'products',
+            now() + interval '1 hour', ${thumb}, 20),
+           (${receipt}, ${ada.id}, 'a.pdf', ${receipt}, 'local', 32, 'application/pdf', false, 'receipts',
+            now() + interval '1 hour', NULL, NULL)`;
+  assert.equal((await call('/api/call/claimUpload', [file, 'products'], bob)).body, false);
+  assert.equal((await call('/api/call/claimUpload', [file, 'products', true])).body, true);
+  assert.equal((await call('/api/call/publicPath', [file])).body, file);
+  assert.equal((await call('/api/call/thumbnailPath', [file])).body, thumb);
+  assert.equal((await call('/api/call/claimUpload', [receipt, 'receipts', true])).body, false);
+  assert.equal((await call('/api/call/claimUpload', [receipt, 'receipts'])).body, true);
+  assert.equal((await call('/api/call/publicPath', [receipt])).body, null);
+  assert.equal((await call('/api/call/thumbnailPath', [receipt])).body, null);
+});
+
 test('each function does what the one of SQL does, as the caller', async () => {
   const later = new Date(Date.now() + 3_600_000).toISOString();
   const twins: [name: string, args: unknown[], sql: (sql: TransactionSql) => Promise<{ value: unknown }[]>][] = [

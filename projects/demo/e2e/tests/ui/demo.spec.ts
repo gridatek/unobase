@@ -44,9 +44,9 @@ test('a profile picture, from upload to the page, read straight from the storage
   await page.getByTestId('signup').click();
   await expect(page.getByTestId('no-avatar')).toBeVisible();
 
-  // A 1×1 PNG.
+  // A 3×2 PNG.
   const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4z8AAQVDqPwMDAEHSBfsYFwTiAAAAAElFTkSuQmCC',
     'base64',
   );
   await page.getByTestId('avatar-input').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
@@ -57,13 +57,13 @@ test('a profile picture, from upload to the page, read straight from the storage
     process.env['E2E_STORAGE_URL'] || `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/api/storage/public`;
   const src = await avatar.evaluate((img: HTMLImageElement) => img.src);
   expect(src.startsWith(`${expected}/`)).toBe(true);
-  await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1);
+  await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([256, 256]);
 
   // Changing it replaces it, and deletes the previous file.
   await page.getByTestId('avatar-input').setInputFiles({ name: 'me2.png', mimeType: 'image/png', buffer: png });
   await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.src)).not.toBe(src);
-  await expect(page.getByTestId('files').getByText('me.png', { exact: true })).toHaveCount(0);
-  await expect(page.getByTestId('files')).toContainText('me2.png');
+  await expect(page.getByTestId('files').getByText('me.webp', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('files')).toContainText('me2.webp');
 
   // Still there after a reload.
   await page.reload();

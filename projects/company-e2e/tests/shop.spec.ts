@@ -74,7 +74,7 @@ test("the shop's admin adds a product with a picture, read straight from the sto
   const src = await image.getAttribute('src');
   const response = await fetch(src!);
   expect(response.status).toBe(200);
-  expect(response.headers.get('content-type')).toContain('image/png');
+  expect(response.headers.get('content-type')).toContain('image/webp');
 });
 
 test("an order's status changed by the admin shows at once on the buyer's page, and by email", async ({ browser }) => {
@@ -93,8 +93,54 @@ test("an order's status changed by the admin shows at once on the buyer's page, 
   expect(await shopInbox(email, 2)).toContain('Your order is shipped');
 });
 
-// A 1×1 PNG.
+test('only an admin can change a gallery, even when a buyer knows the product ID', async ({ page }) => {
+  const listing = page.waitForResponse('**/api/rpc/list_products');
+  await shopLogin(page, uniqueEmail(), true);
+  const response = await listing;
+  const [product] = await response.json();
+  const authorization = await response.request().headerValue('authorization');
+  const denied = await page.request.post(new URL('set_product_images', response.url()).href, {
+    headers: { authorization: authorization! },
+    data: { product_id: product.id, previous_ids: product.image_ids, image_ids: [] },
+  });
+  expect(denied.status()).toBe(403);
+});
+
+test('a gallery keeps its cover order and removes both sizes of a discarded picture', async ({ page }) => {
+  await shopLogin(page, ADMIN);
+  const name = `Gallery ${Date.now()}`;
+  await page.getByTestId('product-name').fill(name);
+  await page.getByTestId('product-price').fill('15');
+  await page.getByTestId('product-picture').setInputFiles(
+    ['front.png', 'back.png'].map(name => ({ name, mimeType: 'image/png', buffer: PNG })),
+  );
+  await page.getByTestId('add-product').click();
+  const product = page.getByTestId(`product-${name}`);
+  await product.getByText('Pictures (2)').click();
+  const cover = product.getByTestId('product-image');
+  const first = await cover.getAttribute('src');
+  const gallery = product.locator('details a');
+  const original = await gallery.first().getAttribute('href');
+  const second = await gallery.last().getAttribute('href');
+  expect(first).not.toBe(original);
+  const change = page.waitForRequest('**/api/rpc/set_product_images');
+  await product.getByText('Make cover').click();
+  await expect(gallery.first()).toHaveAttribute('href', second!);
+  await expect(cover).not.toHaveAttribute('src', first!);
+  // A second tab saved the same previous order. Its stale edit must not overwrite the new one.
+  const stale = await page.request.fetch(await change);
+  expect(stale.status()).toBe(400);
+  expect((await stale.json()).message).toContain('pictures changed');
+  await product.getByText('Remove').last().click();
+  await expect(gallery).toHaveCount(1);
+  expect((await fetch(first!)).status).toBe(404);
+  expect((await fetch(original!)).status).toBe(404);
+  await page.reload();
+  await expect(product.locator('a').first()).toHaveAttribute('href', second!);
+});
+
+// A 3×2 PNG.
 const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4z8AAQVDqPwMDAEHSBfsYFwTiAAAAAElFTkSuQmCC',
   'base64',
 );

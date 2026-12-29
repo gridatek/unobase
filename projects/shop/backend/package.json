@@ -29,6 +29,7 @@
     "kysely-postgres-js": "*",
     "nodemailer": "*",
     "postgres": "*",
+    "sharp": "*",
     "ws": "*",
     "yaml": "*"
   }

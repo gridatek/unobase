@@ -1,5 +1,6 @@
 import type { Feature, FeatureContext } from '@unobase/core';
 
+import { checkBuckets, loadSharp, type StoragePolicy } from './buckets.ts';
 import { DeletedFiles } from './deleted-files.ts';
 import { storageRoutes } from './routes.ts';
 import { checkWritable, createFileStore, createPublicFileStore, type FileStore } from './store.ts';
@@ -16,7 +17,8 @@ declare module '@unobase/core' {
 const isPublicFile = (path: string) => path.startsWith('/api/storage/public/');
 
 /** The storage feature (docs/features/storage.md): `/api/storage`, files on local disk or S3, with their rights in SQL. */
-export function storage(): Feature {
+export function storage(policy: StoragePolicy = {}): Feature {
+  checkBuckets(policy);
   const cleaners = new WeakMap<FeatureContext, DeletedFiles>();
   return {
     name: 'storage',
@@ -30,9 +32,10 @@ export function storage(): Feature {
       backend.log(`storage = ${backend.storage.description}, public files: ${backend.publicStore.description}`);
     },
     routes({ app, db, config, storage, publicStore }) {
-      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage });
+      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage }, policy);
     },
     async start({ config: { storage: settings } }) {
+      if (Object.values(policy.buckets ?? {}).some(bucket => bucket.image)) await loadSharp();
       if (settings.type === 'local') await checkWritable(settings.local.path);
     },
     async ready(backend) {

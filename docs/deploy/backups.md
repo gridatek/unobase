@@ -92,7 +92,7 @@ For an exact match, pause writes and file cleanup on every instance for the enti
 
 1. Choose one completed directory. Download `database.dump` and follow the [hosted restore](hosted-postgres.md#restoring-a-copy) through the second migration. Keep the app stopped.
 2. Copy both prefixes into **empty, isolated** buckets. For example, with a writable `recovery` remote and the selected timestamp in `COPY`, run `rclone copy "vault:myapp-backups/daily/$COPY/private" recovery:myapp` and the same for `public` to `recovery:myapp-public`. For a changed endpoint or bucket, update both store references as in [moving storage](../features/storage.md#moving-to-another-storage). Keep public access off until verification.
-3. Compare `ub.files` paths per store with the copied objects. Recover missing objects from an older copy or version. Quarantine extras and check `ub.deleted_files` before removing anything. Check public content types and download representative files.
+3. Compare `ub.files.path` and every non-null `ub.files.thumbnail_path` per store with the copied objects. Recover missing objects from an older copy or version. Quarantine extras and check `ub.deleted_files` before removing anything. Check public content types and download representative files.
 4. Review the [restored queue](#before-restarting-workers), then start the app and check sign-in and reads before switching traffic.
 
 ## A local database before db-reset

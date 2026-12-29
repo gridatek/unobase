@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import sharp from 'sharp';
+import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { storage } from '../src/index.ts';
 
 let database: Database;
 let dir: string;
@@ -62,6 +64,119 @@ async function signup() {
   const upload = async (isPublic = false) => (await (await send(isPublic)).json()) as { id: string; path: string };
   return { id: user.id, token, call, send, upload };
 }
+
+async function withBuckets() {
+  await server.close();
+  const configured = storage({ buckets: {
+    avatars: { public: true, temporary: true, image: { width: 64, height: 64 } },
+    products: { public: true, temporary: true, image: { width: 800, thumbnail: 200 } },
+    admin: { role: 'admin' },
+    receipts: { temporary: true, maxFileSizeMb: 1, allowedTypes: ['application/pdf'] },
+  } });
+  server = await start({
+    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2' },
+    features: allFeatures().map(feature => feature.name === 'storage' ? configured : feature),
+  });
+  const user = await signup();
+  const upload = (bucket: string, type: string, bytes: Uint8Array | string, visibility?: boolean) => {
+    const form = new FormData();
+    form.set('bucket', bucket);
+    form.set('file', new Blob([typeof bytes === 'string' ? bytes : new Uint8Array(bytes)], { type }), 'file');
+    if (visibility !== undefined) form.set('public', String(visibility));
+    return user.call('POST', '/api/storage/files', form);
+  };
+  return { user, upload };
+}
+
+test('a referenced expired upload cannot block other expirations or ordinary file deletion', async () => {
+  const { upload } = await signup();
+  const [blocked, expired, deleted] = await Promise.all([upload(), upload(), upload()]);
+  await database.owner`CREATE TABLE public.receipts (file_id uuid REFERENCES ub.files)`;
+  try {
+    await database.owner`INSERT INTO public.receipts VALUES (${blocked.id})`;
+    await database.owner.begin(async sql => {
+      await sql`UPDATE ub.files SET expires_at = now() - interval '2 hours' WHERE id = ${blocked.id}`;
+      await sql`UPDATE ub.files SET expires_at = now() - interval '1 hour' WHERE id = ${expired.id}`;
+      await sql`DELETE FROM ub.files WHERE id = ${deleted.id}`;
+    });
+    await waitFor('both unreferenced files', async () => (await contents()).length === 1);
+    assert.deepEqual(await contents(), [blocked.path]);
+  } finally {
+    await database.owner`DROP TABLE public.receipts`;
+  }
+  await removeNow();
+  await waitFor('the released file', async () => (await contents()).length === 0);
+});
+
+test('one expiration sweep reports a single count and first error across batches', async (t) => {
+  const { id } = await signup();
+  const error = t.mock.method(console, 'error', () => undefined);
+  await database.owner`CREATE TABLE public.saved_files (file_id uuid REFERENCES ub.files)`;
+  try {
+    await database.owner`
+      WITH uploads AS (
+        INSERT INTO ub.files (owner_id, name, path, store, size, content_type, expires_at)
+        SELECT ${id}, 'file', gen_random_uuid(), 'local', 1, 'text/plain', now() FROM generate_series(1, 21)
+        RETURNING id)
+      INSERT INTO public.saved_files SELECT id FROM uploads`;
+    await removeNow();
+    await waitFor('the expiration summary', async () => error.mock.callCount() > 0);
+    assert.equal(error.mock.callCount(), 1);
+    assert.match(String(error.mock.calls[0]!.arguments[0]), /21 expired files.*saved_files_file_id_fkey/);
+  } finally {
+    await database.owner`DROP TABLE public.saved_files`;
+    await database.owner`DELETE FROM ub.users WHERE id = ${id}`;
+  }
+});
+
+test('bucket rules are enforced on the server before writing anything', async () => {
+  const { user, upload } = await withBuckets();
+  assert.equal((await user.send(true)).status, 400);
+  assert.equal((await upload('constructor', 'text/plain', 'x')).status, 400);
+  assert.equal((await upload('admin', 'text/plain', 'x')).status, 403);
+  assert.equal((await upload('receipts', 'application/pdf', 'x', true)).status, 400);
+  assert.equal((await upload('receipts', 'image/png', 'x')).status, 415);
+  assert.equal((await upload('receipts', 'application/pdf', new Uint8Array(1024 * 1024 + 1))).status, 413);
+  assert.equal((await upload('avatars', 'image/png', 'a picture')).status, 415);
+  assert.equal((await upload('avatars', 'image/png', Buffer.from('89504e470d0a1a0a', 'hex'))).status, 415);
+  assert.deepEqual(await contents(), []);
+});
+
+test('a gallery claims both sizes once, survives account deletion and discards abandoned uploads', async () => {
+  const { user, upload } = await withBuckets();
+  const image = await sharp({ create: { width: 1200, height: 600, channels: 3, background: 'red' } }).png().toBuffer();
+  const save = async () => {
+    const res = await upload('products', 'image/png', image);
+    assert.equal(res.status, 201);
+    return await res.json() as { id: string; path: string; thumbnailPath: string; bucket: string };
+  };
+  const file = await save();
+  assert.equal(file.bucket, 'products');
+  const read = (path: string) => fetch(url('/api/storage/public/' + path));
+  for (const [path, width] of [[file.path, 800], [file.thumbnailPath, 200]] as const) {
+    const response = await read(path);
+    assert.equal(response.headers.get('Content-Type'), 'image/webp');
+    const info = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    assert.deepEqual([info.width, info.height], [width, width / 2]);
+  }
+  const claim = (bucket: string) => server.db.asUser(user.id, async sql => {
+    const [row] = await sql`SELECT ub.claim_upload(${file.id}, ${bucket}, true) AS ok`;
+    return row.ok;
+  });
+  assert.equal(await claim('avatars'), false);
+  assert.equal(await claim('products'), true);
+  assert.equal(await claim('products'), false);
+  assert.equal((await user.call('DELETE', '/api/storage/files/' + file.id)).status, 404);
+  const abandoned = await save();
+  await database.owner`UPDATE ub.files SET expires_at = now() WHERE id = ${abandoned.id}`;
+  await removeNow();
+  await waitFor('the abandoned upload', async () => (await contents()).length === 2);
+  await database.owner`DELETE FROM ub.users WHERE id = ${user.id}`;
+  assert.equal((await read(file.thumbnailPath)).status, 200);
+  assert.equal((await read(file.path)).status, 200);
+  await database.owner`DELETE FROM ub.files WHERE id = ${file.id}`;
+  await waitFor('both sizes', async () => (await contents()).length === 0);
+});
 
 /** The contents in the storage: private files, then public ones. */
 const contents = async () => {

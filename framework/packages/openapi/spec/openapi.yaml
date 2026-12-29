@@ -559,6 +559,9 @@ paths:
                 file:
                   type: string
                   contentMediaType: application/octet-stream
+                bucket:
+                  type: string
+                  description: Logical bucket configured by the server. Omit public when choosing a bucket.
                 public:
                   type: string
                   enum: ['true', 'false']
@@ -576,8 +579,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '413':
-          description: '`payload_too_large`: over `storage.max-file-size-mb`'
+          description: '`payload_too_large`: over the deployment or bucket limit'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1047,7 +1051,9 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        name: { type: string, description: The uploaded file name }
+        name: { type: string, description: The stored file name (.webp for converted images) }
+        bucket: { type: string }
+        thumbnailPath: { type: string }
         size: { type: integer, minimum: 1, description: In bytes }
         contentType: { type: string }
         path:
@@ -1352,6 +1358,6 @@ components:
         contentType: { type: string }
         size: { type: number, minimum: 0 }
         createdAt: { type: string, format: date-time }
-        ownerEmail: { type: string }
+        ownerEmail: { type: [string, 'null'] }
       required: [id, name, contentType, size, createdAt, ownerEmail]
       additionalProperties: false

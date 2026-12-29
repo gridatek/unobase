@@ -8,9 +8,13 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    INSERT INTO ub.deleted_files (path, store) SELECT path, store FROM deleted
+    INSERT INTO ub.deleted_files (path, store)
+    SELECT path, store FROM deleted
+    UNION ALL SELECT thumbnail_path, store FROM deleted WHERE thumbnail_path IS NOT NULL
     ON CONFLICT DO NOTHING;
-    PERFORM pg_notify('unobase_deleted_files', '');
+    IF FOUND THEN
+        PERFORM pg_notify('unobase_deleted_files', '');
+    END IF;
     RETURN NULL;
 END
 $$;
