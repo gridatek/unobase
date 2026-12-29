@@ -29,7 +29,7 @@ await client.rpc('list_my_projects', {}, { method: 'GET' }); // another method t
 const file = await client.storage.upload(input.files[0]); // POST /api/storage/files
 const blob = await client.storage.download(file.id);
 const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
-const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for an <img src>
+const src = avatar.url; // ready for <img src>
 
 const stats = await client.get<ProjectStats>('/api/project-stats'); // a route of your own
 
@@ -50,7 +50,7 @@ For GET calls, omit an argument or pass `undefined` to use its SQL default. An e
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?, { method?, signal? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public?, signal? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
-| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
+| `storage.publicUrl(path)`: build a URL when you only have a `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/api/...` (typed when the project spec describes it, see below) |
 | `send(method, path, body?)` → the `Response`, for an answer that isn't JSON | Any path |
 
@@ -137,7 +137,7 @@ const { backendUrl, storageUrl, devMode } = await loadConfig(); // /config.json
 const client = createClient({ backendUrl, storageUrl });
 ```
 
-- The file is read at the site's root, whichever of the app's pages is opened, without caching. An app in a folder (`example.com/shop/`): where the page's `<base href>` says (Angular's `--base-href`), or at the address you give: `loadConfig(import.meta.env.BASE_URL + 'config.json')` with Vite. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
+- The file is read at the site's root, whichever of the app's pages is opened, without caching. An app in a folder (`example.com/shop/`): where the page's `<base href>` says (Angular's `--base-href`), or at the address you give: `loadConfig(import.meta.env.BASE_URL + 'config.json')` with Vite. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, so the client calls the backend on the same origin and uses it for `client.storage.publicUrl(path)`. URLs returned by the API already use the backend's `storage.public-url` setting.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
 - `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and `frontend.url` set to the frontend's address (the backend allows its origin); across sites, use token mode.

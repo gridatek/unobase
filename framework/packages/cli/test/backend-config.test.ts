@@ -75,6 +75,23 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   assert.equal(config.project, undefined);
 });
 
+test('local uploads never inherit the production bucket URL from unobase.yaml', () => {
+  const folder = project('photos');
+  const shared = join(folder, 'unobase.yaml');
+  set(shared, ['storage', 'type'], 's3');
+  set(shared, ['storage', 'public-url'], 'https://files.example.com');
+  const config = () => {
+    const written = unobase(folder, ['backend-config']);
+    assert.equal(written.status, 0, written.stderr);
+    return parse(readFileSync(join(folder, '..', 'backend', 'config.yaml'), 'utf8')).storage;
+  };
+  const local = config();
+  assert.equal(local['public-url'] ?? '', '');
+  const rustfs = `${local.s3.endpoint}/${local.s3['public-bucket']}`;
+  set(join(folder, 'unobase-local.yaml'), ['storage', 'public-url'], rustfs);
+  assert.equal(config()['public-url'], rustfs);
+});
+
 test('backend-config embeds HTML from the Unobase folder and keeps multiline text and environment overrides', () => {
   const folder = project('letters');
   const file = join(folder, 'unobase.yaml');
@@ -122,6 +139,7 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   const folder = project('helpdesk');
   for (const key of ['frontend', 'backend']) set(join(folder, 'unobase.yaml'), [key, 'url'], 'https://helpdesk.test');
   set(join(folder, 'unobase.yaml'), ['db', 'host'], 'db.helpdesk.test');
+  set(join(folder, 'unobase.yaml'), ['storage', 'public-url'], 'https://files.helpdesk.test');
   set(join(folder, 'unobase.yaml'), ['backend', 'config-dir'], '../deploy');
   const written = unobase(folder, ['backend-config', '--env', 'production']);
   assert.equal(written.status, 0, written.stderr);
@@ -131,6 +149,7 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   assert.equal(config.auth.secret, '${HELPDESK_AUTH_SECRET}');
   assert.match(config.db['app-password'], /^\$\{HELPDESK_DB_APP_PASSWORD\}$/);
   assert.equal(config.db.host, 'db.helpdesk.test');
+  assert.equal(config.storage['public-url'], 'https://files.helpdesk.test');
 });
 
 test('backend-config preserves mixed-case booleans and refuses typos', () => {

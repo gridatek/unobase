@@ -576,21 +576,21 @@ describe('startup check, after other Flyway runs', () => {
 
   test("a database Flyway took over (baseline): the migrations up to the baseline's version count as applied", async () => {
     await db.owner`DROP TABLE public.flyway_schema_history`;
-    await db.migrate(DEMO_DB, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
+    await db.migrate(DEMO_DB, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '6' });
     const versioned = () => db.owner`SELECT version, type FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
-    assert.deepEqual((await versioned()).map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
-    // V1 to V5: Flyway ignores them, and so does the check.
+    assert.deepEqual((await versioned()).map((row) => ({ ...row })), [{ version: '6', type: 'BASELINE' }]);
+    // V1 to V6: Flyway ignores them, and so does the check.
     assert.ok((await verify(DEMO_DB)) > 0);
 
     // The ones after it: pending until Flyway runs them.
     const folder = db.copyDb();
-    writeFileSync(join(folder, 'migrations', 'V6__after_baseline.sql'), 'SELECT 1;\n');
+    writeFileSync(join(folder, 'migrations', 'V7__after_baseline.sql'), 'SELECT 1;\n');
     await assert.rejects(verify(folder), (e: unknown) => {
-      assert.deepEqual((e as DatabaseNotUpToDateError).problems, ['V6__after_baseline.sql: pending migration (not applied yet)']);
+      assert.deepEqual((e as DatabaseNotUpToDateError).problems, ['V7__after_baseline.sql: pending migration (not applied yet)']);
       return true;
     });
     await db.migrate(folder);
-    assert.equal((await versioned()).at(-1)!.version, '6');
+    assert.equal((await versioned()).at(-1)!.version, '7');
     assert.ok((await verify(folder)) > 0);
   });
 });

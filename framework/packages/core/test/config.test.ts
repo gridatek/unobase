@@ -244,6 +244,10 @@ test('backend.max-body-size-kb: from 1 KB to 100 MB', () => {
 
 test('storage: upload limits, and the public bucket', () => {
   const written = loadConfig(REQUIRED).storage;
+  assert.equal(written.publicUrl, REQUIRED['backend.url'] + '/api/storage/public');
+  assert.equal(loadConfig({ ...REQUIRED, 'storage.public-url': 'https://cdn.example.com/files/' }).storage.publicUrl,
+    'https://cdn.example.com/files');
+  assert.throws(() => loadConfig({ ...REQUIRED, 'storage.public-url': 'not-a-url' }), /storage\.public-url/);
   assert.equal(written.maxFileSizeMb, 10);
   assert.deepEqual(written.allowedTypes, [], 'not written: any');
   const set = loadConfig({

@@ -29,7 +29,7 @@ before(async () => {
   db = await startDatabase();
   other = await createUnobase({ settings: db.env() });
   server = await start({
-    env: { ...db.env(), 'jobs.concurrency': '1' },
+    env: { ...db.env(), 'jobs.concurrency': '1', 'storage.public-url': 'https://cdn.example.com/photos/' },
     features: [
       auth({
         plugins: [
@@ -165,10 +165,17 @@ test('storage helpers respect the caller, visibility and bucket', async () => {
   assert.equal((await call('/api/call/claimUpload', [file, 'products', true])).body, true);
   assert.equal((await call('/api/call/publicPath', [file])).body, file);
   assert.equal((await call('/api/call/thumbnailPath', [file])).body, thumb);
+  assert.equal((await call('/api/call/publicUrl', [file])).body, 'https://cdn.example.com/photos/' + file);
+  assert.equal((await call('/api/call/thumbnailUrl', [file])).body, 'https://cdn.example.com/photos/' + thumb);
+  assert.equal((await call('/api/open/publicUrl', [file], null)).body, 'https://cdn.example.com/photos/' + file);
+  assert.equal(await other.db.asSystem(() => other.publicUrl(file)), 'http://localhost:10100/api/storage/public/' + file);
+  assert.equal((await call('/api/call/publicUrl', [randomUUID()])).body, null);
   assert.equal((await call('/api/call/claimUpload', [receipt, 'receipts', true])).body, false);
   assert.equal((await call('/api/call/claimUpload', [receipt, 'receipts'])).body, true);
   assert.equal((await call('/api/call/publicPath', [receipt])).body, null);
   assert.equal((await call('/api/call/thumbnailPath', [receipt])).body, null);
+  assert.equal((await call('/api/call/publicUrl', [receipt])).body, null);
+  assert.equal((await call('/api/call/thumbnailUrl', [receipt])).body, null);
 });
 
 test('each function does what the one of SQL does, as the caller', async () => {

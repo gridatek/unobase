@@ -74,7 +74,10 @@ async function withBuckets() {
     receipts: { temporary: true, maxFileSizeMb: 1, allowedTypes: ['application/pdf'] },
   } });
   server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2' },
+    env: {
+      ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2',
+      'storage.public-url': 'https://cdn.example.com/files/',
+    },
     features: allFeatures().map(feature => feature.name === 'storage' ? configured : feature),
   });
   const user = await signup();
@@ -148,10 +151,12 @@ test('a gallery claims both sizes once, survives account deletion and discards a
   const save = async () => {
     const res = await upload('products', 'image/png', image);
     assert.equal(res.status, 201);
-    return await res.json() as { id: string; path: string; thumbnailPath: string; bucket: string };
+    return await res.json() as { id: string; path: string; thumbnailPath: string; url: string; thumbnailUrl: string; bucket: string };
   };
   const file = await save();
   assert.equal(file.bucket, 'products');
+  assert.equal(file.url, 'https://cdn.example.com/files/' + file.path);
+  assert.equal(file.thumbnailUrl, 'https://cdn.example.com/files/' + file.thumbnailPath);
   const read = (path: string) => fetch(url('/api/storage/public/' + path));
   for (const [path, width] of [[file.path, 800], [file.thumbnailPath, 200]] as const) {
     const response = await read(path);

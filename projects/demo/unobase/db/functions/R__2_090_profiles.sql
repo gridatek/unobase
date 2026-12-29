@@ -1,5 +1,7 @@
 -- The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): the frontend uploads a public file,
--- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
+-- saves its id here, and binds avatar_url directly to the image on the page.
+COMMENT ON COLUMN public.profiles.avatar_file_id IS 'Public file for this profile picture, or null when there is none.';
+COMMENT ON COLUMN public.profile.avatar_url IS 'Public URL for this picture, or null when there is none.';
 
 -- Exposed at POST /api/rpc/my_profile
 CREATE OR REPLACE FUNCTION fn.my_profile()
@@ -10,7 +12,7 @@ AS $$
 DECLARE
     profile public.profile;
 BEGIN
-    SELECT p.user_id, p.avatar_file_id, ub.public_path(p.avatar_file_id), p.updated_at
+    SELECT p.user_id, p.avatar_file_id, ub.public_url(p.avatar_file_id), p.updated_at
     INTO profile
     FROM public.profiles p
     WHERE p.user_id = ub.user_id();
@@ -41,7 +43,7 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE SET avatar_file_id = EXCLUDED.avatar_file_id, updated_at = now()
     RETURNING * INTO saved;
 
-    RETURN ROW(saved.user_id, saved.avatar_file_id, ub.public_path(saved.avatar_file_id), saved.updated_at);
+    RETURN ROW(saved.user_id, saved.avatar_file_id, ub.public_url(saved.avatar_file_id), saved.updated_at);
 END;
 $$;
 

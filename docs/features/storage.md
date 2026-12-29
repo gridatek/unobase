@@ -130,9 +130,11 @@ await ub.db.transaction(async (sql) => {
   await sql`INSERT INTO public.profiles (user_id, avatar_file_id) VALUES (ub.user_id(), ${fileId})
     ON CONFLICT (user_id) DO UPDATE SET avatar_file_id = excluded.avatar_file_id`;
 });
-const path = await ub.publicPath(fileId);
-const thumbnail = await ub.thumbnailPath(fileId);
+const url = await ub.publicUrl(fileId);
+const thumbnail = await ub.thumbnailUrl(fileId);
 ```
+
+In a request or job, use `ub.publicUrl(id)` or `ub.thumbnailUrl(id)`. For SQL, call `ub.public_url(id)` or `ub.thumbnail_url(id)` through the `sql` argument of `ub.db.transaction` (or `ub.db.asSystem` for privileged work). The backend sets the base URL on that transaction. A query on the raw pool (`ub.db.sql`) returns a relative `/api/storage/public/…` path even with a CDN configured. A browser resolves that path against the frontend's origin.
 
 ## Example: a profile picture
 
@@ -150,27 +152,36 @@ const picture = await client.storage.upload(input.files[0], { bucket: 'avatars' 
 const profile = await client.rpc('set_avatar', { file_id: picture.id });
 ```
 
-`set_avatar` claims the caller's new upload and saves its ID in `public.profiles.avatar_file_id`. The column references `ub.files` with `ON DELETE SET NULL`. Deleting the file removes the picture. The returned profile has the public path from `ub.public_path(id)`, as does `my_profile`.
+`set_avatar` claims the caller's new upload and saves its ID in `public.profiles.avatar_file_id`. The column references `ub.files` with `ON DELETE SET NULL`. Deleting the file removes the picture. Both `set_avatar` and `my_profile` return `ub.public_url(avatar_file_id) AS avatar_url`. It is null for a missing or private file.
 
-**3. The page shows it**, the browser reading it straight from the storage:
+**3. The page uses the URL directly.**
 
-```ts
-const url = client.storage.publicUrl(profile.avatar_path); // https://files.example.com/<path>
-```
 ```html
-<img [src]="url" alt="Profile picture" />
+@if (profile.avatar_url) {
+  <img [src]="profile.avatar_url" alt="Profile picture" />
+}
 ```
 
-- **Store the id (or the path), never the URL:** the URL is `<storageUrl>/<path>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](../deploy/README.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data. Every uploaded file has its `path` (`StoredFile.path`); today it is the file's id, and folders later (`avatars/<id>`) won't change the apps, which use the path.
+Public uploads and file listings also include `url`, plus `thumbnailUrl` when a thumbnail exists. Private files omit both fields. Use `client.storage.download(id)` for those.
+
+Store the file ID and generate URLs when reading. Set `storage.public-url` to the public bucket or CDN base URL and regenerate the backend configuration with `unobase backend-config`. By default the backend uses `<backend.url>/api/storage/public/<path>`. Changing the domain needs no database updates.
+
+If you need the object keys, `ub.public_path(id)` and `ub.thumbnail_path(id)` still return paths. A client with a path can use `client.storage.publicUrl(path)` with its own `storageUrl`.
+
 - **No cache to clear:** a new picture is a new file, with a new path, so a new URL: browsers and CDNs never show the old one. The old file's URL stops being used (a browser that already loaded it may keep it for up to a day).
 - **Changing the picture:** upload the new one and call `set_avatar`. The profile trigger deletes the managed avatar it actually replaced, even with concurrent updates. Passing `null` removes the picture. Older uploads outside the avatars bucket remain personal files.
-- **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/api/storage/public/<path>`, which works everywhere, just not as cheaply.
 
 ## Product galleries
 
 Shop accepts up to eight pictures per product. The browser uploads each to `products`, then sends the ordered file IDs to `create_product`. SQL checks the admin role and calls `ub.claim_upload(id, 'products', true)` for each new picture. The last argument transfers the file to the application. It leaves the uploader's file list and survives deletion of that account. Only use this option for files your application will manage and delete itself.
 
-The first image is the cover. The catalog uses `ub.thumbnail_path(id)` for listings (falls back to the full size) and `ub.public_path(id)` for details. Both work with `client.storage.publicUrl(path)`. The upload response also includes `thumbnailPath` when available.
+The first image is the cover. The catalog returns `image_url` from `ub.thumbnail_url(id)`, which falls back to the full image when there is no thumbnail. The ordered `image_urls` array contains full-size URLs from `ub.public_url(id)`.
+
+```html
+@if (product.image_url) {
+  <a [href]="product.image_urls[0]"><img [src]="product.image_url" [alt]="product.name" /></a>
+}
+```
 
 An admin sends the previous and desired lists to `set_product_images`. If another admin edited the gallery first, refresh and try again. Removing a picture or deleting the product removes files after their last gallery reference disappears. See `projects/shop/unobase/db/functions/R__2_020_products.sql`.
 
@@ -178,7 +189,7 @@ An admin sends the previous and desired lists to `set_product_images`. If anothe
 
 Step by step on Cloudflare R2, both buckets and the key: [storage-r2.md](../deploy/storage-r2.md).
 
-| Storage | What to do | `storageUrl` |
+| Storage | What to do | `storage.public-url` |
 |---|---|---|
 | Cloudflare R2 | A second bucket with public access (an `r2.dev` address or a custom domain): R2 makes a whole bucket public, not a folder | `https://files.example.com` |
 | AWS S3 | A second bucket with a policy allowing `s3:GetObject` to everyone, usually behind CloudFront | the CloudFront or bucket URL |
@@ -203,7 +214,7 @@ Set per deployment:
 - **Memory:** while it is received, an upload takes about 3 times its size in the backend's memory: 30 MB for a file of 10 MB, 3 GB for one of 1 GB. Set the largest size to what your server can hold, a few uploads at once.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase-local.yaml` to use it: its address, keys and buckets are written there already (`unobase init` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase-local.yaml` to use it: its address, keys and buckets are written there already (`unobase init` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. If you configure a production bucket, [override its public URL locally](../deploy/storage-r2.md#local-development). CI tests both local and S3 storage.
 
 ## Storage table
 
@@ -217,7 +228,7 @@ File records live in `ub.files`. Like the auth tables, it comes with the framewo
 | `expires_at` | When an unclaimed temporary file becomes eligible for removal |
 | `thumbnail_path`, `thumbnail_size` | Optional second object in the same store and its byte count |
 | `name` | Original file name |
-| `path` | Where the file is stored: its key in the bucket, or its file name in the folder, unique. Today its id. A public file's URL is `<storageUrl>/<path>` |
+| `path` | Where the file is stored: its key in the bucket, or its file name in the folder, unique. Today its id. The backend appends the path to the public base URL |
 | `store` | The storage it is in: [`local`, `local/public`, or its bucket's address](#moving-to-another-storage) |
 | `size` | Size in bytes |
 | `content_type` | e.g. `image/png` |

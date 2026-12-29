@@ -208,6 +208,8 @@ export interface UnobaseConfig {
   };
   storage: {
     type: 'local' | 's3';
+    /** Public bucket or CDN, falling back to the public file route on the backend. */
+    publicUrl: string;
     /** `storage.max-file-size-mb`: the largest file accepted, from 1 to 1024 MB (docs/features/storage.md). */
     maxFileSizeMb: number;
     /**
@@ -394,6 +396,11 @@ export function loadConfig(
   const backendUrl = get('backend.url');
   if (backendUrl && !APP_URL.test(backendUrl)) {
     problems.push(`backend.url must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
+  }
+
+  const storageUrl = optional('storage.public-url').replace(/\/+$/, '');
+  if (optional('storage.public-url') && !APP_URL.test(storageUrl)) {
+    problems.push('storage.public-url must be an http(s) URL without a query string or fragment');
   }
 
   // The frontend on another origin than this API calls it: its origin allowed, as a cors-origins frontend's
@@ -650,6 +657,7 @@ export function loadConfig(
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',
+      publicUrl: storageUrl || `${backendUrl}/api/storage/public`,
       maxFileSizeMb: range('storage.max-file-size-mb', undefined, 1, 1024, 'a number of MB'),
       allowedTypes,
       local: { path: local ? resolve(get('storage.local.path')) : '' },

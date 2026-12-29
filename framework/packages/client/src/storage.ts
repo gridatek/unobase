@@ -7,10 +7,14 @@ export interface StoredFile {
   contentType: string;
   /** Where it is in the storage: a public file is at `publicUrl(path)`. Save the id or the path, never a URL. */
   path: string;
-  /** Anyone can read it, without logging in, at {@link StorageApi.publicUrl}. */
+  /** Anyone can read it, without logging in, at url. */
   public: boolean;
   bucket?: string;
+  /** Ready to use as an image source or a link. Absent for private files. */
+  url?: string;
   thumbnailPath?: string;
+  /** Present when a public image has a smaller version. */
+  thumbnailUrl?: string;
   /** When it was sent, in ISO 8601: `new Date(createdAt)`. */
   createdAt: string;
 }

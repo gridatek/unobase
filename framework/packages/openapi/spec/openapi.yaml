@@ -1053,7 +1053,9 @@ components:
         id: { type: string, format: uuid }
         name: { type: string, description: The stored file name (.webp for converted images) }
         bucket: { type: string }
+        url: { type: string, format: uri, description: Public file URL. Omitted for private files. }
         thumbnailPath: { type: string }
+        thumbnailUrl: { type: string, format: uri, description: Public thumbnail URL when available. }
         size: { type: integer, minimum: 1, description: In bytes }
         contentType: { type: string }
         path:

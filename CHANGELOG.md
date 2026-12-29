@@ -7,6 +7,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 **Run `unobase migrate` before starting the updated backend.** The new [storage](docs/features/storage.md) migration adds logical buckets, temporary uploads and thumbnail paths. Existing `storage()` calls keep working. Install `sharp` in backends that enable image processing.
 
 - Buckets can restrict uploads by role, type and size. Image buckets validate the bytes, apply orientation, strip metadata and save WebP images with an optional thumbnail.
+- Public uploads and listings now include `url` and, when available, `thumbnailUrl`. Use `ub.public_url` and `ub.thumbnail_url` in SQL or `ub.publicUrl` and `ub.thumbnailUrl` in Node. Demo's `avatar_path` becomes `avatar_url`, and Shop's `image_path` and `image_paths` become `image_url` and `image_urls`.
 - In Node, use `ub.claimUpload`, `ub.publicPath` and `ub.thumbnailPath` with the same arguments as in SQL. The admin files API returns a null `ownerEmail` for application-owned files.
 - Demo replaces an avatar in one database transaction. Shop supports ordered galleries owned by the application, including when the uploader leaves.
 

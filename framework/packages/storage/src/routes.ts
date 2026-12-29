@@ -1,25 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type Db } from '@unobase/core';
+import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
 import { BodyTooLargeError, getCurrentUserOrThrow, hasRoleOrThrow, type Router } from '@unobase/core/internal';
 
 import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
 import type { FileStore } from './store.ts';
-
-/** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
-interface StorageLimits {
-  /** At most this many MB per file. */
-  maxFileSizeMb: number;
-  /** Accepted content types, `type/subtype` or `type/*`; empty: any. */
-  allowedTypes: string[];
-}
 
 export interface StorageOptions {
   /** Private files. */
   store: FileStore;
   /** Public files: read by browsers straight from the storage, or from `/api/storage/public/<id>`. */
   publicStore: FileStore;
-  limits: StorageLimits;
+  config: Pick<UnobaseConfig['storage'], 'publicUrl' | 'maxFileSizeMb' | 'allowedTypes'>;
 }
 
 interface FileRow {
@@ -50,10 +42,10 @@ const COLUMNS = `id, name, path, size, content_type, public, bucket, thumbnail_p
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Router, db: Db, { store, publicStore, limits }: StorageOptions, policy: StoragePolicy = {}): void {
-  const maxBytes = limits.maxFileSizeMb * 1024 * 1024;
+export function storageRoutes(app: Router, db: Db, { store, publicStore, config }: StorageOptions, policy: StoragePolicy = {}): void {
+  const maxBytes = config.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
-    new ApiError(413, 'payload_too_large', `The file is too large (at most ${limits.maxFileSizeMb} MB)`);
+    new ApiError(413, 'payload_too_large', `The file is too large (at most ${config.maxFileSizeMb} MB)`);
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
   app.post('/api/storage/files', async (c) => {
@@ -78,7 +70,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
       throw new ApiError(413, 'payload_too_large', `The file is too large (at most ${bucket.maxFileSizeMb} MB)`);
     }
     const declared = mediaType(file.type);
-    checkType(declared, limits.allowedTypes);
+    checkType(declared, config.allowedTypes);
     if (bucket.allowedTypes) checkType(declared, bucket.allowedTypes);
     const isPublic = bucket.public ?? publicField(form.get('public'));
     const target = isPublic ? publicStore : store;
@@ -121,7 +113,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
         isPublic, bucketName, bucket.temporary ?? false, thumb?.length ?? null],
     );
     if (!row) throw new Error(`The upload took more than an hour: its content is removed (${id})`);
-    return c.json(view(row), 201);
+    return c.json(view(row, config.publicUrl), 201);
   });
 
   app.get('/api/storage/files', async (c) => {
@@ -130,7 +122,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
       `SELECT ${COLUMNS} FROM ub.files WHERE owner_id = $1 ORDER BY ub.files.created_at DESC`,
       [owner],
     );
-    return c.json(rows.map(view), 200, PRIVATE_HEADERS);
+    return c.json(rows.map(row => view(row, config.publicUrl)), 200, PRIVATE_HEADERS);
   });
 
   app.get('/api/storage/files/:id', async (c) => {
@@ -236,7 +228,7 @@ async function findOwned(db: Db, owner: string, id: string): Promise<FileRow> {
 }
 
 /** The JSON of a stored file: `size` a number, `createdAt` ISO 8601 in UTC. */
-function view(row: FileRow) {
+function view(row: FileRow, base: string) {
   return {
     id: row.id,
     name: row.name,
@@ -245,7 +237,9 @@ function view(row: FileRow) {
     path: row.path,
     public: row.public,
     ...(row.bucket && { bucket: row.bucket }),
+    ...(row.public && { url: `${base}/${row.path}` }),
     ...(row.thumbnail_path && { thumbnailPath: row.thumbnail_path }),
+    ...(row.public && row.thumbnail_path && { thumbnailUrl: `${base}/${row.thumbnail_path}` }),
     createdAt: isoTimestamp(row.created_at),
   };
 }

@@ -46,6 +46,7 @@ The app's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-ora
 # unobase/unobase.yaml
 storage:
   type: s3
+  public-url: https://files.example.com
   s3:
     endpoint: https://<account id>.r2.cloudflarestorage.com
     region: auto
@@ -59,15 +60,30 @@ storage:
   allowed-types: [image/*, application/pdf]
 ```
 
-The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)): `storageUrl` is the public bucket's domain, where `client.storage.publicUrl(path)` points.
+The backend uses `storage.public-url` to build the URLs it returns. The [frontend configuration](frontend-cloudflare.md) uses the same setting for clients that call `client.storage.publicUrl(path)`.
 
 ```json
 { "backendUrl": "https://app.example.com", "storageUrl": "https://files.example.com" }
 ```
 
 - The key is a secret, like the database password: in the server's `backend.env` (readable only by you), or in GitHub's secrets. Never in the repository.
-- Without `storageUrl`, public files are read through the backend (`/api/storage/public/<path>`): it works, just not as cheaply.
-- The database keeps each file's id and path, never its URL: moving to another domain or adding a CDN later changes `storageUrl` only.
+- Without `storage.public-url`, the backend serves public files at `/api/storage/public/<path>`.
+- To change domains, update the setting and regenerate the configuration. The database keeps each file's ID and path.
+
+### Local development
+
+Local settings inherit `unobase.yaml`. Override `storage.public-url` in the existing `storage` block in `unobase-local.yaml` so local uploads never point at production. For direct reads from RustFS, join the local `s3.endpoint` and `s3.public-bucket` with a slash. Use the port and bucket in your file.
+
+```yaml
+# unobase/unobase-local.yaml
+storage:
+  public-url: http://localhost:10103/myapp-public
+  # Keep the existing s3 settings here.
+```
+
+For local disk or to read through the local backend, leave the key in place with an empty value (`public-url:`). New projects get this override from `unobase init`. Removing the key brings back the production URL.
+
+Run `npx unobase backend-config` in the Unobase folder and restart the local backend. If the frontend builds URLs from paths, also run `npx unobase frontend-config`. Upload a picture and check that its returned `url` points to localhost.
 
 ## 5. Check
 
@@ -87,12 +103,12 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 | Uploads fail; the backend's log says `S3 … failed: 403` with `SignatureDoesNotMatch` or `InvalidAccessKeyId` | Wrong key or secret | A new API token; both values from it |
 | `S3 … failed: 403` with `AccessDenied` | The token doesn't cover that bucket, or is read-only | Object Read & Write, on both buckets |
 | `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match | The names in the settings, as in the dashboard |
-| Public files don't show; `files.example.com` answers 404 for every file | The custom domain is on the wrong bucket, or `storageUrl` points elsewhere | The domain on `myapp-public`; `storageUrl` without a trailing slash |
+| Public file URLs point to the wrong host or return 404 | The backend uses the wrong `storage.public-url` or the domain points to the wrong bucket | Check the upload's `url`, the environment's `storage.public-url` and the domain on `myapp-public`. Regenerate the backend config and restart after changes. |
 | An upload is refused with `413` or `415` | `storage.max-file-size-mb` or `storage.allowed-types` | Raise the limit, or allow the type ([storage.md](../features/storage.md#limits)) |
 | The log says `storage = local disk` | `storage.type` is `local` for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `storage` block |
 
 ## What Unobase doesn't do
 
 - **Backups:** R2 keeps your files, but a file deleted through the app is gone. For files that matter, copy the buckets elsewhere on a schedule (e.g. `rclone sync` to another provider).
-- **Image resizing or thumbnails:** files are stored as uploaded. Resize in the browser before uploading, or put an image service in front of the public bucket.
+- **Resizing on demand** is separate from [processing images at upload](../features/storage.md#logical-buckets). Use an image service in front of the public bucket for additional sizes on demand.
 - **Moving files from local disk to R2:** switching `storage.type` doesn't move the files already there: [the steps](../features/storage.md#moving-to-another-storage).

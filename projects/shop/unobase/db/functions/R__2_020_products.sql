@@ -1,15 +1,15 @@
 -- The first picture is the cover. Read the gallery in order, including full sizes for the detail view.
 CREATE OR REPLACE VIEW public.catalog WITH (security_invoker = true) AS
-    SELECT p.id, p.name, p.description, p.price_cents, ub.thumbnail_path(g.ids[1]) AS image_path, p.created_at,
-           coalesce(g.ids, '{}') AS image_ids, coalesce(g.paths, '{}') AS image_paths
+    SELECT p.id, p.name, p.description, p.price_cents, ub.thumbnail_url(g.ids[1]) AS image_url, p.created_at,
+           coalesce(g.ids, '{}') AS image_ids, coalesce(g.urls, '{}') AS image_urls
     FROM public.products p
     CROSS JOIN LATERAL (
         SELECT array_agg(i.file_id ORDER BY i.position) ids,
-               array_agg(ub.public_path(i.file_id) ORDER BY i.position) paths
+               array_agg(ub.public_url(i.file_id) ORDER BY i.position) urls
         FROM public.product_images i WHERE i.product_id = p.id
     ) g;
 
-COMMENT ON VIEW public.catalog IS 'The products, with their picture''s path.';
+COMMENT ON VIEW public.catalog IS 'Products with their cover thumbnail and ordered picture URLs.';
 
 -- Exposed at POST /api/rpc/list_products
 CREATE OR REPLACE FUNCTION fn.list_products()

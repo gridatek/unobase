@@ -129,7 +129,7 @@ export type Database = {
       profile: {
         user_id: string | null
         avatar_file_id: string | null
-        avatar_path: string | null
+        avatar_url: string | null
         updated_at: string | null
       }
     }
