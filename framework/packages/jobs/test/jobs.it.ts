@@ -112,6 +112,33 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
   );
 });
 
+test('worker bookkeeping needs no application transactions, but a system handler keeps its storage settings', async () => {
+  const url = 'https://files.example.com';
+  const pool = dbFor(database.app, url);
+  let transactions = 0;
+  const counted: Db = {
+    ...pool,
+    asSystem(work, options) {
+      transactions++;
+      return pool.asSystem(work, options);
+    },
+  };
+  const success = await enqueue('read_url');
+  const failure = await enqueue('reject_job');
+  let seen: string | undefined;
+  const w = worker({}, counted)
+    .handle('read_url', async () => {
+      const [row] = await counted.transaction((sql) => sql<{ url: string }[]>`SELECT current_setting('app.storage_url') AS url`);
+      seen = row!.url;
+    })
+    .handle('reject_job', async () => { throw new NoRetry('rejected'); });
+  await w.start();
+  await waitFor('success', async () => (await job(success)).status === 'done');
+  await waitFor('failure', async () => (await job(failure)).status === 'failed');
+  assert.equal(seen, url);
+  assert.equal(transactions, 1, 'only the handler requested a transaction');
+});
+
 test('a code handler gets the job, and db.transaction runs as its user (RLS)', async () => {
   const alice = await newUser();
   const bob = await newUser();
