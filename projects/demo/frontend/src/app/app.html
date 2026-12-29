@@ -315,7 +315,7 @@
       <ul data-testid="files">
         @for (file of files(); track file.id) {
           <li class="row spread">
-            <a [href]="'/api/storage/files/' + file.id">{{ file.name }}</a>
+            <button type="button" class="link" (click)="downloadFile(file)">{{ file.name }}</button>
             <span class="muted">{{ file.size }} bytes</span>
             <button type="button" (click)="deleteFile(file)">Delete</button>
           </li>

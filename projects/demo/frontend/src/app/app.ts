@@ -539,6 +539,19 @@ export class App implements OnInit {
     });
   }
 
+  protected downloadFile(file: StoredFile): Promise<void> {
+    return this.run(async () => {
+      const link = document.createElement('a');
+      link.download = file.name;
+      link.href = URL.createObjectURL(await this.client.storage.download(file.id));
+      try {
+        link.click();
+      } finally {
+        URL.revokeObjectURL(link.href);
+      }
+    });
+  }
+
   protected deleteFile(file: StoredFile): Promise<void> {
     return this.run(async () => {
       await this.client.storage.delete(file.id);
