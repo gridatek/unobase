@@ -8,7 +8,6 @@ import {
   EXTERNAL_AUTH,
   LoginMethod,
   Passkey,
-  Profile,
   Project,
   StoredFile,
   User,
@@ -498,7 +497,7 @@ export class App implements OnInit {
 
   /**
    * A profile picture, from upload to the page (docs/features/storage.md, "Example: a profile picture"): upload it as a public
-   * file, save its id on my profile (SQL), then show it from its path's public URL. The previous picture is deleted.
+   * file, save its id on my profile (SQL), then show the URL the API returns. The previous picture is deleted.
    */
   protected changeAvatar(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
@@ -509,7 +508,7 @@ export class App implements OnInit {
         file_id: picture.id,
       });
       input.value = '';
-      this.showAvatar(profile);
+      this.avatarUrl.set(profile.avatar_url);
       await this.loadFiles();
     });
   }
@@ -639,12 +638,7 @@ export class App implements OnInit {
   }
 
   private async loadProfile(): Promise<void> {
-    this.showAvatar(await this.client.rpc('my_profile'));
-  }
-
-  private showAvatar(profile: Profile): void {
-    const path = profile.avatar_path;
-    this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
+    this.avatarUrl.set((await this.client.rpc('my_profile')).avatar_url);
   }
 
   private async loadProjects(): Promise<void> {

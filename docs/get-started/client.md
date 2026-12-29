@@ -29,7 +29,7 @@ await client.rpc('list_my_projects', {}, { method: 'GET' }); // another method t
 const file = await client.storage.upload(input.files[0]); // POST /api/storage/files
 const blob = await client.storage.download(file.id);
 const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
-const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for an <img src>
+const src = avatar.url; // ready for <img src>
 
 const stats = await client.get<ProjectStats>('/api/project-stats'); // a route of your own
 
@@ -50,7 +50,7 @@ For GET calls, omit an argument or pass `undefined` to use its SQL default. An e
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?, { method?, signal? })` | `POST /api/rpc/<name>`, or another [method](backend.md#methods-method) the function answers |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public?, signal? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
-| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
+| `storage.publicUrl(path)`: build a URL when you only have a `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/api/...` (typed when the project spec describes it, see below) |
 | `send(method, path, body?)` → the `Response`, for an answer that isn't JSON | Any path |
 

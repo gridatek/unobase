@@ -134,13 +134,13 @@ function connection(config: UnobaseConfig['db']) {
   };
 }
 
-export function createDb(config: UnobaseConfig['db']): PoolDb {
+export function createDb(config: UnobaseConfig['db'], storageUrl?: string): PoolDb {
   const sql = postgres({
     ...connection(config),
     types: TYPE_OPTIONS.types,
     connection: { ...TYPE_OPTIONS.connection, application_name: 'unobase' },
   });
-  return dbFor(sql);
+  return dbFor(sql, storageUrl);
 }
 
 /**
@@ -171,7 +171,9 @@ interface OpenTransaction {
 type Work<T> = (sql: TransactionSql) => Promise<T>;
 
 /** Wraps an existing pool (for example one created by tests). */
-export function dbFor(sql: Sql): PoolDb {
+export function dbFor(sql: Sql, storageUrl?: string): PoolDb {
+  // A transaction can share a connection with another deployment. Never persist its public base URL.
+  const storage: Record<string, string> = storageUrl ? { 'app.storage_url': storageUrl } : {};
   const current = new AsyncLocalStorage<OpenTransaction>();
 
   const run = async <T>(tx: TransactionSql, caller: string, work: Work<T>): Promise<T> => {
@@ -249,7 +251,7 @@ export function dbFor(sql: Sql): PoolDb {
     },
     asUser: (userId, work, options = {}) => {
       const { twoFactor = false, roles = null, timeoutSeconds, signal, name } = options;
-      const settings: Record<string, string> = { role: 'ub_caller', ...limit(timeoutSeconds) };
+      const settings: Record<string, string> = { role: 'ub_caller', ...storage, ...limit(timeoutSeconds) };
       if (userId !== null) {
         settings['app.user_id'] = userId;
         if (twoFactor) settings['app.two_factor'] = 'true';
@@ -258,7 +260,10 @@ export function dbFor(sql: Sql): PoolDb {
       return transaction(JSON.stringify([userId, twoFactor, roles]), work, { first: (tx) => set(tx, settings), signal, name });
     },
     asSystem: (work, { timeoutSeconds, signal, name } = {}) =>
-      transaction(SYSTEM, work, { ...(timeoutSeconds && { first: (tx) => set(tx, limit(timeoutSeconds)) }), signal, name }),
+      transaction(SYSTEM, work, {
+        ...(timeoutSeconds || storageUrl ? { first: (tx) => set(tx, { ...storage, ...limit(timeoutSeconds) }) } : {}),
+        signal, name,
+      }),
     close: () => sql.end({ timeout: 5 }),
   };
 }

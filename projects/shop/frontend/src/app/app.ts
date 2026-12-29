@@ -68,11 +68,6 @@ export class App implements OnInit, OnDestroy {
     return this.user()?.roles.includes('admin') ?? false;
   }
 
-  protected imageUrl(path: string | null): string {
-    if (path === null) return '';
-    return this.client.storage.publicUrl(path);
-  }
-
   protected price(cents: number): string {
     return `${(cents / 100).toFixed(2)} €`;
   }

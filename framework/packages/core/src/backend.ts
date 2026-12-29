@@ -224,7 +224,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     },
     { auth: features.some((feature) => feature.name === 'auth') },
   );
-  const db = createDb(config.db);
+  const db = createDb(config.db, config.storage.publicUrl);
   log(`dev mode = ${config.devMode ? 'on' : 'off'}, environment = ${config.environment}`);
   const warning = devModeWarning(config);
   if (warning) console.warn(`Unobase: WARNING: ${warning}`);

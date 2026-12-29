@@ -214,8 +214,8 @@ export type Database = {
           description: string
           id: string
           image_ids: string[]
-          image_path: string | null
-          image_paths: string[]
+          image_url: string | null
+          image_urls: string[]
           name: string
           price_cents: number
         }

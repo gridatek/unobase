@@ -46,6 +46,7 @@ The app's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-ora
 # unobase/unobase.yaml
 storage:
   type: s3
+  public-url: https://files.example.com
   s3:
     endpoint: https://<account id>.r2.cloudflarestorage.com
     region: auto
@@ -59,15 +60,15 @@ storage:
   allowed-types: [image/*, application/pdf]
 ```
 
-The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)): `storageUrl` is the public bucket's domain, where `client.storage.publicUrl(path)` points.
+The backend uses `storage.public-url` for public file URLs. The [frontend configuration](frontend-cloudflare.md) uses the same setting for clients that call `client.storage.publicUrl(path)`.
 
 ```json
 { "backendUrl": "https://app.example.com", "storageUrl": "https://files.example.com" }
 ```
 
 - The key is a secret, like the database password: in the server's `backend.env` (readable only by you), or in GitHub's secrets. Never in the repository.
-- Without `storageUrl`, public files are read through the backend (`/api/storage/public/<path>`): it works, just not as cheaply.
-- The database keeps each file's id and path, never its URL: moving to another domain or adding a CDN later changes `storageUrl` only.
+- Without `storage.public-url`, the backend serves public files at `/api/storage/public/<path>`.
+- To change domains, update the setting and regenerate the configuration. The database keeps each file's ID and path.
 
 ## 5. Check
 

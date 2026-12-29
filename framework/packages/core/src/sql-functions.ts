@@ -16,6 +16,10 @@ export interface SqlFunctions {
   publicPath(fileId: string): Promise<string | null>;
   /** The public thumbnail path, falling back to the full picture. */
   thumbnailPath(fileId: string): Promise<string | null>;
+  /** A ready-to-use public URL, or null for a private or unknown file. */
+  publicUrl(fileId: string): Promise<string | null>;
+  /** The thumbnail URL, falling back to the public file URL. */
+  thumbnailUrl(fileId: string): Promise<string | null>;
   /** Sends an email once the change is saved. The job's id. (docs/features/email.md) */
   sendEmail(recipient: string, subject: string, body: string, html?: string): Promise<number>;
   /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
@@ -68,6 +72,10 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
       asCaller('publicPath', (sql) => sql`SELECT ub.public_path(${given(fileId)}) AS value`),
     thumbnailPath: (fileId) =>
       asCaller('thumbnailPath', (sql) => sql`SELECT ub.thumbnail_path(${given(fileId)}) AS value`),
+    publicUrl: (fileId) =>
+      asCaller('publicUrl', (sql) => sql`SELECT ub.public_url(${given(fileId)}) AS value`),
+    thumbnailUrl: (fileId) =>
+      asCaller('thumbnailUrl', (sql) => sql`SELECT ub.thumbnail_url(${given(fileId)}) AS value`),
     sendEmail: (recipient, subject, body, html) =>
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>

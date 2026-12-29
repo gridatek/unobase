@@ -32,7 +32,7 @@ export function storage(policy: StoragePolicy = {}): Feature {
       backend.log(`storage = ${backend.storage.description}, public files: ${backend.publicStore.description}`);
     },
     routes({ app, db, config, storage, publicStore }) {
-      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage }, policy);
+      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, config: config.storage }, policy);
     },
     async start({ config: { storage: settings } }) {
       if (Object.values(policy.buckets ?? {}).some(bucket => bucket.image)) await loadSharp();

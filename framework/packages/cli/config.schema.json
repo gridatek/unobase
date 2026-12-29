@@ -1189,7 +1189,7 @@
           "items": { "type": "string" }
         },
         "public-url": {
-          "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
+          "description": "Public bucket or CDN base URL for file links in the API and frontend. Defaults to the backend's public file route.",
           "type": ["string", "number", "boolean"]
         },
         "local": {
@@ -2530,7 +2530,7 @@
                   "items": { "type": "string" }
                 },
                 "public-url": {
-                  "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
+                  "description": "Public bucket or CDN base URL for file links in the API and frontend. Defaults to the backend's public file route.",
                   "type": ["string", "number", "boolean"]
                 },
                 "local": {
@@ -3896,7 +3896,7 @@
                 "items": { "type": "string" }
               },
               "public-url": {
-                "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
+                "description": "Public bucket or CDN base URL for file links in the API and frontend. Defaults to the backend's public file route.",
                 "type": ["string", "number", "boolean"]
               },
               "local": {

@@ -303,6 +303,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.has_role('admin')`, `ub.has_role_or_throw('admin')` | `ub.hasRole('admin')`, `ub.hasRoleOrThrow('admin')` |
 | `ub.two_factor()` | `ub.twoFactor()` |
 | `ub.claim_upload(id, bucket, application_owned)`, `ub.public_path(id)`, `ub.thumbnail_path(id)` | `ub.claimUpload(id, bucket, applicationOwned)`, `ub.publicPath(id)`, `ub.thumbnailPath(id)` ([storage](../features/storage.md#logical-buckets)) |
+| `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |

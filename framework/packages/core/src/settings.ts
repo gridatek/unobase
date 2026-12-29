@@ -328,7 +328,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'storage.public-url',
     'string',
-    "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
+    "Public bucket or CDN base URL for file links in the API and frontend. Defaults to the backend's public file route.",
   ),
   s('storage.local.path', 'string', "The folder of the files, which the backend can write in. Relative: from unobase.yaml's folder (unobase backend-config writes it so).", {
     required: is('storage.type', 'local'),

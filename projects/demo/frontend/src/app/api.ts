@@ -4,12 +4,11 @@ import { createClient, type UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
-import type { CompositeTypes, Database, Tables } from '../../../shared/types';
+import type { Database, Tables } from '../../../shared/types';
 
 export type { StoredFile, User } from '@unobase/client';
 // The project's types, shared with the backend (shared/types.ts): unobase types, from the database.
 export type Project = Tables<'projects'>;
-export type Profile = CompositeTypes<'profile'>;
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,

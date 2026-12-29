@@ -781,6 +781,8 @@ describe('storage (local disk)', () => {
     // Where it is in the storage: its id (no folders yet).
     assert.equal(stored.path, stored.id);
     assert.equal(stored.public, false);
+    assert.equal(stored.url, undefined);
+    assert.equal(stored.thumbnailUrl, undefined);
     assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
 
     const list = await (await user.api.get('/api/storage/files')).json();
@@ -848,6 +850,8 @@ describe('storage (local disk)', () => {
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.public, true);
+    assert.equal(stored.url, db.env()['backend.url'] + '/api/storage/public/' + stored.path);
+    assert.equal((await (await alice.api.get('/api/storage/files')).json())[0].url, stored.url);
     // In the public store (local storage: the public folder), not with the private files.
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));
     assert.ok(!existsSync(join(storageDir, stored.id)));

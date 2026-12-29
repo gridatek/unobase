@@ -339,7 +339,8 @@ test('storage: a public file, read from its public URL without logging in', asyn
   });
   expect(picture.public).toBe(true);
   expect(picture.path).toBe(picture.id);
-  // No storageUrl given: from the backend.
+  expect(await (await fetch(picture.url!)).text()).toBe('a picture');
+  // Clients that only have a path can still build their own URL.
   const url = client.storage.publicUrl(picture.path);
   expect(url).toBe(`${baseURL()}/api/storage/public/${picture.path}`);
   expect(await (await fetch(url)).text()).toBe('a picture');
