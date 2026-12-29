@@ -172,6 +172,11 @@ function betterAuthRoutes(backend: FeatureContext, auth: AuthService): void {
   const headersOf = (c: Context) => {
     const headers = new Headers(c.req.raw.headers);
     headers.delete(CLIENT_ADDRESS_HEADER);
+    // The token exchange uses the grant alone. WebKit on Windows can include an ambient cookie
+    // even on a fetch with credentials omitted between localhost ports.
+    if (config.auth.loginServer && c.req.method === 'POST' && c.req.path === '/api/auth/oauth2/token') {
+      headers.delete('Cookie');
+    }
     const address = clientAddress(c, config.clientAddressHeader);
     const proxy = checkProxy ? proxyHeader(c) : undefined;
     if (proxy) {
