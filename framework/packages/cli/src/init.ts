@@ -320,6 +320,7 @@ email:
     password:
     security: none
 storage:
+  public-url:                               # empty uses the backend. For RustFS use http://localhost:${port(p, 3)}/${p.name}-public
   s3:                                       # with type: s3, here: RustFS
     endpoint: http://localhost:${port(p, 3)}
     region: us-east-1

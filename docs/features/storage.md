@@ -134,6 +134,8 @@ const url = await ub.publicUrl(fileId);
 const thumbnail = await ub.thumbnailUrl(fileId);
 ```
 
+In a request or job, use `ub.publicUrl(id)` or `ub.thumbnailUrl(id)`. For SQL, call `ub.public_url(id)` or `ub.thumbnail_url(id)` through the `sql` argument of `ub.db.transaction` (or `ub.db.asSystem` for privileged work). The backend sets the base URL on that transaction. A query on the raw pool (`ub.db.sql`) returns a relative `/api/storage/public/…` path even with a CDN configured. A browser resolves that path against the frontend's origin.
+
 ## Example: a profile picture
 
 From the upload to the page, as the demo does it (`projects/demo`).
@@ -212,7 +214,7 @@ Set per deployment:
 - **Memory:** while it is received, an upload takes about 3 times its size in the backend's memory: 30 MB for a file of 10 MB, 3 GB for one of 1 GB. Set the largest size to what your server can hold, a few uploads at once.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase-local.yaml` to use it: its address, keys and buckets are written there already (`unobase init` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase-local.yaml` to use it: its address, keys and buckets are written there already (`unobase init` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. If you configure a production bucket, [override its public URL locally](../deploy/storage-r2.md#local-development). CI tests both local and S3 storage.
 
 ## Storage table
 

@@ -1,5 +1,6 @@
 -- The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): the frontend uploads a public file,
 -- saves its id here, and binds avatar_url directly to the image on the page.
+COMMENT ON COLUMN public.profiles.avatar_file_id IS 'Public file for this profile picture, or null when there is none.';
 COMMENT ON COLUMN public.profile.avatar_url IS 'Public URL for this picture, or null when there is none.';
 
 -- Exposed at POST /api/rpc/my_profile

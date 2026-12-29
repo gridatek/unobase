@@ -153,7 +153,7 @@ MYAPP_SMTP_PASSWORD=...
 
 - **`UB_ENV`** says where the backend runs. Not set, it is `local`, your machine: production's stricter rules are off, such as never writing an email's text to the log.
 - **Not the owner's password** (`MYAPP_DB_MIGRATION_PASSWORD`): only the migrate job has it.
-- **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage-r2.md](storage-r2.md)).
+- Give the backend an R2 token with read and write permissions on both buckets. Connect a custom domain to the public bucket and set `storage.public-url` to its HTTPS URL, such as `https://files.example.com`. See the [R2 guide](storage-r2.md).
 - **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`). Setting up the provider and the sending domain: [email-provider.md](email-provider.md).
 - **Dev mode is off** (`UB_DEV_MODE` isn't set): no API docs, secure cookie, no internals in errors. To debug, `UB_DEV_MODE=true` in `backend.env` works for a while: the backend warns at startup that the error details and the API docs are public. Turn it off when you are done.
 - Keep both files readable only by you: `chmod 600 /opt/myapp/.env /opt/myapp/backend.env`.

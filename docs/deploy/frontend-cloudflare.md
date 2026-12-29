@@ -103,7 +103,7 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-- **`storageUrl`**: `storage.public-url`, the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../features/storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
+- `storageUrl` comes from `storage.public-url` and is used by `client.storage.publicUrl(path)`. To change where profile pictures and product images load from, update [`storage.public-url`](storage-r2.md#4-the-settings) and regenerate the backend configuration. The frontend displays the URLs the API returns.
 - **Staging**: the same job with `--env staging`, and another Worker (an `env` section in `wrangler.jsonc`, with its own `BACKEND` and route).
 - **In a monorepo** with one `package.json`, the build and Wrangler run from its root (`npx nx build shop-frontend`, `npx wrangler deploy --config <its folder>/wrangler.jsonc`). When Nx's build writes `config.json` first, this machine's, write production's after it, in the build ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 

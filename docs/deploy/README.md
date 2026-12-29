@@ -50,7 +50,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 | [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups and restoring one |
 | [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, HTTPS with a Cloudflare Tunnel, the Dockerfile, the settings, files on R2, building and restarting from GitHub Actions |
 | [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker that forwards `/api` to the backend, `config.json`, the custom domain, deploying from GitHub Actions |
-| [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storageUrl`, checking, what goes wrong |
+| [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storage.public-url`, checking, what goes wrong |
 | [The mail server](email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md), which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
@@ -68,7 +68,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 ```
 
 - `backendUrl` empty (`""`): the backend is on the page's own origin.
-- `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](../features/storage.md#example-a-profile-picture)). Empty: from the backend.
+- `storageUrl` sets the base for `client.storage.publicUrl(path)`. If empty, the client uses the backend's public file route. The backend builds [profile picture URLs](../features/storage.md#example-a-profile-picture) using its own `storage.public-url` setting.
 - `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`frontend.auth-client-id`). Empty: the backend's, from `GET /api/auth/config`.
 - `devMode`: Unobase's dev mode, for the app's own dev tools (a debug panel, details on errors). `unobase frontend-config` writes it from `UB_DEV_MODE`, as the backend reads it: the variable of the shell it runs in (`UB_DEV_MODE=true npx unobase frontend-config`), so set it there too. Not written: `false`.
 - Each deployment writes its own file, so staging and production use the same build:
