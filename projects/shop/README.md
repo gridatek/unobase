@@ -4,7 +4,8 @@ One of the company's apps: its users log in on the company's login server, [`acc
 docs/auth/external-auth.md), and the shop gives its own roles. An example project, with
 accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
-- **Its SQL**: products with a picture (a public file, docs/features/storage.md), orders, with their row-level security
+- **Pictures** use the [products bucket](../../docs/features/storage.md#product-galleries). Admins upload up to eight images, reorder them and choose a cover. Shop keeps both sizes when the uploader's account goes away. Install `sharp` in the backend when using this example separately.
+- **Its SQL**: products, pictures and orders with their row-level security
   (`unobase/db/migrations`); placing an order sends an email, and an admin changing its status tells the buyer at once (realtime)
   and by email (`unobase/db/functions`).
 - **Its page** (`frontend/`): log in, the products, my orders with their live status, and for its admins, adding

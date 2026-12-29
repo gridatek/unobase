@@ -137,7 +137,7 @@
       <span class="row">
         <label class="button">
           Change picture
-          <input #avatarInput type="file" accept="image/*" hidden data-testid="avatar-input"
+          <input #avatarInput type="file" accept="image/jpeg,image/png,image/webp" hidden data-testid="avatar-input"
                  (change)="changeAvatar(avatarInput)" />
         </label>
         <button type="button" data-testid="logout" (click)="logout()">Log out</button>

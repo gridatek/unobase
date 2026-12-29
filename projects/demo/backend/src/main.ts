@@ -31,7 +31,12 @@ const ub = await mountUnobase(app, {
   features: [
     auth(),
     rpc(),
-    storage(),
+    storage({
+      allowUnbucketed: true, // The demo also has an ordinary file manager.
+      buckets: {
+        avatars: { public: true, temporary: true, maxFileSizeMb: 5, image: { width: 256, height: 256 } },
+      },
+    }),
     realtime(channels),
     jobs({
       handlers: {

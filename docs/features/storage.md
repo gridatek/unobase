@@ -1,13 +1,13 @@
 # Storage
 
-> Status: built: private and public files, size and type limits, local disk or S3-compatible. The demo has a profile picture from upload to the page.
+Demo shows profile pictures, Shop has a product gallery, and Helpdesk shares private attachments for 15 minutes. All three use the same local disk or S3 storage feature.
 
 See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [authentication.md](../auth/authentication.md)
 
 ## Decisions
 
 - **Two kinds of files:**
-  - **Private** (default): only the user who uploaded it can download it, through the backend.
+  - **Private** (default): the uploader downloads through the backend. A bucket can also allow [temporary links](#private-attachments).
   - **Public** (`public=true` at upload): anyone can read it, without logging in, **straight from the storage**: a public bucket, or a CDN in front of it. For what pages show to everyone: profile pictures, product photos, logos.
 - **Uploads always go through `backend`:** it checks the login and the [limits](#limits), then writes to the storage. The frontend never writes to the storage directly (same rule as the database — see [Access rule](../contributing/architecture.md#access-rule)).
 - **Storage location is a config setting**, with two options:
@@ -32,10 +32,12 @@ public file:       browser   →  public bucket / CDN                (no backend
 
 | Endpoint | Action |
 |---|---|
-| `POST /api/storage/files` (multipart: field `file`, optional field `public=true`) | Upload |
+| `POST /api/storage/files` (multipart: field `file`, optional `bucket` or `public=true`) | Upload |
 | `GET /api/storage/files` | List my files (each with `public`) |
 | `GET /api/storage/files/{id}` | Download one of my files |
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
+| `POST /api/storage/files/{id}/share` | Issue a temporary link for my private file in a bucket that allows sharing |
+| `GET /api/storage/shared/{token}` | Download with that link |
 | `GET /api/storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
 
 Another user's file answers `404`, so its existence is not revealed. A user's files and their list are never kept by a shared cache (`Cache-Control: private`).
@@ -92,6 +94,27 @@ UPDATE ub.deleted_files SET store = 'https://s3.example.com/myapp-public' WHERE 
 
 For local disk, another `storage.local.path` is the same storage: move the whole folder there.
 
+## Logical buckets
+
+A bucket in `storage()` is a set of upload rules in the backend. All logical buckets use the same two physical stores. There are no new S3 buckets or services to deploy. Install `sharp` in the backend for image processing (`npm install sharp@^0.35.6`). Ordinary storage has no image dependency.
+
+```ts
+storage({
+  buckets: {
+    avatars: { public: true, temporary: true, maxFileSizeMb: 5, image: { width: 256, height: 256 } },
+    products: { public: true, temporary: true, role: 'admin', image: { width: 1440, thumbnail: 400 } },
+    attachments: { temporary: true, share: true, allowedTypes: ['image/jpeg', 'image/png', 'application/pdf'] },
+  },
+})
+```
+
+- With buckets configured, every upload must name one. Demo also accepts ordinary uploads with `allowUnbucketed: true`. Projects using `storage()` without options keep their existing API.
+- Pick a bucket with `client.storage.upload(file, { bucket: 'avatars' })`. The backend sets visibility (private by default), checks the uploader's role if specified and applies both deployment and bucket limits. A client cannot override the bucket with `public`.
+- `image` requires a decodable JPEG, PNG or WebP matching the declared type, up to 40 million input pixels. The backend applies orientation and writes a WebP without the original metadata. Only the first frame is used. It keeps the original filename as metadata, so read `contentType` for the stored format. It does not keep the original bytes.
+- Width alone fits inside a square of that size without enlarging. With a height too, the picture is cropped to fill the exact rectangle. A public image can have a smaller `thumbnail` that preserves its proportions. Both objects have fresh paths, are ready when the upload returns, and are deleted together. Budget CPU and memory for decoding during the upload.
+- `temporary` schedules removal after one hour. Public pictures **are readable immediately** by anyone with the path. Temporary controls cleanup, not confidentiality. For confidential drafts use private storage.
+- To keep a temporary public upload, call `ub.claim_upload(file_id, 'avatars')` in the transaction saving its reference. It returns false for a wrong owner, wrong bucket, expired or previously claimed upload. Refuse the save on false. A rollback leaves the upload temporary. Private attachments always expire when temporary.
+
 ## Example: a profile picture
 
 From the upload to the page, as the demo does it (`projects/demo`).
@@ -99,7 +122,7 @@ From the upload to the page, as the demo does it (`projects/demo`).
 **1. The user picks a photo** (frontend). The backend checks the login and the limits, and puts it in the public store:
 
 ```ts
-const picture = await client.storage.upload(input.files[0], { public: true });
+const picture = await client.storage.upload(input.files[0], { bucket: 'avatars' });
 ```
 
 **2. The app saves it on the profile** (SQL, `unobase/db/functions/R__2_090_profiles.sql`):
@@ -108,7 +131,7 @@ const picture = await client.storage.upload(input.files[0], { public: true });
 const profile = await client.rpc('set_avatar', { file_id: picture.id });
 ```
 
-`set_avatar` checks the file is a public file of the caller (`ub.is_my_public_file(id)`: requests can't read `ub.files` themselves), then saves its **id** in `public.profiles.avatar_file_id`. The column references `ub.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `ub.public_path(id)`), as does `my_profile`.
+`set_avatar` claims the caller's new upload and saves its ID in `public.profiles.avatar_file_id`. The column references `ub.files` with `ON DELETE SET NULL`. Deleting the file removes the picture. The returned profile has the public path from `ub.public_path(id)`, as does `my_profile`.
 
 **3. The page shows it**, the browser reading it straight from the storage:
 
@@ -121,10 +144,29 @@ const url = client.storage.publicUrl(profile.avatar_path); // https://files.exam
 
 - **Store the id (or the path), never the URL:** the URL is `<storageUrl>/<path>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](../deploy/README.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data. Every uploaded file has its `path` (`StoredFile.path`); today it is the file's id, and folders later (`avatars/<id>`) won't change the apps, which use the path.
 - **No cache to clear:** a new picture is a new file, with a new path, so a new URL: browsers and CDNs never show the old one. The old file's URL stops being used (a browser that already loaded it may keep it for up to a day).
-- **Changing the picture:** upload the new one, `set_avatar`, then delete the previous file (the demo's `changeAvatar`).
+- **Changing the picture:** upload the new one and call `set_avatar`. The profile trigger deletes the managed avatar it actually replaced, even with concurrent updates. Passing `null` removes the picture. Older uploads outside the avatars bucket remain personal files.
 - **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/api/storage/public/<path>`, which works everywhere, just not as cheaply.
 
-### Setting up the public bucket
+## Product galleries
+
+Shop accepts up to eight pictures per product. The browser uploads each to `products`, then sends the ordered file IDs to `create_product`. SQL checks the admin role and calls `ub.claim_upload(id, 'products', true)` for each new picture. The last argument transfers the file to the application. It leaves the uploader's file list and survives deletion of that account. Only use this option for files your application will manage and delete itself.
+
+The first image is the cover. The catalog uses `ub.thumbnail_path(id)` for listings (falls back to the full size) and `ub.public_path(id)` for details. Both work with `client.storage.publicUrl(path)`. The upload response also includes `thumbnailPath` when available.
+
+An admin sends the previous and desired lists to `set_product_images`. If another admin edited the gallery first, refresh and try again. Removing a picture or deleting the product removes files after their last gallery reference disappears. See `projects/shop/unobase/db/functions/R__2_020_products.sql`.
+
+## Private attachments
+
+Helpdesk includes a temporary link in a ticket reply.
+
+```ts
+const file = await client.storage.upload(input.files[0], { bucket: 'attachments' });
+const link = await client.storage.temporaryUrl(file.id);
+```
+
+Only the owner can issue a link, and only for a private file with sharing enabled. The link uses the backend URL (relative for same-origin clients). Anyone with the link can download the attachment without a login for up to 15 minutes, or until the file expires. Treat it as a secret and exclude shared download paths from access logs. Issuing another link immediately replaces the first. Deleting the file also ends access. Already downloaded copies remain with their recipients.
+
+## Setting up the public bucket
 
 Step by step on Cloudflare R2, both buckets and the key: [storage-r2.md](../deploy/storage-r2.md).
 
@@ -148,7 +190,7 @@ Set per deployment:
 | `storage.allowed-types` | The content types accepted, a list: `type/subtype` or `type/*`, e.g. `[image/*, application/pdf]`. Others: `415 unsupported_type` | Nothing: any type |
 
 - The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
-- The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.
+- Deployment limits apply to every upload. [Logical buckets](#logical-buckets) can narrow them. Image buckets also check the bytes.
 - A wrong value stops the backend at startup, with the reason.
 - **Memory:** while it is received, an upload takes about 3 times its size in the backend's memory: 30 MB for a file of 10 MB, 3 GB for one of 1 GB. Set the largest size to what your server can hold, a few uploads at once.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
@@ -162,7 +204,11 @@ File records live in `ub.files`. Like the auth tables, it comes with the framewo
 | `ub.files` | |
 |---|---|
 | `id` | File identifier |
-| `owner_id` | → `ub.users.id` |
+| `owner_id` | → `ub.users.id`, null for application-owned files |
+| `bucket` | Logical bucket, null for ordinary uploads |
+| `expires_at` | When an unclaimed temporary file becomes eligible for removal |
+| `thumbnail_path`, `thumbnail_size` | Optional second object in the same store and its byte count |
+| `share_token`, `share_until` | Current private download token and expiry |
 | `name` | Original file name |
 | `path` | Where the file is stored: its key in the bucket, or its file name in the folder, unique. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `store` | The storage it is in: [`local`, `local/public`, or its bucket's address](#moving-to-another-storage) |
@@ -184,4 +230,4 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Later
 
-Making an existing file public or private, sharing files with other users, presigned URLs (direct upload to S3, for large files), image resizing (thumbnails; a natural fit for [background jobs](jobs.md)), limits per use.
+Making an existing file public or private, resumable uploads and direct uploads to S3.

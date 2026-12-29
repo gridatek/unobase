@@ -504,14 +504,12 @@ export class App implements OnInit {
     const file = input.files?.[0];
     if (!file) return Promise.resolve();
     return this.run(async () => {
-      const previous = (await this.client.rpc('my_profile')).avatar_file_id;
-      const picture = await this.client.storage.upload(file, { public: true });
+      const picture = await this.client.storage.upload(file, { bucket: 'avatars' });
       const profile = await this.client.rpc('set_avatar', {
         file_id: picture.id,
       });
       input.value = '';
       this.showAvatar(profile);
-      if (previous) await this.client.storage.delete(previous);
       await this.loadFiles();
     });
   }

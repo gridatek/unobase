@@ -4,6 +4,9 @@
 COMMENT ON COLUMN ub.files.store
     IS 'Where its content is: local, local/public, or the address of its bucket. Change it when you move the files.';
 COMMENT ON COLUMN ub.files.public IS 'In the public store: anyone can read it, without logging in.';
+COMMENT ON COLUMN ub.files.owner_id IS 'The uploader, or null when the application took ownership.';
+COMMENT ON COLUMN ub.files.bucket IS 'Logical upload rules. The physical storage location is in store.';
+COMMENT ON COLUMN ub.files.expires_at IS 'Remove after this time unless claimed first. Null for permanent files.';
 
 COMMENT ON TABLE ub.deleted_files
     IS 'Contents to remove from the storage: of deleted files, and of uploads until they finish. See docs/features/storage.md.';

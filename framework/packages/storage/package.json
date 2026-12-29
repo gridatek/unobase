@@ -16,6 +16,10 @@
     "@unobase/core": "*"
   },
   "peerDependencies": {
-    "aws4fetch": ">=1.0.20"
+    "aws4fetch": ">=1.0.20",
+    "sharp": "^0.35.6"
+  },
+  "peerDependenciesMeta": {
+    "sharp": { "optional": true }
   }
 }

@@ -30,9 +30,39 @@
         @for (product of products(); track product.id) {
           <div class="product card" [attr.data-testid]="'product-' + product.name">
             @if (product.image_path) {
-              <img [src]="imageUrl(product.image_path)" [alt]="product.name" data-testid="product-image" />
+              <a [href]="imageUrl(product.image_paths[0]!)" target="_blank" rel="noopener">
+                <img [src]="imageUrl(product.image_path)" [alt]="product.name" data-testid="product-image" />
+              </a>
             }
             <strong>{{ product.name }}</strong>
+            @if (isAdmin() || product.image_paths.length > 1) {
+              <details>
+                <summary>Pictures ({{ product.image_paths.length }})</summary>
+                @for (path of product.image_paths; track path; let i = $index) {
+                  <div class="picture">
+                    <a [href]="imageUrl(path)" target="_blank" rel="noopener">
+                      <img [src]="imageUrl(path)" loading="lazy" [alt]="product.name + ' ' + (i + 1)" />
+                    </a>
+                    @if (isAdmin()) {
+                      @if (i > 0) {
+                        <button type="button" (click)="movePicture(product, i, 0)">Make cover</button>
+                      }
+                      @if (i > 1) {
+                        <button type="button" (click)="movePicture(product, i, i - 1)">Move up</button>
+                      }
+                      <button type="button" (click)="movePicture(product, i, -1)">Remove</button>
+                    }
+                  </div>
+                }
+                @if (isAdmin() && product.image_paths.length < 8) {
+                  <label>
+                    Add pictures
+                    <input #extra type="file" multiple accept="image/jpeg,image/png,image/webp"
+                           (change)="editPictures(product, product.image_ids, extra)" />
+                  </label>
+                }
+              </details>
+            }
             <p class="muted">{{ price(product.price_cents) }}</p>
             <button type="button" data-testid="order" (click)="order(product)">Order</button>
           </div>
@@ -71,8 +101,8 @@
                    [value]="productPrice()" (input)="productPrice.set(value($event))" />
           </label>
           <label>
-            Picture
-            <input #picture type="file" accept="image/*" data-testid="product-picture" />
+            Up to eight pictures, cover first
+            <input #picture type="file" multiple accept="image/jpeg,image/png,image/webp" data-testid="product-picture" />
           </label>
           <button type="submit" data-testid="add-product">Add the product</button>
         </form>

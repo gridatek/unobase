@@ -149,18 +149,40 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  protected async reply(): Promise<void> {
+  protected readonly sending = signal(false);
+
+  /** A ticket message is user text. Only turn our own temporary download paths into links. */
+  protected attachment(body: string): { text: string; href: string } | null {
+    const link = /(?:^|\n)Download within 15 minutes: (\S+)$/.exec(body);
+    if (!link) return null;
+    const prefix = new URL(this.client.backendUrl + '/api/storage/shared/', location.origin).href;
+    const href = link[1]!;
+    if (!href.startsWith(prefix) || !/^[0-9a-f-]{36}$/.test(href.slice(prefix.length))) return null;
+    return { text: body.slice(0, link.index), href };
+  }
+
+  protected async reply(input: HTMLInputElement): Promise<void> {
     const ticket = this.ticket();
     if (!ticket) return;
+    if (this.sending()) return;
+    this.sending.set(true);
     await this.run(async () => {
       const body = this.drafts()[ticket.id] ?? '';
-      await this.client.rpc('reply', { ticket_id: ticket.id, body });
+      const file = input.files?.[0];
+      let message = body;
+      if (file) {
+        const attachment = await this.client.storage.upload(file, { bucket: 'attachments' });
+        const link = await this.client.storage.temporaryUrl(attachment.id);
+        message = `${body}\nDownload within 15 minutes: ${new URL(link, location.origin)}`.trim();
+      }
+      await this.client.rpc('reply', { ticket_id: ticket.id, body: message });
+      if (this.ticket()?.id === ticket.id) input.value = '';
       if (this.drafts()[ticket.id] === body) {
         const { [ticket.id]: sent, ...remaining } = this.drafts();
         this.drafts.set(remaining);
       }
       if (this.ticket()?.id === ticket.id) await this.loadMessages();
-    });
+    }).finally(() => this.sending.set(false));
   }
 
   protected async closeTicket(): Promise<void> {

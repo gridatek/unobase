@@ -32,7 +32,7 @@ AS $$
 DECLARE
     saved public.profiles;
 BEGIN
-    IF file_id IS NOT NULL AND NOT ub.is_my_public_file(file_id) THEN
+    IF file_id IS NOT NULL AND NOT ub.claim_upload(file_id, 'avatars') THEN
         RAISE EXCEPTION 'The profile picture must be a public file you uploaded';
     END IF;
 
@@ -46,4 +46,19 @@ END;
 $$;
 
 COMMENT ON FUNCTION fn.set_avatar(uuid) IS
-    'Sets my profile picture: a public file I uploaded (file_id), or none.';
+    'Sets my profile picture: a new avatars upload (file_id), or none.';
+
+-- The row lock taken by the upsert makes OLD the picture actually replaced, even with two tabs.
+CREATE OR REPLACE FUNCTION public.remove_previous_avatar()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
+AS $$
+BEGIN
+    DELETE FROM ub.files WHERE id = OLD.avatar_file_id AND owner_id = OLD.user_id AND bucket = 'avatars';
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER remove_previous_avatar
+    AFTER UPDATE OF avatar_file_id ON public.profiles
+    FOR EACH ROW WHEN (OLD.avatar_file_id IS DISTINCT FROM NEW.avatar_file_id)
+    EXECUTE FUNCTION public.remove_previous_avatar();

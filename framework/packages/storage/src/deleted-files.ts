@@ -60,6 +60,11 @@ export class DeletedFiles {
   }
 
   async #removeAll(): Promise<void> {
+    // A project claims a temporary upload in the same transaction that saves its reference.
+    // Skip locked rows so concurrent saves can finish. The normal delete trigger queues both sizes.
+    await this.#db.sql`
+      DELETE FROM ub.files WHERE id IN (
+        SELECT id FROM ub.files WHERE expires_at <= now() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)`;
     while (!this.#stopped && (await this.#removeSome()));
     if (!this.#stopped) await this.#sayElsewhere();
   }

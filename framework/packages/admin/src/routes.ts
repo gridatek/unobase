@@ -67,7 +67,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
              (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub.jobs
               WHERE kind = 'send_email' GROUP BY status) e) AS emails,
              (SELECT count(*)::int FROM ub.files) AS files,
-             (SELECT coalesce(sum(size), 0)::float8 FROM ub.files) AS file_bytes,
+             (SELECT coalesce(sum(size + coalesce(thumbnail_size, 0)), 0)::float8 FROM ub.files) AS file_bytes,
              (SELECT count(*)::int FROM ub.schedules) AS schedules`);
     const counts = (byStatus: Record<string, number> | null) =>
       Object.fromEntries(JOB_STATUSES.map((s) => [s, byStatus?.[s] ?? 0]));
@@ -202,9 +202,10 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     const [at, id] = c.req.query('before') ? fileCursor(c.req.query('before')!) : [null, null];
     const files = await read(c, (sql) => sql`
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size,
-             to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt", u.email AS "ownerEmail"
+             to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
+             coalesce(u.email, 'Application') AS "ownerEmail"
       FROM ub.files f
-      JOIN ub.users u ON u.id = f.owner_id
+      LEFT JOIN ub.users u ON u.id = f.owner_id
       WHERE (${owner} = '' OR u.email ILIKE ${containing(owner)})
         AND (${at}::timestamptz IS NULL OR (f.created_at, f.id) < (${at}::timestamptz, ${id}::uuid))
       ORDER BY f.created_at DESC, f.id DESC

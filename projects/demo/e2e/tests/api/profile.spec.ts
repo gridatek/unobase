@@ -10,9 +10,9 @@ const picture = (isPublic: boolean) => ({
     file: {
       name: 'me.png',
       mimeType: 'image/png',
-      buffer: Buffer.from('a picture'),
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4z8AAQVDqPwMDAEHSBfsYFwTiAAAAAElFTkSuQmCC', 'base64'),
     },
-    ...(isPublic ? { public: 'true' } : {}),
+    ...(isPublic ? { bucket: 'avatars' } : {}),
   },
 });
 
@@ -38,14 +38,14 @@ test('a profile picture: upload it as a public file, save it on the profile, any
   const anon = await anonymousClient();
   const read = await anon.get(`/api/storage/public/${mine.avatar_path}`);
   expect(read.status()).toBe(200);
-  expect(read.headers()['content-type']).toBe('image/png');
-  expect(await read.text()).toBe('a picture');
+  expect(read.headers()['content-type']).toBe('image/webp');
+  expect((await read.body()).toString('ascii', 8, 12)).toBe('WEBP');
   const storageUrl = process.env['E2E_STORAGE_URL'];
   if (storageUrl) {
     const direct = await fetch(`${storageUrl}/${mine.avatar_path}`);
     expect(direct.status).toBe(200);
-    expect(direct.headers.get('content-type')).toBe('image/png');
-    expect(await direct.text()).toBe('a picture');
+    expect(direct.headers.get('content-type')).toBe('image/webp');
+    expect(Buffer.from(await direct.arrayBuffer())).toEqual(await read.body());
   }
   await anon.dispose();
 
@@ -90,4 +90,17 @@ test('the picture must be a public file of mine; null removes it; login required
   expect((await anon.post('/api/rpc/set_avatar', { data: { file_id: mine.id } })).status()).toBe(401);
   expect((await anon.post('/api/rpc/my_profile', { data: {} })).status()).toBe(401);
   await anon.dispose();
+});
+
+test('simultaneous avatar changes keep only the winning upload', async () => {
+  const { api } = await signup();
+  const upload = async () => (await (await api.post('/api/storage/files', picture(true))).json()).id as string;
+  const [a, b] = await Promise.all([upload(), upload()]);
+  const set = (id: string) => api.post('/api/rpc/set_avatar', { data: { file_id: id } });
+  for (const response of await Promise.all([set(a), set(b)])) expect(response.status()).toBe(200);
+  const { avatar_file_id: winner } = await (await api.post('/api/rpc/my_profile', { data: {} })).json();
+  expect([a, b]).toContain(winner);
+  expect(await (await api.get('/api/storage/files')).json()).toEqual([expect.objectContaining({ id: winner })]);
+  await api.post('/api/rpc/set_avatar', { data: {} });
+  expect(await (await api.get('/api/storage/files')).json()).toEqual([]);
 });

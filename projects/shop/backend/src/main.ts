@@ -21,7 +21,15 @@ const app = new Hono();
 const ub = await mountUnobase(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
-  features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
+  features: [
+    auth(), rpc(),
+    storage({
+      buckets: {
+        products: { public: true, role: 'admin', temporary: true, image: { width: 1440, thumbnail: 400 } },
+      },
+    }),
+    realtime(), jobs(), email(), openapi(), admin(),
+  ],
 });
 
 // Errors and unknown paths of the project's routes as the framework's JSON.

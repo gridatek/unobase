@@ -32,6 +32,7 @@ export type Database = {
         Args: {
           description?: string
           image_file_id?: string
+          image_ids?: string[]
           price_cents: number
           product_name: string
         }
@@ -82,6 +83,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_product_images: {
+        Args: {
+          image_ids: string[]
+          previous_ids: string[]
+          product_id: string
+        }
+        Returns: undefined
       }
     }
     Enums: {
@@ -139,6 +148,40 @@ export type Database = {
           },
         ]
       }
+      product_images: {
+        Row: {
+          file_id: string
+          position: number
+          product_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          file_id: string
+          position: number
+          product_id: string
+        }
+        Update: {
+          file_id?: string
+          position?: number
+          product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_images_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_images_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           created_at: string
@@ -174,27 +217,13 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          image_ids: string[]
           image_path: string | null
+          image_paths: string[]
           name: string
           price_cents: number
         }
         ComputedFields: never
-        Insert: {
-          created_at?: string | null
-          description?: string | null
-          id?: string | null
-          image_path?: never
-          name?: string | null
-          price_cents?: number | null
-        }
-        Update: {
-          created_at?: string | null
-          description?: string | null
-          id?: string | null
-          image_path?: never
-          name?: string | null
-          price_cents?: number | null
-        }
         Relationships: []
       }
       order_lines: {
