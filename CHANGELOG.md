@@ -12,6 +12,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - In Node, use `ub.claimUpload`, `ub.publicPath` and `ub.thumbnailPath` with the same arguments as in SQL. The admin files API returns a null `ownerEmail` for application-owned files.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.
 - Demo replaces an avatar in one database transaction. Shop supports ordered galleries owned by the application, including when the uploader leaves.
+- `unobase migrate` names the tables without [row-level security](docs/database/database-structure.md#policies-your-choice-and-the-recommended-way), where a function that forgets its `WHERE` answers everyone's rows. It is a warning: the migration goes on.
 - The jobs worker runs each standalone queue operation in one SQL statement, avoiding extra database round trips for storage settings.
 
 ## 0.16.0 (2026-12-29)

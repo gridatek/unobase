@@ -113,6 +113,23 @@ CREATE POLICY own_projects ON public.projects
 - **A lock:** creating or dropping a policy locks its table, reads included, until the migration ends. It is brief, but it waits for the queries running on the table, and the queries that arrive meanwhile wait behind it: change policies when no long query runs.
 - **Seeing a table's current policies:** in the database, `\d public.projects` in psql or `SELECT * FROM pg_policies`.
 
+**A table without row-level security** gets a warning from `unobase migrate`, which goes on; all of them are in one line:
+
+```text
+unobase: warning: public.plans, public.tags: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, USING (true) for rows that are everyone's (…)
+```
+
+- **A table of users' data:** the policy above.
+- **Rows that are everyone's** (plans, countries): say so with a policy, and the warning stops. With `FOR SELECT`, requests read them and change none:
+
+  ```sql
+  ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY everyone_reads ON public.plans FOR SELECT USING (true);
+  ```
+
+- **Only the tables requests can reach:** not the framework's, an extension's, or another app's in the same database.
+- **It sees whether row-level security is on, not what the policies say.**
+
 ### `seeds/` — development and test data (repeatable, never in production)
 
 | Folder | Loaded in | Purpose |

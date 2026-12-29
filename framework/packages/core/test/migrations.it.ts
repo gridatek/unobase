@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -467,6 +467,31 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       }
     } finally {
       await owner.end();
+    }
+  });
+
+  test('the tables requests reach without row-level security are reported: no other', async () => {
+    assert.deepEqual(await tablesWithoutRowSecurity(db.app), []);
+    await db.owner.unsafe(`
+      CREATE SCHEMA billing;
+      CREATE TABLE public.open (id int);
+      CREATE TABLE billing."Invoices" (id int, year int) PARTITION BY LIST (year);
+      CREATE TABLE billing.invoices_2026 PARTITION OF billing."Invoices" FOR VALUES IN (2026);
+      CREATE TABLE public.locked (id int);
+      ALTER TABLE public.locked ENABLE ROW LEVEL SECURITY;
+      CREATE TABLE public.of_another_app (id int);
+      CREATE TABLE public.of_an_extension (id int);
+      ALTER EXTENSION plpgsql ADD TABLE public.of_an_extension;
+      CREATE VIEW public.open_ids AS SELECT id FROM public.open;
+      GRANT SELECT ON public.open_ids, billing."Invoices", billing.invoices_2026, public.locked, public.of_an_extension TO ub_caller;
+      GRANT INSERT ON public.open TO ub_caller`);
+    try {
+      assert.deepEqual(await tablesWithoutRowSecurity(db.app), ['billing.Invoices', 'public.open']);
+    } finally {
+      await db.owner.unsafe(`
+        ALTER EXTENSION plpgsql DROP TABLE public.of_an_extension;
+        DROP SCHEMA billing CASCADE;
+        DROP TABLE public.open, public.locked, public.of_another_app, public.of_an_extension CASCADE`);
     }
   });
 
