@@ -2,7 +2,9 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
-## Unreleased
+## 0.16.0 (2026-12-29)
+
+**A 0.15 database works as it is:** the framework's SQL did not change.
 
 **RPC GET calls now reject `null`.** The [client](docs/get-started/client.md) rejects `null`, arrays containing `null` and `[""]` with a `TypeError` because GET would change their meaning. Use QUERY or POST if the function allows it. Pass `undefined` to omit an argument and use its SQL default. An empty array still works.
 
