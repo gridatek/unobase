@@ -20,7 +20,7 @@ export interface FileStore {
   /** Within half an hour, or it fails: an upload has an hour to finish (`ub.deleted_files`). */
   put(key: string, content: Blob | Uint8Array, contentType: string): Promise<void>;
   /** Check that the object is readable without opening a download stream. */
-  head?(key: string): Promise<void>;
+  head(key: string): Promise<void>;
   get(key: string): Promise<ReadableStream<Uint8Array>>;
   delete(key: string): Promise<void>;
 }

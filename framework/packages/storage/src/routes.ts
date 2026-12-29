@@ -169,8 +169,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
 /** HEAD uses the same metadata as GET. Local and S3 stores can check availability without downloading. */
 async function fileBody(store: FileStore, path: string, method: string) {
   if (method !== 'HEAD') return store.get(path);
-  if (store.head) await store.head(path);
-  else await (await store.get(path)).cancel(); // Custom stores predating head().
+  await store.head(path);
   return null;
 }
 
