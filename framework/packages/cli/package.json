@@ -15,9 +15,9 @@
     "@supabase/typegen": "*",
     "@unobase/core": "*",
     "@unobase/rpc": "*",
-    "oxfmt": "*",
     "package-manager-detector": "*",
     "postgres": "*",
+    "prettier": "*",
     "yaml": "*"
   }
 }
