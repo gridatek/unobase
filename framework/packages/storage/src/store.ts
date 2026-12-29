@@ -19,6 +19,8 @@ export interface FileStore {
   readonly place: string;
   /** Within half an hour, or it fails: an upload has an hour to finish (`ub.deleted_files`). */
   put(key: string, content: Blob | Uint8Array, contentType: string): Promise<void>;
+  /** Check that the object is readable without opening a download stream. */
+  head?(key: string): Promise<void>;
   get(key: string): Promise<ReadableStream<Uint8Array>>;
   delete(key: string): Promise<void>;
 }
@@ -73,6 +75,10 @@ class LocalFileStore implements FileStore {
       join(this.#root, checkKey(key)),
       content instanceof Blob ? Readable.fromWeb(content.stream() as NodeStream) : content,
     );
+  }
+
+  async head(key: string): Promise<void> {
+    await access(join(this.#root, checkKey(key)), constants.R_OK);
   }
 
   async get(key: string): Promise<ReadableStream<Uint8Array>> {
@@ -139,6 +145,11 @@ export class S3FileStore implements FileStore {
       signal: AbortSignal.timeout(30 * 60_000),
     });
     await expectOk(response, `PUT ${key}`);
+  }
+
+  async head(key: string): Promise<void> {
+    const response = await this.#client.fetch(this.#url(key), { method: 'HEAD' });
+    await expectOk(response, `HEAD ${key}`);
   }
 
   async get(key: string): Promise<ReadableStream<Uint8Array>> {

@@ -145,7 +145,30 @@ test('bucket rules are enforced on the server before writing anything', async ()
   assert.deepEqual(await contents(), []);
 });
 
-test('a gallery claims both sizes once, survives account deletion and discards abandoned uploads', async () => {
+test('HEAD checks ownership and returns file headers without opening a download stream', async (t) => {
+  const owner = await signup();
+  const other = await signup();
+  const file = await owner.upload();
+  const path = '/api/storage/files/' + file.id;
+  const get = t.mock.method(server.storage, 'get');
+  assert.equal((await other.call('HEAD', path)).status, 404);
+  assert.equal((await fetch(url('/api/storage/public/' + file.path), { method: 'HEAD' })).status, 404);
+  const head = await owner.call('HEAD', path);
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+  assert.equal(get.mock.callCount(), 0);
+  const download = await owner.call('GET', path);
+  assert.equal(await download.text(), 'hello');
+  for (const header of ['content-length', 'content-type', 'content-disposition', 'cache-control', 'vary']) {
+    assert.equal(head.headers.get(header), download.headers.get(header), header);
+  }
+  await rm(join(dir, file.path));
+  const missing = await owner.call('HEAD', path);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, (await owner.call('GET', path)).status);
+});
+
+test('a gallery claims both sizes once, survives account deletion and discards abandoned uploads', async (t) => {
   const { user, upload } = await withBuckets();
   const image = await sharp({ create: { width: 1200, height: 600, channels: 3, background: 'red' } }).png().toBuffer();
   const save = async () => {
@@ -158,8 +181,16 @@ test('a gallery claims both sizes once, survives account deletion and discards a
   assert.equal(file.url, 'https://cdn.example.com/files/' + file.path);
   assert.equal(file.thumbnailUrl, 'https://cdn.example.com/files/' + file.thumbnailPath);
   const read = (path: string) => fetch(url('/api/storage/public/' + path));
+  const get = t.mock.method(server.publicStore!, 'get');
   for (const [path, width] of [[file.path, 800], [file.thumbnailPath, 200]] as const) {
+    const before = get.mock.callCount();
+    const head = await fetch(url('/api/storage/public/' + path), { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(get.mock.callCount(), before);
     const response = await read(path);
+    for (const header of ['content-length', 'content-type', 'cache-control', 'content-security-policy']) {
+      assert.equal(head.headers.get(header), response.headers.get(header), header);
+    }
     assert.equal(response.headers.get('Content-Type'), 'image/webp');
     const info = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
     assert.deepEqual([info.width, info.height], [width, width / 2]);
