@@ -8,4 +8,4 @@ npx nx g @unobase/nx:project packages/my-app/unobase   # from the root: makes th
 npx nx run my-app-unobase:up
 ```
 
-Needs Nx 24.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/gridatek/unobase/blob/main/docs/get-started/cli.md#nx).
+Needs Nx 24.2.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/gridatek/unobase/blob/main/docs/get-started/cli.md#nx).
