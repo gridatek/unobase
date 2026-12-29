@@ -35,6 +35,20 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+  rollout:
+    name: Rolling replacements (two backends, PostgreSQL, proxy and Mailpit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx nx run client:build
+      - run: node tools/rollout/run.ts
+
   website:
     name: Website (Playwright on the built site, desktop, phones and tablet)
     runs-on: ubuntu-latest
