@@ -5,7 +5,7 @@
  * promise between versions. A builder's backend uses @unobase/core (index.ts), never this.
  */
 export { createRuntime, createUnobase, type DescribedEndpoints, NO_SESSIONS } from './backend.ts';
-export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig } from './config.ts';
+export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig, MEDIA_RANGE } from './config.ts';
 export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
 export { OAUTH_PROVIDERS, oauthProviders } from './login-providers.ts';
 export { addHeaders, handleNode, mountRuntime, nodeMiddleware } from './request.ts';

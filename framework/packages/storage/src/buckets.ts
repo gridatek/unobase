@@ -1,4 +1,5 @@
 import { ApiError } from '@unobase/core';
+import { MEDIA_RANGE } from '@unobase/core/internal';
 
 export interface Bucket {
   public?: boolean;
@@ -25,7 +26,7 @@ export function checkBuckets({ buckets }: StoragePolicy): void {
     if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw invalid('invalid name');
     if (bucket.role !== undefined && !bucket.role.trim()) throw invalid('empty role');
     if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1024)) throw invalid('invalid size in MB');
-    if (allowedTypes && (!allowedTypes.length || allowedTypes.some(t => !/^[\w.+-]+\/(?:[\w.+-]+|\*)$/.test(t)))) {
+    if (allowedTypes && (!allowedTypes.length || allowedTypes.some(type => !MEDIA_RANGE.test(type)))) {
       throw invalid('expected content types like image/jpeg or image/*');
     }
     if (!image) continue;

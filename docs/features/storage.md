@@ -113,6 +113,7 @@ storage({
 
 - With buckets configured, every upload must name one. Demo also accepts ordinary uploads with `allowUnbucketed: true`. Projects using `storage()` without options keep their existing API.
 - Pick a bucket with `client.storage.upload(file, { bucket: 'avatars' })`. The backend sets visibility (private by default), checks the uploader's role if specified and applies both deployment and bucket limits. A client cannot override the bucket with `public`.
+- A bucket's `allowedTypes` accepts `type/subtype` or `type/*`, ignores case and applies in addition to `storage.allowed-types`.
 - `image` requires a decodable JPEG, PNG or WebP matching the declared type, up to 40 million input pixels. The backend applies orientation and writes a WebP without the original metadata. Only the first frame is used. A converted file uses the `.webp` extension and `image/webp` content type. It does not keep the original bytes.
 - Width alone fits inside a square of that size without enlarging. With a height too, the picture is cropped to fill the exact rectangle. A public image can have a smaller `thumbnail` that preserves its proportions. Both objects have fresh paths, are ready when the upload returns, and are deleted together. Budget CPU and memory for decoding during the upload.
 - `temporary` schedules removal after one hour. Public pictures **are readable immediately** by anyone with the path. Temporary controls cleanup, not confidentiality. For confidential drafts use private storage.

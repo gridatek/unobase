@@ -71,7 +71,7 @@ async function withBuckets() {
     avatars: { public: true, temporary: true, image: { width: 64, height: 64 } },
     products: { public: true, temporary: true, image: { width: 800, thumbnail: 200 } },
     admin: { role: 'admin' },
-    receipts: { temporary: true, maxFileSizeMb: 1, allowedTypes: ['application/pdf'] },
+    receipts: { temporary: true, maxFileSizeMb: 1, allowedTypes: ['Application/PDF'] },
   } });
   server = await start({
     env: {
@@ -130,6 +130,12 @@ test('one expiration sweep reports a single count and first error across batches
     await database.owner`DROP TABLE public.saved_files`;
     await database.owner`DELETE FROM ub.users WHERE id = ${id}`;
   }
+});
+
+test('a PDF matches the bucket rule regardless of its case', async () => {
+  const { upload } = await withBuckets();
+  assert.equal((await upload('receipts', 'application/pdf', 'receipt')).status, 201);
+  assert.equal((await upload('receipts', 'application/pdfx', 'other')).status, 415);
 });
 
 test('bucket rules are enforced on the server before writing anything', async () => {

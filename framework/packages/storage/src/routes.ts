@@ -208,10 +208,10 @@ function checkType(contentType: string, allowed: readonly string[]): void {
 /** `image/png; x=y` is accepted by `image/png` or `image/*`; an empty list accepts any type. */
 export function isAllowedType(contentType: string, allowed: readonly string[]): boolean {
   const type = baseType(contentType);
-  return (
-    allowed.length === 0 ||
-    allowed.some((entry) => entry === type || (entry.endsWith('/*') && type.startsWith(entry.slice(0, -1))))
-  );
+  return allowed.length === 0 || allowed.some((entry) => {
+    const range = entry.toLowerCase();
+    return range === type || (range.endsWith('/*') && type.startsWith(range.slice(0, -1)));
+  });
 }
 
 function baseType(contentType: string): string {

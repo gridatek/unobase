@@ -265,7 +265,7 @@ const EXTERNAL_SETTINGS = new Set([
 ]);
 
 /** `type/subtype` or `type/*`, as in storage.allowed-types. */
-const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
+export const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/i;
 
 /**
  * What the backend says at startup when dev mode is on outside the local environment, or null. Allowed there, as the
