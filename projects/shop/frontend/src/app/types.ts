@@ -31,7 +31,6 @@ export type Database = {
       create_product: {
         Args: {
           description?: string
-          image_file_id?: string
           image_ids?: string[]
           price_cents: number
           product_name: string
@@ -187,7 +186,6 @@ export type Database = {
           created_at: string
           description: string
           id: string
-          image_file_id: string | null
           name: string
           price_cents: number
         }
@@ -196,7 +194,6 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
-          image_file_id?: string | null
           name: string
           price_cents: number
         }
@@ -204,7 +201,6 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
-          image_file_id?: string | null
           name?: string
           price_cents?: number
         }

@@ -1,6 +1,6 @@
 import type { Feature, FeatureContext } from '@unobase/core';
 
-import { checkBuckets, type StoragePolicy } from './buckets.ts';
+import { checkBuckets, loadSharp, type StoragePolicy } from './buckets.ts';
 import { DeletedFiles } from './deleted-files.ts';
 import { storageRoutes } from './routes.ts';
 import { checkWritable, createFileStore, createPublicFileStore, type FileStore } from './store.ts';
@@ -14,7 +14,7 @@ declare module '@unobase/core' {
   }
 }
 
-const isPublicFile = (path: string) => path.startsWith('/api/storage/public/') || path.startsWith('/api/storage/shared/');
+const isPublicFile = (path: string) => path.startsWith('/api/storage/public/');
 
 /** The storage feature (docs/features/storage.md): `/api/storage`, files on local disk or S3, with their rights in SQL. */
 export function storage(policy: StoragePolicy = {}): Feature {
@@ -35,7 +35,7 @@ export function storage(policy: StoragePolicy = {}): Feature {
       storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage }, policy);
     },
     async start({ config: { storage: settings } }) {
-      if (Object.values(policy.buckets ?? {}).some(bucket => bucket.image)) await import('sharp');
+      if (Object.values(policy.buckets ?? {}).some(bucket => bucket.image)) await loadSharp();
       if (settings.type === 'local') await checkWritable(settings.local.path);
     },
     async ready(backend) {

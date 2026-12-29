@@ -10,6 +10,12 @@ import type { PoolDb, TransactionSql } from './db.ts';
  * On their own, they run as the request's caller, or as who the job runs as.
  */
 export interface SqlFunctions {
+  /** Claim the caller's temporary upload inside the transaction that saves its reference. */
+  claimUpload(fileId: string, bucket: string, applicationOwned?: boolean): Promise<boolean>;
+  /** A public path or null for a private or unknown file. */
+  publicPath(fileId: string): Promise<string | null>;
+  /** The public thumbnail path, falling back to the full picture. */
+  thumbnailPath(fileId: string): Promise<string | null>;
   /** Sends an email once the change is saved. The job's id. (docs/features/email.md) */
   sendEmail(recipient: string, subject: string, body: string, html?: string): Promise<number>;
   /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
@@ -56,6 +62,12 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
   const json = (sql: TransactionSql, payload: object) => sql.json(payload as postgres.JSONValue);
 
   return {
+    claimUpload: (fileId, bucket, applicationOwned = false) =>
+      asCaller('claimUpload', (sql) => sql`SELECT ub.claim_upload(${given(fileId)}, ${given(bucket)}, ${applicationOwned}) AS value`),
+    publicPath: (fileId) =>
+      asCaller('publicPath', (sql) => sql`SELECT ub.public_path(${given(fileId)}) AS value`),
+    thumbnailPath: (fileId) =>
+      asCaller('thumbnailPath', (sql) => sql`SELECT ub.thumbnail_path(${given(fileId)}) AS value`),
     sendEmail: (recipient, subject, body, html) =>
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>

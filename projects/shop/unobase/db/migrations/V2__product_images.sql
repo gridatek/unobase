@@ -18,3 +18,6 @@ UPDATE ub.files SET owner_id = NULL, bucket = 'products'
 WHERE id IN (SELECT file_id FROM public.product_images);
 
 DROP FUNCTION IF EXISTS fn.create_product(text, integer, text, uuid);
+DROP FUNCTION IF EXISTS fn.list_products();
+DROP VIEW IF EXISTS public.catalog;
+ALTER TABLE public.products DROP COLUMN image_file_id;

@@ -71,7 +71,7 @@ async function withBuckets() {
     avatars: { public: true, temporary: true, image: { width: 64, height: 64 } },
     products: { public: true, temporary: true, image: { width: 800, thumbnail: 200 } },
     admin: { role: 'admin' },
-    receipts: { share: true, temporary: true, maxFileSizeMb: 1, allowedTypes: ['application/pdf'] },
+    receipts: { temporary: true, maxFileSizeMb: 1, allowedTypes: ['application/pdf'] },
   } });
   server = await start({
     env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2' },
@@ -87,6 +87,26 @@ async function withBuckets() {
   };
   return { user, upload };
 }
+
+test('a referenced expired upload cannot block other expirations or ordinary file deletion', async () => {
+  const { upload } = await signup();
+  const [blocked, expired, deleted] = await Promise.all([upload(), upload(), upload()]);
+  await database.owner`CREATE TABLE public.receipts (file_id uuid REFERENCES ub.files)`;
+  try {
+    await database.owner`INSERT INTO public.receipts VALUES (${blocked.id})`;
+    await database.owner.begin(async sql => {
+      await sql`UPDATE ub.files SET expires_at = now() - interval '2 hours' WHERE id = ${blocked.id}`;
+      await sql`UPDATE ub.files SET expires_at = now() - interval '1 hour' WHERE id = ${expired.id}`;
+      await sql`DELETE FROM ub.files WHERE id = ${deleted.id}`;
+    });
+    await waitFor('both unreferenced files', async () => (await contents()).length === 1);
+    assert.deepEqual(await contents(), [blocked.path]);
+  } finally {
+    await database.owner`DROP TABLE public.receipts`;
+  }
+  await removeNow();
+  await waitFor('the released file', async () => (await contents()).length === 0);
+});
 
 test('bucket rules are enforced on the server before writing anything', async () => {
   const { user, upload } = await withBuckets();
@@ -135,23 +155,6 @@ test('a gallery claims both sizes once, survives account deletion and discards a
   assert.equal((await read(file.path)).status, 200);
   await database.owner`DELETE FROM ub.files WHERE id = ${file.id}`;
   await waitFor('both sizes', async () => (await contents()).length === 0);
-});
-
-test('only the owner can issue a private link, and replacing, expiring or deleting it ends access', async () => {
-  const { user, upload } = await withBuckets();
-  const { id } = await (await upload('receipts', 'application/pdf', 'receipt')).json() as { id: string };
-  const path = '/api/storage/files/' + id;
-  assert.equal((await (await signup()).call('POST', path + '/share')).status, 404);
-  const share = async () => url((await (await user.call('POST', path + '/share')).json() as { path: string }).path);
-  const first = await share();
-  assert.equal(await (await fetch(first)).text(), 'receipt');
-  const second = await share();
-  assert.equal((await fetch(first)).status, 404);
-  await database.owner`UPDATE ub.files SET share_until = now() WHERE id = ${id}`;
-  assert.equal((await fetch(second)).status, 404);
-  const third = await share();
-  assert.equal((await user.call('DELETE', path)).status, 204);
-  assert.equal((await fetch(third)).status, 404);
 });
 
 /** The contents in the storage: private files, then public ones. */

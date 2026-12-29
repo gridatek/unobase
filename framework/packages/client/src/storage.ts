@@ -28,7 +28,6 @@ export interface UploadOptions extends CallOptions {
 interface Transport {
   /** Where public files are read from (ClientOptions.storageUrl). */
   readonly storageUrl: string;
-  readonly backendUrl: string;
   request<T>(method: string, path: string, body?: RequestBody, options?: CallOptions): Promise<T>;
   send(method: string, path: string, body?: RequestBody, options?: CallOptions): Promise<Response>;
 }
@@ -63,14 +62,6 @@ export class StorageApi {
    */
   publicUrl(path: string): string {
     return `${this.#client.storageUrl}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  }
-
-  /** Anyone with the link can download this private file for up to 15 minutes. Replaces its previous link. */
-  async temporaryUrl(id: string, options?: CallOptions): Promise<string> {
-    const { path } = await this.#client.request<{ path: string }>(
-      'POST', `/api/storage/files/${encodeURIComponent(id)}/share`, undefined, options,
-    );
-    return this.#client.backendUrl + path;
   }
 
   /** My files, newest first. */

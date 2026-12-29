@@ -591,53 +591,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /api/storage/files/{id}/share:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      tags: [storage]
-      operationId: shareFile
-      summary: Replace the private file's download link for up to 15 minutes
-      responses:
-        '200':
-          description: Temporary download path on the backend
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [path]
-                properties:
-                  path: { type: string }
-        '400':
-          description: '`invalid_input`: invalid file id'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/FileNotFound' }
-
-  /api/storage/shared/{token}:
-    parameters:
-      - name: token
-        in: path
-        required: true
-        schema: { type: string }
-    get:
-      tags: [storage]
-      operationId: sharedFile
-      summary: Download a private file with a temporary link
-      security: [{}]
-      responses:
-        '200':
-          description: Download as an attachment
-          content:
-            '*/*':
-              schema: {}
-        '404': { $ref: '#/components/responses/FileNotFound' }
-
   /api/storage/public/{path}:
     parameters:
       - name: path
@@ -1098,7 +1051,7 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        name: { type: string, description: The uploaded file name }
+        name: { type: string, description: The stored file name (.webp for converted images) }
         bucket: { type: string }
         thumbnailPath: { type: string }
         size: { type: integer, minimum: 1, description: In bytes }
@@ -1405,6 +1358,6 @@ components:
         contentType: { type: string }
         size: { type: number, minimum: 0 }
         createdAt: { type: string, format: date-time }
-        ownerEmail: { type: string }
+        ownerEmail: { type: [string, 'null'] }
       required: [id, name, contentType, size, createdAt, ownerEmail]
       additionalProperties: false

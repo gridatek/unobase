@@ -51,22 +51,44 @@ export class DeletedFiles {
       return;
     }
     this.#again = false;
-    this.#removing = this.#removeAll()
-      .catch((e: unknown) => logError('storage', e))
-      .finally(() => {
-        this.#removing = undefined;
-        if (this.#again && !this.#stopped) this.#remove();
-      });
+    this.#removing = this.#sweep().finally(() => {
+      this.#removing = undefined;
+      if (this.#again && !this.#stopped) this.#remove();
+    });
+  }
+
+  async #sweep(): Promise<void> {
+    // A blocked expiration must not hold up the queue of physical deletes, or vice versa.
+    const report = (e: unknown) => logError('storage', e);
+    await Promise.all([this.#expire().catch(report), this.#removeAll().catch(report)]);
   }
 
   async #removeAll(): Promise<void> {
-    // A project claims a temporary upload in the same transaction that saves its reference.
-    // Skip locked rows so concurrent saves can finish. The normal delete trigger queues both sizes.
-    await this.#db.sql`
-      DELETE FROM ub.files WHERE id IN (
-        SELECT id FROM ub.files WHERE expires_at <= now() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)`;
     while (!this.#stopped && (await this.#removeSome()));
     if (!this.#stopped) await this.#sayElsewhere();
+  }
+
+  /** Each expiration is independent. Advance past referenced files and retry them on the next sweep. */
+  async #expire(): Promise<void> {
+    const { sql } = this.#db;
+    let after: string | null = null;
+    while (!this.#stopped) {
+      const files: { id: string }[] = await sql`
+        SELECT id FROM ub.files WHERE expires_at <= now() AND (${after}::uuid IS NULL OR id > ${after})
+        ORDER BY id LIMIT ${BATCH}`;
+      for (const { id } of files) {
+        if (this.#stopped) return;
+        // A claim may have committed since the SELECT. Skip an upload still being claimed.
+        try {
+          await sql`DELETE FROM ub.files WHERE id = (
+            SELECT id FROM ub.files WHERE id = ${id} AND expires_at <= now() FOR UPDATE SKIP LOCKED)`;
+        } catch (e) {
+          logError('storage', e);
+        }
+        after = id;
+      }
+      if (files.length < BATCH) return;
+    }
   }
 
   /**

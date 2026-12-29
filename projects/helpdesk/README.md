@@ -5,7 +5,6 @@ docs/auth/external-auth.md), and the helpdesk gives its own roles: its agents. A
 accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
-- **Attachments** in a reply use a [private bucket](../../docs/features/storage.md#private-attachments). Anyone with the link can download the file for 15 minutes. The backend cleans up the upload after an hour.
 - **Its SQL**: tickets and their messages, with their row-level security, a customer's own tickets or any for an agent
   (`unobase/db/migrations`); each new message is sent to the ticket's channel, and each new or updated ticket to the
   agents' channel (`ub.publish_changes`, in `unobase/db/functions`). The customer's address, for the agents:

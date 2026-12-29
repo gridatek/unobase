@@ -85,7 +85,8 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     const id = randomUUID();
     const converted = bucket.image && await picture(file, bucket.image);
     const contentType = converted ? 'image/webp' : declared;
-    const name = file.name.trim() === '' ? id : file.name;
+    const original = file.name.trim() === '' ? id : file.name;
+    const name = converted ? original.replace(/\.[^.]*$/, '') + '.webp' : original;
     const thumb = converted?.thumbnail;
     const thumbnail = thumb ? randomUUID() : null;
 
@@ -159,32 +160,6 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     return new Response(await publicStore.get(path), {
       status: 200,
       headers: { 'Content-Type': row.content_type, 'Content-Length': size, ...PUBLIC_HEADERS },
-    });
-  });
-
-  app.post('/api/storage/files/:id/share', async (c) => {
-    const owner = getCurrentUserOrThrow(c).id;
-    const row = await findOwned(db, owner, c.req.param('id'));
-    if (row.public || !row.bucket || !policy.buckets?.[row.bucket]?.share) throw ApiError.notFound('File not found');
-    const [link] = await db.sql<{ token: string }[]>`
-      UPDATE ub.files SET share_token = gen_random_uuid(), share_until = least(expires_at, now() + interval '15 minutes')
-      WHERE id = ${row.id} AND owner_id = ${owner} AND (expires_at IS NULL OR expires_at > now())
-      RETURNING share_token AS token`;
-    if (!link) throw ApiError.notFound('File not found');
-    return c.json({ path: '/api/storage/shared/' + link.token }, 200, { 'Cache-Control': 'no-store' });
-  });
-
-  app.get('/api/storage/shared/:token', async (c) => {
-    const token = c.req.param('token');
-    if (!UUID.test(token)) throw ApiError.notFound('File not found');
-    const [row] = await db.sql.unsafe<FileRow[]>(
-      `SELECT ${COLUMNS} FROM ub.files WHERE share_token = $1 AND share_until > now() AND NOT public`, [token]);
-    if (!row?.bucket || !policy.buckets?.[row.bucket]?.share) throw ApiError.notFound('File not found');
-    return new Response(await store.get(row.path), {
-      headers: {
-        'Content-Type': row.content_type, 'Content-Length': row.size, 'Content-Disposition': contentDisposition(row.name),
-        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox',
-      },
     });
   });
 

@@ -68,7 +68,6 @@ BEGIN
     INSERT INTO public.product_images (product_id, file_id, position)
     SELECT set_product_images.product_id, id, n FROM unnest(image_ids) WITH ORDINALITY AS images(id, n)
     ON CONFLICT ON CONSTRAINT product_images_pkey DO UPDATE SET position = EXCLUDED.position;
-    UPDATE public.products SET image_file_id = image_ids[1] WHERE id = set_product_images.product_id;
 END;
 $$;
 
@@ -76,7 +75,6 @@ CREATE OR REPLACE FUNCTION fn.create_product(
     product_name text,
     price_cents integer,
     description text DEFAULT '',
-    image_file_id uuid DEFAULT NULL,
     image_ids uuid[] DEFAULT '{}'
 )
 RETURNS public.catalog
@@ -90,12 +88,11 @@ BEGIN
     INSERT INTO public.products (name, description, price_cents)
     VALUES (trim(product_name), coalesce(create_product.description, ''), create_product.price_cents)
     RETURNING id INTO product_id;
-    PERFORM fn.set_product_images(product_id,
-        CASE WHEN image_file_id IS NULL THEN image_ids ELSE array_prepend(image_file_id, image_ids) END, '{}');
+    PERFORM fn.set_product_images(product_id, image_ids, '{}');
     SELECT * INTO created FROM public.catalog c WHERE c.id = product_id;
     RETURN created;
 END;
 $$;
 
-COMMENT ON FUNCTION fn.create_product(text, integer, text, uuid, uuid[]) IS
+COMMENT ON FUNCTION fn.create_product(text, integer, text, uuid[]) IS
     'Admins can add a product with up to eight pictures. The first is the cover.';

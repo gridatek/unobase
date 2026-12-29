@@ -4,22 +4,6 @@ import { ACCOUNTS, ADMIN, helpdeskLogin, shopLogin, uniqueEmail } from './apps';
 
 const subject = () => `Help ${Math.random().toString(36).slice(2, 8)}`;
 
-test('a private attachment can be downloaded with the temporary link in a reply', async ({ page }) => {
-  await helpdeskLogin(page, uniqueEmail(), true);
-  await page.getByTestId('new-subject').fill(subject());
-  await page.getByTestId('new-body').fill('Question about a receipt');
-  await page.getByTestId('open-ticket').click();
-  await page.getByTestId('attachment').setInputFiles({
-    name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('receipt'),
-  });
-  await page.getByTestId('send-reply').click();
-  const link = page.getByRole('link', { name: /Download attachment/ });
-  await expect(link).toBeVisible();
-  const response = await fetch((await link.getAttribute('href'))!);
-  expect(response.headers.get('cache-control')).toContain('no-store');
-  expect(await response.text()).toBe('receipt');
-});
-
 test('a reply draft stays with its ticket, even while the previous reply is being sent', async ({ page }) => {
   await helpdeskLogin(page, uniqueEmail(), true);
   const first = subject();

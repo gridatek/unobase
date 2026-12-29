@@ -53,7 +53,7 @@ import { Older, Search } from './list-parts';
                 <td scTableCell>{{ file.name }}</td>
                 <td scTableCell>{{ file.contentType }}</td>
                 <td scTableCell>{{ size(file.size) }}</td>
-                <td scTableCell>{{ file.ownerEmail }}</td>
+                <td scTableCell>{{ file.ownerEmail ?? 'Application' }}</td>
                 <td scTableCell>{{ file.createdAt | date: 'medium' }}</td>
               </tr>
             } @empty {

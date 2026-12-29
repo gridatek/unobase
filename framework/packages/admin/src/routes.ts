@@ -203,7 +203,7 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     const files = await read(c, (sql) => sql`
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size,
              to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
-             coalesce(u.email, 'Application') AS "ownerEmail"
+             u.email AS "ownerEmail"
       FROM ub.files f
       LEFT JOIN ub.users u ON u.id = f.owner_id
       WHERE (${owner} = '' OR u.email ILIKE ${containing(owner)})

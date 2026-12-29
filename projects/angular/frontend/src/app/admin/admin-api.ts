@@ -48,7 +48,7 @@ export interface AnyFile {
   contentType: string;
   size: number;
   createdAt: string;
-  ownerEmail: string;
+  ownerEmail: string | null;
 }
 
 const EMAIL = 'send_email';

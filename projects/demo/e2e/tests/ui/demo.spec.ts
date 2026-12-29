@@ -62,8 +62,8 @@ test('a profile picture, from upload to the page, read straight from the storage
   // Changing it replaces it, and deletes the previous file.
   await page.getByTestId('avatar-input').setInputFiles({ name: 'me2.png', mimeType: 'image/png', buffer: png });
   await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.src)).not.toBe(src);
-  await expect(page.getByTestId('files').getByText('me.png', { exact: true })).toHaveCount(0);
-  await expect(page.getByTestId('files')).toContainText('me2.png');
+  await expect(page.getByTestId('files').getByText('me.webp', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('files')).toContainText('me2.webp');
 
   // Still there after a reload.
   await page.reload();

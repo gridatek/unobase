@@ -33,7 +33,7 @@ DECLARE
     saved public.profiles;
 BEGIN
     IF file_id IS NOT NULL AND NOT ub.claim_upload(file_id, 'avatars') THEN
-        RAISE EXCEPTION 'The profile picture must be a public file you uploaded';
+        RAISE EXCEPTION 'Choose a new upload from your avatars bucket. It may have expired or already been used.';
     END IF;
 
     INSERT INTO public.profiles (user_id, avatar_file_id)

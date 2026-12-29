@@ -25,6 +25,7 @@ test('a profile picture: upload it as a public file, save it on the profile, any
 
   const file = await (await user.api.post('/api/storage/files', picture(true))).json();
   expect(file.public).toBe(true);
+  expect(file.name).toBe('me.webp');
   const saved = await user.api.post('/api/rpc/set_avatar', {
     data: { file_id: file.id },
   });
@@ -71,7 +72,7 @@ test('the picture must be a public file of mine; null removes it; login required
     expect(refused.status()).toBe(400);
     expect(await refused.json()).toEqual({
       error: 'function_error',
-      message: 'The profile picture must be a public file you uploaded',
+      message: 'Choose a new upload from your avatars bucket. It may have expired or already been used.',
     });
   }
 

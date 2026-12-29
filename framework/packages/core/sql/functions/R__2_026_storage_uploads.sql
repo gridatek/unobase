@@ -10,7 +10,7 @@ BEGIN
     UPDATE ub.files SET expires_at = NULL,
         owner_id = CASE WHEN application_owned THEN NULL ELSE owner_id END
     WHERE id = file_id AND owner_id = ub.user_id() AND bucket = expected_bucket
-      AND expires_at > clock_timestamp() AND public;
+      AND expires_at > clock_timestamp() AND (public OR NOT application_owned);
     RETURN FOUND;
 END;
 $$;

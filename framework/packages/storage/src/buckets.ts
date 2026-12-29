@@ -8,8 +8,6 @@ export interface Bucket {
   allowedTypes?: readonly string[];
   /** Discard after an hour unless claimed in SQL. */
   temporary?: boolean;
-  /** Allow the uploader to issue a 15-minute link to a private file. */
-  share?: boolean;
   /** Decode a JPEG, PNG or WebP, strip metadata and save WebP. */
   image?: { width: number; height?: number; thumbnail?: number };
 }
@@ -26,7 +24,6 @@ export function checkBuckets({ buckets }: StoragePolicy): void {
     const invalid = (reason: string) => new Error(`Storage bucket "${name}": ${reason}`);
     if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw invalid('invalid name');
     if (bucket.role !== undefined && !bucket.role.trim()) throw invalid('empty role');
-    if (bucket.share && bucket.public) throw invalid('only private files need temporary links');
     if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1024)) throw invalid('invalid size in MB');
     if (allowedTypes && (!allowedTypes.length || allowedTypes.some(t => !/^[\w.+-]+\/(?:[\w.+-]+|\*)$/.test(t)))) {
       throw invalid('expected content types like image/jpeg or image/*');
@@ -49,8 +46,15 @@ export function uploadBucket(policy: StoragePolicy, form: FormData): { name: str
   return { name, bucket: policy.buckets[name] };
 }
 
+/** Optional for ordinary storage, including when a one-app build bundles the backend. */
+export function loadSharp() {
+  return import('sharp').catch((cause: unknown) => {
+    throw new Error('Image buckets need sharp. Run npm install sharp in the backend and keep sharp external when bundling.', { cause });
+  });
+}
+
 export async function picture(file: File, image: NonNullable<Bucket['image']>) {
-  const { default: sharp } = await import('sharp');
+  const { default: sharp } = await loadSharp();
   const input = Buffer.from(await file.arrayBuffer());
   const invalid = () => new ApiError(415, 'unsupported_type', 'Expected a valid JPEG, PNG or WebP image');
   // Only pass the three raster formats to the decoder. Bound decoded pixels independently of compressed bytes.

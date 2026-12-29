@@ -42,12 +42,7 @@
           @for (message of messages(); track message.id) {
             <li data-testid="message" [class.mine]="message.mine" [class.agent]="message.from_agent">
               <span class="muted">{{ message.mine ? 'You' : message.from_agent ? 'Support' : 'Customer' }}</span>
-              @if (attachment(message.body); as file) {
-                <span data-testid="message-body">{{ file.text }}</span>
-                <a [href]="file.href" referrerpolicy="no-referrer">Download attachment (15-minute link)</a>
-              } @else {
-                <span data-testid="message-body">{{ message.body }}</span>
-              }
+              <span data-testid="message-body">{{ message.body }}</span>
             </li>
           }
         </ul>
@@ -56,18 +51,13 @@
         }
 
         @if (current.status === 'open') {
-          <form (submit)="$event.preventDefault(); reply(attachment)">
+          <form (submit)="$event.preventDefault(); reply()">
             <label>
               Your message
               <textarea data-testid="reply-body" rows="3" [value]="drafts()[current.id] ?? ''" (input)="typed(current.id, value($event))"></textarea>
             </label>
-            <label>
-              Optional attachment (PNG, JPEG or PDF). Anyone with the link can download it for 15 minutes.
-              <input #attachment type="file" accept="image/png,image/jpeg,application/pdf" data-testid="attachment"
-                     [disabled]="sending()" />
-            </label>
             <div class="row">
-              <button type="submit" data-testid="send-reply" [disabled]="sending()">Send</button>
+              <button type="submit" data-testid="send-reply">Send</button>
               <button type="button" data-testid="close-ticket" (click)="closeTicket()">Close the ticket</button>
             </div>
           </form>
