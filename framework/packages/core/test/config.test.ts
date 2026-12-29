@@ -290,12 +290,24 @@ test('storage: upload limits, and the public bucket', () => {
 test('allowed content types: exact, type/*, parameters ignored, any when empty', async () => {
   const { isAllowedType } = await import('../../storage/src/routes.ts');
   assert.equal(isAllowedType('text/plain', []), true);
+  assert.equal(isAllowedType('application/pdf', ['Application/PDF']), true);
+  assert.equal(isAllowedType('image/png', ['Image/*']), true);
+  assert.equal(isAllowedType('imagex/png', ['Image/*']), false);
   assert.equal(isAllowedType('image/png', ['image/*']), true);
   assert.equal(isAllowedType('IMAGE/PNG; q=1', ['image/png']), true);
   assert.equal(isAllowedType('application/pdf', ['image/*', 'application/pdf']), true);
   assert.equal(isAllowedType('imagex/png', ['image/*']), false);
   assert.equal(isAllowedType('application/pdfx', ['application/pdf']), false);
   assert.equal(isAllowedType('application/octet-stream', ['image/*']), false);
+});
+
+test('bucket and deployment rules accept the same media ranges', async () => {
+  const { storage } = await import('../../storage/src/index.ts');
+  for (const type of ['Application/Vnd.Example!Data', 'Image/*']) {
+    assert.doesNotThrow(() => loadConfig({ ...REQUIRED, 'storage.allowed-types': type }));
+    assert.doesNotThrow(() => storage({ buckets: { uploads: { allowedTypes: [type] } } }));
+  }
+  assert.throws(() => storage({ buckets: { uploads: { allowedTypes: ['image/.png'] } } }), /expected content types/);
 });
 
 test('the auth secret: at least 32 characters', () => {
