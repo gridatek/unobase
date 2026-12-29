@@ -101,6 +101,7 @@ async function run() {
   const channel = client.channel('updates');
   const received: number[] = [];
   const sent: number[] = [];
+  const mailJobs: number[] = [];
   let joins = 0;
   let resyncs = 0;
   channel.onJoined(() => joins++);
@@ -145,7 +146,9 @@ async function run() {
         assert.ok(capacity!.max >= 3 * (2 * Number(settings['db.pool-size']) + 3) + 3);
         assert.ok(capacity!.used <= capacity!.max - 3);
         console.log('Replacing', old.name, signal, 'connections', capacity!.used, '/', capacity!.max);
-        await sql`SELECT ub.enqueue_job('work'), ub.send_email('inbox@example.com', ${name}, 'During replacement')`;
+        const [queued] = await sql`SELECT ub.enqueue_job('work'),
+          ub.send_email('inbox@example.com', ${name}, 'During replacement') AS mail`;
+        mailJobs.push(queued!.mail);
 
         // A request already running on the retiring copy cannot finish until this transaction commits.
         let held!: Promise<Response>;
@@ -189,8 +192,16 @@ async function run() {
     assert.equal(resyncs, 0);
     const rows = await sql`SELECT n FROM public.writes ORDER BY n`;
     assert.deepEqual(rows.map((row) => row.n), sent);
-    await until('jobs and schedules', async () => (await sql`SELECT 1 FROM ub.jobs
-      WHERE kind IN ('work', 'tick', 'send_email') AND status = 'done' AND claims = 1`).length === 10);
+    // Sign-up also queues mail. Count only the messages submitted during the replacements.
+    const jobs = () => sql`SELECT kind, status, claims FROM ub.jobs
+      WHERE kind IN ('work', 'tick') OR id = ANY(${mailJobs}::bigint[])`;
+    await until('jobs and schedules', async () => {
+      const rows = await jobs();
+      return rows.length >= 10 && rows.every((row) => row.status !== 'pending' && row.status !== 'running');
+    });
+    const completed = await jobs();
+    assert.equal(completed.length, 10);
+    for (const job of completed) assert.deepEqual([job.status, job.claims], ['done', 1], job.kind);
     for (const [kind, count] of [['work', 4], ['tick', 2]] as const) {
       const [runs] = await sql`SELECT count(*) AS total, count(DISTINCT job) AS jobs FROM public.runs WHERE kind = ${kind}`;
       assert.deepEqual([Number(runs!.total), Number(runs!.jobs)], [count, count]);
