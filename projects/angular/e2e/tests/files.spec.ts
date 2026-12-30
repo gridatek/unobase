@@ -109,6 +109,20 @@ for (const [change, from, to] of [
   });
 }
 
+test('a file deleted, then a list that fails: the file is gone, and Newest reads the list again', async ({ page }) => {
+  const list = await twoPages(page);
+  list.down = true;
+  await button(page, 'Delete newer.txt').click();
+  await expect(page.getByText('Down for a moment')).toBeVisible();
+  await expect(cell(page, 'newer.txt')).toHaveCount(0);
+  await expect(cell(page, 'new.txt')).toBeVisible();
+  list.down = false;
+  await button(page, 'Newest').click();
+  await expect(page.getByText('Down for a moment')).toHaveCount(0);
+  await expect(cell(page, 'new.txt')).toBeVisible();
+  await expect(cell(page, 'newer.txt')).toHaveCount(0);
+});
+
 test('the last of the older files deleted: there are newer ones', async ({ page }) => {
   await twoPages(page);
   await button(page, 'Older').click();

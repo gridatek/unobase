@@ -56,13 +56,19 @@ export function pages<F extends Record<string, string>, P extends { older: strin
   };
 }
 
-/** From the newest 100 rows of a list to the older ones, and back. */
+/** From the newest 100 rows of a list to the older ones, and back; the newest again when a page failed. */
 @Component({
   selector: 'app-older',
   imports: [ScButton],
   template: `
     <span>The newest first, 100 at a time</span>
-    <button scButton size="sm" variant="outline" [disabled]="!list().shown()?.before" (click)="list().show('')">
+    <button
+      scButton
+      size="sm"
+      variant="outline"
+      [disabled]="!list().shown()?.before && !list().error()"
+      (click)="list().show('')"
+    >
       Newest
     </button>
     <button
@@ -80,6 +86,7 @@ export function pages<F extends Record<string, string>, P extends { older: strin
 export class Older {
   readonly list = input.required<{
     shown: Signal<{ before: string; older: string | null } | undefined>;
+    error: Signal<Error | undefined>;
     show: (before: string) => void;
   }>();
 }

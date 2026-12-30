@@ -123,6 +123,8 @@ export class App implements OnInit {
   protected readonly files = signal<StoredFile[]>([]);
   /** Where the files older than those start; null: there are none. */
   protected readonly olderFiles = signal<string | null>(null);
+  /** Goes up each time the files are read from the start: what was asked for before is dropped. */
+  private fileList = 0;
 
   protected readonly lobby = signal<LobbyMessage[]>([]);
   protected readonly lobbyMessage = signal('');
@@ -489,6 +491,7 @@ export class App implements OnInit {
     this.password.set('');
     this.lobby.set([]);
     this.projects.set([]);
+    this.fileList++;
     this.files.set([]);
     this.olderFiles.set(null);
     this.avatarUrl.set(null);
@@ -544,9 +547,9 @@ export class App implements OnInit {
 
   protected showOlderFiles(): Promise<void> {
     return this.run(async () => {
-      const before = this.olderFiles();
+      const [list, before] = [this.fileList, this.olderFiles()];
       const { files, older } = await this.client.storage.list({ before });
-      if (this.olderFiles() !== before) return; // another click, or a new list, meanwhile
+      if (this.fileList !== list || this.olderFiles() !== before) return; // a new list, or another click, meanwhile
       this.files.update((shown) => [...shown, ...files]);
       this.olderFiles.set(older);
     });
@@ -568,6 +571,7 @@ export class App implements OnInit {
   protected deleteFile(file: StoredFile): Promise<void> {
     return this.run(async () => {
       await this.client.storage.delete(file.id);
+      this.files.update((shown) => shown.filter(({ id }) => id !== file.id));
       await this.loadFiles();
     });
   }
@@ -672,7 +676,9 @@ export class App implements OnInit {
   }
 
   private async loadFiles(): Promise<void> {
+    const list = ++this.fileList;
     const { files, older } = await this.client.storage.list();
+    if (this.fileList !== list) return;
     this.files.set(files);
     this.olderFiles.set(older);
   }

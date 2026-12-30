@@ -32,6 +32,33 @@ test('the older files are added to the list', async ({ page }) => {
   await expect(page.getByTestId('older-files')).toHaveCount(0);
 });
 
+test('an older file deleted before the answer to a second click: it stays deleted', async ({ page }) => {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  const answers: (() => void)[] = [];
+  await page.route(/\/api\/storage\/files(\?|$)/, async (route) => {
+    if (!new URL(route.request().url()).searchParams.has('before')) {
+      return route.fulfill({ json: { files: [file('new.txt')], older: 'the_100th' } });
+    }
+    await new Promise<void>((resolve) => answers.push(resolve));
+    return route.fulfill({ json: { files: [file('old.txt')], older: null } }); // as it was when asked for
+  });
+  await page.route('**/api/storage/files/old.txt', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  const files = page.getByTestId('files').getByRole('listitem');
+  await page.getByTestId('older-files').dblclick();
+  await expect.poll(() => answers.length).toBe(2);
+  answers[0]!();
+  await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+  await files.filter({ hasText: 'old.txt' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByTestId('older-files')).toBeVisible(); // read again from the start
+  answers[1]!();
+  await page.waitForTimeout(300); // the late answer changes nothing
+  await expect(files).toHaveText([/new\.txt/]);
+});
+
 test('saving a project keeps the next name typed while waiting', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('email').fill(uniqueEmail());

@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import {
   ScButton,
   ScFileInput,
@@ -58,7 +58,7 @@ import { size } from './sizes';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (file of found.files; track file.id) {
+            @for (file of files(); track file.id) {
               <tr scTableRow>
                 <td scTableCell>{{ file.name }}</td>
                 <td scTableCell>{{ size(file.size) }}</td>
@@ -91,7 +91,7 @@ import { size } from './sizes';
           </tbody>
         </table>
       </div>
-      @if (found.before || found.older) {
+      @if (found.before || found.older || list.error()) {
         <app-older [list]="list" />
       }
     }
@@ -100,6 +100,9 @@ import { size } from './sizes';
 })
 export class FilesPage {
   protected readonly list = pages(() => ({}), (asked, signal) => unobase.storage.list({ ...asked, signal }));
+  /** Gone from the page at once: reading it again may fail. */
+  private readonly deleted = signal<readonly string[]>([]);
+  protected readonly files = computed(() => this.list.shown()?.files.filter(({ id }) => !this.deleted().includes(id)) ?? []);
   protected readonly problem = signal('');
   protected readonly size = size;
 
@@ -114,6 +117,7 @@ export class FilesPage {
   protected remove(file: StoredFile): Promise<void> {
     return this.run(async () => {
       await unobase.storage.delete(file.id);
+      this.deleted.update((ids) => [...ids, file.id]);
       this.list.reload();
     });
   }
