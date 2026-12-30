@@ -72,6 +72,7 @@ describe('up, migrate and db-reset', () => {
     for (const name of [SHOP, MARKET]) docker('compose', '-p', name, 'down', '-v');
     docker('rm', '-f', '-v', DEPLOYED, `${DEPLOYED}-older`);
     docker('volume', 'rm', `${SHOP}_postgres-data`, `${MARKET}_postgres-data`);
+    docker('image', 'rm', `${SHOP}-postgres`, `${MARKET}-postgres`);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -86,6 +87,8 @@ describe('up, migrate and db-reset', () => {
     assert.match(end, new RegExp(`http://localhost:${port + 4}`));
     assert.equal(query(shop, SHOP, 'SELECT text FROM public.notes'), 'mine');
     assert.equal(query(shop, SHOP, "SELECT obj_description('public.notes'::regclass)"), 'Of ${name}');
+    // The old names that Chrome and Node give (docs/database/dates.md): not in PostgreSQL's own image.
+    assert.equal(query(shop, SHOP, "SELECT CAST('2026-12-30 09:00' AS timestamp) AT TIME ZONE 'Asia/Calcutta' = '2026-12-30T03:30Z'"), 't');
   });
 
   test('the local backup and restore commands in the guide', () => {
