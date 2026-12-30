@@ -6,7 +6,7 @@
 |---|---|
 | Database | `timestamptz` for a moment, `date` for a day without a time (a birthday). Never `timestamp` |
 | API and Node | A moment always has its time zone: `2026-12-30T09:00:00Z`. Without one, it is refused |
-| App | `toISOString()` to send, the browser's own format to show |
+| App | `Temporal`, to send a moment and to show it in the user's time zone |
 
 ## In the database
 
@@ -35,37 +35,50 @@ await client.rpc('book_meeting', { starts_at: '2026-12-30T09:00' });
 // 400 invalid_input: starts_at must be a date and time with its time zone, such as 2026-12-30T09:00Z
 ```
 
-The same in Node, for a parameter of a query: a text with its time zone, or a `Date`. In an argument that is `text` or `jsonb`, PostgreSQL doesn't see a date, and neither does Unobase: declare it `timestamptz`.
+The same in Node, for a parameter of a query: a text with its time zone, `String(instant)` for a `Temporal.Instant`, or a `Date` that a library gave. In an argument that is `text` or `jsonb`, PostgreSQL doesn't see a date, and neither does Unobase: declare it `timestamptz`.
 
 ## In the app
 
-**A form's field** gives a date and time without its time zone. JavaScript reads it as the user's, and `toISOString()` writes it in UTC:
+Use `Temporal`, JavaScript's dates that name their time zone:
 
 ```ts
-await client.rpc('book_meeting', { starts_at: new Date(input.value).toISOString() }); // <input type="datetime-local">
+const zone = Temporal.Now.timeZoneId(); // the browser's: Europe/Paris
 ```
 
-**To show it,** the browser's format is in the user's time zone, as is Angular's `date` pipe:
+**A form's field** (`<input type="datetime-local">`) gives a date and time without its time zone. Say which, and send the moment:
 
 ```ts
-new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(meeting.starts_at));
+const startsAt = Temporal.PlainDateTime.from(input.value).toZonedDateTime(zone);
+await client.rpc('book_meeting', { starts_at: startsAt.toInstant().toString() });
+```
+
+**To show it:**
+
+```ts
+Temporal.Instant.from(meeting.starts_at).toLocaleString(undefined, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
 ```
 
 **"Today"** is not the same moments for everyone: the app sends its start and its end.
 
 ```ts
-const from = new Date();
-from.setHours(0, 0, 0, 0);
-const to = new Date(from);
-to.setDate(to.getDate() + 1); // 23 or 25 hours later, on two days of the year
-await client.rpc('list_meetings', { from_at: from.toISOString(), to_at: to.toISOString() });
+const today = Temporal.Now.zonedDateTimeISO(zone).startOfDay();
+await client.rpc('list_meetings', {
+  from_at: today.toInstant().toString(),
+  to_at: today.add({ days: 1 }).toInstant().toString(), // 23 or 25 hours later, on two days of the year
+});
 ```
 
 ```sql
 WHERE starts_at >= from_at AND starts_at < to_at
 ```
 
-- **A day without a time** (`date`) is never converted. `new Date('2026-12-30')` is midnight in UTC, still the 29th in New York: show it with `timeZone: 'UTC'`.
+**A day without a time** (`date`) is never converted: `Temporal.PlainDate.from(user.born_on).toLocaleString()`.
+
+> **Not `Date`, which guesses.** `new Date('2026-12-30T09:00')` takes the time zone of the machine, `new Date('2026-12-30')` takes UTC (still the 29th in New York), and 31 February becomes 3 March. `Temporal` asks, or refuses.
+
+- **Where it is:** Node 26, Chrome and Edge 144, Firefox 139, Safari 27.3 (December 2026). For older browsers, `import 'temporal-polyfill/global'` (the `temporal-polyfill` package) once in the app.
+- **In TypeScript,** add `"esnext.temporal"` to `lib` in `tsconfig.json`.
+- **Angular's `date` pipe** takes the API's text as it is, and shows it in the browser's time zone.
 - **A page rendered on the server** doesn't know the user's time zone: show the date in UTC, as `projects/blog` does, or once the page is in the browser.
 
 ## What UTC doesn't do

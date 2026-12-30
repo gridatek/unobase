@@ -87,7 +87,7 @@ What a value is in your code: the same in the backend (`db.transaction`, `db.asU
 | `numeric` | `number` | `19.99` |
 | others | postgres.js' own (`integer` a number, `jsonb` its value, arrays arrays…) | |
 
-- **Dates are the text PostgreSQL writes in JSON,** [in UTC](dates.md). Make of it what your app uses: `new Date(project.created_at)`, `Temporal.Instant.from(…)`, or a library's own. Angular's `date` pipe takes it as it is.
+- **Dates are the text PostgreSQL writes in JSON,** [in UTC](dates.md). Make of it what your app uses: `Temporal.Instant.from(project.created_at)`, or a library's own. Angular's `date` pipe takes it as it is.
 - **As parameters:** a text PostgreSQL reads, the one a query gave for example (`WHERE created_at > ${since}`), or a `Date`. For a `timestamptz`, the text says its time zone, or [it is refused](dates.md#in-the-api-and-node).
 - **Microseconds are kept** in the text; a `Date` has milliseconds.
 - **`bigint` is a `number`:** exact up to 2^53 (9,007,199,254,740,991), which counts (`count(*)`) and ids never reach. Past it, a query of the backend fails (`… is past 2^53: a number can't hold it exactly. Cast it to text in SQL`) instead of giving a wrong number. A function's result is JSON, in `client.rpc` and `ub.db.fn`: there, cast it to `text` yourself.
