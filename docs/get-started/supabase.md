@@ -90,6 +90,7 @@ There is no migration tool. The ideas carry over, the names change:
 | `supabase.auth.signInAnonymously()` | `authClient.signIn.anonymous()`, with [the plugin](../auth/plugins.md#guests) |
 | A policy on `realtime.messages` | `authorize`, of the channel, [in your backend's list](../features/realtime.md#channels) |
 | A public Realtime channel | `public: true` there: [anyone listens](../features/realtime.md#public-channels), and `authorize` says who sends |
+| A Before User Created hook | [`ub.may_sign_up(email)`](../auth/authentication.md#who-may-sign-up), a function of yours |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
 | `supabase.storage.from('docs').createSignedUrl(path, 3600)` | `ub.temporaryUrl(id, 3600)` in your backend, or `ub.temporary_url(id, 3600)` in a function ([temporary links](../features/storage.md#temporary-links)) |
 | `supabase.rpc('name', args)` | `client.rpc('name', args)`; in your backend, `ub.db.fn.name(args)` |

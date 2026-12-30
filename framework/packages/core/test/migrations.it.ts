@@ -555,6 +555,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
   test('a hook with other arguments than the framework calls it with is reported, with the right ones', async () => {
     await db.owner.unsafe(`
       CREATE FUNCTION ub.auth_email(kind text, link text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
+      CREATE FUNCTION ub.may_sign_up(email text, name text) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
       CREATE FUNCTION ub.job_report() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
       CREATE FUNCTION ub.job_export(payload json) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$`);
     try {
@@ -563,7 +564,9 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         hook('ub.auth_email(text, text)', 'ub.auth_email(kind text, link text, details jsonb)'),
         hook('ub.job_export(json)', 'ub.job_export(payload jsonb)'),
         hook('ub.job_report()', 'ub.job_report(payload jsonb)'),
+        hook('ub.may_sign_up(text, text)', 'ub.may_sign_up(email text)'),
       ]);
+      await db.owner.unsafe('DROP FUNCTION ub.may_sign_up(text, text)');
       // The right one beside them: the framework calls it, whatever other functions have its name.
       await db.owner.unsafe(`
         CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE (subject text, body text, html text) LANGUAGE sql AS $$ SELECT kind, link, link WHERE false $$;

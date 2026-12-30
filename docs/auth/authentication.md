@@ -245,6 +245,41 @@ AS $$
 $$;
 ```
 
+## Who may sign up
+
+Anyone, unless your project has a rule: the function `ub.may_sign_up(email)`, asked before each new account. Only your company:
+
+```sql
+-- unobase/db/functions/R__2_091_may_sign_up.sql
+CREATE OR REPLACE FUNCTION ub.may_sign_up(email text)
+RETURNS boolean
+LANGUAGE sql
+AS $$
+    SELECT email LIKE '%@company.com'
+$$;
+```
+
+Or only by invitation, with a table of yours:
+
+```sql
+CREATE OR REPLACE FUNCTION ub.may_sign_up(email text)
+RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM public.invitations i WHERE i.email = may_sign_up.email)
+$$;
+```
+
+- **However they come:** with a password, a [code by email](passwordless.md) or a [login provider](social-login.md), and through Better Auth's [plugins](plugins.md). The answer is `403 SIGNUP_NOT_ALLOWED`, "This address can't sign up here"; from a provider, the app's login page with `?error=SIGNUP_NOT_ALLOWED`.
+- **An address isn't theirs until it is confirmed.** Anyone can type `boss@company.com`. With a rule on the address, set `auth.require-verified-email: true`: no session before they open the link.
+- **`email` is in lower case,** and null for who gives none: a [guest](plugins.md#guests), some providers. To let them in: `email IS NULL OR …`.
+- **Only `true` lets in.** A null, or an error in your function, refuses.
+- **Only new accounts are asked.** Who has one keeps logging in, and may [change their address](account.md). To put someone out, [ban them](../features/admin.md#the-users). An admin makes an account for anyone, and so does your SQL.
+- **A code by email isn't sent** to an address that may not sign up. The page's answer is the same, as for an unknown address with `auth.email-login.signup: false`.
+- **`SELECT false`** closes the signups. In [external mode](external-auth.md), the login server decides.
+
+Tested in `framework/packages/auth/test/signup-rule.it.ts`.
+
 ## Roles
 
 App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.users.role`, Better Auth's own field (`admin,user`). A new user has one, `user`, Better Auth's default. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
