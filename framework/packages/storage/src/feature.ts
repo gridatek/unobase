@@ -14,7 +14,8 @@ declare module '@unobase/core' {
   }
 }
 
-const isPublicFile = (path: string) => path.startsWith('/api/storage/public/');
+/** Read without a login: a public file, or a private one by its temporary link. */
+const isPublicFile = (path: string) => /^\/api\/storage\/(public|temporary)\//.test(path);
 
 /** The storage feature (docs/features/storage.md): `/api/storage`, files on local disk or S3, with their rights in SQL. */
 export function storage(policy: StoragePolicy = {}): Feature {

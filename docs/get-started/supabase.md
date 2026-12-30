@@ -91,6 +91,7 @@ There is no migration tool. The ideas carry over, the names change:
 | A policy on `realtime.messages` | `authorize`, of the channel, [in your backend's list](../features/realtime.md#channels) |
 | A public Realtime channel | `public: true` there: [anyone listens](../features/realtime.md#public-channels), and `authorize` says who sends |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
+| `supabase.storage.from('docs').createSignedUrl(path, 3600)` | `ub.temporaryUrl(id, 3600)` in your backend, or `ub.temporary_url(id, 3600)` in a function ([temporary links](../features/storage.md#temporary-links)) |
 | `supabase.rpc('name', args)` | `client.rpc('name', args)`; in your backend, `ub.db.fn.name(args)` |
 | An Edge Function | A route in your backend |
 | Tables in `public` | The same; the functions you expose are in `fn`, the only schema of the API |

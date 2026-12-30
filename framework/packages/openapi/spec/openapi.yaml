@@ -605,6 +605,43 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/storage/temporary/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: The file, schema: { type: string } }
+      - { name: until, in: query, required: true, description: 'When the link ends, in seconds since 1970', schema: { type: integer } }
+      - { name: signature, in: query, required: true, description: What proves that the backend made it, schema: { type: string } }
+    get:
+      tags: [storage]
+      operationId: temporaryFile
+      summary: A file by its temporary link, for who has it
+      description: |
+        The backend makes the link, whole, with `ub.temporary_url()`. Sent as a download, and kept by the browser no longer
+        than the link works.
+      security: [{}]
+      responses:
+        '200':
+          description: The file, with its stored content type, `Content-Length` and `ETag`
+          content:
+            '*/*':
+              schema: {}
+        '206':
+          description: 'The part of the file that `Range` asks for, with `Content-Range`'
+          content:
+            '*/*':
+              schema: {}
+        '304':
+          description: 'The caller has the file already: its `ETag` is in `If-None-Match`'
+        '404':
+          description: '`not_found`: the link has expired, the file is gone, or the backend made no such link'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '416':
+          description: '`range_not_satisfiable`: the file ends before the part `Range` asks for (`Content-Range` has its size)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/storage/public/{path}:
     parameters:
       - name: path

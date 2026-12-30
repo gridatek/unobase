@@ -170,7 +170,7 @@ What `ub` holds:
 | Feature | Tables | For your SQL |
 |---|---|---|
 | [Auth](../auth/authentication.md) | Better Auth's: `users`, `sessions`, `accounts`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `has_role_or_throw()`, `email_verified()`, `user_email()`, `grant_role()` |
-| [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `claim_upload()`, `public_path()`, `thumbnail_path()`, `public_url()`, `thumbnail_url()` |
+| [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `claim_upload()`, `temporary_url()`, `public_path()`, `thumbnail_path()`, `public_url()`, `thumbnail_url()` |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()`, `broadcast()`, `publish_changes()`, `recheck_channel()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
 | [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()` |
