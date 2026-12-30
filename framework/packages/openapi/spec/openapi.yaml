@@ -836,7 +836,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: '`conflict`: the upload is not at this `Upload-Offset`: ask with HEAD'
+          description: '`conflict`: the upload is not at this `Upload-Offset`, or another request sends the same part: ask with HEAD'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -852,6 +852,11 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '415':
           description: '`unsupported_type`: `Content-Type: application/offset+octet-stream` is expected'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: '`unavailable`: the storage is slow, and too many parts wait for it, or this one for 10 seconds. Again later'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

@@ -65,7 +65,8 @@ export class DeletedFiles {
 
   /** The uploads in parts left aside: their contents follow, as those of the deleted files. */
   async #expireUploads(): Promise<void> {
-    await this.#db.sql`DELETE FROM ub.uploads WHERE expires_at <= now()`;
+    // Not one that is getting a part: it goes on, and a slow storage would hold this connection too.
+    await this.#db.sql`DELETE FROM ub.uploads WHERE id IN (SELECT id FROM ub.uploads WHERE expires_at <= now() FOR UPDATE SKIP LOCKED)`;
   }
 
   async #removeAll(): Promise<void> {

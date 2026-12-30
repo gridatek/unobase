@@ -8,7 +8,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createClient, UnobaseError } from '@unobase/client';
@@ -256,14 +256,19 @@ test('a failed part leaves the offset unchanged and can be retried', async (t) =
   assert.equal(await (await app().storage.download(path.split('/').at(-1)!)).text(), 'KEPT');
 });
 
-test('a slow storage: the rest of the backend goes on, and so do the uploads once it answers', async (t) => {
-  const small = await start({ env: { ...database.env(), 'storage.local.path': dir, 'db.pool-size': '4' } });
-  t.after(() => small.close());
-  const send = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+/** A backend with few connections, whose storage doesn't answer until `answers` says so. */
+async function slowStorage(t: TestContext, poolSize: number) {
+  const small = await start({ env: { ...database.env(), 'storage.local.path': dir, 'db.pool-size': String(poolSize) } });
+  const answers = Promise.withResolvers<void>();
+  t.after(async () => {
+    answers.resolve();
+    await small.close();
+  });
+  const send = (method: string, path: string, headers: Record<string, string> = {}, body?: string, signal = AbortSignal.timeout(20_000)) =>
     fetch(`http://localhost:${small.port}${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', ...headers },
-      signal: AbortSignal.timeout(20_000),
+      signal,
       ...(body && { body }),
     });
   const quick = async (what: string) => {
@@ -271,8 +276,6 @@ test('a slow storage: the rest of the backend goes on, and so do the uploads onc
     assert.equal((await send('GET', '/api/storage/files')).status, 200);
     assert.ok(Date.now() - start < 1500, `${what}: ${Date.now() - start} ms`);
   };
-  const answers = Promise.withResolvers<void>();
-  t.after(() => answers.resolve());
   const put = small.storage.putPart.bind(small.storage);
   const started: string[] = [];
   t.mock.method(small.storage, 'putPart', async (...args: Parameters<typeof put>) => {
@@ -280,17 +283,22 @@ test('a slow storage: the rest of the backend goes on, and so do the uploads onc
     await answers.promise;
     return put(...args);
   });
+  const written = (path: string) => started.includes(path.split('/').at(-1)!);
+  const begin = (count: number) =>
+    Promise.all(Array.from({ length: count }, async () => (await send('POST', '/api/storage/uploads', { 'Upload-Length': '4' })).headers.get('Location')!));
+  const part = async (path: string, signal?: AbortSignal) =>
+    (await send('PATCH', path, { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': '0' }, 'FILM', signal)).status;
+  return { send, quick, answers, written, begin, part };
+}
 
-  const uploads = await Promise.all(
-    Array.from({ length: 8 }, async () => (await send('POST', '/api/storage/uploads', { 'Upload-Length': '4' })).headers.get('Location')!),
-  );
-  const parts = uploads.map(async (path) =>
-    (await send('PATCH', path, { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': '0' }, 'FILM')).status);
+test('a slow storage: the rest of the backend goes on, and so do the uploads once it answers', async (t) => {
+  const { send, quick, answers, written, begin, part } = await slowStorage(t, 4);
+  const uploads = await begin(8);
+  const parts = uploads.map((path) => part(path));
   await sleep(500);
   await quick('parts wait for the storage');
 
   // Their users cancel. One whose part is on its way: not yet, and the backend doesn't wait for it for long.
-  const written = (path: string) => started.includes(path.split('/').at(-1)!);
   const [busy, waiting] = [uploads.filter(written), uploads.filter((path) => !written(path))];
   assert.ok(busy.length > 0 && waiting.length > 1, `${busy.length} on their way, ${waiting.length} waiting`);
   const cancelled = [...busy, ...busy, waiting[0]!].map(async (path) => (await send('DELETE', path)).status);
@@ -302,6 +310,52 @@ test('a slow storage: the rest of the backend goes on, and so do the uploads onc
   const kept = uploads.map((path) => (path === waiting[0] ? 409 : 204));
   assert.deepEqual(await Promise.all(parts), kept);
   assert.equal((await send('DELETE', busy[0]!)).status, 204);
+});
+
+test('a slow storage: few parts wait for it, not for long, and not those nobody wants any more', async (t) => {
+  const { send, quick, answers, written, begin, part } = await slowStorage(t, 2);
+  const [last, next, ...uploads] = await begin(19);
+  const leaves = new AbortController();
+  const parts = new Map(uploads.map((path, i) => [path, part(path, i === 16 ? leaves.signal : undefined)]));
+  const left = assert.rejects(parts.get(uploads[16]!)!);
+  await sleep(500);
+  // One is on its way, 16 wait: no more in memory.
+  assert.equal(uploads.filter(written).length, 1);
+  assert.equal(await part(last!), 503);
+  // The same part again, on its way or waiting: refused at once.
+  const [first] = uploads.filter(written);
+  const [cancelled, waits] = uploads.slice(0, 16).filter((path) => !written(path));
+  const before = Date.now();
+  assert.deepEqual([await part(first!), await part(waits!)], [409, 409]);
+  // Cancelled, or its connection cut: it waits no more, and another has its place.
+  assert.equal((await send('DELETE', cancelled!)).status, 204);
+  assert.equal(await parts.get(cancelled!), 409);
+  leaves.abort();
+  await left;
+  assert.ok(Date.now() - before < 2000, `${Date.now() - before} ms`);
+  await sleep(200);
+  const late = [part(last!), part(next!)];
+  // As any call that waits for a connection: 10 seconds.
+  const others = uploads.slice(0, 16).filter((path) => ![first, cancelled].includes(path));
+  assert.deepEqual(await Promise.all([...others.map((path) => parts.get(path)), ...late]), [...others, last, next].map(() => 503));
+  await quick('nothing waits any more');
+  answers.resolve();
+  assert.equal(await parts.get(first!), 204);
+  assert.equal(await part(waits!), 204);
+});
+
+test('a slow storage: an upload whose time ends meanwhile does not hold up the sweep', async (t) => {
+  const { quick, answers, written, begin, part } = await slowStorage(t, 2);
+  const [path] = await begin(1);
+  await database.owner`UPDATE ub.uploads SET expires_at = now() + interval '1 second' WHERE id = ${path!.split('/').at(-1)!}`;
+  const kept = part(path!);
+  await sleep(1200);
+  assert.ok(written(path!));
+  await database.owner`SELECT pg_notify('unobase_deleted_files', '')`; // the sweep of each minute, now
+  await sleep(300);
+  await quick('the sweep meets the upload');
+  answers.resolve();
+  assert.equal(await kept, 204);
 });
 
 test('two requests with the same part: one counts, and its bytes are kept', async () => {
