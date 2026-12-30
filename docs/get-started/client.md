@@ -40,7 +40,7 @@ try {
 }
 ```
 
-For GET calls, omit an argument or pass `undefined` to use its SQL default. An empty list becomes `?tags=`. The client rejects `null`, lists containing `null`, and a list containing only one empty string because the query string would change their meaning. Use QUERY or POST for those values if the function supports it.
+For GET calls, omit an argument or pass `undefined` to use its SQL default. An empty list becomes `?tags=`. The client rejects `null`, `NaN`, an infinite number, an object, a list containing one of them, and a list containing only one empty string because the query string would change their meaning. Use QUERY or POST for those values if the function supports it, but for `NaN`, infinite numbers and an invalid `Date`: JSON writes them as `null`, so no method can send them.
 
 An argument that is a text also takes [`Temporal`'s values](../database/dates.md#in-the-app): a `ZonedDateTime` is sent as its moment in UTC.
 

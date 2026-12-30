@@ -157,6 +157,40 @@ test("Temporal's values go in and come back the same, each with its type (docs/d
   assert.equal(String(Temporal.Duration.from(row!.duration)), 'P1DT2H30M');
 });
 
+test("9:00 on the clock is the same moment for PostgreSQL and Temporal, when an hour comes twice or never too: the later one", async () => {
+  const times = ['2026-12-30T09:00:00', '2026-10-25T02:30:00', '2026-03-29T02:30:00'];
+  const moments = ['2026-12-30T08:00:00Z', '2026-10-25T01:30:00Z', '2026-03-29T01:30:00Z'];
+  for (const [i, time] of times.entries()) {
+    const [row] = await db.sql`SELECT CAST(${time} AS timestamp) AT TIME ZONE 'Europe/Paris' AS moment`;
+    const read = Temporal.PlainDateTime.from(time).toZonedDateTime('Europe/Paris', { disambiguation: 'later' });
+    assert.deepEqual([String(Temporal.Instant.from(row!.moment)), String(read.toInstant())], [moments[i], moments[i]], time);
+  }
+});
+
+test("the CHECK of a time_zone column takes the names that Temporal reads too, and no other (docs/database/dates.md)", async () => {
+  await database.owner.unsafe(`CREATE TABLE public.planned (
+    date_time timestamp NOT NULL,
+    time_zone text      NOT NULL,
+    CHECK (isfinite(date_time) AND time_zone ~ '^(UTC|[A-Z][^0-9]*/[^0-9]+)$' AND date_time AT TIME ZONE time_zone IS NOT NULL)
+  )`);
+  const keep = (zone: string, time = '2026-07-01T09:00') => database.owner`INSERT INTO public.planned VALUES (${time}, ${zone})`;
+  try {
+    for (const zone of ['Europe/Paris', 'UTC', 'America/Port-au-Prince', 'America/Argentina/Buenos_Aires']) {
+      await keep(zone);
+      assert.ok(Temporal.Now.zonedDateTimeISO(zone), zone);
+    }
+    // AT TIME ZONE skips the zone lookup for an infinite timestamp.
+    await assert.rejects(keep('Nowhere/Land', 'infinity'), /check constraint/);
+    await assert.rejects(keep('UTC', '-infinity'), /check constraint/);
+    // The last ones are rules of POSIX, which PostgreSQL reads, whatever name they have.
+    for (const zone of ['+01:00', 'CET', 'Nowhere/Land', 'EST5EDT,M3.2.0/2,M11.1.0/2', 'Nowhere/Land+5', '<A/B>3', 'posix/Europe/Paris']) {
+      await assert.rejects(keep(zone), /check constraint|not recognized/, zone);
+    }
+  } finally {
+    await database.owner.unsafe('DROP TABLE public.planned');
+  }
+});
+
 /** A table of names, and what adds to it as a caller, in a transaction of its own. */
 async function steps(table: string) {
   await database.owner.unsafe(`CREATE TABLE public.${table} (name text); GRANT SELECT, INSERT ON public.${table} TO ub_caller, demo_app`);
