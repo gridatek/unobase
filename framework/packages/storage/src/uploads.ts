@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type Db, type TransactionSql } from '@unobase/core';
+import { ApiError, type Db } from '@unobase/core';
 import { type Context, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
 
 import type { Bucket } from './buckets.ts';
@@ -74,20 +74,21 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
              CASE WHEN temporary THEN now() + interval '1 hour' END FROM whole`;
   };
 
-  /** Keeps a part, and says until when the upload goes on. Nothing if it isn't at `start` any more, or was cancelled. */
-  const keep = ({ upload: { id, multipart_id }, store }: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array) => {
-    const write = async (tx: TransactionSql): Promise<string | undefined> => {
-      const [there] = await tx`
-        SELECT 1 FROM ub.uploads WHERE id = ${id} AND received = ${start} AND expires_at > now() ${store.lockParts ? tx`FOR UPDATE` : tx``}`;
-      if (!there) return undefined;
-      await store.putPart(id, multipart_id, start, bytes);
+  /**
+   * Both disk and S3 let a second write replace the same part. Lock only once the bytes have arrived, and let
+   * competing requests get a conflict immediately. The new offset commits only if the write succeeds.
+   */
+  const keep = ({ upload: { id, multipart_id }, store }: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array) =>
+    sql.begin(async (tx) => {
       const [row] = await tx<{ expires_at: string }[]>`
         UPDATE ub.uploads SET received = ${start + bytes.length}, expires_at = now() + interval '1 day'
-        WHERE id = ${id} AND received = ${start} RETURNING expires_at`;
-      return row?.expires_at;
-    };
-    return store.lockParts ? sql.begin(write) : write(sql as unknown as TransactionSql);
-  };
+        WHERE id = (SELECT id FROM ub.uploads WHERE id = ${id} AND received = ${start} AND expires_at > now()
+                    FOR UPDATE SKIP LOCKED)
+        RETURNING expires_at`;
+      if (!row) return undefined;
+      await store.putPart(id, multipart_id, start, bytes);
+      return row.expires_at;
+    });
 
   const expires = (at: string) => ({ 'Upload-Expires': new Date(at).toUTCString() });
 
@@ -146,8 +147,9 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
     }
     const found = await find(c);
     const { upload } = found;
-    const elsewhere = (at: number | string) => new ApiError(409, 'conflict', `The upload is at ${at} (HEAD says where)`);
-    if (c.req.header('Upload-Offset') !== String(upload.received)) throw elsewhere(upload.received);
+    if (c.req.header('Upload-Offset') !== String(upload.received)) {
+      throw new ApiError(409, 'conflict', `The upload is at ${upload.received} (HEAD says where)`);
+    }
     const { size } = upload;
     let { received } = upload;
     const tooLong = () => new ApiError(413, 'payload_too_large', `More than the ${size} bytes of its Upload-Length`);
@@ -161,8 +163,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
         break;
       }
       const until = await keep(found, received, bytes);
-      // Another request sent the same part: theirs counts, and this one asks where the upload is.
-      if (!until) throw elsewhere('another place');
+      if (!until) throw new ApiError(409, 'conflict', 'The upload is busy or has changed. Check its offset with HEAD');
       received += bytes.length;
       upload.expires_at = until;
     }

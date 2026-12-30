@@ -39,11 +39,6 @@ export interface FileStore {
   delete(key: string, multipart?: string | null): Promise<void>;
   /** A content that comes in parts: its id for the storage, if it has one. */
   begin(key: string, contentType: string): Promise<string | null>;
-  /**
-   * A part that comes too late would change a file that is whole, or make one that was removed: its upload is locked while
-   * it is written. Not S3, which refuses it by itself, and may take minutes: no connection to the database waits for it.
-   */
-  readonly lockParts: boolean;
   /** `bytes`, which start at `start`: a multiple of {@link PART_SIZE}. Again in the same place: the last counts. */
   putPart(key: string, multipart: string | null, start: number, bytes: Uint8Array): Promise<void>;
   /** Every part is there: the content is whole. Again: nothing more. */
@@ -84,7 +79,6 @@ export async function checkWritable(folder: string): Promise<void> {
 
 /** Stores files in a local folder (default for development and single-server deployments). */
 class LocalFileStore implements FileStore {
-  readonly lockParts = true;
   readonly #root: string;
   readonly description: string;
   readonly place: string;
@@ -142,7 +136,6 @@ class LocalFileStore implements FileStore {
  * docs/features/storage.md).
  */
 export class S3FileStore implements FileStore {
-  readonly lockParts = false;
   readonly #client: AwsClient;
   readonly #bucketUrl: string;
   readonly description: string;

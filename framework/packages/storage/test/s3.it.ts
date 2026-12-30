@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { AwsClient } from 'aws4fetch';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
+import { start, startDatabase } from '@unobase/testing';
 import { PART_SIZE, S3FileStore } from '../../storage/src/store.ts';
 
 const ACCESS_KEY = 'test_access_key';
@@ -70,7 +71,7 @@ test('in parts: whole once it ends, sent twice or not; an upload that is given u
   await s3.finish(key, upload);
   assert.deepEqual(new Uint8Array(await new Response(await s3.get(key)).arrayBuffer()), content);
   await s3.finish(key, upload); // the database didn't answer after the first: again
-  // Too late: S3 refuses it, and the file stays as it is (FileStore.lockParts).
+  // S3 refuses a part once the multipart upload has ended.
   await assert.rejects(s3.putPart(key, upload, 0, new Uint8Array(PART_SIZE)), /failed: 404/);
   assert.deepEqual(new Uint8Array(await new Response(await s3.get(key)).arrayBuffer()), content);
   await s3.delete(key, upload);
@@ -82,6 +83,72 @@ test('in parts: whole once it ends, sent twice or not; an upload that is given u
   await assert.rejects(s3.putPart(other, left, PART_SIZE, content.subarray(PART_SIZE)), /failed: 404/);
   await assert.rejects(s3.finish(other, left), /failed: 404/);
   await s3.delete(other, left);
+});
+
+test('a concurrent PATCH cannot replace an accepted S3 part before the upload ends', async (t) => {
+  const database = await startDatabase();
+  t.after(() => database.stop());
+  const bucket = `unobase-${randomUUID().slice(0, 8)}`;
+  const server = await start({
+    env: {
+      ...database.env(),
+      'storage.type': 's3',
+      'storage.max-file-size-mb': '20',
+      'storage.s3.endpoint': endpoint,
+      'storage.s3.region': 'us-east-1',
+      'storage.s3.bucket': bucket,
+      'storage.s3.public-bucket': `${bucket}-public`,
+      'storage.s3.access-key': ACCESS_KEY,
+      'storage.s3.secret-key': SECRET_KEY,
+      'storage.s3.path-style': 'true',
+      'storage.s3.create-bucket': 'true',
+    },
+  });
+  const base = `http://localhost:${server.port}`;
+  try {
+    const signup = await fetch(base + '/api/auth/sign-up/email', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: `${randomUUID()}@example.com`, password: 'correct horse battery', name: '' }),
+    });
+    const headers = { Authorization: `Bearer ${signup.headers.get('set-auth-token')}`, 'Tus-Resumable': '1.0.0' };
+    const created = await fetch(base + '/api/storage/uploads', {
+      method: 'POST', headers: { ...headers, 'Upload-Length': String(PART_SIZE + 4) },
+    });
+    assert.equal(created.status, 201);
+    const path = created.headers.get('Location')!;
+    const patch = async (offset: number, body: Uint8Array<ArrayBuffer>) => {
+      const response = await fetch(base + path, {
+        method: 'PATCH', body, signal: AbortSignal.timeout(10_000),
+        headers: { ...headers, 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': String(offset) },
+      });
+      await response.arrayBuffer();
+      return response.status;
+    };
+
+    // Both requests start at zero. Pause the first after the offset check, before S3 sees its bytes.
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const put = server.storage.putPart.bind(server.storage);
+    t.mock.method(server.storage, 'putPart', async (...args: Parameters<typeof put>) => {
+      entered.resolve();
+      await resume.promise;
+      return put(...args);
+    }, { times: 1 });
+    const first = patch(0, Buffer.alloc(PART_SIZE, 1));
+    await Promise.race([entered.promise, first.then(() => assert.fail('first part never reached S3'))]);
+    const second = await patch(0, Buffer.alloc(PART_SIZE, 2)).finally(() => resume.resolve());
+    const statuses = [await first, second];
+    assert.deepEqual([...statuses].sort(), [204, 409]);
+    assert.equal(await patch(PART_SIZE, Buffer.from('TAIL')), 204);
+    const file = await fetch(`${base}/api/storage/files/${path.split('/').at(-1)}`, { headers });
+    assert.equal(file.status, 200);
+    const data = Buffer.from(await file.arrayBuffer());
+    assert.equal(data.subarray(PART_SIZE).toString(), 'TAIL');
+    const accepted = statuses[0] === 204 ? 1 : 2;
+    assert.ok(data.subarray(0, PART_SIZE).equals(Buffer.alloc(PART_SIZE, accepted)), 'the rejected PATCH changed the file');
+  } finally {
+    await server.close();
+  }
 });
 
 test('binary content round-trips byte for byte', async () => {

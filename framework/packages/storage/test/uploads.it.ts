@@ -242,6 +242,20 @@ test('a connection cut in the middle of a request: the parts that arrived are ke
   assert.equal(sha(new Uint8Array(await (await app().storage.download(id)).arrayBuffer())), sha(bytes));
 });
 
+test('a failed part leaves the offset unchanged and can be retried', async (t) => {
+  const path = (await create(4)).headers.get('Location')!;
+  const put = server.storage.putPart.bind(server.storage);
+  t.mock.method(console, 'error', () => undefined);
+  t.mock.method(server.storage, 'putPart', async (...args: Parameters<typeof put>) => {
+    await put(...args);
+    throw new Error('lost the storage response');
+  }, { times: 1 });
+  assert.equal((await patch(path, 0, Buffer.from('LOST'))).status, 500);
+  assert.equal(await offsetOf(path), 0);
+  assert.equal((await patch(path, 0, Buffer.from('KEPT'))).status, 204);
+  assert.equal(await (await app().storage.download(path.split('/').at(-1)!)).text(), 'KEPT');
+});
+
 test('two requests with the same part: one counts, and its bytes are kept', async () => {
   const path = (await create(film.size)).headers.get('Location')!;
   const contents = [randomBytes(PART), randomBytes(PART)];
