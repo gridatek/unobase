@@ -1,14 +1,13 @@
 # Translations
 
-**One rule: one template, and one file of texts per locale.** Your app says which locale its user has, Unobase keeps it with the user, and the [authentication emails](email.md#authentication-email-templates) are sent in it.
+**One word everywhere, the `locale`:** a language, with its region if you want (`fr`, `fr-CA`). Your app says which one it wants, and nothing is guessed.
 
-| What | Who translates it |
-|---|---|
-| Your pages | Your app, with the library you like (i18next, Angular's own…) |
-| Errors | Your app, from the error's [`code`](../get-started/client.md): it doesn't change, the message is in English |
-| Emails | The backend, with the files below: nobody has the app open when they are sent |
-
-A locale is a language, with its region if you want: `fr`, `fr-CA`.
+| What | Who writes the texts | Where they are |
+|---|---|---|
+| Your pages | You | In your app, with the library you like (i18next, Angular's own…) |
+| Errors | You | In your app, by the error's [`code`](../get-started/client.md): it doesn't change, the message is in English |
+| [Emails](#the-emails) | You | On the server, in `translations/`, one file per locale: nobody has the app open when they are sent |
+| [Content](#content-a-blog-in-several-languages): a blog's posts, a shop's products | Your users, while the app runs | In the database, one row per locale |
 
 ## The app's locale
 
@@ -115,4 +114,67 @@ PERFORM ub.send_email_to_user(
     '…');
 ```
 
-**In the demo:** the verification email, in English and in French ([`unobase/translations`](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase/translations)). Its signup sends the browser's locale.
+## Content: a blog in several languages
+
+An author adds a post without a deployment, so its texts are in the database: a table for the post, another for its texts, **one row per locale**.
+
+```sql
+-- unobase/db/migrations/V1__create_posts.sql
+CREATE TABLE public.posts (
+    id           uuid        PRIMARY KEY DEFAULT uuidv7(),
+    locale       text        NOT NULL, -- the one it was written in
+    published_at timestamptz           -- null: a draft
+);
+
+CREATE TABLE public.post_translations (
+    post_id uuid NOT NULL REFERENCES public.posts (id) ON DELETE CASCADE,
+    locale  text NOT NULL, -- 'en', 'fr', 'fr-CA'
+    title   text NOT NULL,
+    body    text NOT NULL,
+    PRIMARY KEY (post_id, locale)
+);
+
+ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY published ON public.posts FOR SELECT USING (published_at <= now());
+-- The texts of the posts that the reader may see.
+ALTER TABLE public.post_translations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY of_a_post ON public.post_translations FOR SELECT
+    USING (EXISTS (SELECT FROM public.posts p WHERE p.id = post_id));
+```
+
+The app asks for a locale, and gets the closest one: `fr-CA`, else `fr`, else **the post's own**. Not `default-locale`: a post written in French may have no English version.
+
+```sql
+-- unobase/db/functions/R__2_010_get_post.sql
+CREATE OR REPLACE FUNCTION fn.get_post(post_id uuid, locale text)
+RETURNS SETOF public.post_translations
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT t.*
+    FROM public.posts p
+    JOIN public.post_translations t ON t.post_id = p.id
+    -- 'fr-CA-' starts with 'fr-CA-' and with 'fr-'.
+    CROSS JOIN LATERAL (SELECT starts_with(get_post.locale || '-', t.locale || '-') AS asked) c
+    WHERE p.id = get_post.post_id AND (c.asked OR t.locale = p.locale)
+    ORDER BY c.asked DESC, length(t.locale) DESC
+    LIMIT 1
+$$;
+
+COMMENT ON FUNCTION fn.get_post(uuid, text) IS 'A post in this locale, or the closest one it has.
+@public';
+```
+
+```ts
+const [post] = await client.rpc('get_post', { post_id: id, locale: 'fr-CA' }); // undefined: no such post
+post.locale; // 'fr': the one you got, for <article lang="fr">
+```
+
+- **A new language is a new row:** no migration, as a column per language (`title_fr`) would need.
+- **The locale comes from the page's address** (`/fr/posts/…`): a visitor has no account, and search engines find each language. For a logged-in user, your app can start with `session.user.locale`.
+- **For a list,** the same query with `SELECT DISTINCT ON (p.id) t.*`, `p.id` first in the `ORDER BY`, and neither the `LIMIT` nor the post's id: one row per post.
+- **What isn't a text stays in the first table** (a price, a picture, the author): it is the same in every language.
+
+## In the demo
+
+The verification email, in English and in French ([`unobase/translations`](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase/translations)). The signup sends the browser's locale.
