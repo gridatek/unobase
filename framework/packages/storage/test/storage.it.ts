@@ -13,8 +13,9 @@ import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 import sharp from 'sharp';
+import { ApiError } from '@unobase/core';
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
-import { storage } from '../src/index.ts';
+import { type BucketFile, storage } from '../src/index.ts';
 import { MY_FILES } from '../src/routes.ts';
 
 let database: Database;
@@ -170,6 +171,94 @@ test('one expiration sweep reports a single count and first error across batches
     await database.owner`DROP TABLE public.saved_files`;
     await database.owner`DELETE FROM ub.users WHERE id = ${id}`;
   }
+});
+
+test("a private file for others too: who the bucket's rule lets in, as the one who asks", async (t) => {
+  await database.owner.unsafe(`
+    CREATE TABLE public.letters (file_id uuid NOT NULL REFERENCES ub.files ON DELETE CASCADE, reader_id uuid NOT NULL);
+    ALTER TABLE public.letters ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY my_letters ON public.letters FOR SELECT USING (reader_id = ub.user_id());
+    GRANT SELECT ON public.letters TO ub_caller`);
+  t.after(() => database.owner`DROP TABLE public.letters`);
+  const asked: BucketFile[] = [];
+  const answers: Record<string, () => unknown> = {
+    role: () => { throw new ApiError(403, 'forbidden', 'Not you'); },
+    broken: () => { throw new Error('a bug in the rule'); },
+    truthy: () => 'yes',
+  };
+  await server.close();
+  const configured = storage({
+    buckets: {
+      letters: {
+        authorize: async (file, ub) => {
+          asked.push(file);
+          const found = await ub.db.transaction((sql) => sql`SELECT 1 FROM public.letters WHERE file_id = ${file.id}`);
+          return found.length > 0;
+        },
+      },
+      sql: { authorize: (_file, ub) => ub.db.transaction((sql) => sql`SELECT ub.has_role_or_throw('agent')`).then(() => true) },
+      ...Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, { authorize: answer as () => boolean }])),
+      mine: {},
+    },
+  });
+  server = await start({
+    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir },
+    features: allFeatures().map((feature) => (feature.name === 'storage' ? configured : feature)),
+  });
+  const [ada, bob, eve] = [await signup(), await signup(), await signup()];
+  const upload = async (bucket: string) => {
+    const form = new FormData();
+    form.set('bucket', bucket);
+    form.set('file', new Blob(['hello'], { type: 'text/html' }), 'letter.html');
+    const response = await ada.call('POST', '/api/storage/files', form);
+    assert.equal(response.status, 201);
+    return (await response.json()) as { id: string; createdAt: string };
+  };
+  const letter = await upload('letters');
+  const path = `/api/storage/files/${letter.id}`;
+  const status = async (who: typeof ada, method = 'GET', headers = {}) => (await who.call(method, path, undefined, headers)).status;
+
+  // Not named in a letter yet: as if there were no file. Its owner never needs the rule.
+  assert.deepEqual([await status(ada), await status(bob)], [200, 404]);
+  assert.deepEqual(asked, [
+    { id: letter.id, name: 'letter.html', size: 5, contentType: 'text/html', bucket: 'letters', ownerId: ada.id, createdAt: letter.createdAt },
+  ]);
+
+  await database.owner`INSERT INTO public.letters VALUES (${letter.id}, ${bob.id})`;
+  const read = await bob.call('GET', path);
+  assert.deepEqual([read.status, await read.text()], [200, 'hello']);
+  assert.equal(read.headers.get('cache-control'), 'private');
+  // It is someone else's: it never runs as a page of the app.
+  assert.match(read.headers.get('content-disposition') ?? '', /^attachment/);
+  assert.equal(read.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(read.headers.get('content-security-policy') ?? '', /sandbox/);
+  const etag = read.headers.get('etag')!;
+  assert.deepEqual([await status(bob, 'HEAD'), await status(bob, 'GET', { Range: 'bytes=1-2' })], [200, 206]);
+  assert.equal(await status(bob, 'GET', { 'If-None-Match': etag }), 304);
+  for (const headers of [{}, { 'If-None-Match': etag }, { Range: 'bytes=0-1' }]) assert.equal(await status(eve, 'GET', headers), 404);
+  assert.equal(await status(eve, 'HEAD'), 404);
+  assert.equal((await fetch(url(path))).status, 401);
+
+  // To read, only: it stays its owner's.
+  assert.equal(await status(bob, 'DELETE'), 404);
+  assert.deepEqual(((await (await bob.call('GET', '/api/storage/files')).json()) as { files: unknown[] }).files, []);
+  await database.owner`DELETE FROM public.letters`;
+  assert.equal(await status(bob, 'GET', { 'If-None-Match': etag }), 404);
+
+  // Only true lets in: a refusal is a 404 too, and a bug isn't a way in.
+  const error = t.mock.method(console, 'error', () => undefined);
+  const others = await Promise.all(['sql', 'role', 'truthy', 'mine', 'broken'].map(async (bucket) => {
+    const { id } = await upload(bucket);
+    return [bucket, (await bob.call('GET', `/api/storage/files/${id}`)).status];
+  }));
+  assert.deepEqual(Object.fromEntries(others), { sql: 404, role: 404, truthy: 404, mine: 404, broken: 500 });
+  assert.match(error.mock.calls.map((call) => call.arguments.join(' ')).join('\n'), /a bug in the rule/);
+});
+
+test("a bucket's rule that could not work stops the startup", () => {
+  const authorize = () => true;
+  assert.throws(() => storage({ buckets: { photos: { public: true, authorize } } }), /"photos".*public.*authorize/);
+  assert.throws(() => storage({ buckets: { photos: { authorize: true as never } } }), /"photos".*authorize must be a function/);
 });
 
 test('a PDF matches the bucket rule regardless of its case', async () => {

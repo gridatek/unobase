@@ -4,16 +4,20 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { type Database, DEMO_DB, openSocket, start, startDatabase } from '@unobase/testing';
 
 import { channels as demoChannels } from '../../../../projects/demo/backend/src/channels.ts';
+import { buckets as helpdeskBuckets } from '../../../../projects/helpdesk/backend/src/buckets.ts';
 import { channels as helpdeskChannels } from '../../../../projects/helpdesk/backend/src/channels.ts';
 import { auth } from '../../auth/src/index.ts';
 import { realtime, type RealtimeChannel } from '../../realtime/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
+import { type StoragePolicy, storage } from '../../storage/src/index.ts';
 
 const HELPDESK_DB = join(DEMO_DB, '../../../helpdesk/unobase/db');
 const FORBIDDEN = 'channel_forbidden';
@@ -23,6 +27,10 @@ interface User {
   rpc(name: string, args?: object): Promise<{ status: number; body: any }>;
   /** `joined`, or why not. */
   joins(channel: string): Promise<string>;
+  /** Its id. */
+  uploads(bucket: string): Promise<string>;
+  /** The answer's status. */
+  downloads(file: string): Promise<number>;
 }
 
 /** The example's backend on its own database, with row-level security off on each of its tables. */
@@ -30,18 +38,24 @@ async function withoutPolicies(
   folder: string,
   channels: RealtimeChannel[],
   run: (signup: () => Promise<User>, db: Database) => Promise<void>,
+  buckets?: StoragePolicy['buckets'],
 ): Promise<void> {
   const db = await startDatabase(folder);
+  const files = await mkdtemp(join(tmpdir(), 'unobase-own-rows-'));
   try {
     const tables = await db.owner`
       SELECT oid::regclass::text AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity`;
     assert.ok(tables.length > 0, 'the example has policies');
     for (const { name } of tables) await db.owner.unsafe(`ALTER TABLE ${name} DISABLE ROW LEVEL SECURITY`);
 
-    const server = await start({ env: db.env(), features: [auth(), rpc(), realtime(channels)] });
+    const server = await start({
+      env: { ...db.env(), 'storage.local.path': files },
+      features: [auth(), rpc(), storage({ buckets }), realtime(channels)],
+    });
     try {
+      const base = `http://localhost:${server.port}`;
       const post = async (path: string, body: object, token?: string) => {
-        const response = await fetch(`http://localhost:${server.port}${path}`, {
+        const response = await fetch(`${base}${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify(body),
@@ -66,6 +80,16 @@ async function withoutPolicies(
             socket.close();
             return answer.code ?? answer.type;
           },
+          uploads: async (bucket) => {
+            const body = new FormData();
+            body.set('bucket', bucket);
+            body.set('file', new Blob(['a screenshot'], { type: 'image/png' }), 'screenshot.png');
+            const sent = await fetch(`${base}/api/storage/files`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body });
+            assert.equal(sent.status, 201);
+            return ((await sent.json()) as { id: string }).id;
+          },
+          downloads: async (file) =>
+            (await fetch(`${base}/api/storage/files/${file}`, { headers: { Authorization: `Bearer ${token}` } })).status,
         };
       }, db);
     } finally {
@@ -73,6 +97,7 @@ async function withoutPolicies(
     }
   } finally {
     await db.stop();
+    await rm(files, { recursive: true, force: true });
   }
 }
 
@@ -116,6 +141,20 @@ test('the helpdesk, without its policies: a ticket is its customer’s and the a
       assert.equal((await user.rpc('reply', { ticket_id, body: 'Here' })).status, 200);
       assert.equal((await user.rpc('ticket_messages', { ticket_id })).status, 200);
     }
+
+    // A message's file: the ticket's customer and the agents read it, once it is in a message.
+    const file_id = await alice.uploads('attachments');
+    assert.deepEqual([await alice.downloads(file_id), await agent.downloads(file_id)], [200, 404]);
+    // Bob can't have it by naming it in a message of his own.
+    const { body: other } = await bob.rpc('open_ticket', { subject: 'Curious', body: 'What do they send?' });
+    const steal = await bob.rpc('reply', { ticket_id: other.id, body: 'Mine', file_id, file_name: 'x' });
+    assert.equal(steal.status, 400);
+    const { body: sent } = await alice.rpc('reply', { ticket_id, body: 'See', file_id, file_name: 'screenshot.png' });
+    assert.deepEqual([sent.file_id, sent.file_name], [file_id, 'screenshot.png']);
+    assert.deepEqual([await alice.downloads(file_id), await agent.downloads(file_id), await bob.downloads(file_id)], [200, 200, 404]);
+    const answer = await agent.uploads('attachments');
+    assert.equal((await agent.rpc('reply', { ticket_id, body: 'Try this', file_id: answer, file_name: 'fix.png' })).status, 200);
+    assert.deepEqual([await alice.downloads(answer), await bob.downloads(answer)], [200, 404]);
     assert.equal((await alice.rpc('close_ticket', { ticket_id })).body.status, 'closed');
-  });
+  }, helpdeskBuckets);
 });

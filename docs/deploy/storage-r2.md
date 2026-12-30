@@ -10,7 +10,7 @@ This guide uses **Cloudflare R2**: a free tier of about 10 GB, and no charge for
 
 | Bucket | Holds | Read by |
 |---|---|---|
-| `myapp` (private) | Private files: only the user who uploaded one can download it, through the backend | The backend only |
+| `myapp` (private) | Private files: the user who uploaded one, and who its bucket's rule lets in, download it through the backend | The backend only |
 | `myapp-public` | Public files (`public=true` at upload): what pages show to everyone | Anyone, straight from `https://files.example.com`, without the backend |
 
 R2 makes a whole bucket public or not, never a folder: hence two buckets. Writes always go through the backend, which checks the login and the limits ([storage.md](../features/storage.md#limits)).

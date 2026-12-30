@@ -7,7 +7,7 @@ See also: [architecture.md](../contributing/architecture.md) · [backend.md](../
 ## Decisions
 
 - **Two kinds of files:**
-  - **Private** (default): only the user who uploaded it can download it, through the backend.
+  - **Private** (default): only the user who uploaded it can download it, through the backend, and [who its bucket's rule lets in](#private-files-for-others-too).
   - **Public** (`public=true` at upload): anyone can read it, without logging in, **straight from the storage**: a public bucket, or a CDN in front of it. For what pages show to everyone: profile pictures, product photos, logos.
 - **Uploads always go through `backend`:** it checks the login and the [limits](#limits), then writes to the storage. The frontend never writes to the storage directly (same rule as the database — see [Access rule](../contributing/architecture.md#access-rule)).
 - **Storage location is a config setting**, with two options:
@@ -23,7 +23,7 @@ Switching between them changes only configuration, not code. Files already there
 
 ```text
 upload:            frontend  →  backend (login, limits)  →  private or public store
-private download:  frontend  →  backend (is it mine?)    →  private store
+private download:  frontend  →  backend (may I read it?) →  private store
 delete:            frontend  →  backend (is it mine?)    →  its row, then its content
 public file:       browser   →  public bucket / CDN                (no backend)
 ```
@@ -35,12 +35,12 @@ public file:       browser   →  public bucket / CDN                (no backend
 | `POST /api/storage/files` (multipart: field `file`, optional `bucket` or `public=true`) | Upload |
 | `/api/storage/uploads` | Upload [in parts](#large-files), which goes on after a cut |
 | `GET /api/storage/files` | My files (each with `public`), the newest 100, [then the older ones](#listing) |
-| `GET /api/storage/files/{id}` | Download one of my files |
+| `GET /api/storage/files/{id}` | Download one of my files, or [one its bucket lets me read](#private-files-for-others-too) |
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
 | `GET /api/storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
 | `GET /api/storage/temporary/{id}` | A private file, for who has [its link](#temporary-links) |
 
-Another user's file answers `404`, so its existence is not revealed. A user's files and their list are never kept by a shared cache (`Cache-Control: private`).
+Any other file answers `404`, so its existence is not revealed. A user's files and their list are never kept by a shared cache (`Cache-Control: private`).
 
 ### Uploading
 
@@ -100,7 +100,7 @@ The protocol's `creation`, `expiration` and `termination` extensions are there. 
 The backend answers as browsers expect of a server of files, for private files and for the public ones it serves:
 
 - **Parts of a file** (`Range`: `206`, or `416` past its end): `<video>` and `<audio>` can go to any moment, and a download that was cut goes on where it stopped. Only that part is read from the storage. Several parts in one request: the whole file.
-- **An `ETag`:** a file the browser still has isn't sent again (`304`). The backend still checks whose it is first, and that the storage has it.
+- **An `ETag`:** a file the browser still has isn't sent again (`304`). The backend still checks first that the user may read it, and that the storage has it.
 - **From an app on another origin** ([`cors-origins`](../deploy/README.md#b-the-api-on-its-own-origin)), `fetch` can send `Range`, `If-Range` and `If-None-Match`, and read `ETag`, `Content-Range` and `Accept-Ranges`: enough to go on with a download.
 
 A public bucket does this itself.
@@ -233,6 +233,49 @@ const thumbnail = await ub.thumbnailUrl(fileId);
 
 In a request or job, use `ub.publicUrl(id)` or `ub.thumbnailUrl(id)`. For SQL, call `ub.public_url(id)` or `ub.thumbnail_url(id)` through the `sql` argument of `ub.db.transaction` (or `ub.db.asSystem` for privileged work). The backend sets the base URL on that transaction. A query on the raw pool (`ub.db.sql`) returns a relative `/api/storage/public/…` path even with a CDN configured. A browser resolves that path against the frontend's origin.
 
+## Private files for others too
+
+A screenshot in a support ticket, an invoice, a photo in a private conversation: several people read it, and nobody else. The bucket's **`authorize`** says who, besides the user who uploaded it. From `projects/helpdesk`:
+
+```ts
+storage({
+  buckets: {
+    attachments: {
+      temporary: true, // gone after an hour if no message has it
+      maxFileSizeMb: 5,
+      authorize: async (file, ub) => {
+        const found = await ub.db.transaction((sql) => sql`
+          SELECT 1 FROM public.messages m JOIN public.tickets t ON t.id = m.ticket_id
+          WHERE m.file_id = ${file.id} AND (t.user_id = ub.user_id() OR ub.has_role('agent'))`);
+        return found.length > 0;
+      },
+    },
+  },
+})
+```
+
+```ts
+// The app: send the file, then the message that has it.
+const sent = await client.storage.upload(input.files[0], { bucket: 'attachments' });
+await client.rpc('reply', { ticket_id, body, file_id: sent.id, file_name: sent.name });
+// The others:
+const content = await client.storage.download(message.file_id);
+```
+
+- **The rule is asked at each download**, as the user who asks, like a [channel's](realtime.md#channels). A message deleted, or a role withdrawn, closes the file at once.
+- **Only `true` lets in.** Anything else, or `ub.hasRoleOrThrow()`, is a `404`. Another error is a `500`.
+- **`file`** has `id`, `name`, `size`, `contentType`, `bucket`, `ownerId` and `createdAt`.
+- **To read, only.** The file stays its uploader's: it is in their list, they alone delete it, and it goes with their account. Give your column `ON DELETE SET NULL`.
+- **A login is needed**, and a `public` bucket has no rule: the backend refuses to start with both.
+
+> **Check whose file it is when you save its id.** Whoever can name any file in a message of their own can then read it. `ub.claim_upload` does it, for a `temporary` bucket: the file is the caller's, of this bucket, and used once.
+>
+> ```sql
+> IF NOT ub.claim_upload(file_id, 'attachments') THEN
+>     RAISE EXCEPTION 'Send the file again' USING ERRCODE = 'P0001';
+> END IF;
+> ```
+
 ## Example: a profile picture
 
 From the upload to the page, as the demo does it (`projects/demo`).
@@ -293,7 +336,7 @@ Step by step on Cloudflare R2, both buckets and the key: [storage-r2.md](../depl
 | RustFS (local Docker) | Nothing: with `storage.s3.create-bucket: true` the backend creates it with that policy, and gives it to a bucket that has none | `http://localhost:10103/demo-public` |
 
 - **Read-only for everyone:** the policy allows reading files, not listing or writing them. Writes still go through the backend.
-- **When served by the backend** (`/api/storage/public/<path>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
+- **When served by the backend** (`/api/storage/public/<path>`): cached for a day and, as private files are too, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
 - **A deleted file** disappears from the bucket [just after](#deleting); a CDN or a browser may keep a cached copy for a while.
 
 ## Limits
@@ -342,8 +385,8 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; the list, 100 at a time; caches; parts of a file), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
-- **E2E (CI):** the demo's profile picture, on local disk and on S3.
+- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; who a bucket's rule lets in; another bucket, files moved meanwhile; the limit; the list, 100 at a time; caches; parts of a file), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
+- **E2E (CI):** the demo's profile picture, on local disk and on S3, and a file from a customer to an agent on the helpdesk.
 
 ## Later
 

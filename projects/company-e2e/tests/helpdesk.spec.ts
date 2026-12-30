@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
 import { ACCOUNTS, ADMIN, helpdeskLogin, shopLogin, uniqueEmail } from './apps';
@@ -74,6 +76,17 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await customer.getByTestId('reply-body').fill('Thank you!');
   await customer.getByTestId('send-reply').click();
   await expect(agent.getByTestId('message-body').last()).toHaveText('Thank you!');
+  await expect(agent.getByTestId('message-file')).toHaveCount(0);
+
+  // A private file, that the customer sends and the agent opens (a bucket's authorize).
+  await customer.getByTestId('reply-body').fill('It came broken.');
+  await customer.getByTestId('reply-file').setInputFiles({ name: 'broken.txt', mimeType: 'text/plain', buffer: Buffer.from('in two pieces') });
+  await customer.getByTestId('send-reply').click();
+  await expect(agent.getByTestId('message-file')).toHaveText('broken.txt');
+  const [download] = await Promise.all([agent.waitForEvent('download'), agent.getByTestId('message-file').click()]);
+  expect(download.suggestedFilename()).toBe('broken.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe('in two pieces');
+  await expect(customer.getByTestId('reply-file')).toHaveValue('');
 
   await agent.getByTestId('close-ticket').click();
   await expect(customer.getByTestId('ticket-status')).toHaveText('closed');

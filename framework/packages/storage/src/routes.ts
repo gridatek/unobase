@@ -1,9 +1,9 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
-import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { BodyTooLargeError, type Context, filePlace, getCurrentUserOrThrow, hasRoleOrThrow, LIST_LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
+import { ApiError, type FeatureContext, type UnobaseConfig } from '@unobase/core';
+import { BodyTooLargeError, type Context, filePlace, getCurrentUserOrThrow, hasRoleOrThrow, isRefusal, LIST_LIMIT, older, readFilePlace } from '@unobase/core/internal';
 
-import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
+import { type BucketFile, picture, uploadBucket, type StoragePolicy } from './buckets.ts';
 import type { ByteRange, FileStore } from './store.ts';
 import { type Accepted, uploadRoutes } from './uploads.ts';
 
@@ -17,6 +17,7 @@ export interface StorageOptions {
 
 interface FileRow {
   id: string;
+  owner_id: string | null;
   name: string;
   path: string;
   size: string;
@@ -28,7 +29,7 @@ interface FileRow {
   created_at: string;
 }
 
-const COLUMNS = `id, name, path, size, content_type, public, bucket, thumbnail_path, thumbnail_size,
+const COLUMNS = `id, owner_id, name, path, size, content_type, public, bucket, thumbnail_path, thumbnail_size,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_at`;
 
 /** A page of a user's files: their owner, then the place it starts from, or two nulls. Read in the order of their index. */
@@ -38,19 +39,21 @@ export const MY_FILES = `SELECT ${COLUMNS} FROM ub.files
   LIMIT ${LIST_LIMIT + 1}`;
 
 /**
- * File storage. Files are private to the user who uploaded them, unless uploaded as public:
- * then they go to the public store, where anyone can read them without the backend (docs/features/storage.md).
+ * File storage. Files are private to the user who uploaded them, and to who their bucket's `authorize` lets in, unless
+ * uploaded as public: then they go to the public store, where anyone can read them without the backend
+ * (docs/features/storage.md).
  *
  * - `POST /api/storage/files` (multipart, field `file`, optional field `public=true`): upload
  * - `GET /api/storage/files`: my files, the newest 100, then the older ones (`?before=`)
- * - `GET /api/storage/files/:id`: download one of my files
+ * - `GET /api/storage/files/:id`: download one of my files, or one its bucket lets me read
  * - `DELETE /api/storage/files/:id`: delete one of my files (its content: deleted-files.ts)
  * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
  * - `GET /api/storage/temporary/:id`: a file, for who has its link (open), made by `ub.temporary_url()`
  *
- * Another user's file answers 404, so its existence is not revealed.
+ * Any other file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Router, db: Db, { store, publicStore, config }: StorageOptions, policy: StoragePolicy = {}): void {
+export function storageRoutes(backend: FeatureContext, { store, publicStore, config }: StorageOptions, policy: StoragePolicy = {}): void {
+  const { app, db } = backend;
   const maxBytes = config.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${config.maxFileSizeMb} MB)`);
@@ -138,10 +141,11 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
   });
 
   app.get('/api/storage/files/:id', async (c) => {
-    const row = await findOwned(db, getCurrentUserOrThrow(c).id, c.req.param('id'));
+    const row = await findReadable(backend, policy, getCurrentUserOrThrow(c).id, c.req.param('id'));
     return sendFile(c, storeOf(row), { path: row.path, size: Number(row.size), type: row.content_type }, {
       'Content-Disposition': contentDisposition(row.name),
       ...PRIVATE_HEADERS,
+      ...SAFE_HEADERS,
     });
   });
 
@@ -257,15 +261,19 @@ function rangeOf(header: string | undefined, size: number): ByteRange | null | u
 const PRIVATE_HEADERS = { 'Cache-Control': 'private', Vary: 'Cookie, Authorization' } as const;
 
 /**
- * Headers of a public file served by the backend: cached by browsers and CDNs for a day (a file never changes; a
- * deleted one may still be seen until then), never sniffed as another type, and sandboxed: an uploaded HTML or SVG
+ * Headers of a file that someone else may have uploaded: never sniffed as another type, and sandboxed. An HTML or SVG
  * file can't run scripts on the backend's origin.
  */
-const PUBLIC_HEADERS = {
-  'Cache-Control': 'public, max-age=86400',
+const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
 } as const;
+
+/**
+ * Headers of a public file served by the backend: cached by browsers and CDNs for a day (a file never changes; a
+ * deleted one may still be seen until then).
+ */
+const PUBLIC_HEADERS = { 'Cache-Control': 'public, max-age=86400', ...SAFE_HEADERS } as const;
 
 /** The multipart field `public`: absent (private), `true` or `false`. */
 function publicField(value: unknown): boolean {
@@ -300,18 +308,36 @@ function baseType(contentType: string): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function findOwned(db: Db, owner: string, id: string): Promise<FileRow> {
+/** The user's own file, or one that its bucket's rule lets them read. */
+async function findReadable(backend: FeatureContext, policy: StoragePolicy, user: string, id: string): Promise<FileRow> {
   if (!UUID.test(id)) {
     throw ApiError.badRequest('invalid_input', `Invalid file id: ${id}`);
   }
-  const [row] = await db.sql.unsafe<FileRow[]>(
-    `SELECT ${COLUMNS} FROM ub.files WHERE id = $1 AND owner_id = $2`,
-    [id, owner],
-  );
-  if (!row) {
+  const [row] = await backend.db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub.files WHERE id = $1`, [id]);
+  if (!row || (row.owner_id !== user && !(await isLetIn(backend, policy, row)))) {
     throw ApiError.notFound('File not found');
   }
   return row;
+}
+
+async function isLetIn(backend: FeatureContext, { buckets }: StoragePolicy, row: FileRow): Promise<boolean> {
+  // A public file has an address of its own, and may be the application's.
+  if (row.public || row.owner_id === null || row.bucket === null || !Object.hasOwn(buckets ?? {}, row.bucket)) return false;
+  const file: BucketFile = {
+    id: row.id,
+    name: row.name,
+    size: Number(row.size),
+    contentType: row.content_type,
+    bucket: row.bucket,
+    ownerId: row.owner_id,
+    createdAt: isoTimestamp(row.created_at),
+  };
+  try {
+    return (await buckets![row.bucket]!.authorize?.(file, backend)) === true;
+  } catch (e) {
+    if (isRefusal(e)) return false;
+    throw e;
+  }
 }
 
 /** The JSON of a stored file: `size` a number, `createdAt` ISO 8601 in UTC. */

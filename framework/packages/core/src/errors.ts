@@ -201,3 +201,13 @@ function postgresState(e: Error): string | null {
   const code = (e as { code?: unknown }).code;
   return typeof code === 'string' ? code : null;
 }
+
+/**
+ * Whether a rule of the project (who may use a channel, read a file) says no by an error: `ub.hasRoleOrThrow()`, and in
+ * SQL `ub.has_role_or_throw()` or a RAISE like it: not a table the rule may not read.
+ */
+export function isRefusal(e: unknown): boolean {
+  if (e instanceof ApiError) return e.status === 403;
+  const { code, routine } = (e ?? {}) as { code?: unknown; routine?: unknown };
+  return code === '42501' && routine === 'exec_stmt_raise';
+}

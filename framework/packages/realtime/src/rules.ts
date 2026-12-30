@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { ConfigError, type FeatureContext } from '@unobase/core';
-import { ApiError, checkOptions, type RequestState, runAsCaller } from '@unobase/core/internal';
+import { checkOptions, isRefusal, type RequestState, runAsCaller } from '@unobase/core/internal';
 
 import { hasChannel, isValidListedChannel } from './channels.ts';
 
@@ -120,11 +120,4 @@ export class ChannelRules {
       answered.abort();
     }
   }
-}
-
-/** `ub.hasRoleOrThrow()`, and in SQL `ub.has_role_or_throw()` or a RAISE like it: not a table the rule may not read. */
-function isRefusal(e: unknown): boolean {
-  if (e instanceof ApiError) return e.status === 403;
-  const { code, routine } = (e ?? {}) as { code?: unknown; routine?: unknown };
-  return code === '42501' && routine === 'exec_stmt_raise';
 }

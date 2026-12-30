@@ -1,8 +1,26 @@
-import { ApiError } from '@unobase/core';
+import { ApiError, type FeatureContext } from '@unobase/core';
 import { MEDIA_RANGE } from '@unobase/core/internal';
+
+/** A private file, for its bucket's rule. */
+export interface BucketFile {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+  bucket: string;
+  /** Who uploaded it. */
+  ownerId: string;
+  /** When it was sent, in ISO 8601. */
+  createdAt: string;
+}
 
 export interface Bucket {
   public?: boolean;
+  /**
+   * Who may download a private file, besides who uploaded it: a login is needed. Queries on `ub.db` run as the user who
+   * asks. Only `true` lets in.
+   */
+  authorize?: (file: BucketFile, ub: FeatureContext) => Promise<boolean> | boolean;
   /** Required to upload. */
   role?: string;
   maxFileSizeMb?: number;
@@ -24,6 +42,8 @@ export function checkBuckets({ buckets }: StoragePolicy): void {
     const { image, maxFileSizeMb: size, allowedTypes } = bucket;
     const invalid = (reason: string) => new Error(`Storage bucket "${name}": ${reason}`);
     if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw invalid('invalid name');
+    if (bucket.authorize !== undefined && typeof bucket.authorize !== 'function') throw invalid('authorize must be a function');
+    if (bucket.public && bucket.authorize) throw invalid('its files are public: anyone reads them, authorize would not be asked');
     if (bucket.role !== undefined && !bucket.role.trim()) throw invalid('empty role');
     if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1024)) throw invalid('invalid size in MB');
     if (allowedTypes && (!allowedTypes.length || allowedTypes.some(type => !MEDIA_RANGE.test(type)))) {

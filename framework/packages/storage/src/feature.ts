@@ -32,8 +32,9 @@ export function storage(policy: StoragePolicy = {}): Feature {
       backend.publicStore = createPublicFileStore(settings);
       backend.log(`storage = ${backend.storage.description}, public files: ${backend.publicStore.description}`);
     },
-    routes({ app, db, config, storage, publicStore }) {
-      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, config: config.storage }, policy);
+    routes(backend) {
+      const { config, storage, publicStore } = backend;
+      storageRoutes(backend, { store: storage!, publicStore: publicStore!, config: config.storage }, policy);
     },
     async start({ config: { storage: settings } }) {
       if (Object.values(policy.buckets ?? {}).some(bucket => bucket.image)) await loadSharp();

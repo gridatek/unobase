@@ -59,7 +59,12 @@ export type Database = {
         }
       }
       reply: {
-        Args: { body: string; ticket_id: string }
+        Args: {
+          body: string
+          file_id?: string
+          file_name?: string
+          ticket_id: string
+        }
         Returns: Database["public"]["Views"]["conversation"]["Row"]
         SetofOptions: {
           from: "*"
@@ -92,6 +97,8 @@ export type Database = {
         Row: {
           body: string
           created_at: string
+          file_id: string | null
+          file_name: string | null
           from_agent: boolean
           id: string
           ticket_id: string
@@ -101,6 +108,8 @@ export type Database = {
         Insert: {
           body: string
           created_at?: string
+          file_id?: string | null
+          file_name?: string | null
           from_agent?: boolean
           id?: string
           ticket_id: string
@@ -109,6 +118,8 @@ export type Database = {
         Update: {
           body?: string
           created_at?: string
+          file_id?: string | null
+          file_name?: string | null
           from_agent?: boolean
           id?: string
           ticket_id?: string
@@ -165,6 +176,8 @@ export type Database = {
         Row: {
           body: string
           created_at: string
+          file_id: string | null
+          file_name: string | null
           from_agent: boolean
           id: string
           mine: boolean
@@ -174,6 +187,8 @@ export type Database = {
         Insert: {
           body?: string | null
           created_at?: string | null
+          file_id?: string | null
+          file_name?: string | null
           from_agent?: boolean | null
           id?: string | null
           mine?: never
@@ -182,6 +197,8 @@ export type Database = {
         Update: {
           body?: string | null
           created_at?: string | null
+          file_id?: string | null
+          file_name?: string | null
           from_agent?: boolean | null
           id?: string | null
           mine?: never
