@@ -46,7 +46,13 @@ x-flyway-env: &flyway-env
 
 services:
   postgres:
-    image: postgres:19
+    # With the old names of the time zones, which Debian has apart and Chrome and Node still give: Asia/Calcutta.
+    build:
+      dockerfile_inline: |
+        FROM postgres:19
+        RUN apt-get update && apt-get install -y --no-install-recommends tzdata-legacy && rm -rf /var/lib/apt/lists/*
+    # For a project that sets its own `image`: pulled, where Compose would build this one under its name.
+    pull_policy: missing
     environment:
       POSTGRES_DB: ${UB_DB_NAME}
       POSTGRES_USER: ${UB_DB_MIGRATION_USER}

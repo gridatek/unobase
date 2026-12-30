@@ -12,6 +12,7 @@ See also: [migrations.md](../database/migrations.md) · [backend-oracle-cloud.md
 | **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the role requests run as (`ub_caller`) and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
 | **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime and jobs ([realtime.md](../features/realtime.md), [jobs.md](../features/jobs.md)). On Neon: the host **without** `-pooler` (its page shows the other one first: turn "Connection pooling" off) |
 | **Enough connections** | Up to twice `db.pool-size` and three for each backend, and twice that while a deployment replaces it ([how many](README.md#under-load)). A small plan may take 25 in all |
+| **The old names of the time zones**, if your tables keep a time zone | Chrome and Node still give some of them (`Asia/Calcutta`, `Europe/Kiev`). `SELECT now() AT TIME ZONE 'Asia/Calcutta'` must answer: if it says `not recognized`, the database's machine needs Debian's `tzdata-legacy` package. Locally, `unobase up` has them |
 | **A database that stays on** | The backend checks for jobs and events every second, so the database never sits idle: a plan that suspends after a few idle minutes stays awake all month. Check that its compute hours cover that |
 | **TLS** | Every hosted database requires it; the backend and the migration check the server's certificate (`db.ssl: verify-full`, below) |
 
