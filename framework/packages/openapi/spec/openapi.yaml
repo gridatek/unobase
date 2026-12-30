@@ -700,6 +700,145 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/FileNotFound' }
 
+  /api/storage/uploads:
+    post:
+      tags: [storage]
+      operationId: createUpload
+      summary: Start an upload in parts
+      description: |
+        For a large file: after a cut, the upload goes on where it was. The protocol is tus 1.0.0 (https://tus.io), with its
+        extensions `creation`, `expiration` and `termination`. The rules are those of `POST /api/storage/files`.
+      parameters:
+        - { name: Tus-Resumable, in: header, required: true, schema: { type: string, const: 1.0.0 } }
+        - { name: Upload-Length, in: header, required: true, description: The size of the file in bytes, schema: { type: integer } }
+        - name: Upload-Metadata
+          in: header
+          description: |
+            `filename`, `filetype` (its content type), `bucket` and `public` (`true` or `false`), as names each followed by
+            its value in base64, separated by commas: `filename ZmlsbS5tcDQ=,public dHJ1ZQ==`
+          schema: { type: string }
+      responses:
+        '201':
+          description: 'Started: its address is in `Location`, and until when it stays in `Upload-Expires`'
+        '400':
+          description: '`empty_file`, `invalid_input` (its size, its bucket, `public`), or `image_bucket`: the bucket converts its pictures, send them whole'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '412':
+          description: '`unsupported_version`: without `Tus-Resumable: 1.0.0`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: '`payload_too_large`: over the deployment or bucket limit'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_type`: a content type `storage.allowed-types` or the bucket does not list'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/storage/uploads/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The id of the file, once it is whole
+        schema: { type: string, format: uuid }
+    get:
+      tags: [storage]
+      operationId: uploadedFile
+      summary: The file of an upload, once it is whole
+      description: |
+        `HEAD` (tus) says where an upload is, to go on from there, whole or not: `Upload-Offset` is the bytes that are kept,
+        `Upload-Length` those of the file. It takes `Tus-Resumable: 1.0.0`.
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: not whole yet, or no such upload'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    patch:
+      tags: [storage]
+      operationId: continueUpload
+      summary: Send what follows
+      description: |
+        Every 8 MB (8388608 bytes) is kept as it arrives, and the end of the file: a part smaller than that keeps nothing.
+        The answer's `Upload-Offset` says where the next one starts.
+      parameters:
+        - { name: Tus-Resumable, in: header, required: true, schema: { type: string, const: 1.0.0 } }
+        - { name: Upload-Offset, in: header, required: true, description: Where it starts, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/offset+octet-stream:
+            schema: {}
+      responses:
+        '204':
+          description: 'Kept: `Upload-Offset` says how much. At the size of the file, it is whole'
+        '400':
+          description: '`invalid_part`: smaller than 8 MB, and not the end of the file; or `invalid_body`: it was cut'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: not an upload of mine, cancelled, or left aside for a day'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`conflict`: the upload is not at this `Upload-Offset`: ask with HEAD'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '412':
+          description: '`unsupported_version`: without `Tus-Resumable: 1.0.0`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: '`payload_too_large`: more than its `Upload-Length`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_type`: `Content-Type: application/offset+octet-stream` is expected'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [storage]
+      operationId: cancelUpload
+      summary: Cancel an upload. A file that is whole stays
+      parameters:
+        - { name: Tus-Resumable, in: header, required: true, schema: { type: string, const: 1.0.0 } }
+      responses:
+        '204':
+          description: Cancelled
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: not an upload of mine, cancelled, or left aside for a day'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '412':
+          description: '`unsupported_version`: without `Tus-Resumable: 1.0.0`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/admin/overview:
     get:
       tags: [admin]
@@ -1121,10 +1260,12 @@ components:
         - forbidden
         - function_error
         - http_error
+        - image_bucket
         - internal_error
         - invalid_body
         - invalid_id
         - invalid_input
+        - invalid_part
         - invalid_request
         - invalid_status
         - invalid_before
@@ -1140,6 +1281,7 @@ components:
         - unavailable
         - unknown_argument
         - unsupported_type
+        - unsupported_version
 
     RealtimeErrorCode:
       description: |

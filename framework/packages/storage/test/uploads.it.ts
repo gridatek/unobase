@@ -1,0 +1,274 @@
+/**
+ * Uploads in parts, which go on after a cut (docs/features/storage.md, "Large files"): the protocol of tus, by the client
+ * of Unobase and by tus's own. On local disk, with PostgreSQL migrated by Flyway. Needs Docker. In parts on S3: s3.it.ts.
+ */
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { createClient, UnobaseError } from '@unobase/client';
+import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { Upload } from 'tus-js-client';
+
+import { storage } from '../src/index.ts';
+
+const MB = 1024 * 1024;
+const PART = 8 * MB;
+const bytes = randomBytes(PART * 2 + 1234);
+const film = new File([bytes], 'fête.mp4', { type: 'video/mp4' });
+const sha = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
+
+let database: Database;
+let dir: string;
+let server: RunningServer;
+let token: string;
+
+before(async () => {
+  database = await startDatabase();
+  dir = await mkdtemp(join(tmpdir(), 'unobase-uploads-'));
+  const policy = storage({
+    allowUnbucketed: true,
+    buckets: {
+      films: { public: true, temporary: true, maxFileSizeMb: 20, allowedTypes: ['video/*'] },
+      staff: { role: 'admin' },
+      photos: { public: true, image: { width: 64 } },
+    },
+  });
+  server = await start({
+    env: { ...database.env(), 'storage.local.path': dir, 'storage.max-file-size-mb': '30' },
+    features: allFeatures().map((feature) => (feature.name === 'storage' ? policy : feature)),
+  });
+  token = await signup();
+});
+
+after(async () => {
+  await server?.close();
+  await database?.stop();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+const url = (path: string) => `http://localhost:${server.port}${path}`;
+
+async function signup(): Promise<string> {
+  const response = await fetch(url('/api/auth/sign-up/email'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `${randomUUID()}@example.com`, password: 'correct horse battery', name: '' }),
+  });
+  return response.headers.get('set-auth-token')!;
+}
+
+/** The app's client, logged in, on a connection of the test's own. */
+function app(connection: typeof fetch = fetch) {
+  return createClient({
+    backendUrl: `http://localhost:${server.port}`,
+    token,
+    fetch: connection,
+  });
+}
+
+/** A request of the protocol, by hand. */
+const tus = (method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array, as = token) =>
+  fetch(url(path), {
+    method,
+    headers: { Authorization: `Bearer ${as}`, 'Tus-Resumable': '1.0.0', ...headers },
+    ...(body && { body: new Uint8Array(body) }),
+  });
+
+const metadata = (values: Record<string, string>) =>
+  Object.entries(values).map(([key, value]) => `${key} ${Buffer.from(value).toString('base64')}`).join(',');
+
+const create = (size: number, values: Record<string, string> = { filename: 'a.bin' }, as?: string) =>
+  tus('POST', '/api/storage/uploads', { 'Upload-Length': String(size), 'Upload-Metadata': metadata(values) }, undefined, as);
+
+const patch = (path: string, offset: number, body: Uint8Array, as?: string) =>
+  tus('PATCH', path, { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': String(offset) }, body, as);
+
+const error = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
+
+const offsetOf = async (path: string) => Number((await tus('HEAD', path)).headers.get('Upload-Offset'));
+
+test('client.storage.upload: a large file goes in parts, and is the same as one sent whole', async () => {
+  const progress: number[] = [];
+  const file = await app().storage.upload(film, { onProgress: (sent, total) => progress.push(sent / total) });
+  assert.deepEqual([file.name, file.size, file.contentType, file.public], ['fête.mp4', film.size, 'video/mp4', false]);
+  assert.deepEqual(progress, [PART / film.size, (2 * PART) / film.size, 1]);
+  assert.equal(sha(new Uint8Array(await (await app().storage.download(file.id)).arrayBuffer())), sha(bytes));
+  assert.equal((await app().storage.list()).files[0]!.id, file.id);
+  // A small one goes whole, and says it was sent too.
+  const small: number[] = [];
+  await app().storage.upload(new Blob(['hello']), { name: 'a.txt', onProgress: (sent) => small.push(sent) });
+  assert.deepEqual(small, [5]);
+});
+
+test('client.storage.upload: after a cut it goes on where it was, whatever was lost', async () => {
+  const sent: string[] = [];
+  const cuts = new Set(['PATCH 1', 'PATCH 2', 'PATCH 4', 'GET 1']);
+  const count: Record<string, number> = {};
+  const connection: typeof fetch = async (input, init) => {
+    const method = init!.method!;
+    const cut = cuts.has(`${method} ${(count[method] = (count[method] ?? 0) + 1)}`);
+    if (String(input).includes('/uploads')) sent.push(cut ? `${method} cut` : method);
+    // The first is lost on its way, and the answers of the others: their parts have arrived.
+    if (cut && count[method] === 1) throw new TypeError('Failed to fetch');
+    const response = await fetch(input, init);
+    if (!cut) return response;
+    await response.arrayBuffer();
+    throw new TypeError('Failed to fetch');
+  };
+  const file = await app(connection).storage.upload(film);
+  assert.equal(sha(new Uint8Array(await (await app().storage.download(file.id)).arrayBuffer())), sha(bytes));
+  assert.deepEqual(sent, [
+    'POST', 'PATCH cut', 'HEAD', 'PATCH cut', 'HEAD', 'PATCH', 'PATCH cut', 'HEAD', 'GET cut', 'HEAD', 'GET',
+  ]);
+});
+
+test('client.storage.upload: stopped by its signal, or refused, it leaves nothing', async () => {
+  const stop = new AbortController();
+  const upload = app().storage.upload(film, { signal: stop.signal, onProgress: () => stop.abort() });
+  await assert.rejects(upload, { name: 'AbortError' });
+  for (let i = 0; (await database.owner`SELECT 1 FROM ub.uploads WHERE NOT done`).length > 0; i++) {
+    assert.ok(i < 100, 'still there');
+    await sleep(50);
+  }
+  await assert.rejects(app().storage.upload(film, { bucket: 'staff' }), (e: UnobaseError) => e.status === 403);
+  await assert.rejects(app().storage.upload(new Blob([new Uint8Array(31 * MB)])), (e: UnobaseError) => e.code === 'payload_too_large');
+});
+
+test('client.storage.upload: a large picture goes whole to a bucket that converts it', async () => {
+  await assert.rejects(app().storage.upload(new File([bytes], 'a.png', { type: 'image/png' }), { bucket: 'photos' }), (e: UnobaseError) => {
+    assert.deepEqual([e.status, e.message], [415, 'Expected a valid JPEG, PNG or WebP image']);
+    return true;
+  });
+  assert.deepEqual(await error(await create(10, { filename: 'a.png', filetype: 'image/png', bucket: 'photos' })), [400, 'image_bucket']);
+});
+
+test("tus's own client, as it is by default: one request that keeps each part", async () => {
+  const id = await new Promise<string>((resolve, reject) => {
+    const upload = new Upload(Buffer.from(bytes), {
+      endpoint: url('/api/storage/uploads'),
+      headers: { Authorization: `Bearer ${token}` },
+      metadata: { filename: 'film.mp4', filetype: 'video/mp4', bucket: 'films' },
+      onError: reject,
+      onSuccess: () => resolve(upload.url!.split('/').at(-1)!),
+    });
+    upload.start();
+  });
+  const file = (await (await tus('GET', `/api/storage/uploads/${id}`)).json()) as Record<string, unknown>;
+  assert.deepEqual([file['id'], file['name'], file['bucket'], file['public'], file['size']], [id, 'film.mp4', 'films', true, film.size]);
+  const content = await fetch(url(`/api/storage/public/${id}`));
+  assert.equal(sha(new Uint8Array(await content.arrayBuffer())), sha(bytes));
+  // As in the bucket's rules: temporary until it is claimed.
+  const [row] = await database.owner`SELECT expires_at > now() AS temporary FROM ub.files WHERE id = ${id}`;
+  assert.equal(row!['temporary'], true);
+});
+
+test('the protocol: created, continued, asked, ended', async () => {
+  const created = await create(PART + 10);
+  assert.equal(created.status, 201);
+  const path = created.headers.get('Location')!;
+  assert.match(path, /^\/api\/storage\/uploads\/[0-9a-f-]{36}$/);
+  assert.equal(created.headers.get('Tus-Resumable'), '1.0.0');
+  const day = Date.parse(created.headers.get('Upload-Expires')!) - Date.now();
+  assert.ok(Math.abs(day - 24 * 3600 * 1000) < 60_000, String(day));
+
+  const first = await patch(path, 0, bytes.subarray(0, PART));
+  assert.deepEqual([first.status, first.headers.get('Upload-Offset')], [204, String(PART)]);
+  const head = await tus('HEAD', path);
+  assert.deepEqual(
+    [head.status, head.headers.get('Upload-Offset'), head.headers.get('Upload-Length'), head.headers.get('Cache-Control')],
+    [200, String(PART), String(PART + 10), 'no-store'],
+  );
+  assert.deepEqual(await error(await tus('GET', path)), [404, 'not_found'], 'not whole yet');
+  assert.deepEqual(await error(await patch(path, 0, bytes.subarray(0, PART))), [409, 'conflict']);
+  assert.equal(await offsetOf(path), PART);
+  assert.deepEqual(await error(await patch(path, PART, bytes.subarray(0, 11))), [413, 'payload_too_large']);
+  assert.equal((await patch(path, PART, bytes.subarray(PART, PART + 10))).status, 204);
+  assert.equal(await offsetOf(path), PART + 10);
+  const file = (await (await tus('GET', path)).json()) as { id: string; name: string; size: number };
+  assert.deepEqual([path.endsWith(file.id), file.name, file.size], [true, 'a.bin', PART + 10]);
+  // The file is another thing: its upload may be forgotten.
+  assert.equal((await tus('DELETE', path)).status, 204);
+  assert.equal((await tus('HEAD', path)).status, 404);
+  assert.equal((await tus('HEAD', `/api/storage/files/${file.id}`)).status, 200);
+});
+
+test('the protocol: what is refused', async () => {
+  const path = (await create(PART + 10)).headers.get('Location')!;
+  const other = await signup();
+  assert.equal((await tus('HEAD', path, {}, undefined, other)).status, 404);
+  assert.deepEqual(await error(await patch(path, 0, bytes.subarray(0, PART), other)), [404, 'not_found']);
+  assert.equal((await tus('DELETE', path, {}, undefined, other)).status, 404);
+  assert.equal((await fetch(url(path), { method: 'HEAD' })).status, 401);
+  // Parts too small to be kept: said, not taken for nothing again and again.
+  assert.deepEqual(await error(await patch(path, 0, bytes.subarray(0, 100))), [400, 'invalid_part']);
+  assert.deepEqual(await error(await tus('PATCH', path, { 'Upload-Offset': '0' }, bytes.subarray(0, 100))), [415, 'unsupported_type']);
+  const old = await tus('POST', '/api/storage/uploads', { 'Tus-Resumable': '0.2.2', 'Upload-Length': '10' });
+  assert.deepEqual([old.headers.get('Tus-Version'), ...(await error(old))], ['1.0.0', 412, 'unsupported_version']);
+  assert.deepEqual(await error(await tus('POST', '/api/storage/uploads', { 'Upload-Defer-Length': '1' })), [400, 'invalid_input']);
+  assert.deepEqual(await error(await create(0)), [400, 'empty_file']);
+  assert.deepEqual(await error(await create(31 * MB)), [413, 'payload_too_large']);
+  assert.deepEqual(await error(await create(21 * MB, { bucket: 'films', filetype: 'video/mp4' })), [413, 'payload_too_large']);
+  assert.deepEqual(await error(await create(10, { bucket: 'films', filetype: 'text/plain' })), [415, 'unsupported_type']);
+  assert.deepEqual(await error(await create(10, { bucket: 'staff' })), [403, 'forbidden']);
+  assert.deepEqual(await error(await create(10, { bucket: 'none' })), [400, 'invalid_input']);
+  assert.equal((await tus('DELETE', path)).status, 204);
+});
+
+test('a connection cut in the middle of a request: the parts that arrived are kept', async () => {
+  const path = (await create(film.size)).headers.get('Location')!;
+  await new Promise<void>((resolve) => {
+    const sending = request(url(path), {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', 'Content-Type': 'application/offset+octet-stream',
+        'Upload-Offset': '0', 'Content-Length': film.size,
+      },
+    });
+    sending.on('error', () => resolve());
+    sending.write(bytes.subarray(0, PART + 5000), () => setTimeout(() => sending.destroy(new Error('cut')), 500));
+  });
+  for (let i = 0; (await offsetOf(path)) !== PART; i++) {
+    assert.ok(i < 100, `at ${await offsetOf(path)}`);
+    await sleep(50);
+  }
+  assert.equal((await patch(path, PART, bytes.subarray(PART))).status, 204);
+  const id = path.split('/').at(-1)!;
+  assert.equal(sha(new Uint8Array(await (await app().storage.download(id)).arrayBuffer())), sha(bytes));
+});
+
+test('two requests with the same part: one counts', async () => {
+  const path = (await create(film.size)).headers.get('Location')!;
+  const answers = await Promise.all([1, 2].map(() => patch(path, 0, bytes.subarray(0, PART))));
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [204, 409]);
+  assert.equal(await offsetOf(path), PART);
+});
+
+test('an upload left aside goes after a day, or with its account, and its content with it', async () => {
+  const leaver = await signup();
+  const waiting = async (as?: string) => {
+    const path = (await create(film.size, undefined, as)).headers.get('Location')!;
+    assert.equal((await patch(path, 0, bytes.subarray(0, PART), as)).status, 204);
+    return path;
+  };
+  const [late, gone, left] = [await waiting(), await waiting(), await waiting(leaver)];
+  const onDisk = async (path: string) => (await readdir(dir)).includes(path.split('/').at(-1)!);
+  assert.deepEqual([await onDisk(late), await onDisk(gone), await onDisk(left)], [true, true, true]);
+
+  await database.owner`UPDATE ub.uploads SET expires_at = now() WHERE id = ${late.split('/').at(-1)!}`;
+  assert.equal((await tus('HEAD', late)).status, 404);
+  assert.equal((await tus('DELETE', gone)).status, 204);
+  await database.owner`DELETE FROM ub.users WHERE id = (SELECT owner_id FROM ub.uploads WHERE id = ${left.split('/').at(-1)!})`;
+  // The sweep of each minute, now.
+  await database.owner`SELECT pg_notify('unobase_deleted_files', '')`;
+  for (let i = 0; (await onDisk(late)) || (await onDisk(gone)) || (await onDisk(left)); i++) {
+    assert.ok(i < 100, 'still there');
+    await sleep(50);
+  }
+  assert.equal((await database.owner`SELECT 1 FROM ub.uploads WHERE id = ${late.split('/').at(-1)!}`).length, 0);
+});

@@ -13,6 +13,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - `client.storage.list()` and `GET /api/storage/files` answer `{ files, older }` instead of an array: the newest 100 files, then the [older ones](docs/features/storage.md#listing) with `list({ before: older })`.
 - In Node, use `ub.claimUpload`, `ub.publicPath` and `ub.thumbnailPath` with the same arguments as in SQL. The admin files API returns a null `ownerEmail` for application-owned files.
 - `@unobase/cli` no longer installs `oxfmt`, whose `tinypool` has critical advisories: `unobase types` formats with Prettier. Run it once after upgrading: a few lines of the file are laid out differently, so `unobase types --check` asks for it.
+- **An upload goes on after a cut.** Over 8 MB, `client.storage.upload()` sends the file [in parts](docs/features/storage.md#large-files), and says how far it is with `onProgress`. The protocol is tus's: Uppy and the iOS and Android clients work too.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.
 - Demo replaces an avatar in one database transaction. Shop supports ordered galleries owned by the application, including when the uploader leaves.
 - `unobase migrate` names the tables without [row-level security](docs/database/database-structure.md#policies-your-choice-and-the-recommended-way), where a function that forgets its `WHERE` answers everyone's rows. It is a warning: the migration goes on.

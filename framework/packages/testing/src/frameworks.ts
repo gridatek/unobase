@@ -547,6 +547,18 @@ export function frameworkTests(
     assert.equal(await download.text(), 'hello file');
   });
 
+  test(`${framework}: a file up in parts: a type of body and a method of their own`, async () => {
+    const tus = { 'Tus-Resumable': '1.0.0' };
+    const created = await call('/api/storage/uploads', { method: 'POST', headers: { ...tus, 'Upload-Length': '10' } });
+    assert.equal(created.status, 201);
+    const path = created.headers.get('Location')!;
+    const headers = { ...tus, 'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream' };
+    assert.equal((await call(path, { method: 'PATCH', headers, body: 'hello file' })).status, 204);
+    assert.equal((await call(path, { method: 'HEAD', headers: tus })).headers.get('Upload-Offset'), '10');
+    const { id } = await json(await call(path));
+    assert.equal(await (await call(`/api/storage/files/${id}`)).text(), 'hello file');
+  });
+
   test(`${framework}: realtime (a WebSocket on the framework's server)`, async () => {
     const socket = await openSocket(server.port, { token });
     const { ready } = socket;

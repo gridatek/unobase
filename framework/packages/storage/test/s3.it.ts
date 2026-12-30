@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { AwsClient } from 'aws4fetch';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
-import { S3FileStore } from '../../storage/src/store.ts';
+import { PART_SIZE, S3FileStore } from '../../storage/src/store.ts';
 
 const ACCESS_KEY = 'test_access_key';
 const SECRET_KEY = 'test_secret_key_123';
@@ -56,6 +56,29 @@ test('put, get and delete, creating the bucket on first upload', async () => {
   await assert.rejects(s3.head(key), /S3 HEAD .* failed: 404/);
   // Deleting again is fine.
   await s3.delete(key);
+});
+
+test('in parts: whole once it ends, sent twice or not; an upload that is given up leaves nothing', async () => {
+  const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
+  const [key, other] = [randomUUID(), randomUUID()];
+  const content = new Uint8Array(PART_SIZE + 1000).map((_, i) => (i * 31) % 251);
+  const upload = await s3.begin(key, 'video/mp4');
+  await s3.putPart(key, upload, PART_SIZE, content.subarray(PART_SIZE));
+  await s3.putPart(key, upload, 0, new Uint8Array(PART_SIZE));
+  await s3.putPart(key, upload, 0, content.subarray(0, PART_SIZE));
+  await assert.rejects(s3.head(key), /failed: 404/);
+  await s3.finish(key, upload);
+  assert.deepEqual(new Uint8Array(await new Response(await s3.get(key)).arrayBuffer()), content);
+  await s3.finish(key, upload); // the database didn't answer after the first: again
+  await s3.delete(key, upload);
+  await assert.rejects(s3.head(key), /failed: 404/);
+
+  const left = await s3.begin(other, 'video/mp4');
+  await s3.putPart(other, left, 0, content.subarray(0, PART_SIZE));
+  await s3.delete(other, left);
+  await assert.rejects(s3.putPart(other, left, PART_SIZE, content.subarray(PART_SIZE)), /failed: 404/);
+  await assert.rejects(s3.finish(other, left), /failed: 404/);
+  await s3.delete(other, left);
 });
 
 test('binary content round-trips byte for byte', async () => {

@@ -121,7 +121,7 @@ What the backend answers (`cors.ts`):
 | Request | Answer |
 |---|---|
 | From an allowed origin | `Access-Control-Allow-Origin: <origin>` and `Access-Control-Allow-Credentials: true`, on every response, errors included |
-| Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin | `204`, with `Access-Control-Allow-Methods: GET, QUERY, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, X-Captcha-Response`, `Access-Control-Max-Age: 3600`. Answered before the login check. |
+| Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin | `204`, with `Access-Control-Allow-Methods: GET, QUERY, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response`, `Access-Control-Max-Age: 3600`. Answered before the login check. |
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
 | Anything else (same origin, other origins, no `Origin`) | Without CORS headers: the browser blocks other origins from reading the answer. From another origin, the session cookie is ignored |
 

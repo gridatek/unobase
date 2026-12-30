@@ -38,7 +38,7 @@ Your users never see `api.example.com`: the browser calls `https://app.example.c
 Through Cloudflare:
 
 - **Realtime works:** WebSockets pass through the tunnel, and the app sends something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../features/realtime.md)).
-- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `storage.max-file-size-mb` at 100 or less ([storage.md](../features/storage.md#limits)).
+- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan. `client.storage.upload()` stays under it, whatever the file's size: it sends [parts of 8 MB](../features/storage.md#large-files).
 
 **Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
 

@@ -5,6 +5,7 @@ import { BodyTooLargeError, type Context, filePlace, getCurrentUserOrThrow, hasR
 
 import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
 import type { ByteRange, FileStore } from './store.ts';
+import { type Accepted, uploadRoutes } from './uploads.ts';
 
 export interface StorageOptions {
   /** Private files. */
@@ -54,6 +55,26 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${config.maxFileSizeMb} MB)`);
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
+  /** Where a file goes, by its bucket; or why it is refused: its uploader, its size, its type. */
+  const accept = (c: Context, form: FormData, size: number, type: string): Accepted => {
+    if (size === 0) {
+      throw ApiError.badRequest('empty_file', 'The file is empty');
+    }
+    if (size > maxBytes) {
+      throw tooLarge();
+    }
+    const { bucket, name: bucketName } = uploadBucket(policy, form);
+    if (bucket.role) hasRoleOrThrow(c, bucket.role);
+    if (bucket.maxFileSizeMb && size > bucket.maxFileSizeMb * 1024 * 1024) {
+      throw new ApiError(413, 'payload_too_large', `The file is too large (at most ${bucket.maxFileSizeMb} MB)`);
+    }
+    const contentType = mediaType(type);
+    checkType(contentType, config.allowedTypes);
+    if (bucket.allowedTypes) checkType(contentType, bucket.allowedTypes);
+    const isPublic = bucket.public ?? publicField(form.get('public'));
+    return { bucket, bucketName, isPublic, target: isPublic ? publicStore : store, contentType };
+  };
+
   app.post('/api/storage/files', async (c) => {
     const owner = getCurrentUserOrThrow(c).id;
     // The whole request: the file plus the multipart framing and the other fields.
@@ -64,22 +85,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     if (!(file instanceof File)) {
       throw ApiError.badRequest('missing_file', 'A file is required (multipart field "file")');
     }
-    if (file.size === 0) {
-      throw ApiError.badRequest('empty_file', 'The file is empty');
-    }
-    if (file.size > maxBytes) {
-      throw tooLarge();
-    }
-    const { bucket, name: bucketName } = uploadBucket(policy, form);
-    if (bucket.role) hasRoleOrThrow(c, bucket.role);
-    if (bucket.maxFileSizeMb && file.size > bucket.maxFileSizeMb * 1024 * 1024) {
-      throw new ApiError(413, 'payload_too_large', `The file is too large (at most ${bucket.maxFileSizeMb} MB)`);
-    }
-    const declared = mediaType(file.type);
-    checkType(declared, config.allowedTypes);
-    if (bucket.allowedTypes) checkType(declared, bucket.allowedTypes);
-    const isPublic = bucket.public ?? publicField(form.get('public'));
-    const target = isPublic ? publicStore : store;
+    const { bucket, bucketName, isPublic, target, contentType: declared } = accept(c, form, file.size, file.type);
     const id = randomUUID();
     const converted = bucket.image && await picture(file, bucket.image);
     const contentType = converted ? 'image/webp' : declared;
@@ -160,6 +166,16 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     const rows = await db.sql`DELETE FROM ub.files WHERE id = ${id} AND owner_id = ${owner} RETURNING id`;
     if (!rows.length) throw ApiError.notFound('File not found');
     return c.body(null, 204);
+  });
+
+  uploadRoutes(app, db, {
+    stores: [store, publicStore],
+    accept,
+    async file(owner, id) {
+      const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub.files WHERE id = $1 AND owner_id = $2`, [id, owner]);
+      if (!row) throw ApiError.notFound('File not found');
+      return view(row, config.publicUrl);
+    },
   });
 }
 
