@@ -496,7 +496,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       GRANT SELECT ON public.open_ids, public.locked, public.of_an_extension TO ub_caller;
       GRANT INSERT ON public.open TO ub_caller`);
     try {
-      assert.deepEqual(await tablesWithoutRowSecurity(db.app), ['billing.Invoices', 'billing.invoices_2026', 'billing.payments_2026', 'public.open']);
+      assert.deepEqual(await tablesWithoutRowSecurity(db.app), ['billing."Invoices"', 'billing.invoices_2026', 'billing.payments_2026', 'public.open']);
     } finally {
       await db.owner.unsafe(`
         ALTER EXTENSION plpgsql DROP TABLE public.of_an_extension;

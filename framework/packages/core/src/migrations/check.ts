@@ -332,11 +332,11 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
  * parent's policies don't apply. Not an extension's.
  *
  * @param sql a connection pool (the catalogs are readable by any account)
- * @returns `schema.name` of each, sorted
+ * @returns `schema.name` of each as SQL writes it (`public."Invoices"`), sorted
  */
 export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
   const rows = await sql<{ name: string }[]>`
-    SELECT n.nspname || '.' || c.relname AS name
+    SELECT format('%I.%I', n.nspname, c.relname) AS name
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
@@ -346,7 +346,7 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
       )
-    ORDER BY 1`;
+    ORDER BY n.nspname, c.relname`;
   return rows.map((row) => row.name);
 }
 

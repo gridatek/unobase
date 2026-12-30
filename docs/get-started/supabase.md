@@ -39,7 +39,7 @@ $$;
 
 - **A login first:** without one, the call is refused before any SQL runs ([`@public`](backend.md#who-may-call-public) opens a function).
 - **No complex policies:** the rules are in the functions, as ordinary SQL. One simple policy per table stays recommended, as a second lock.
-- **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without a policy, answers everyone's rows. That is why we recommend the second lock, and why `unobase migrate` names the tables without row-level security, as Supabase's Security Advisor does ([whose rows](../auth/authentication.md#whose-rows)).
+- **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without row-level security, answers everyone's rows. That is why we recommend the second lock, and why `unobase migrate` names the tables without row-level security, as Supabase's Security Advisor does ([whose rows](../auth/authentication.md#whose-rows)).
 
 You can work this way with Supabase too: its tables in a schema the API doesn't expose, and only functions in the one it exposes. Unobase makes it the only way.
 
