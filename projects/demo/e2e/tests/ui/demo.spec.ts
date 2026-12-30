@@ -32,15 +32,19 @@ test('the older files are added to the list', async ({ page }) => {
   await expect(page.getByTestId('older-files')).toHaveCount(0);
 });
 
-test('an older file deleted before the answer to a second click: it stays deleted', async ({ page }) => {
+/** Older files, clicked twice: the page's list, and what gives each click its answer, the list as it was then or an error. */
+async function olderFilesTwice(page: Page) {
   const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
-  const answers: (() => void)[] = [];
+  const answers: ((status: number) => void)[] = [];
   await page.route(/\/api\/storage\/files(\?|$)/, async (route) => {
     if (!new URL(route.request().url()).searchParams.has('before')) {
       return route.fulfill({ json: { files: [file('new.txt')], older: 'the_100th' } });
     }
-    await new Promise<void>((resolve) => answers.push(resolve));
-    return route.fulfill({ json: { files: [file('old.txt')], older: null } }); // as it was when asked for
+    const status = await new Promise<number>((resolve) => answers.push(resolve));
+    return route.fulfill({
+      status,
+      json: status === 200 ? { files: [file('old.txt')], older: null } : { error: 'unavailable', message: 'Down for a moment' },
+    });
   });
   await page.route('**/api/storage/files/old.txt', (route) => route.fulfill({ status: 204 }));
   await page.goto('/');
@@ -50,11 +54,29 @@ test('an older file deleted before the answer to a second click: it stays delete
   const files = page.getByTestId('files').getByRole('listitem');
   await page.getByTestId('older-files').dblclick();
   await expect.poll(() => answers.length).toBe(2);
-  answers[0]!();
+  return { files, answers };
+}
+
+for (const failing of [0, 1]) {
+  test(`Older files clicked twice, click ${failing + 1} fails: the files, and no error`, async ({ page }) => {
+    const { files, answers } = await olderFilesTwice(page);
+    answers[0]!(failing === 0 ? 503 : 200);
+    if (failing === 0) await expect(page.getByText('Down for a moment')).toBeVisible();
+    else await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+    answers[1]!(failing === 1 ? 503 : 200);
+    await page.waitForTimeout(300);
+    await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+    await expect(page.getByText('Down for a moment')).toHaveCount(0);
+  });
+}
+
+test('an older file deleted before the answer to a second click: it stays deleted', async ({ page }) => {
+  const { files, answers } = await olderFilesTwice(page);
+  answers[0]!(200);
   await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
   await files.filter({ hasText: 'old.txt' }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByTestId('older-files')).toBeVisible(); // read again from the start
-  answers[1]!();
+  answers[1]!(200);
   await page.waitForTimeout(300); // the late answer changes nothing
   await expect(files).toHaveText([/new\.txt/]);
 });

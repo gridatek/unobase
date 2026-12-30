@@ -10,6 +10,7 @@ import {
   Passkey,
   Project,
   StoredFile,
+  StoredFiles,
   User,
   UserSession,
 } from './api';
@@ -548,10 +549,12 @@ export class App implements OnInit {
   protected showOlderFiles(): Promise<void> {
     return this.run(async () => {
       const [list, before] = [this.fileList, this.olderFiles()];
-      const { files, older } = await this.client.storage.list({ before });
-      if (this.fileList !== list || this.olderFiles() !== before) return; // a new list, or another click, meanwhile
-      this.files.update((shown) => [...shown, ...files]);
-      this.olderFiles.set(older);
+      // Not after a new list, or another click, meanwhile.
+      const found = await this.listFiles(() => this.fileList === list && this.olderFiles() === before, before);
+      if (!found) return;
+      this.error.set(null); // of another click
+      this.files.update((shown) => [...shown, ...found.files]);
+      this.olderFiles.set(found.older);
     });
   }
 
@@ -677,10 +680,21 @@ export class App implements OnInit {
 
   private async loadFiles(): Promise<void> {
     const list = ++this.fileList;
-    const { files, older } = await this.client.storage.list();
-    if (this.fileList !== list) return;
-    this.files.set(files);
-    this.olderFiles.set(older);
+    const found = await this.listFiles(() => this.fileList === list);
+    if (!found) return;
+    this.files.set(found.files);
+    this.olderFiles.set(found.older);
+  }
+
+  /** Null when it comes too late to be shown, an error too. */
+  private async listFiles(wanted: () => boolean, before?: string | null): Promise<StoredFiles | null> {
+    try {
+      const found = await this.client.storage.list({ before });
+      return wanted() ? found : null;
+    } catch (e) {
+      if (wanted()) throw e;
+      return null;
+    }
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

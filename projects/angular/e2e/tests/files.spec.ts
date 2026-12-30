@@ -16,6 +16,8 @@ async function twoPages(page: Page) {
     down: false,
     /** Before the next list's answer, which is the list as it was when asked for. */
     wait: undefined as (() => Promise<void>) | undefined,
+    /** Before the answer to a deletion. */
+    deletion: undefined as Promise<void> | undefined,
   };
   await page.route(/\/api\/storage\/files(\?|$)/, async (route) => {
     if (route.request().method() === 'POST') {
@@ -32,10 +34,11 @@ async function twoPages(page: Page) {
     await wait?.();
     return route.fulfill(answer);
   });
-  await page.route('**/api/storage/files/*', (route) => {
+  await page.route('**/api/storage/files/*', async (route) => {
     const others = ({ id }: { id: string }) => !route.request().url().endsWith(`/${id}`);
     list.newest = list.newest.filter(others);
     list.oldest = list.oldest.filter(others);
+    await list.deletion;
     return route.fulfill({ status: 204 });
   });
   await signUp(page);
@@ -76,6 +79,25 @@ test('a file deleted after Older failed: the page shown is read again, without i
   await expect(cell(page, 'old.txt')).toHaveCount(0);
 });
 
+/** Holds the next list's answer: `held` once it is asked for, until `release`. */
+function holdNext(list: { wait: (() => Promise<void>) | undefined }) {
+  let release = () => {};
+  const held = new Promise<void>((isHeld) => {
+    list.wait = () =>
+      new Promise((resolve) => {
+        release = resolve;
+        isHeld();
+      });
+  });
+  return { held, release: () => release() };
+}
+
+async function upload(page: Page): Promise<void> {
+  const chosen = page.waitForEvent('filechooser');
+  await button(page, 'Upload a file').click();
+  await (await chosen).setFiles({ name: 'added.txt', mimeType: 'text/plain', buffer: Buffer.from('1') });
+}
+
 for (const [change, from, to] of [
   ['uploaded', 'Older', 'Newest'],
   ['deleted', null, 'Older'],
@@ -84,30 +106,38 @@ for (const [change, from, to] of [
     const list = await twoPages(page);
     if (from) await button(page, from).click();
     if (from) await expect(cell(page, 'old.txt')).toBeVisible();
-    let release = () => {};
-    const held = new Promise<void>((isHeld) => {
-      list.wait = () => new Promise((resolve) => {
-        release = resolve;
-        isHeld();
-      });
-    });
+    const { held, release } = holdNext(list);
     await button(page, to).click();
     await held;
     if (change === 'uploaded') {
-      const chosen = page.waitForEvent('filechooser');
-      await button(page, 'Upload a file').click();
-      await (await chosen).setFiles({ name: 'added.txt', mimeType: 'text/plain', buffer: Buffer.from('1') });
+      await upload(page);
       await expect(cell(page, 'added.txt')).toBeVisible();
     } else {
       await button(page, 'Delete newer.txt').click();
       await expect(cell(page, 'newer.txt')).toHaveCount(0);
+      await expect(cell(page, 'old.txt')).toBeVisible();
     }
     release();
     await page.waitForTimeout(300); // the late answer changes nothing
-    await expect(cell(page, 'new.txt')).toBeVisible();
-    await expect(cell(page, change === 'uploaded' ? 'added.txt' : 'newer.txt')).toHaveCount(change === 'uploaded' ? 1 : 0);
+    await expect(cell(page, change === 'uploaded' ? 'added.txt' : 'old.txt')).toBeVisible();
+    await expect(cell(page, 'newer.txt')).toHaveCount(change === 'uploaded' ? 1 : 0);
   });
 }
+
+test('a deletion that ends after an upload: the newest files all the same', async ({ page }) => {
+  const list = await twoPages(page);
+  await button(page, 'Older').click();
+  let deleted = () => {};
+  list.deletion = new Promise((resolve) => (deleted = resolve));
+  await button(page, 'Delete old.txt').click();
+  const { held, release } = holdNext(list);
+  await upload(page);
+  await held;
+  deleted();
+  await expect(cell(page, 'added.txt')).toBeVisible();
+  release();
+  await expect(cell(page, 'new.txt')).toBeVisible();
+});
 
 test('a file deleted, then a list that fails: the file is gone, and Newest reads the list again', async ({ page }) => {
   const list = await twoPages(page);

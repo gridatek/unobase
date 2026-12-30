@@ -51,8 +51,8 @@ export function pages<F extends Record<string, string>, P extends { older: strin
     current,
     error: list.error,
     show,
-    /** After a change to a row: the page shown again, not one still on its way, nor one that failed. */
-    reload: () => show(shown()?.before ?? ''),
+    /** After a change to a row: the page shown again, or the one on its way; not one that failed. */
+    reload: () => (list.error() ? show(shown()?.before ?? '') : asked.update((same) => ({ ...same }))),
   };
 }
 
