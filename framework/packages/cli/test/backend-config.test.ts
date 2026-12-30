@@ -177,8 +177,17 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
     const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, `${problem}: ${result.stdout}`);
     assert.match(result.stderr, problem);
+    // Each problem once.
+    const lines = result.stderr.trim().split('\n').map((line) => line.trim());
+    assert.deepEqual(lines, [...new Set(lines)]);
+    assert.ok((result.stderr.match(/verification\.button is missing/g) ?? []).length <= 1, result.stderr);
   };
   refused(/translations\/fr\.json: verification\.button is missing/, { 'en.json': en, 'fr.json': { verification: { subject: 'Confirmez' } } });
+  // The backend's own pages: Unobase doesn't see which texts they use, so each file has them all.
+  const home = { home: { title: 'Welcome' } };
+  refused(/translations\/fr\.json: home\.title is missing/, { 'en.json': { ...en, ...home }, 'fr.json': fr });
+  refused(/translations\/en\.json: home\.title is missing/, { 'en.json': en, 'fr.json': { ...fr, ...home } });
+  refused(/translations\/en\.json: home\.locale .*another name/, { 'en.json': { ...en, home: { locale: 'Language' } }, 'fr.json': fr });
   refused(/translations\/fr\.json: verification\.subject.*one line/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, subject: 'a\nb' } } });
   refused(/translations\/fr\.json: verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: '{{ code }}' } } });
   refused(/translations\/fr\.json: verification\.button must be a text/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: ['Oui'] } } });

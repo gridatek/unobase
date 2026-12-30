@@ -15,6 +15,7 @@ import { checkOwnPaths, checkPublicRoutes, checkPublicRoutesExist, checkPublicRo
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
+import { type Texts, translatedTexts } from './translations.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
 import { callerState, type Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
@@ -27,6 +28,12 @@ import { hasBearer, readToken } from './tokens.ts';
 export interface FeatureContext extends CurrentUserFunctions, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
+  /**
+   * The texts of `name` in `translations/` (docs/features/translations.md), for a page or an email the backend writes: in
+   * this locale (`fr-CA`, then `fr`), else in `default-locale`. `values` replace their `{{ … }}`. They are texts: the
+   * template engine escapes them.
+   */
+  texts(name: string, locale: string | null | undefined, values?: Readonly<Record<string, string | number>>): Texts;
   /** The names of the backend's features: what one serves may depend on another being there. */
   features: ReadonlySet<string>;
   /**
@@ -252,6 +259,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     ...sqlFunctions(db),
     config,
     db,
+    texts: (name, locale, values) => translatedTexts(config, name, locale, values),
     features: new Set(features.map((feature) => feature.name)),
     app: new Router(),
     sessions: NO_SESSIONS,

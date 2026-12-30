@@ -78,13 +78,14 @@ export function readEmailTemplates(
       if (!text) problems.push(`${prefix}.text is required with {{ t.… }}: the built-in one is in English`);
     }
     for (const [key, field] of used) {
+      const nowhere = locales.every((locale) => translations[locale]![name]?.[key] === undefined);
       if (locales.length === 0) problems.push(`${prefix}.${field}: {{ t.${key} }} needs a translations/ folder, one file per locale`);
       for (const locale of locales) {
         const where = `translations/${locale}.json: ${name}.${key}`;
         const value = translations[locale]![name]?.[key];
         if (value === undefined) {
-          // Not in a region's file: its language's has it, or is told.
-          if (!parentLocale(locale, locales)) problems.push(`${where} is missing (${prefix}.${field})`);
+          // In another file, or its language's: readTranslations() told it.
+          if (nowhere && !parentLocale(locale, locales)) problems.push(`${where} is missing (${prefix}.${field})`);
         } else if (field === 'subject' && !isSubject(value)) {
           problems.push(`${where} must be one line of 1 to 998 characters, without variables: it is in the subject`);
         } else {

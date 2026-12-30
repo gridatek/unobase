@@ -26,7 +26,7 @@ export { inTurn } from './in-turn.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { requestState, runAs } from './running.ts';
-export { browserLocale, canonicalLocale, closestLocale } from './translations.ts';
+export { browserLocale, canonicalLocale, writtenLocale } from './translations.ts';
 export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';
 export { expectedDateTime } from './date-times.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';

@@ -1,5 +1,5 @@
 import type { UnobaseConfig } from '@unobase/core';
-import { closestLocale, EMAIL_PLACEHOLDER, type EmailTemplates } from '@unobase/core/internal';
+import { EMAIL_PLACEHOLDER, type EmailTemplates, writtenLocale } from '@unobase/core/internal';
 
 import type { EmailMessage } from './mailer.ts';
 
@@ -23,9 +23,7 @@ export function renderAuthEmail(message: EmailMessage, auth: unknown, config: Em
   const name = kind.replaceAll('_', '-');
   if (!Object.hasOwn(templates, name)) return message;
   const template = templates[name as keyof EmailTemplates]!;
-  const locales = Object.keys(config.translations);
-  const written =
-    (typeof locale === 'string' && closestLocale(locale, locales)) || closestLocale(config.defaultLocale, locales) || '';
+  const written = writtenLocale(config, locale);
   const texts = config.translations[written]?.[name] ?? {};
   const values: Record<string, unknown> = { ...others, to: message.to, link, locale: written };
   const render = (source: string, html: boolean): string =>

@@ -29,7 +29,17 @@ before(async () => {
   db = await startDatabase();
   other = await createUnobase({ settings: db.env() });
   server = await start({
-    env: { ...db.env(), 'jobs.concurrency': '1', 'storage.public-url': 'https://cdn.example.com/photos/' },
+    env: {
+      ...db.env(),
+      'jobs.concurrency': '1',
+      'storage.public-url': 'https://cdn.example.com/photos/',
+      'default-locale': 'en',
+      translations: JSON.stringify({
+        en: { home: { title: 'Welcome {{ name }}', empty: 'No posts' } },
+        fr: { home: { title: 'Bienvenue {{name}}', empty: 'Aucun article' } },
+        'fr-CA': { home: { empty: 'Aucun billet' } },
+      }),
+    },
     features: [
       auth({
         plugins: [
@@ -291,6 +301,24 @@ test("ub.userLocale(): any user's, as the app gave it", async () => {
   assert.equal((await call('/api/auth/update-user', { locale: null })).status, 200);
   assert.equal(await locale(), null);
   assert.equal(await ub.db.asSystem(() => ub.userLocale(randomUUID())), null);
+});
+
+test('ub.texts(): the texts of a page in the closest locale, with the values given', async () => {
+  const name = 'Ada';
+  assert.deepEqual(await call('/api/open/texts', ['home', 'fr', { name }], null), {
+    status: 200,
+    body: { locale: 'fr', title: 'Bienvenue Ada', empty: 'Aucun article' },
+  });
+  // As an address may write it: only what differs is its own.
+  assert.deepEqual(ub.texts('home', 'fr-ca', { name }), { locale: 'fr-CA', title: 'Bienvenue Ada', empty: 'Aucun billet' });
+  for (const locale of ['de', 'not a locale', '', null, undefined]) {
+    assert.deepEqual(ub.texts('home', locale, { name }), { locale: 'en', title: 'Welcome Ada', empty: 'No posts' }, String(locale));
+  }
+  // A value is never read as a template, and one that isn't given shows.
+  assert.equal(ub.texts('home', 'en', { name: '{{ name }} $&' }).title, 'Welcome {{ name }} $&');
+  assert.equal(ub.texts('home', 'en').title, 'Welcome {{ name }}');
+  assert.match(message(() => ub.texts('hom', 'fr')), /ub\.texts\(\): no "hom" in translations\/ \(home\)/);
+  assert.match(message(() => other.texts('home', 'fr')), /ub\.texts\(\): .*translations\/ folder/);
 });
 
 test('in a job handler: as who the job runs as', async () => {

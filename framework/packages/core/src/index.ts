@@ -18,3 +18,4 @@ export { type DatabaseFunctions, type ProjectTypes } from './database-functions.
 export { type AsUserOptions, type Db, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, type ErrorBody } from './errors.ts';
 export { type JobOptions, type SqlFunctions } from './sql-functions.ts';
+export { type Texts } from './translations.ts';

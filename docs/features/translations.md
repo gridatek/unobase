@@ -4,9 +4,10 @@
 
 | What | Who writes the texts | Where they are |
 |---|---|---|
-| Your pages | You | In your app, with the library you like (i18next, Angular's own…) |
+| Your app's pages | You | In your app, with the library you like (i18next, Angular's own…) |
 | Errors | You | In your app, by the error's [`code`](../get-started/client.md): it doesn't change, the message is in English |
 | [Emails](#the-emails) | You | On the server, in `translations/`, one file per locale: nobody has the app open when they are sent |
+| [Pages your server writes](#pages-from-a-template-engine), with a template engine | You | On the server, in `translations/` too |
 | [Content](#content-a-blog-in-several-languages): a blog's posts, a shop's products | Your users, while the app runs | In the database, one row per locale |
 
 ## The app's locale
@@ -97,7 +98,7 @@ email:
 
 - **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase backend-config` and restart the backend.
 - **The names are yours**, under each email's name in [the list](email.md#authentication-email-templates). A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **A missing text stops `unobase backend-config`**, with its name: `translations/fr.json: verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.
@@ -105,14 +106,52 @@ email:
 
 **In SQL,** [`ub.auth_email`](../auth/authentication.md#email-texts) gets the user's locale: `details ->> 'locale'`, null if your app never said.
 
-**Your own emails** (`ub.send_email`) take finished texts: choose them with `ub.user_locale()`.
+**Your own emails** take finished texts. In Node, from the same files, under a name of yours:
 
-```sql
-PERFORM ub.send_email_to_user(
-    project.owner_id,
-    CASE ub.user_locale(project.owner_id) WHEN 'fr' THEN 'Votre projet est prêt' ELSE 'Your project is ready' END,
-    '…');
+```ts
+const t = ub.texts('project-ready', await ub.userLocale(ownerId), { project: 'Website' });
+await ub.sendEmailToUser(ownerId, t.subject, t.body);
 ```
+
+SQL doesn't read the files: choose the text with `CASE ub.user_locale(owner_id) WHEN 'fr' THEN … ELSE … END`, or enqueue a [job](jobs.md) that Node handles.
+
+## Pages from a template engine
+
+Your server may write its pages itself, with Handlebars, Nunjucks, EJS… It works as the emails: one template per page, and its texts in the same files, under a name of yours.
+
+```json
+{
+  "home": {
+    "title": "Bienvenue {{ name }}",
+    "empty": "Aucun article"
+  }
+}
+```
+
+```html
+<!-- backend/views/home.html, for Handlebars -->
+<html lang="{{ t.locale }}">
+  <h1>{{ t.title }}</h1>
+  {{#each posts}}<h2>{{ title }}</h2>{{else}}<p>{{ t.empty }}</p>{{/each}}
+</html>
+```
+
+```ts
+const home = Handlebars.compile(await readFile('views/home.html', 'utf8'));
+
+app.get('/:locale/home', async (c) => {
+  const t = ub.texts('home', c.req.param('locale'), { name: ub.getCurrentUser()?.name ?? '' });
+  const posts = await ub.db.fn.list_posts({ locale: t.locale });
+  return c.html(home({ t, posts }));
+});
+```
+
+- **`ub.texts(name, locale, values)`** gives the texts in the closest locale, as for the emails, and `t.locale` is the one used. Without a locale (`null`), it is `default-locale`. It works everywhere in Node: a route, a job.
+- **The locale comes from the page's address.** For one without it (`/`), redirect: to `ub.userLocale(user.id)` for a logged-in user, else to `ub.config.defaultLocale`.
+- **Visitors** need the page in [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes): `['/:locale/home']`.
+- **They are texts, not HTML:** let your engine escape them (`{{ t.title }}`, never `{{{ t.title }}}`; `<%= t.title %>` in EJS). A value may come from a user.
+- **A value you don't give** shows as written, `{{ name }}`.
+- **Errors too:** a form your server answers can have its messages under `errors`, by `code`: `ub.texts('errors', locale)[code]`.
 
 ## Content: a blog in several languages
 
@@ -171,7 +210,7 @@ post.locale; // 'fr': the one you got, for <article lang="fr">
 ```
 
 - **A new language is a new row:** no migration, as a column per language (`title_fr`) would need.
-- **The locale comes from the page's address** (`/fr/posts/…`): a visitor has no account, and search engines find each language. For a logged-in user, your app can start with `session.user.locale`.
+- **The locale is in the page's address** (`/fr/posts/…`): a visitor has no account, and search engines find each language. For a logged-in user, your app can start with `session.user.locale`.
 - **For a list,** the same query with `SELECT DISTINCT ON (p.id) t.*`, `p.id` first in the `ORDER BY`, and neither the `LIMIT` nor the post's id: one row per post.
 - **What isn't a text stays in the first table** (a price, a picture, the author): it is the same in every language.
 
