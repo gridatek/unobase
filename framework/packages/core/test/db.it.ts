@@ -171,14 +171,17 @@ test("the CHECK of a time_zone column takes the names that Temporal reads too, a
   await database.owner.unsafe(`CREATE TABLE public.planned (
     date_time timestamp NOT NULL,
     time_zone text      NOT NULL,
-    CHECK (time_zone ~ '^(UTC|[A-Z][^0-9]*/[^0-9]+)$' AND date_time AT TIME ZONE time_zone IS NOT NULL)
+    CHECK (isfinite(date_time) AND time_zone ~ '^(UTC|[A-Z][^0-9]*/[^0-9]+)$' AND date_time AT TIME ZONE time_zone IS NOT NULL)
   )`);
-  const keep = (zone: string) => database.owner`INSERT INTO public.planned VALUES ('2026-07-01T09:00', ${zone})`;
+  const keep = (zone: string, time = '2026-07-01T09:00') => database.owner`INSERT INTO public.planned VALUES (${time}, ${zone})`;
   try {
     for (const zone of ['Europe/Paris', 'UTC', 'America/Port-au-Prince', 'America/Argentina/Buenos_Aires']) {
       await keep(zone);
       assert.ok(Temporal.Now.zonedDateTimeISO(zone), zone);
     }
+    // AT TIME ZONE skips the zone lookup for an infinite timestamp.
+    await assert.rejects(keep('Nowhere/Land', 'infinity'), /check constraint/);
+    await assert.rejects(keep('UTC', '-infinity'), /check constraint/);
     // The last ones are rules of POSIX, which PostgreSQL reads, whatever name they have.
     for (const zone of ['+01:00', 'CET', 'Nowhere/Land', 'EST5EDT,M3.2.0/2,M11.1.0/2', 'Nowhere/Land+5', '<A/B>3', 'posix/Europe/Paris']) {
       await assert.rejects(keep(zone), /check constraint|not recognized/, zone);

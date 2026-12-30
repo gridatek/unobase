@@ -364,13 +364,21 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
  */
 export async function columnsWithoutTimeZone(sql: Sql): Promise<string[]> {
   const rows = await sql<{ name: string }[]>`
+    -- Domains and arrays can alternate, e.g. an array of a domain over timestamp[].
+    WITH RECURSIVE timestamps(oid) AS (
+      SELECT 'timestamp'::regtype::oid
+      UNION
+      SELECT t.oid
+      FROM pg_type t
+      JOIN timestamps s ON t.typbasetype = s.oid OR (t.typcategory = 'A' AND t.typelem = s.oid)
+    )
     SELECT format('%I.%I.%I', n.nspname, c.relname, a.attname) AS name
     FROM pg_attribute a
     JOIN pg_class c ON c.oid = a.attrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    JOIN pg_type t ON t.oid = pg_basetype(a.atttypid)
+    JOIN timestamps s ON s.oid = a.atttypid
     WHERE ${reachedByRequests(sql)} AND NOT c.relispartition
-      AND a.attnum > 0 AND NOT a.attisdropped AND 'timestamp'::regtype IN (t.oid, pg_basetype(t.typelem))
+      AND a.attnum > 0 AND NOT a.attisdropped
       AND NOT EXISTS (
         SELECT 1 FROM pg_attribute z WHERE z.attrelid = c.oid AND z.attnum > 0 AND NOT z.attisdropped AND z.attname ~* 'time_?zone$'
       )

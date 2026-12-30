@@ -155,6 +155,32 @@ test('GET sends a number as JSON writes it, past what a JavaScript number holds 
   assert.equal(last.sent, '?id=9007199254740993&ids=1e400&ids=1.10&ids=0&ids=1e%2B21&ids=0.1');
 });
 
+test('GET keeps every digit of boxed bigints, including those of another window', async () => {
+  const { client, last } = sending();
+  const args = { id: Object(9007199254740993n), ids: [Object(0n), runInNewContext('Object(-9007199254740993n)')] };
+  await client.rpc('any', args, { method: 'GET' });
+  assert.equal(last.sent, '?id=9007199254740993&ids=0&ids=-9007199254740993');
+  await assert.rejects(client.rpc('any', args), TypeError);
+});
+
+test('a class can inherit a boxed value or define its own valueOf without being a box', async () => {
+  const { client, last } = sending();
+  class Price extends Number {
+    override valueOf() { return 7; }
+  }
+  class Trip {
+    seats = 2;
+    valueOf(): never { assert.fail('JSON does not call this'); }
+  }
+  const abroad = runInNewContext('new (class Price extends Number {})(3)') as object;
+  await client.post('/api/any', { price: new Price(5), trip: new Trip(), abroad });
+  assert.equal(last.sent, '{"price":7,"trip":{"seats":2},"abroad":3}');
+
+  const proxy: object = new Proxy(new Trip(), { getPrototypeOf: () => proxy });
+  await client.post('/api/any', { proxy });
+  assert.equal(last.sent, '{"proxy":{"seats":2}}');
+});
+
 test('GET refuses arguments that JSON does not write as an object: the function would get none, and its defaults', async () => {
   const { client, last } = sending();
   for (const root of [5, true, null, 'text', [], [1], undefined]) {

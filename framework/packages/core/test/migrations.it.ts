@@ -512,7 +512,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       CREATE DOMAIN public.stops AS public.local_time[];
       CREATE TABLE public."Trips" (
         id int, leaves timestamp, "backAt" timestamp(0)[], booked timestamptz, day date, gone timestamp,
-        wakes public.local_time, naps public.local_time[], stops public.stops, note text, tags text[]
+        wakes public.local_time, naps public.local_time[], stops public.stops, legs public.stops[], note text, tags text[]
       ) PARTITION BY LIST (id);
       ALTER TABLE public."Trips" DROP COLUMN gone;
       CREATE TABLE public.trips_1 PARTITION OF public."Trips" FOR VALUES IN (1);
@@ -521,7 +521,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       CREATE VIEW public.leaving AS SELECT leaves FROM public."Trips";
       GRANT SELECT ON public."Trips", public.trips_1, public.planned, public.leaving TO ub_caller`);
     try {
-      const columns = ['leaves', '"backAt"', 'wakes', 'naps', 'stops'];
+      const columns = ['leaves', '"backAt"', 'wakes', 'naps', 'stops', 'legs'];
       assert.deepEqual(await columnsWithoutTimeZone(db.app), columns.map((column) => `public."Trips".${column}`));
     } finally {
       await db.owner.unsafe('DROP TABLE public."Trips", public.planned, public.of_another_app CASCADE; DROP DOMAIN public.stops, public.local_time');

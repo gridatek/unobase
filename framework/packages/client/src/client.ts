@@ -63,23 +63,37 @@ function inUtc(value: unknown): string | undefined {
   return String((value as { toInstant(): unknown }).toInstant());
 }
 
-/**
- * What JSON writes by what it is, not by its properties: `new Number(5)`, `JSON.rawJSON('5')`. An iframe's too, which
- * `instanceof` doesn't know: by `valueOf`, which only the real ones can run, and which reads nothing of the object.
- */
-function isOneValue(value: object): boolean {
-  if ((JSON as { isRawJSON?(value: object): boolean }).isRawJSON?.(value)) return true;
-  // A list, or a plain object, whose parent has none: most are, and an error for each takes time.
-  const parent: unknown = Object.getPrototypeOf(value);
-  if (Array.isArray(value) || parent === null || Object.getPrototypeOf(parent) === null) return false;
-  return [Number, String, Boolean, BigInt].some(({ prototype }: { prototype: object }) => {
+/** A boxed primitive inherits a valueOf before Object.prototype, even in another window. Don't read any getters. */
+function mayBeBoxed(value: object): boolean {
+  let parent: object | null = Object.getPrototypeOf(value);
+  if (!parent || parent === Object.prototype) return false;
+  const seen = new Set<object>(); // A proxy can report a cycle in its prototype chain.
+  while (parent && parent !== Object.prototype && !seen.has(parent)) {
+    seen.add(parent);
+    const next: object | null = Object.getPrototypeOf(parent);
+    if (next && Object.hasOwn(parent, 'valueOf')) return true;
+    parent = next;
+  }
+  return false;
+}
+
+/** JSON must see boxed primitives and raw JSON directly. Unbox a bigint here so GET can send its digits. */
+function jsonScalar(value: object, bigints: boolean): object | string | undefined {
+  if ((JSON as { isRawJSON?(value: object): boolean }).isRawJSON?.(value)) return value;
+  if (Array.isArray(value) || !mayBeBoxed(value)) return undefined;
+  // An iframe has its own constructors, so instanceof can't rule those out.
+  const local = value instanceof Object;
+  for (const box of [Number, String, Boolean, BigInt]) {
+    if (local && !(value instanceof box)) continue;
     try {
-      prototype.valueOf.call(value);
-      return true;
+      const unbox: () => unknown = box.prototype.valueOf;
+      const primitive = unbox.call(value);
+      return bigints && typeof primitive === 'bigint' ? String(primitive) : value;
     } catch {
-      return false;
+      // Another type, or an object that only inherits the prototype.
     }
-  });
+  }
+  return undefined;
 }
 
 /**
@@ -95,7 +109,9 @@ function toJson(body: unknown, bigints = false): string {
   return JSON.stringify(body, (_key, written: unknown) => {
     if (typeof written === 'string') return inUtc(given) ?? written;
     if (typeof written === 'bigint' && bigints) return String(written);
-    if (typeof written !== 'object' || written === null || isOneValue(written)) return written;
+    if (typeof written !== 'object' || written === null) return written;
+    const scalar = jsonScalar(written, bigints);
+    if (scalar !== undefined) return scalar;
     let proxy = proxies.get(written);
     if (!proxy) proxies.set(written, (proxy = new Proxy(written, { get: (object, name) => (given = Reflect.get(object, name)) })));
     return proxy;
