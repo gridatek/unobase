@@ -50,11 +50,11 @@ Use `Temporal`, JavaScript's dates that name their time zone:
 const zone = Temporal.Now.timeZoneId(); // the browser's: Europe/Paris
 ```
 
-**A form's field** (`<input type="datetime-local">`) gives a date and time without its time zone. Say which, and send the moment:
+**A form's field** (`<input type="datetime-local">`) gives a date and time without its time zone. Say which: the client sends the moment, in UTC.
 
 ```ts
 const startsAt = Temporal.PlainDateTime.from(input.value).toZonedDateTime(zone);
-await client.rpc('book_meeting', { starts_at: startsAt.toInstant().toString() });
+await client.rpc('book_meeting', { starts_at: startsAt });
 ```
 
 **To show it:**
@@ -67,20 +67,19 @@ Temporal.Instant.from(meeting.starts_at).toLocaleString(undefined, { timeZone: z
 
 ```ts
 const today = Temporal.Now.zonedDateTimeISO(zone).startOfDay();
-await client.rpc('list_meetings', {
-  from_at: today.toInstant().toString(),
-  to_at: today.add({ days: 1 }).startOfDay().toInstant().toString(), // a day has 23 or 25 hours twice a year
-});
+const tomorrow = today.add({ days: 1 }).startOfDay(); // a day has 23 or 25 hours twice a year
+await client.rpc('list_meetings', { from_at: today, to_at: tomorrow });
 ```
 
 ```sql
 WHERE starts_at >= from_at AND starts_at < to_at
 ```
 
-**A day without a time** (`date`) is never converted: `Temporal.PlainDate.from(user.born_on).toLocaleString()`.
+**A day without a time** (`date`) is never converted: `Temporal.PlainDate.from(user.born_on).toLocaleString()`, and a `PlainDate` is sent as it is.
 
 > **Not `Date`, which guesses.** `new Date('2026-12-30T09:00')` takes the time zone of the machine, `new Date('2026-12-30')` takes UTC (still the 29th in New York), and 31 February becomes 3 March. `Temporal` asks, or refuses.
 
+- **The client writes them,** in `client.rpc` and in the JSON body of your own routes (`client.post`…). With another one (`fetch`), `startsAt.toInstant().toString()`. Its answers are texts: only your app knows which are dates.
 - **Where it is:** Node 26, Chrome and Edge 144, Firefox 139, Safari 27.3 (December 2026). For older browsers, `import 'temporal-polyfill/global'` (the `temporal-polyfill` package) once in the app.
 - **In TypeScript,** add `"esnext.temporal"` to `lib` in `tsconfig.json`.
 - **Angular's `date` pipe** takes the API's text as it is, and shows it in the browser's time zone.

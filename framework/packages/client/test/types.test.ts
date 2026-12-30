@@ -8,7 +8,7 @@ import ts from 'typescript';
 const APP = resolve(import.meta.dirname, 'app.ts');
 
 /** Compiles `code` as a file next to the tests, importing the client's source; its errors' messages. */
-function errors(code: string): string[] {
+function errors(code: string, ...libs: string[]): string[] {
   const options: ts.CompilerOptions = {
     strict: true,
     noEmit: true,
@@ -18,7 +18,7 @@ function errors(code: string): string[] {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     // As a new Vite project's tsconfig.
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', ...libs],
     types: [],
   };
   const host = ts.createCompilerHost(options);
@@ -35,6 +35,7 @@ function errors(code: string): string[] {
 /** As `unobase types` writes a project's database: Supabase's generator. */
 const DATABASE = `
 import { createClient } from '../src/index.ts';
+type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 type Database = {
   fn: {
     Tables: { [_ in never]: never }
@@ -42,6 +43,7 @@ type Database = {
       hello: { Args: { name?: string }; Returns: string }
       find: { Args: { id: number }; Returns: { id: number; at: string } }
       ping: { Args: Record<PropertyKey, never>; Returns: undefined }
+      book: { Args: { at: string; mood?: 'happy' | 'sad'; all?: string[]; trip?: { leaves: string | null; seats: number }; meta?: Json }; Returns: undefined }
     }
   }
 }
@@ -56,6 +58,18 @@ test("a client typed by the project's database: its functions, their arguments a
   assert.deepEqual(errors(DATABASE + right), []);
   for (const wrong of [`client.rpc('nothing')`, `client.rpc('find')`, `client.rpc('find', { id: 'a' })`, `client.rpc('hello', {}, { method: 'HEAD' })`]) {
     assert.equal(errors(`${DATABASE}const client = createClient<Database>(); void ${wrong};`).length, 1, wrong);
+  }
+});
+
+test("an argument that is a text takes Temporal's values too, and nothing else than before", () => {
+  const client = `${DATABASE}const client = createClient<Database>(); const at = Temporal.Now.zonedDateTimeISO();`;
+  const right = `
+    await client.rpc('book', { at, all: [at, at.toInstant(), 'a text'], trip: { leaves: at, seats: 1 }, mood: 'happy', meta: { a: [1, { b: null }] } });
+    await client.rpc('book', { at: at.toPlainDate() }, { method: 'GET' }); await client.rpc('book', { at: '2026-12-30T09:00Z', trip: { leaves: null, seats: 2 } });
+    await createClient().rpc('any', { at });`;
+  assert.deepEqual(errors(client + right, 'lib.esnext.temporal.d.ts'), []);
+  for (const wrong of ['{ at: 5 }', '{ at: {} }', '{ at, mood: at }', "{ at, mood: 'other' }", '{ at, trip: { leaves: at, seats: at } }', '{ at, all: at }', '{ at, more: 1 }', '{}']) {
+    assert.equal(errors(`${client}void client.rpc('book', ${wrong});`, 'lib.esnext.temporal.d.ts').length, 1, wrong);
   }
 });
 
