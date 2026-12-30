@@ -15,7 +15,10 @@ test('GET keeps omitted arguments and empty lists distinct, and refuses values i
   await get(undefined);
   await get([]);
   await get(['', 'x']);
-  for (const tags of [null, [''], ['x', null]]) await assert.rejects(get(tags), /tags.*QUERY or POST/);
+  // As JSON writes them: a value of a class too, and a date that isn't one is null.
+  const written = (json: unknown) => ({ toJSON: () => json });
+  const changed = [null, [''], ['x', null], [undefined], written(null), [written('')], ['x', written(null)], new Date(NaN), { a: 1 }, [['x', 'y']]];
+  for (const tags of changed) await assert.rejects(get(tags), /tags.*QUERY or POST/, JSON.stringify(tags));
   assert.deepEqual(calls, ['/api/rpc/search', '/api/rpc/search?tags=', '/api/rpc/search?tags=&tags=x']);
 });
 
@@ -41,4 +44,20 @@ test("Temporal's values are sent as the API reads them: a moment in UTC, whateve
   // Without its time zone, it stays so: the API refuses it.
   await client.rpc('book', { at: nine.toPlainDateTime() });
   assert.equal(sent[3], '{"at":"2026-12-30T09:00:00"}');
+});
+
+test('a body with getters: each is read once, and its value is the one sent', async () => {
+  let sent = '';
+  const client = createClient({
+    fetch: async (_url, init) => {
+      sent = String(init?.body);
+      return Response.json(null);
+    },
+  });
+  let reads = 0;
+  const next = () => Temporal.ZonedDateTime.from('2026-12-30T09:00[Europe/Paris]').add({ hours: reads++ });
+  const trip = { get leaves() { return next(); } };
+  await client.rpc('book', { get at() { return next(); }, trips: [trip], text: 'x' });
+  assert.equal(sent, '{"at":"2026-12-30T08:00:00Z","trips":[{"leaves":"2026-12-30T09:00:00Z"}],"text":"x"}');
+  assert.equal(reads, 2);
 });

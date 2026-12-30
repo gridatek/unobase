@@ -63,16 +63,23 @@ function inUtc(value: unknown): string | undefined {
   return String((value as { toInstant(): unknown }).toInstant());
 }
 
+/** An object with getters as a copy with their values: {@link toJson} reads a property twice, and a getter may change. */
+function withoutGetters(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  return Object.values(Object.getOwnPropertyDescriptors(value)).some(({ get }) => get) ? { ...value } : value;
+}
+
 /** The JSON of a body. The function gets each value as JSON writes it, and `this` has it as it was given. */
 const toJson = (body: unknown): string =>
   JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
-    return inUtc(this[key]) ?? written;
+    return inUtc(this[key]) ?? withoutGetters(written);
   });
 
-/** A value in a query string: the text it is in JSON. */
-function toText(value: unknown): string {
+/** A value in a query string: the text it is in JSON, or null when it isn't one there (null, an object, a list). */
+function toText(value: unknown): string | null {
   const { toJSON } = Object(value) as { toJSON?: unknown };
-  return inUtc(value) ?? String(typeof toJSON === 'function' ? toJSON.call(value) : value);
+  const written: unknown = inUtc(value) ?? (typeof toJSON === 'function' ? toJSON.call(value) : value);
+  return written === undefined || typeof written === 'object' ? null : String(written);
 }
 
 /**
@@ -318,13 +325,14 @@ export class UnobaseClient<D = AnyDatabase> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries((args ?? {}) as Record<string, unknown>)) {
       if (value === undefined) continue;
+      const texts = Array.isArray(value) ? Array.from(value, (item) => toText(item)) : [toText(value)];
       // An omitted argument takes the SQL default. A single empty string in a list would become [].
-      if (value === null || (Array.isArray(value) && (value.includes(null) || (value.length === 1 && value[0] === '')))) {
+      if (texts.includes(null) || (Array.isArray(value) && texts.length === 1 && texts[0] === '')) {
         return Promise.reject(new TypeError(`GET can't represent the value of ${key}: use QUERY or POST`));
       }
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
-      if (Array.isArray(value) && value.length === 0) query.append(key, '');
-      for (const item of Array.isArray(value) ? value : [value]) query.append(key, toText(item));
+      if (texts.length === 0) texts.push('');
+      for (const text of texts) query.append(key, text!);
     }
     const search = query.toString();
     return this.request('GET', search ? `${path}?${search}` : path, undefined, { signal });

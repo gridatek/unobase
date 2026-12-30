@@ -157,6 +157,16 @@ test("Temporal's values go in and come back the same, each with its type (docs/d
   assert.equal(String(Temporal.Duration.from(row!.duration)), 'P1DT2H30M');
 });
 
+test("9:00 on the clock is the same moment for PostgreSQL and Temporal, when an hour comes twice or never too: the later one", async () => {
+  const times = ['2026-12-30T09:00:00', '2026-10-25T02:30:00', '2026-03-29T02:30:00'];
+  const moments = ['2026-12-30T08:00:00Z', '2026-10-25T01:30:00Z', '2026-03-29T01:30:00Z'];
+  for (const [i, time] of times.entries()) {
+    const [row] = await db.sql`SELECT CAST(${time} AS timestamp) AT TIME ZONE 'Europe/Paris' AS moment`;
+    const read = Temporal.PlainDateTime.from(time).toZonedDateTime('Europe/Paris', { disambiguation: 'later' });
+    assert.deepEqual([String(Temporal.Instant.from(row!.moment)), String(read.toInstant())], [moments[i], moments[i]], time);
+  }
+});
+
 /** A table of names, and what adds to it as a caller, in a transaction of its own. */
 async function steps(table: string) {
   await database.owner.unsafe(`CREATE TABLE public.${table} (name text); GRANT SELECT, INSERT ON public.${table} TO ub_caller, demo_app`);
