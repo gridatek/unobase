@@ -30,27 +30,36 @@ import { CliError, inFolder, localFile, type Project } from './project.ts';
 
 /** The framework's Compose file, part of this package: the services of every project (docs/contributing/development-and-testing.md). */
 const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml', import.meta.url));
+/** PostgreSQL's image, built: for the projects without one of their own. */
+const FRAMEWORK_POSTGRES = fileURLToPath(new URL('../compose/postgres.yaml', import.meta.url));
+
+interface ComposeCommand {
+  args: string[];
+  cwd: string;
+  env: Record<string, string>;
+}
 
 /**
  * How the CLI runs Docker Compose for a project: the framework's compose.yaml, then the project's own services on top
- * (unobase/compose.yaml, unobase/compose.override.yaml, when there), with unobase/ as the project folder (relative
- * paths are from there), the project's name, its local settings (as variables: no file), Flyway's image, and where its
- * SQL and the framework's are.
+ * (unobase/compose.yaml, unobase/compose.override.yaml, when there), then PostgreSQL's image if they don't change it.
  */
-function composeCommand(
-  project: Project,
-  frameworkSql: string,
-): { args: string[]; cwd: string; env: Record<string, string> } {
-  const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
+function composeCommand(project: Project, frameworkSql: string): ComposeCommand {
+  const own = ['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f)).filter((f) => existsSync(f));
+  const written = composeFiles(project, frameworkSql, [FRAMEWORK_COMPOSE, ...own]);
+  if (own.length > 0) {
+    const { services } = JSON.parse(readConfig(written, '--format', 'json')) as { services: Record<string, { image?: string; build?: object }> };
+    if (services['postgres']?.image !== `postgres:${TESTED_POSTGRES}` || services['postgres'].build) return written;
+  }
+  return composeFiles(project, frameworkSql, [FRAMEWORK_COMPOSE, ...own, FRAMEWORK_POSTGRES]);
+}
+
+/**
+ * Docker Compose on these files, with unobase/ as the project folder (relative paths are from there), the project's
+ * name, its local settings (as variables: no file), Flyway's image, and where its SQL and the framework's are.
+ */
+function composeFiles(project: Project, frameworkSql: string, files: string[]): ComposeCommand {
   return {
-    args: [
-      'compose',
-      '--project-name',
-      project.name,
-      '--project-directory',
-      project.unobase,
-      ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
-    ],
+    args: ['compose', '--project-name', project.name, '--project-directory', project.unobase, ...files.flatMap((f) => ['--file', f])],
     // Where Docker runs: unobase/, where the commands run (the paths of `unobase compose`'s arguments).
     cwd: project.unobase,
     env: {
@@ -548,10 +557,12 @@ function frameworkSql(): string {
 }
 
 /** What `docker compose config` says of the project's services. */
-function composeConfig(project: Project, ...what: string[]): string {
-  const command = composeCommand(project, frameworkSql());
+const composeConfig = (project: Project, ...what: string[]): string => readConfig(composeCommand(project, frameworkSql()), ...what);
+
+/** The same, of the files of this command. */
+function readConfig(command: ComposeCommand, ...what: string[]): string {
   const listed = spawnSync('docker', [...command.args, 'config', ...what], {
-    cwd: project.dir,
+    cwd: command.cwd,
     encoding: 'utf8',
     env: { ...process.env, ...command.env },
   });

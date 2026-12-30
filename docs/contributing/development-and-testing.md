@@ -53,13 +53,12 @@ For daily development: apps reload instantly on code changes and can be debugged
 
 **A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top. None of the examples has one, nor a project started by `unobase init`.
 
-PostgreSQL's image is `postgres:19` with one more package, the old names of the time zones ([dates.md](../database/dates.md)), built by the first `unobase up`. To use another image, say that it isn't built: otherwise, when it can't be downloaded, Docker Compose builds Unobase's under its name.
+PostgreSQL's image is `postgres:19` with one more package, the old names of the time zones ([dates.md](../database/dates.md)), built by the first `unobase up`. To use another one, set it: it is downloaded, and nothing is built.
 
 ```yaml
 services:
   postgres:
     image: pgvector/pgvector:pg19
-    build: !reset null
 ```
 
 ```text

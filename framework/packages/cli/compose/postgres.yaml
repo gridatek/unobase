@@ -1,0 +1,10 @@
+# PostgreSQL's image of compose.yaml, with the old names of the time zones, which Debian has apart and Chrome and Node still
+# give: Asia/Calcutta. The unobase command adds this file, last, unless the project has an image of its own: Docker Compose
+# would build this one under its name when it can't be downloaded.
+services:
+  postgres:
+    image: !reset null
+    build:
+      dockerfile_inline: |
+        FROM postgres:19
+        RUN apt-get update && apt-get install -y --no-install-recommends tzdata-legacy && rm -rf /var/lib/apt/lists/*
