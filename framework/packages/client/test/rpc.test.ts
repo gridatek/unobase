@@ -17,9 +17,10 @@ test('GET keeps omitted arguments and empty lists distinct, and refuses values i
   await get(['', 'x']);
   // As JSON writes them: a value of a class too, and a date that isn't one is null.
   const written = (json: unknown) => ({ toJSON: () => json });
-  const changed = [null, [''], ['x', null], [undefined], written(null), [written('')], ['x', written(null)], new Date(NaN), { a: 1 }, [['x', 'y']]];
+  const changed = [null, [''], ['x', null], [undefined], written(null), [written('')], ['x', written(null)], new Date(NaN), { a: 1 }, [['x', 'y']], NaN, [1, -Infinity], written(Infinity), () => 1];
   for (const tags of changed) await assert.rejects(get(tags), /tags.*QUERY or POST/, JSON.stringify(tags));
-  assert.deepEqual(calls, ['/api/rpc/search', '/api/rpc/search?tags=', '/api/rpc/search?tags=&tags=x']);
+  await get([0, 1.5, true, 12n, 'NaN']);
+  assert.deepEqual(calls.splice(0), ['/api/rpc/search', '/api/rpc/search?tags=', '/api/rpc/search?tags=&tags=x', '/api/rpc/search?tags=0&tags=1.5&tags=true&tags=12&tags=NaN']);
 });
 
 test("Temporal's values are sent as the API reads them: a moment in UTC, whatever its time zone", async () => {
@@ -60,4 +61,12 @@ test('a body with getters: each is read once, and its value is the one sent', as
   await client.rpc('book', { get at() { return next(); }, trips: [trip], text: 'x' });
   assert.equal(sent, '{"at":"2026-12-30T08:00:00Z","trips":[{"leaves":"2026-12-30T09:00:00Z"}],"text":"x"}');
   assert.equal(reads, 2);
+
+  // In a list too, and only the getters that JSON reads.
+  const list = Object.defineProperty(['', 'last'], 0, { get: next, enumerable: true });
+  const hidden = { get: () => assert.fail('JSON does not read it'), enumerable: true };
+  const quiet = Object.defineProperties({ get at() { return next(); } }, { [Symbol('own')]: hidden, [Symbol.toStringTag]: hidden, secret: { ...hidden, enumerable: false } });
+  await client.rpc('book', { list, quiet });
+  assert.equal(sent, '{"list":["2026-12-30T10:00:00Z","last"],"quiet":{"at":"2026-12-30T11:00:00Z"}}');
+  assert.equal(reads, 4);
 });

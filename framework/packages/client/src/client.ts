@@ -63,23 +63,28 @@ function inUtc(value: unknown): string | undefined {
   return String((value as { toInstant(): unknown }).toInstant());
 }
 
-/** An object with getters as a copy with their values: {@link toJson} reads a property twice, and a getter may change. */
+/**
+ * An object or a list with getters as a copy with their values: {@link toJson} reads a property twice, and a getter may
+ * change. Only the properties JSON reads: not a symbol's.
+ */
 function withoutGetters(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-  return Object.values(Object.getOwnPropertyDescriptors(value)).some(({ get }) => get) ? { ...value } : value;
+  if (typeof value !== 'object' || value === null) return value;
+  if (!Object.getOwnPropertyNames(value).some((name) => Object.getOwnPropertyDescriptor(value, name)?.get)) return value;
+  return Array.isArray(value) ? Array.from(value) : Object.fromEntries(Object.entries(value));
 }
 
 /** The JSON of a body. The function gets each value as JSON writes it, and `this` has it as it was given. */
 const toJson = (body: unknown): string =>
   JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
-    return inUtc(this[key]) ?? withoutGetters(written);
+    return typeof written === 'string' ? (inUtc(this[key]) ?? written) : withoutGetters(written);
   });
 
-/** A value in a query string: the text it is in JSON, or null when it isn't one there (null, an object, a list). */
+/** A value in a query string: the text it is in JSON, or null when it has none there (null, NaN, an object, a list). */
 function toText(value: unknown): string | null {
   const { toJSON } = Object(value) as { toJSON?: unknown };
   const written: unknown = inUtc(value) ?? (typeof toJSON === 'function' ? toJSON.call(value) : value);
-  return written === undefined || typeof written === 'object' ? null : String(written);
+  const hasText = typeof written === 'number' ? Number.isFinite(written) : ['string', 'boolean', 'bigint'].includes(typeof written);
+  return hasText ? String(written) : null;
 }
 
 /**
