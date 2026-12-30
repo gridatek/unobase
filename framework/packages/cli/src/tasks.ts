@@ -203,7 +203,7 @@ export async function migrate(
   for (const problem of uncalled) warn(problem);
   if (unlocked.length > 0) {
     warn(
-      `${unlocked.join(', ')}: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, USING (true) for rows that are everyone's (${DOCS}/database/database-structure.md#policies-your-choice-and-the-recommended-way)`,
+      `${unlocked.join(', ')}: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, FOR SELECT USING (true) for rows that everyone may read (${DOCS}/database/database-structure.md#policies-your-choice-and-the-recommended-way)`,
     );
   }
 }

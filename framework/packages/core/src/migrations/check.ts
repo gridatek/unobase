@@ -328,8 +328,8 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
 
 /**
  * The tables requests have rights on (afterMigrate.sql) without row-level security: a function that forgets its WHERE
- * answers everyone's rows (docs/database/database-structure.md, "Policies"). Not an extension's, nor a partition, read
- * through its parent, whose policies apply.
+ * answers everyone's rows (docs/database/database-structure.md, "Policies"). Partitions too: read by their own name, their
+ * parent's policies don't apply. Not an extension's.
  *
  * @param sql a connection pool (the catalogs are readable by any account)
  * @returns `schema.name` of each, sorted
@@ -339,8 +339,9 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
     SELECT n.nspname || '.' || c.relname AS name
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND NOT c.relrowsecurity
+    WHERE c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
       AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
+      AND has_schema_privilege('ub_caller', n.oid, 'USAGE')
       AND has_table_privilege('ub_caller', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'

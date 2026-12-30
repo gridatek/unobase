@@ -210,9 +210,9 @@ describe('up, migrate and db-reset', () => {
   test('migrate names the tables without row-level security, until a migration gives them a policy', () => {
     const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
     const [said, ...others] = warnings();
-    assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*USING \(true\).*#policies/);
+    assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
     assert.deepEqual(others, []);
-    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone ON public.tags USING (true);\n');
+    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\n');
     assert.deepEqual(warnings(), []);
   });
 

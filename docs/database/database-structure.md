@@ -116,17 +116,18 @@ CREATE POLICY own_projects ON public.projects
 **A table without row-level security** gets a warning from `unobase migrate`, which goes on; all of them are in one line:
 
 ```text
-unobase: warning: public.plans, public.tags: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, USING (true) for rows that are everyone's (…)
+unobase: warning: public.plans, public.tags: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, FOR SELECT USING (true) for rows that everyone may read (…)
 ```
 
 - **A table of users' data:** the policy above.
-- **Rows that are everyone's** (plans, countries): say so with a policy, and the warning stops. With `FOR SELECT`, requests read them and change none:
+- **Rows that are everyone's** (plans, countries): say so with a policy, and the warning stops. Keep its `FOR SELECT`: without it, `USING (true)` lets requests change the rows too.
 
   ```sql
   ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
   CREATE POLICY everyone_reads ON public.plans FOR SELECT USING (true);
   ```
 
+- **A partition** is named too: a function can read it by its own name, where its parent's policies don't apply. Enable row-level security on it, without a policy: its rows are then read through the parent only.
 - **Only the tables requests can reach:** not the framework's, an extension's, or another app's in the same database.
 - **It sees whether row-level security is on, not what the policies say.**
 
