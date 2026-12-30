@@ -160,7 +160,8 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
 
 /**
  * A file's content: whole, only the part asked for (seeking in a video, a download that goes on), or nothing when the
- * browser has it already. HEAD has the headers of the whole file, and downloads nothing from the storage.
+ * browser has it already. HEAD has the headers of the whole file, and downloads nothing from the storage. A content that
+ * the storage has lost is an error for all of them.
  */
 async function sendFile(
   c: Context,
@@ -170,12 +171,13 @@ async function sendFile(
 ): Promise<Response> {
   // What is at a path never changes: a new content has a new path.
   const etag = `"${path}"`;
-  if (hasAlready(c.req.header('If-None-Match'), etag)) return c.body(null, 304, { ...headers, ETag: etag });
+  // On another origin, an app reads only the headers named here: on every answer, a 416 included.
+  c.header('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, ETag');
+  const known = hasAlready(c.req.header('If-None-Match'), etag);
+  if (known || c.req.method === 'HEAD') await store.head(path);
+  if (known) return c.body(null, 304, { ...headers, ETag: etag });
   const all = { ...headers, ETag: etag, 'Accept-Ranges': 'bytes', 'Content-Type': type };
-  if (c.req.method === 'HEAD') {
-    await store.head(path);
-    return c.body(null, 200, { ...all, 'Content-Length': String(size) });
-  }
+  if (c.req.method === 'HEAD') return c.body(null, 200, { ...all, 'Content-Length': String(size) });
   // `If-Range`: the part they have is of another file, so they need the whole of this one.
   const goesOn = [undefined, etag].includes(c.req.header('If-Range'));
   const range = goesOn ? rangeOf(c.req.header('Range'), size) : undefined;

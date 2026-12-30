@@ -248,6 +248,48 @@ test('a file the browser already has: not sent again, and a download goes on onl
     }
     // Not a way to know that someone has a file.
     if (!isPublic) assert.equal((await other.call('GET', path, undefined, { 'If-None-Match': '*' })).status, 404);
+
+    // Its content is lost: said, also to who has it already.
+    await rm(join(dir, isPublic ? 'public' : '', file.path));
+    for (const method of ['GET', 'HEAD']) {
+      for (const headers of [undefined, { 'If-None-Match': etag }]) {
+        const lost = await owner.call(method, path, undefined, headers);
+        assert.equal(lost.status, 500, `${method} ${JSON.stringify(headers)}`);
+        await lost.text();
+      }
+    }
+  }
+});
+
+test('an app on another origin asks for a part of a file, and reads which one it got', async () => {
+  const origin = 'https://app.example.com';
+  await server.close();
+  server = await startServer({ 'cors-origins': origin });
+  const owner = await signup();
+  const { id } = await owner.upload();
+  const path = `/api/storage/files/${id}`;
+  const names = (response: Response, header: string) => (response.headers.get(header) ?? '').toLowerCase().split(', ');
+
+  const asked = ['authorization', 'if-none-match', 'if-range', 'range'];
+  const preflight = await fetch(url(path), {
+    method: 'OPTIONS',
+    headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': asked.join(',') },
+  });
+  assert.equal(preflight.status, 204);
+  const allowed = names(preflight, 'access-control-allow-headers');
+  assert.deepEqual(asked.filter((name) => !allowed.includes(name)), []);
+
+  for (const [headers, status] of [
+    [{}, 200],
+    [{ Range: 'bytes=-2' }, 206],
+    [{ Range: 'bytes=9-' }, 416],
+    [{ 'If-None-Match': '*' }, 304],
+  ] as const) {
+    const answer = await owner.call('GET', path, undefined, { Origin: origin, ...headers });
+    await answer.text();
+    assert.equal(answer.status, status);
+    assert.equal(answer.headers.get('access-control-allow-origin'), origin);
+    assert.deepEqual(names(answer, 'access-control-expose-headers').sort(), ['accept-ranges', 'content-range', 'etag'], String(status));
   }
 });
 

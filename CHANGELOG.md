@@ -8,7 +8,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 - Buckets can restrict uploads by role, type and size. Image buckets validate the bytes, apply orientation, strip metadata and save WebP images with an optional thumbnail.
 - Storage checks file availability for `HEAD` requests without opening a download stream. S3 uses `HeadObject`.
-- Files served by the backend can be read in parts (`Range`): audio and video can go to any moment, and a download that was cut goes on. With their `ETag`, a file the browser still has isn't sent again.
+- Files served by the backend can be read in parts (`Range`): audio and video can go to any moment, and a download that was cut goes on. With their `ETag`, a file the browser still has isn't sent again. An app on another origin can do the same with `fetch`.
 - Public uploads and listings now include `url` and, when available, `thumbnailUrl`. Use `ub.public_url` and `ub.thumbnail_url` in SQL or `ub.publicUrl` and `ub.thumbnailUrl` in Node. Demo's `avatar_path` becomes `avatar_url`, and Shop's `image_path` and `image_paths` become `image_url` and `image_urls`.
 - In Node, use `ub.claimUpload`, `ub.publicPath` and `ub.thumbnailPath` with the same arguments as in SQL. The admin files API returns a null `ownerEmail` for application-owned files.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.
