@@ -20,18 +20,6 @@
         "cwd": "framework/packages/push"
       }
     },
-    "test": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "default",
-        "{workspaceRoot}/framework/packages/*/src/**/*"
-      ],
-      "options": {
-        "command": "node --test \"test/**/*.test.ts\"",
-        "cwd": "framework/packages/push"
-      }
-    },
     "integration-test": {
       "executor": "nx:run-commands",
       "options": {

@@ -643,7 +643,7 @@ The framework's packages, and a small app in each project.
 
 ```text
 framework/packages/core/         @unobase/core: settings, database, request user, createUnobase() with the features, the HTTP layer
-framework/packages/<feature>/      @unobase/<feature>: auth, rpc, storage, realtime, jobs, email, openapi, admin
+framework/packages/<feature>/      @unobase/<feature>: auth, rpc, storage, realtime, jobs, email, push, openapi, admin
 framework/packages/<framework>/  @unobase/<framework>: the adapters, hono, express, fastify, nestjs
 projects/demo/backend/           the demo app: the backend in a Hono app, plus custom routes
 ```

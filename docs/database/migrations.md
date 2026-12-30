@@ -25,7 +25,7 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 ## The framework's SQL
 
-The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/packages/core/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `unobase/db/` holds only its own SQL.
+The framework's tables and functions (auth, storage, realtime, jobs, push, email) and the callbacks are not in the project: they live in the framework, `framework/packages/core/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `unobase/db/` holds only its own SQL.
 
 ```text
 framework/packages/core/sql/

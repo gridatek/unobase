@@ -4,7 +4,7 @@ For using Unobase, start with the [README](../../README.md). This page is the re
 
 Unobase is the PostgreSQL-first backend framework for Node.js. This repository contains the shared packages and example applications. Each example has its own Node.js backend and PostgreSQL database.
 
-> Status: 0.x, published on npm (`@unobase/*`), tested end to end in CI: authentication, SQL functions as an API, migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), roles, OpenAPI with typed client calls, the admin.
+> Status: 0.x, published on npm (`@unobase/*`), tested end to end in CI: authentication, SQL functions as an API, migrations, storage (private and public files), realtime, background jobs, push notifications, email (with email verification and password reset), roles, OpenAPI with typed client calls, the admin.
 
 ## What's in the repository
 
@@ -12,8 +12,8 @@ Unobase is the PostgreSQL-first backend framework for Node.js. This repository c
 framework/
   ├── packages/                  The libraries, each an npm package (we update them through new versions)
   │   ├── core/                  The backend library: @unobase/core (settings, database, createUnobase() with the features),
-  │   │                          and the framework's SQL (sql/: auth, storage, realtime, jobs, email), applied first
-  │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
+  │   │                          and the framework's SQL (sql/: auth, storage, realtime, jobs, push, email), applied first
+  │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ push/ openapi/ admin/
   │   │                          The backend's features, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
   │   │                          document of the framework's endpoints)
   │   ├── hono/ express/ fastify/ nestjs/
