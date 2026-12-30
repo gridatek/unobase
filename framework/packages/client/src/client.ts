@@ -192,6 +192,12 @@ export interface CallOptions {
   signal?: AbortSignal | undefined;
 }
 
+/** What {@link UnobaseClient.send} takes. */
+export interface SendOptions extends CallOptions {
+  /** Headers added to the request. */
+  headers?: Record<string, string>;
+}
+
 /** How a function is called: its method, one the function answers (`@method` in its SQL comment; none: POST). */
 export interface RpcOptions extends CallOptions {
   /**
@@ -426,8 +432,8 @@ export class UnobaseClient<D = AnyDatabase> {
   }
 
   /** Sends a request and returns the raw response; throws {@link UnobaseError} if it is not 2xx. */
-  async send(method: string, path: string, body?: RequestBody, { signal }: CallOptions = {}): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+  async send(method: string, path: string, body?: RequestBody, { signal, headers: added }: SendOptions = {}): Promise<Response> {
+    const headers: Record<string, string> = { Accept: 'application/json', ...added };
     let payload: BodyInit | undefined;
     if (body instanceof FormData || body instanceof Blob) {
       payload = body;

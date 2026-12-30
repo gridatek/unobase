@@ -13,8 +13,10 @@ import type { Handler } from './http/router.ts';
 
 const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
 // If-None-Match, If-Range and Range: a part of a file, or one the app has already (docs/features/storage.md).
+// Tus-Resumable and Upload-*: an upload in parts (the same page).
 // X-Captcha-Response: Better Auth's captcha plugin (docs/auth/plugins.md).
-const CORS_HEADERS = 'Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, X-Captcha-Response';
+const CORS_HEADERS =
+  'Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response';
 const CORS_MAX_AGE = '3600';
 
 /** `scheme://host[:port]`, as a browser sends it in `Origin`: no path, no trailing slash, no default port. */

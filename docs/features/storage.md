@@ -33,6 +33,7 @@ public file:       browser   →  public bucket / CDN                (no backend
 | Endpoint | Action |
 |---|---|
 | `POST /api/storage/files` (multipart: field `file`, optional `bucket` or `public=true`) | Upload |
+| `/api/storage/uploads` | Upload [in parts](#large-files), which goes on after a cut |
 | `GET /api/storage/files` | My files (each with `public`), the newest 100, [then the older ones](#listing) |
 | `GET /api/storage/files/{id}` | Download one of my files |
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
@@ -49,6 +50,48 @@ The file is in your database and its content in the storage: both, or neither, w
 3. In one statement, the file's row takes the place of the note.
 
 When the backend is killed, or the database lost, in the middle, the content goes after the hour. If only the database's answer is lost, the app gets an error, and the file is there, whole.
+
+### Large files
+
+A cut in the middle of a film shouldn't make the user send it all again. Over 8 MB, `client.storage.upload()` sends the file in parts of 8 MB, and after a cut (a train, another network, a backend that restarts) it goes on where it was, by itself:
+
+```ts
+const file = await client.storage.upload(film, {
+  onProgress: (sent, total) => (bar.value = sent / total),
+  signal: stop.signal, // to let the user cancel
+});
+```
+
+- **The same rules, before the first byte.** A file that is too large, or of a refused type, isn't sent at all.
+- **Five minutes without a connection, and it stops trying:** the error is `fetch`'s own. A new `upload()` starts over.
+- **The file is there when it is whole**, not before: neither in `list()` nor in `ub.files`. An upload left aside goes after a day, with its content.
+- **Not the pictures of a bucket that [converts them](#logical-buckets):** the backend needs them whole, so they are sent so.
+- **A proxy only has to let 8 MB pass at a time.** nginx refuses more than 1 MB unless told otherwise: `client_max_body_size 10m`.
+
+**To go on even after the page was closed, or in an iOS or Android app,** use a client of [tus](https://tus.io), the open protocol that `/api/storage/uploads` speaks: [tus-js-client](https://github.com/tus/tus-js-client), [Uppy](https://uppy.io/docs/tus/), [TUSKit](https://github.com/tus/TUSKit), [tus-android-client](https://github.com/tus/tus-android-client).
+
+```ts
+import type { StoredFile } from '@unobase/client';
+import { Upload } from 'tus-js-client';
+
+const upload = new Upload(film, {
+  endpoint: '/api/storage/uploads',
+  chunkSize: 8 * 1024 * 1024, // no less: the backend keeps 8 MB at a time
+  metadata: { filename: film.name, filetype: film.type }, // and bucket, or public: 'true'
+  onSuccess: async () => {
+    const id = upload.url!.split('/').at(-1);
+    const file = await client.get<StoredFile>(`/api/storage/uploads/${id}`);
+  },
+});
+// The browser remembers the uploads that didn't end: the user chooses the same file again.
+const [previous] = await upload.findPreviousUploads();
+if (previous) upload.resumeFromPreviousUpload(previous);
+upload.start();
+```
+
+The cookie is sent when the page and the API have the same origin. With a token: `headers: { Authorization: \`Bearer ${token}\` }`.
+
+The protocol's `creation`, `expiration` and `termination` extensions are there. Tested in `framework/packages/storage/test/uploads.it.ts`, with tus's own client too, and on S3 in `s3.it.ts`.
 
 ### Downloading
 
@@ -259,6 +302,8 @@ File records live in `ub.files`. Like the auth tables, it comes with the framewo
 | `public` | In the public store: anyone can read it (default `false`) |
 | `created_at` | Upload date |
 
+`ub.uploads` has the [uploads in parts](#large-files): those in progress, and for a day those that ended (`done`). `received` says how much has arrived.
+
 `ub.deleted_files` has the paths whose content is still to be [removed](#deleting) (`path`, `store`, `remove_at`), and those of [uploads in progress](#uploading): empty most of the time. To see what the storage refuses to remove:
 
 ```sql
@@ -272,4 +317,4 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Later
 
-Sharing files with other users, making an existing file public or private, resumable uploads and direct uploads to S3.
+Making an existing file public or private, and direct uploads to S3.

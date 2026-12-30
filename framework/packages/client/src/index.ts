@@ -13,7 +13,7 @@
 
 export { createClient } from './client.js';
 export type {
-  AnyDatabase, AuthConfig, AuthMode, CallOptions, ClientOptions, RequestBody, RpcMethod, RpcOptions, UnobaseClient, User,
+  AnyDatabase, AuthConfig, AuthMode, CallOptions, ClientOptions, RequestBody, RpcMethod, RpcOptions, SendOptions, UnobaseClient, User,
 } from './client.js';
 export { type FrontendConfig, loadConfig } from './config.js';
 export { UnobaseError } from './errors.js';

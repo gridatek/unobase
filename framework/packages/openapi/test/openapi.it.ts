@@ -251,8 +251,10 @@ async function tooLarge(server: RunningServer, isAsked: (path: string) => boolea
 
 test('a body too large: refused by every operation that takes one, and the document says so', async () => {
   await db.owner`SELECT ub.grant_role(id, 'admin') FROM ub.users`; // for the admin's endpoints
-  // Better Auth's other endpoints describe themselves; a function is asked by its name.
-  await tooLarge(dev, (path) => path !== '/api/rpc/{function}' && (path in fixedSpec().paths! || path.startsWith('/api/rpc/')));
+  // Better Auth's other endpoints describe themselves; a function is asked by its name. An upload in parts has no limit but
+  // the size of its file (storage/test/uploads.it.ts).
+  const others = ['/api/rpc/{function}', '/api/storage/uploads/{id}'];
+  await tooLarge(dev, (path) => !others.includes(path) && (path in fixedSpec().paths! || path.startsWith('/api/rpc/')));
   await db.owner`SELECT ub.revoke_role(id, 'admin') FROM ub.users`;
 });
 

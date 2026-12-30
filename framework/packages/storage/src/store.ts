@@ -8,6 +8,12 @@ import { AwsClient } from 'aws4fetch';
 
 import type { UnobaseConfig } from '@unobase/core';
 
+/**
+ * An upload in parts keeps this much at a time: what a cut makes the app send again. S3 takes no part under 5 MB but the
+ * last, and R2 wants the others all the same.
+ */
+export const PART_SIZE = 8 * 1024 * 1024;
+
 /** A part of a file: its first and last bytes, both included, from 0. */
 export interface ByteRange {
   start: number;
@@ -29,7 +35,14 @@ export interface FileStore {
   head(key: string): Promise<void>;
   /** The whole object, or only a part of it. */
   get(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;
-  delete(key: string): Promise<void>;
+  /** With the id of its upload in parts, that upload too, whether it ended or not. */
+  delete(key: string, multipart?: string | null): Promise<void>;
+  /** A content that comes in parts: its id for the storage, if it has one. */
+  begin(key: string, contentType: string): Promise<string | null>;
+  /** `bytes`, which start at `start`: a multiple of {@link PART_SIZE}. Again in the same place: the last counts. */
+  putPart(key: string, multipart: string | null, start: number, bytes: Uint8Array): Promise<void>;
+  /** Every part is there: the content is whole. Again: nothing more. */
+  finish(key: string, multipart: string | null): Promise<void>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,6 +109,24 @@ class LocalFileStore implements FileStore {
   async delete(key: string): Promise<void> {
     await rm(join(this.#root, checkKey(key)), { force: true });
   }
+
+  async begin(): Promise<null> {
+    await mkdir(this.#root, { recursive: true });
+    return null;
+  }
+
+  async putPart(key: string, _multipart: string | null, start: number, bytes: Uint8Array): Promise<void> {
+    const file = await open(join(this.#root, checkKey(key)), constants.O_WRONLY | constants.O_CREAT);
+    try {
+      for (let written = 0; written < bytes.length; ) {
+        written += (await file.write(bytes, written, bytes.length - written, start + written)).bytesWritten;
+      }
+    } finally {
+      await file.close();
+    }
+  }
+
+  async finish(): Promise<void> {}
 }
 
 /**
@@ -172,11 +203,69 @@ export class S3FileStore implements FileStore {
     return response.body!;
   }
 
-  async delete(key: string): Promise<void> {
-    const response = await this.#client.fetch(this.#url(key), { method: 'DELETE', signal: AbortSignal.timeout(30_000) });
-    if (response.status !== 404) {
-      await expectOk(response, `DELETE ${key}`);
+  async delete(key: string, multipart?: string | null): Promise<void> {
+    // The upload first: ended meanwhile, its content is the object's.
+    for (const url of [...(multipart ? [this.#multipartUrl(key, multipart)] : []), this.#url(key)]) {
+      const response = await this.#client.fetch(url, { method: 'DELETE', signal: AbortSignal.timeout(30_000) });
+      if (response.status !== 404) {
+        await expectOk(response, `DELETE ${key}`);
+      }
     }
+  }
+
+  async begin(key: string, contentType: string): Promise<string> {
+    await this.#ensureBucket();
+    const response = await this.#client.fetch(`${this.#url(key)}?uploads`, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+    });
+    await expectOk(response, `POST ${key}?uploads`);
+    const id = /<UploadId>([^<]+)<\/UploadId>/.exec(await response.text())?.[1];
+    if (!id) throw new Error(`S3 POST ${key}?uploads failed: no UploadId in its answer`);
+    return id;
+  }
+
+  async putPart(key: string, multipart: string | null, start: number, bytes: Uint8Array): Promise<void> {
+    const part = start / PART_SIZE + 1;
+    const response = await this.#client.fetch(`${this.#multipartUrl(key, multipart!)}&partNumber=${part}`, {
+      method: 'PUT',
+      body: bytes as Uint8Array<ArrayBuffer>,
+      headers: { 'Content-Length': String(bytes.byteLength) },
+      signal: AbortSignal.timeout(5 * 60_000),
+    });
+    await expectOk(response, `PUT ${key} (part ${part})`);
+  }
+
+  async finish(key: string, multipart: string | null): Promise<void> {
+    const url = this.#multipartUrl(key, multipart!);
+    // The parts as S3 has them: one that was sent twice has the tag of its last. At most 1000: a file is 1 GB or less.
+    const list = await this.#client.fetch(url);
+    // It ended before, and what follows failed: the object is there, or this is an error.
+    if (list.status === 404) {
+      await list.body?.cancel();
+      return this.head(key);
+    }
+    await expectOk(list, `GET ${key} (parts)`);
+    const parts = [...(await list.text()).matchAll(/<Part>(.*?)<\/Part>/gs)].map(([, part]) => ({
+      number: Number(/<PartNumber>(\d+)</.exec(part!)?.[1]),
+      tag: /<ETag>([^<]+)</.exec(part!)?.[1],
+    }));
+    const xml = parts
+      .sort((a, b) => a.number - b.number)
+      .map(({ number, tag }) => `<Part><PartNumber>${number}</PartNumber><ETag>${tag}</ETag></Part>`);
+    const response = await this.#client.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/xml' },
+      body: `<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${xml.join('')}</CompleteMultipartUpload>`,
+    });
+    await expectOk(response, `POST ${key} (end)`);
+    // S3 may answer 200 before it is done, and then an error in the body.
+    const answer = await response.text();
+    if (answer.includes('<Error>')) throw new Error(`S3 POST ${key} (end) failed: ${answer.slice(0, 500)}`);
+  }
+
+  #multipartUrl(key: string, multipart: string): string {
+    return `${this.#url(key)}?uploadId=${encodeURIComponent(multipart)}`;
   }
 
   #url(key: string): string {

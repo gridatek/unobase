@@ -60,7 +60,12 @@ export class DeletedFiles {
   async #sweep(): Promise<void> {
     // A blocked expiration must not hold up the queue of physical deletes, or vice versa.
     const report = (e: unknown) => logError('storage', e);
-    await Promise.all([this.#expire().catch(report), this.#removeAll().catch(report)]);
+    await Promise.all([this.#expire().catch(report), this.#expireUploads().catch(report), this.#removeAll().catch(report)]);
+  }
+
+  /** The uploads in parts left aside: their contents follow, as those of the deleted files. */
+  async #expireUploads(): Promise<void> {
+    await this.#db.sql`DELETE FROM ub.uploads WHERE expires_at <= now()`;
   }
 
   async #removeAll(): Promise<void> {
@@ -104,17 +109,17 @@ export class DeletedFiles {
    */
   async #removeSome(): Promise<boolean> {
     const { sql } = this.#db;
-    const files = await sql<{ path: string; store: string; remove_at: string }[]>`
+    const files = await sql<{ path: string; store: string; remove_at: string; multipart_id: string | null }[]>`
       UPDATE ub.deleted_files SET remove_at = now() + interval '1 minute'
       WHERE path IN (
         SELECT path FROM ub.deleted_files WHERE remove_at <= now() AND store = ANY(${[...this.#stores.keys()]})
         ORDER BY remove_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING path, store, remove_at`;
+      RETURNING path, store, remove_at, multipart_id`;
     const removed: typeof files[number][] = [];
     const errors: unknown[] = [];
     await Promise.all(
       files.map((file) =>
-        this.#stores.get(file.store)!.delete(file.path).then(
+        this.#stores.get(file.store)!.delete(file.path, file.multipart_id).then(
           () => removed.push(file),
           (e: unknown) => errors.push(e),
         ),
