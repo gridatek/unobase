@@ -34,6 +34,9 @@ const problems = (fn: () => unknown): string[] => {
   return [];
 };
 
+/** The sections a message lists: the settings', in their order. */
+const SECTIONS = [...new Set(SETTINGS.map(({ key }) => key.split('.')[0]))].join(', ');
+
 test('each setting says when it is required', () => {
   const setting = (key: string) => SETTINGS.find((s) => s.key === key)!;
   assert.equal(requiredWords(setting('backend.port')), 'Required.');
@@ -168,7 +171,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: default-locale, frontend, backend, migrate, cors-origins, db, auth, email, storage, realtime, jobs, services)',
+      `unobase.yaml: port: unknown setting (the sections: ${SECTIONS})`,
     ],
   );
   // Keys of no setting, whatever an older version called them: unknown, like any other.
@@ -599,8 +602,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    backend:\n      port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
-      `${file}: project: unknown setting (the sections: default-locale, frontend, backend, migrate, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
-      `${file}: environments: unknown setting (the sections: default-locale, frontend, backend, migrate, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: project: unknown setting (the sections: ${SECTIONS})`,
+      `${file}: environments: unknown setting (the sections: ${SECTIONS})`,
     ]);
     // unobase.yaml (or .yml), the project's: refused, with what to do.
     for (const name of ['unobase.yaml', 'unobase.yml']) {
