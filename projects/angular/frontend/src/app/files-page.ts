@@ -14,7 +14,7 @@ import {
 import { SiDownloadIcon, SiTrashIcon, SiUploadIcon } from '@semantic-icons/lucide-icons';
 import type { StoredFile } from '@unobase/client';
 
-import { latest, startingAt } from './admin/admin-api';
+import { latest, reloadShown, startingAt } from './admin/admin-api';
 import { Older } from './admin/list-parts';
 import { unobase } from './clients';
 import { Problem } from './layout/problem';
@@ -115,11 +115,15 @@ export class FilesPage {
     return this.run(async () => {
       await unobase.storage.upload(file);
       this.before.set('');
+      this.files.reload();
     });
   }
 
   protected remove(file: StoredFile): Promise<void> {
-    return this.run(() => unobase.storage.delete(file.id));
+    return this.run(async () => {
+      await unobase.storage.delete(file.id);
+      reloadShown(this.files, this.found(), this.before);
+    });
   }
 
   /** Read with the session, then given to the browser: a link alone would not say who asks from another site. */
@@ -135,7 +139,6 @@ export class FilesPage {
     try {
       await action();
       this.problem.set('');
-      this.files.reload();
     } catch (e) {
       this.problem.set((e as Error).message);
     }

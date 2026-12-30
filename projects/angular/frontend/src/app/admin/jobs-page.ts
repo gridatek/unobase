@@ -11,7 +11,7 @@ import {
 } from '@semantic-components/ui';
 
 import { Problem } from '../layout/problem';
-import { adminApi, latest } from './admin-api';
+import { adminApi, latest, reloadShown } from './admin-api';
 import { JobState, RetryAll, StatusFilter } from './job-parts';
 import { Older } from './list-parts';
 
@@ -37,7 +37,7 @@ import { Older } from './list-parts';
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="me-auto text-2xl font-semibold tracking-tight">Jobs</h1>
       @if (status() === 'failed' && list.hasValue() && list.value().jobs.length) {
-        <app-retry-all description="Each starts again, now, with all its tries." [action]="retryAll" (done)="list.reload()" />
+        <app-retry-all description="Each starts again, now, with all its tries." [action]="retryAll" (done)="reload()" />
       }
       <app-status-filter [status]="status()" />
     </div>
@@ -58,7 +58,7 @@ import { Older } from './list-parts';
                 <td scTableCell>
                   <code>{{ job.kind }}</code>
                 </td>
-                <td scTableCell><app-job-state [job]="job" (retried)="list.reload()" /></td>
+                <td scTableCell><app-job-state [job]="job" (retried)="reload()" /></td>
                 <td scTableCell>{{ job.runAt | date: 'medium' }}</td>
               </tr>
             } @empty {
@@ -118,6 +118,7 @@ export class JobsPage {
     loader: ({ params, abortSignal }) => adminApi.jobs(params, abortSignal),
   });
   protected readonly found = latest(this.list);
+  protected readonly reload = () => reloadShown(this.list, this.found(), this.before);
   protected readonly retryAll = adminApi.retryJobs;
   protected readonly schedules = resource({ loader: ({ abortSignal }) => adminApi.schedules(abortSignal) });
 }

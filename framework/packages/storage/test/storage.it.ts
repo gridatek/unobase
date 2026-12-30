@@ -15,6 +15,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test';
 import sharp from 'sharp';
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { storage } from '../src/index.ts';
+import { MY_FILES } from '../src/routes.ts';
 
 let database: Database;
 let dir: string;
@@ -733,6 +734,18 @@ test("a user's files and their list: never kept by a shared cache", async () => 
     const { headers } = await user.call('GET', path);
     assert.equal(headers.get('cache-control'), 'private', path);
     assert.match(headers.get('vary') ?? '', /Cookie, Authorization/, path);
+  }
+});
+
+test("a page of a user's files is read from their index, in its order: not all of them, then sorted", async () => {
+  for (const at of [null, '2026-12-30T10:00:00Z']) {
+    const plan = await database.owner.begin(async (sql) => {
+      await sql`SET LOCAL enable_seqscan = off`;
+      return sql.unsafe(`EXPLAIN ${MY_FILES}`, [randomUUID(), at, at && randomUUID()]);
+    });
+    const text = JSON.stringify(plan);
+    assert.doesNotMatch(text, /Sort/, text);
+    if (at) assert.match(text, /Index Cond: [^"]*ROW\(created_at, id\)/, text);
   }
 });
 

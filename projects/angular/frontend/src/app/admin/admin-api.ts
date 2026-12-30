@@ -1,4 +1,4 @@
-import { linkedSignal, type Resource, type Signal } from '@angular/core';
+import { linkedSignal, type Resource, type ResourceRef, type Signal, type WritableSignal } from '@angular/core';
 
 import { unobase } from '../clients';
 
@@ -76,6 +76,16 @@ export const adminApi = {
   files: (asked: Asked<'owner' | 'before'>, signal: AbortSignal) =>
     startingAt(asked.before, unobase.get<Page<'files', AnyFile>>(`/api/admin/files${query(asked)}`, { signal })),
 };
+
+/** After a change to a row: reads the page shown again, not one that was asked for and failed. */
+export function reloadShown(
+  list: Pick<ResourceRef<unknown>, 'status' | 'reload'>,
+  shown: { before: string } | undefined,
+  before: WritableSignal<string>,
+): void {
+  if (list.status() === 'error') before.set(shown?.before ?? '');
+  list.reload();
+}
 
 /** A resource's value, kept while it loads the next one: the table stays when a filter changes. */
 export function latest<T>(resource: Resource<T | undefined>): Signal<T | undefined> {

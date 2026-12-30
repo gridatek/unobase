@@ -35,6 +35,32 @@ test('the older files, and back to the newest, also after a request that failed'
   await expect(page.getByRole('cell', { name: 'new.txt', exact: true })).toBeVisible();
 });
 
+test('a file deleted after Older failed: the page shown is read again, without it', async ({ page }) => {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  let files = [file('kept.txt'), file('gone.txt')];
+  let down = false;
+  await page.route(/\/api\/storage\/files(\?|$)/, (route) => {
+    if (down) return route.fulfill({ status: 503, json: { error: 'unavailable', message: 'Down for a moment' } });
+    const older = new URL(route.request().url()).searchParams.has('before');
+    return route.fulfill({ json: older ? { files: [file('old.txt')], older: null } : { files, older: 'the_100th' } });
+  });
+  await page.route('**/api/storage/files/gone.txt', (route) => {
+    files = files.filter(({ id }) => id !== 'gone.txt');
+    return route.fulfill({ status: 204 });
+  });
+  await signUp(page);
+  await page.getByRole('link', { name: 'Files' }).click();
+  await expect(page.getByRole('cell', { name: 'gone.txt', exact: true })).toBeVisible();
+  down = true;
+  await button(page, 'Older').click();
+  await expect(page.getByText('Down for a moment')).toBeVisible();
+  down = false;
+  await button(page, 'Delete gone.txt').click();
+  await expect(page.getByRole('cell', { name: 'gone.txt', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: 'kept.txt', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'old.txt', exact: true })).toHaveCount(0);
+});
+
 test('my files: uploaded, downloaded, deleted', async ({ page }) => {
   await signUp(page);
   await page.getByRole('link', { name: 'Files' }).click();

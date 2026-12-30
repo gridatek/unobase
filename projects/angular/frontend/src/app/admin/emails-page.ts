@@ -11,7 +11,7 @@ import {
 } from '@semantic-components/ui';
 
 import { Problem } from '../layout/problem';
-import { adminApi, latest } from './admin-api';
+import { adminApi, latest, reloadShown } from './admin-api';
 import { JobState, RetryAll, StatusFilter } from './job-parts';
 import { Older, Search } from './list-parts';
 
@@ -41,7 +41,7 @@ import { Older, Search } from './list-parts';
         <app-retry-all
           description="{{ to() ? 'Those to ' + to() : 'All of them' }}, but those whose link or code is over."
           [action]="retryAll"
-          (done)="list.reload()"
+          (done)="reload()"
         />
       }
       <app-status-filter [status]="status()" />
@@ -64,7 +64,7 @@ import { Older, Search } from './list-parts';
               <tr scTableRow>
                 <td scTableCell>{{ job.email.to }}</td>
                 <td scTableCell>{{ job.email.subject }}</td>
-                <td scTableCell><app-job-state [job]="job" (retried)="list.reload()" /></td>
+                <td scTableCell><app-job-state [job]="job" (retried)="reload()" /></td>
                 <td scTableCell>{{ job.createdAt | date: 'medium' }}</td>
               </tr>
             } @empty {
@@ -94,5 +94,6 @@ export class EmailsPage {
     loader: ({ params, abortSignal }) => adminApi.emails(params, abortSignal),
   });
   protected readonly found = latest(this.list);
+  protected readonly reload = () => reloadShown(this.list, this.found(), this.before);
   protected readonly retryAll = () => adminApi.retryEmails(this.to());
 }
