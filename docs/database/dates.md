@@ -58,6 +58,25 @@ await client.rpc('book_meeting', { starts_at: '2026-12-30T09:00' });
 
 The same in Node, for a parameter of a query: a text with its time zone, `String(instant)` for a `Temporal.Instant`, or a `Date` that a library gave. In an argument that is `text` or `jsonb`, PostgreSQL doesn't see a date, and neither does Unobase: declare it `timestamptz`.
 
+## PostgreSQL and `Temporal`
+
+Each type of PostgreSQL has its own in `Temporal`, JavaScript's dates. What a query or a function gives is a text, and `from` reads it:
+
+| PostgreSQL | `Temporal` | To read it |
+|---|---|---|
+| `timestamptz` | `Instant` | `Temporal.Instant.from(row.starts_at)` |
+| `timestamp` and a `time_zone` | `ZonedDateTime` | `Temporal.PlainDateTime.from(row.date_time).toZonedDateTime(row.time_zone)` |
+| `timestamp` | `PlainDateTime` | `Temporal.PlainDateTime.from(row.date_time)` |
+| `date` | `PlainDate` | `Temporal.PlainDate.from(row.born_on)` |
+| `time` | `PlainTime` | `Temporal.PlainTime.from(row.opens_at)` |
+| `interval` | `Duration` | `Temporal.Duration.from(row.duration)` |
+
+- **To send one:** `client.rpc` takes the value as it is. In a query in Node, its text: `${String(day)}`.
+- **A `ZonedDateTime`** goes in a `timestamptz` as its moment, and its time zone is not kept: in Node, `String(startsAt.toInstant())`. To keep it, two arguments, `startsAt.toPlainDateTime()` and `startsAt.timeZoneId`.
+- **PostgreSQL counts in microseconds,** `Temporal` in nanoseconds: the last three digits are rounded.
+- **A `Duration`** comes back the same length, maybe written another way: `PT90M` as `PT1H30M`, a week as 7 days. A negative one doesn't pass, in either direction: each writes the minus sign its own way.
+- **Only in PostgreSQL:** `infinity` and the years BC, which `from` refuses.
+
 ## In the app
 
 Use `Temporal`, JavaScript's dates that name their time zone:
