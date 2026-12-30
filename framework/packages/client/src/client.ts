@@ -63,32 +63,28 @@ function inUtc(value: unknown): string | undefined {
   return String((value as { toInstant(): unknown }).toInstant());
 }
 
-/**
- * The JSON of a body, as `JSON.stringify` writes it but for {@link inUtc}. Its function gets each value as a text already,
- * and finds in `this` the one that was given. Not a getter's, which could give another one the second time: JSON reads an
- * object with getters through a proxy, which keeps the last value read.
- */
-function toJson(body: unknown): string {
-  let last: unknown;
-  const proxies = new Map<object, object>();
-  const proxy = (value: object): object => {
-    const made = proxies.get(value) ?? new Proxy(value, { get: (target, name) => (last = Reflect.get(target, name)) });
-    proxies.set(value, made).set(made, made); // the same one each time: JSON finds a circle by it
-    return made;
-  };
-  const hasGetters = (value: object) => Object.getOwnPropertyNames(value).some((name) => Object.getOwnPropertyDescriptor(value, name)?.get);
-  return JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
-    if (typeof written === 'string') return inUtc(proxies.has(this) ? last : this[key]) ?? written;
-    return typeof written === 'object' && written !== null && hasGetters(written) ? proxy(written) : written;
-  });
-}
+/** What JSON writes by what it is, not by its properties: `new Number(5)`, `JSON.rawJSON('5')`. */
+const isOneValue = (value: object): boolean =>
+  [Number, String, Boolean, BigInt].some((type) => value instanceof type) || !!(JSON as { isRawJSON?(value: object): boolean }).isRawJSON?.(value);
 
-/** A value in a query string: the text it is in JSON, or null when it has none there (null, NaN, an object, a list). */
-function toText(value: unknown): string | null {
-  const { toJSON } = Object(value) as { toJSON?: unknown };
-  const written: unknown = inUtc(value) ?? (typeof toJSON === 'function' ? toJSON.call(value) : value);
-  const hasText = typeof written === 'number' ? Number.isFinite(written) : ['string', 'boolean', 'bigint'].includes(typeof written);
-  return hasText ? String(written) : null;
+/**
+ * The JSON of a body, as `JSON.stringify` writes it but for {@link inUtc}. Its function gets each value as a text already.
+ * To know the one that was given, without reading it again (a getter could give another one), JSON reads each object
+ * through a proxy that keeps it.
+ *
+ * @param bigints whether a bigint is written, as a text; an error otherwise, as JSON has none
+ */
+function toJson(body: unknown, bigints = false): string {
+  let given = body;
+  const proxies = new Map<object, object>(); // the same one each time: JSON finds a circle by it
+  return JSON.stringify(body, (_key, written: unknown) => {
+    if (typeof written === 'string') return inUtc(given) ?? written;
+    if (typeof written === 'bigint' && bigints) return String(written);
+    if (typeof written !== 'object' || written === null || isOneValue(written)) return written;
+    let proxy = proxies.get(written);
+    if (!proxy) proxies.set(written, (proxy = new Proxy(written, { get: (object, name) => (given = Reflect.get(object, name)) })));
+    return proxy;
+  });
 }
 
 /**
@@ -322,7 +318,7 @@ export class UnobaseClient<D = AnyDatabase> {
    * Calls an exposed SQL function (a function in the `fn` schema): `POST /api/rpc/<name>`, or another of the methods it
    * answers (`{ method: 'GET' }`, the function's `@method`).
    */
-  rpc<K extends keyof DatabaseFunctions<D> & string>(
+  async rpc<K extends keyof DatabaseFunctions<D> & string>(
     name: K,
     ...[args, options]: RpcArgs<ArgsOf<DatabaseFunctions<D>[K]>>
   ): Promise<ReturnsOf<DatabaseFunctions<D>[K]>> {
@@ -330,18 +326,17 @@ export class UnobaseClient<D = AnyDatabase> {
     const method = options?.method ?? 'POST';
     const signal = options?.signal;
     if (method !== 'GET') return this.request(method, path, args ?? {}, { signal });
-    // GET: the arguments in the query string, an array as its name repeated.
+    // GET: the arguments in the query string, with the values the other methods send, an array as its name repeated.
     const query = new URLSearchParams();
-    for (const [key, value] of Object.entries((args ?? {}) as Record<string, unknown>)) {
-      if (value === undefined) continue;
-      const texts = Array.isArray(value) ? Array.from(value, (item) => toText(item)) : [toText(value)];
+    for (const [key, value] of Object.entries(JSON.parse(toJson(args ?? {}, true)) as Record<string, unknown>)) {
+      const items: unknown[] = Array.isArray(value) ? value : [value];
       // An omitted argument takes the SQL default. A single empty string in a list would become [].
-      if (texts.includes(null) || (Array.isArray(value) && texts.length === 1 && texts[0] === '')) {
-        return Promise.reject(new TypeError(`GET can't represent the value of ${key}: use QUERY or POST`));
+      if (items.some((item) => typeof item === 'object') || (Array.isArray(value) && items.length === 1 && items[0] === '')) {
+        throw new TypeError(`GET can't represent the value of ${key}: use QUERY or POST, but for NaN, Infinity and an invalid Date, which JSON writes as null`);
       }
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
-      if (texts.length === 0) texts.push('');
-      for (const text of texts) query.append(key, text!);
+      if (items.length === 0) items.push('');
+      for (const item of items) query.append(key, String(item));
     }
     const search = query.toString();
     return this.request('GET', search ? `${path}?${search}` : path, undefined, { signal });

@@ -17,10 +17,20 @@ test('GET keeps omitted arguments and empty lists distinct, and refuses values i
   await get(['', 'x']);
   // As JSON writes them: a value of a class too, and a date that isn't one is null.
   const written = (json: unknown) => ({ toJSON: () => json });
-  const changed = [null, [''], ['x', null], [undefined], written(null), [written('')], ['x', written(null)], new Date(NaN), { a: 1 }, [['x', 'y']], NaN, [1, -Infinity], written(Infinity), () => 1];
+  const changed = [null, [''], ['x', null], [undefined], written(null), [written('')], ['x', written(null)], new Date(NaN), { a: 1 }, [['x', 'y']], NaN, [1, -Infinity], written(Infinity)];
   for (const tags of changed) await assert.rejects(get(tags), /tags.*QUERY or POST/, JSON.stringify(tags));
+  await assert.rejects(get(NaN), /but for NaN, Infinity and an invalid Date/);
   await get([0, 1.5, true, 12n, 'NaN']);
   assert.deepEqual(calls.splice(0), ['/api/rpc/search', '/api/rpc/search?tags=', '/api/rpc/search?tags=&tags=x', '/api/rpc/search?tags=0&tags=1.5&tags=true&tags=12&tags=NaN']);
+
+  // The same values as with the other methods: a toJSON() is told its name, or its place in the list.
+  await get(() => 'no JSON: left out');
+  assert.deepEqual(calls.splice(0), ['/api/rpc/search']);
+  const keyed = { toJSON: (key: string) => `key ${key}` };
+  await get([keyed, keyed]);
+  await get(keyed);
+  assert.deepEqual(calls, ['/api/rpc/search?tags=key+0&tags=key+1', '/api/rpc/search?tags=key+tags']);
+  await assert.rejects(get([{ toJSON: (key: string) => (key === '0' ? '' : 'x') }]), /tags.*QUERY or POST/);
 });
 
 test("Temporal's values are sent as the API reads them: a moment in UTC, whatever its time zone", async () => {
@@ -104,6 +114,20 @@ test('a body is written as JSON.stringify does, whatever its getters do', async 
   const once = { get at() { delete (this as { at?: unknown }).at; return Temporal.ZonedDateTime.from('2026-12-30T09:00[Europe/Paris]'); } };
   await client.post('/api/any', once);
   assert.equal(sent, '{"at":"2026-12-30T08:00:00Z"}');
+  // A getter that comes while the body is written, and an object whose every read counts.
+  let hour = 9;
+  const at = { get: () => Temporal.PlainDateTime.from({ year: 2026, month: 12, day: 30, hour: hour++ }).toZonedDateTime('Europe/Paris'), enumerable: true };
+  const late: object = { first: { toJSON: () => (Object.defineProperty(late, 'at', at), 1) }, at: null };
+  await client.post('/api/any', late);
+  assert.equal(sent, '{"first":1,"at":"2026-12-30T08:00:00Z"}');
+  await client.post('/api/any', new Proxy({ at: null }, { get: (_, name) => (name === 'at' ? at.get() : undefined) }));
+  assert.equal(sent, '{"at":"2026-12-30T09:00:00Z"}');
+  // What JSON writes by what it is, not by its properties.
+  const kept = { boxed: [Object(5), Object('five'), Object(false)], raw: (JSON as unknown as { rawJSON(text: string): unknown }).rawJSON('12345678901234567890') };
+  await client.post('/api/any', kept);
+  assert.equal(sent, '{"boxed":[5,"five",false],"raw":12345678901234567890}');
+  await assert.rejects(async () => client.post('/api/any', { big: Object(1n) }), TypeError);
+
   const circle = { get self(): unknown { return circle; } };
   await assert.rejects(async () => client.post('/api/any', circle), /circular/);
 });

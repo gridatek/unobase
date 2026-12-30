@@ -26,7 +26,8 @@ A `timestamptz` keeps the moment, not the hour nor the time zone it came with. T
 
 ```sql
 date_time timestamp NOT NULL, -- 2026-12-30 09:00
-time_zone text      NOT NULL CHECK (time_zone !~ '^[+-]') -- Europe/Paris, a name
+time_zone text      NOT NULL, -- Europe/Paris
+CHECK (time_zone ~ '^UTC$|/' AND date_time AT TIME ZONE time_zone IS NOT NULL)
 ```
 
 ```ts
@@ -34,7 +35,8 @@ await client.rpc('plan_meeting', { date_time: input.value, time_zone: Temporal.N
 ```
 
 - **The moment** is worked out when you need it: `date_time AT TIME ZONE time_zone`. PostgreSQL's own time zones do it: keep PostgreSQL up to date.
-- **A name, not `+01:00`:** PostgreSQL reads the sign of an offset there the other way round, and 9:00 would be two hours off. The `CHECK` refuses it.
+- **The `CHECK` wants a name that PostgreSQL knows,** such as `Europe/Paris`. It reads the sign of `+01:00` the other way round, and `CET` without its summer time: 9:00 would be another moment than in the app.
+- **Chrome and Node still use the old name of a few zones** (`Asia/Calcutta`, `Europe/Kiev`), which the `postgres` image refuses: `time zone "Asia/Calcutta" not recognized`. Its `tzdata-legacy` package adds them (`apt-get install tzdata-legacy`).
 - **When the clock changes,** an hour comes twice (2:30 in Paris on 25 October 2026), and another never does. The two columns don't say which one it was: PostgreSQL takes the later moment, and so does `Temporal` when you [ask for it](#postgresql-and-temporal). If it matters, keep the moment instead (`timestamptz`).
 - **A `timestamp` has no time zone,** which PostgreSQL would drop in silence: `2026-12-30T08:00:00Z`, the same moment, would be kept as 8:00. It is refused.
 
