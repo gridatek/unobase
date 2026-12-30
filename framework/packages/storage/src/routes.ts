@@ -194,9 +194,9 @@ async function sendFile(
   });
 }
 
-/** Whether `If-None-Match` names the file, `W/` or not: a proxy that compresses adds it. */
-function hasAlready(header: string | undefined, etag: string): boolean {
-  return (header ?? '').split(',').some((known) => ['*', etag].includes(known.trim().replace(/^W\//, '')));
+/** Whether `If-None-Match` names the file, `W/` or not: a proxy that compresses adds it. `*`, any file, is alone. */
+function hasAlready(header = '', etag: string): boolean {
+  return header.trim() === '*' || header.split(',').some((known) => known.trim().replace(/^W\//, '') === etag);
 }
 
 /**

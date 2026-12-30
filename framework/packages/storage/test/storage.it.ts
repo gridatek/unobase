@@ -239,7 +239,10 @@ test('a file the browser already has: not sent again, and a download goes on onl
       }
     }
     assert.equal(reading.mock.callCount(), 0);
-    assert.equal(await (await get({ 'If-None-Match': '"another"' })).text(), 'hello');
+    for (const another of ['"another"', '"a,*,b"', 'W/*']) {
+      const answer = await get({ 'If-None-Match': another });
+      assert.deepEqual([answer.status, await answer.text()], [200, 'hello'], another);
+    }
 
     assert.equal(await (await get({ 'If-Range': etag, Range: 'bytes=1-' })).text(), 'ello');
     for (const before of ['"another"', `W/${etag}`, 'Tue, 29 Dec 2026 10:00:00 GMT']) {
