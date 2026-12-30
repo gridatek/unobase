@@ -50,6 +50,16 @@ The file is in your database and its content in the storage: both, or neither, w
 
 When the backend is killed, or the database lost, in the middle, the content goes after the hour. If only the database's answer is lost, the app gets an error, and the file is there, whole.
 
+### Downloading
+
+The backend answers as browsers expect of a server of files, for private files and for the public ones it serves:
+
+- **Parts of a file** (`Range`: `206`, or `416` past its end): `<video>` and `<audio>` can go to any moment, and a download that was cut goes on where it stopped. Only that part is read from the storage. Several parts in one request: the whole file.
+- **An `ETag`:** a file the browser still has isn't sent again (`304`). The backend still checks whose it is first, and that the storage has it.
+- **From an app on another origin** ([`cors-origins`](../deploy/README.md#b-the-api-on-its-own-origin)), `fetch` can send `Range`, `If-Range` and `If-None-Match`, and read `ETag`, `Content-Range` and `Accept-Ranges`: enough to go on with a download.
+
+A public bucket does this itself.
+
 ### Deleting
 
 Delete the row, and the content follows: with the endpoint, with the user's account, or in your SQL (`DELETE FROM ub.files`, `DELETE FROM ub.users`).
@@ -244,7 +254,7 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; caches), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
+- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; caches; parts of a file), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
 - **E2E (CI):** the demo's profile picture, on local disk and on S3.
 
 ## Later

@@ -71,6 +71,16 @@ test('binary content round-trips byte for byte', async () => {
   }
 });
 
+test('a part of an object: only its bytes', async () => {
+  const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
+  const key = randomUUID();
+  await s3.put(key, new TextEncoder().encode('0123456789'), 'text/plain');
+  const part = async (start: number, end: number) => new Response(await s3.get(key, { start, end })).text();
+  assert.deepEqual([await part(0, 1), await part(4, 9), await part(9, 9)], ['01', '456789', '9']);
+  await s3.delete(key);
+  await assert.rejects(s3.get(key, { start: 0, end: 1 }), /S3 GET .* failed: 404/);
+});
+
 test('without createBucket, a missing bucket is an error', async () => {
   const s3 = store(`missing-${randomUUID().slice(0, 8)}`, false);
   await assert.rejects(s3.put(randomUUID(), new Uint8Array([1]), 'application/octet-stream'), /S3 PUT .* failed: 404/);
