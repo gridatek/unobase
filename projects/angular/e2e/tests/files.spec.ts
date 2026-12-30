@@ -14,8 +14,8 @@ async function twoPages(page: Page) {
     oldest: [file('old.txt')],
     /** The lists answer an error. */
     down: false,
-    /** The lists asked for meanwhile come after it, as they were when asked. */
-    held: undefined as Promise<void> | undefined,
+    /** Before the next list's answer, which is the list as it was when asked for. */
+    wait: undefined as (() => Promise<void>) | undefined,
   };
   await page.route(/\/api\/storage\/files(\?|$)/, async (route) => {
     if (route.request().method() === 'POST') {
@@ -27,7 +27,9 @@ async function twoPages(page: Page) {
     const answer = list.down
       ? { status: 503, json: { error: 'unavailable', message: 'Down for a moment' } }
       : { json: { files, older: older ? null : 'the_100th' } };
-    await list.held;
+    const { wait } = list;
+    list.wait = undefined;
+    await wait?.();
     return route.fulfill(answer);
   });
   await page.route('**/api/storage/files/*', (route) => {
@@ -83,11 +85,14 @@ for (const [change, from, to] of [
     if (from) await button(page, from).click();
     if (from) await expect(cell(page, 'old.txt')).toBeVisible();
     let release = () => {};
-    list.held = new Promise((resolve) => (release = resolve));
-    const asked = page.waitForRequest(/\/api\/storage\/files(\?|$)/);
+    const held = new Promise<void>((isHeld) => {
+      list.wait = () => new Promise((resolve) => {
+        release = resolve;
+        isHeld();
+      });
+    });
     await button(page, to).click();
-    await asked;
-    list.held = undefined;
+    await held;
     if (change === 'uploaded') {
       const chosen = page.waitForEvent('filechooser');
       await button(page, 'Upload a file').click();
