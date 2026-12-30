@@ -267,12 +267,6 @@ const PUBLIC_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
 } as const;
 
-/** Whether a signature is the right one, in the same time wherever it differs. */
-function isSame(given: string, expected: string): boolean {
-  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 /** The multipart field `public`: absent (private), `true` or `false`. */
 function publicField(value: unknown): boolean {
   if (value === null || value === 'false') return false;
@@ -340,6 +334,12 @@ function view(row: FileRow, base: string) {
 /** `2026-12-04T16:43:32.066100` (UTC, microseconds) to `2026-12-04T16:43:32.0661Z`, the API's format. */
 function isoTimestamp(utc: string): string {
   return `${utc.replace(/\.?0+$/, '')}Z`;
+}
+
+/** Whether a signature is the right one, in the same time wherever it differs. */
+function isSame(given: string, expected: string): boolean {
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The declared content type if it is a valid media type, otherwise `application/octet-stream`. */
