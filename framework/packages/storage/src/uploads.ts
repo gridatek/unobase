@@ -80,8 +80,9 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
   /** A part keeps its connection until the storage has it: half of them stay free for the rest when the storage is slow. */
   const most = Math.max(1, Math.floor(sql.options.max / 2));
   const turn = inTurn(most);
-  /** The uploads with a part that is being written, or waits for its turn, and what makes it wait no more. */
-  const busy = new Map<string, () => void>();
+  /** Only complete parts count against the limit. Several PATCH requests can still be receiving bytes for one upload. */
+  const busy = new Set<string>();
+  const patches = new Map<string, Set<AbortController>>();
   const changed = () => new ApiError(409, 'conflict', 'The upload is busy or has changed. Check its offset with HEAD');
   const slow = () => {
     warnSeldom('slow-storage', 'Uploads in parts are refused for now (503): the storage is slow, and too many wait for it');
@@ -103,17 +104,13 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
       return row.expires_at;
     });
   /** Writes a part in its turn, and says until when its upload goes on. What nobody wants any more doesn't wait. */
-  const keep = async (c: Context, found: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array): Promise<string> => {
+  const keep = async (leave: AbortController, found: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array): Promise<string> => {
     const { id } = found.upload;
+    leave.signal.throwIfAborted();
     if (busy.has(id)) throw changed();
     if (busy.size >= most + MOST_WAITING) throw slow();
-    const leave = new AbortController();
-    const unwanted = () => leave.abort(changed());
     const timer = setTimeout(() => leave.abort(slow()), CONNECTION_WAIT_SECONDS * 1000);
-    const { signal } = c.req.raw;
-    if (signal.aborted) unwanted();
-    signal.addEventListener('abort', unwanted);
-    busy.set(id, unwanted);
+    busy.add(id);
     try {
       return await turn(() => {
         clearTimeout(timer);
@@ -121,7 +118,6 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
       }, leave.signal);
     } finally {
       clearTimeout(timer);
-      signal.removeEventListener('abort', unwanted);
       busy.delete(id);
     }
   };
@@ -177,7 +173,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
     return c.json(await file(getCurrentUserOrThrow(c).id, upload.id));
   });
 
-  app.on(['PATCH'], '/api/storage/uploads/:id', async (c) => {
+  const patch = async (c: Context, leave: AbortController) => {
     if (c.req.header('Content-Type') !== 'application/offset+octet-stream') {
       throw new ApiError(415, 'unsupported_type', 'Content-Type: application/offset+octet-stream is expected');
     }
@@ -198,7 +194,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
         left = bytes;
         break;
       }
-      upload.expires_at = await keep(c, found, received, bytes);
+      upload.expires_at = await keep(leave, found, received, bytes);
       received += bytes.length;
     }
     // Never "nothing kept" as a success: the client would send the same bytes for ever.
@@ -208,6 +204,26 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
     upload.received = received;
     await finish(found);
     return c.body(null, 204, { 'Upload-Offset': String(received), ...expires(upload.expires_at) });
+  };
+
+  app.on(['PATCH'], '/api/storage/uploads/:id', async (c) => {
+    // Register before the lookup. DELETE can win during it, while bytes arrive, or between two parts.
+    const id = c.req.param('id').toLowerCase();
+    const requests = patches.get(id) ?? new Set<AbortController>();
+    const leave = new AbortController();
+    requests.add(leave);
+    patches.set(id, requests);
+    const { signal } = c.req.raw;
+    const unwanted = () => leave.abort(changed());
+    if (signal.aborted) unwanted();
+    signal.addEventListener('abort', unwanted);
+    try {
+      return await patch(c, leave);
+    } finally {
+      signal.removeEventListener('abort', unwanted);
+      requests.delete(leave);
+      if (!requests.size) patches.delete(id);
+    }
   });
 
   app.delete('/api/storage/uploads/:id', async (c) => {
@@ -218,7 +234,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
       const { count } = await sql`
         DELETE FROM ub.uploads WHERE id = (SELECT id FROM ub.uploads WHERE id = ${upload.id} FOR UPDATE SKIP LOCKED)`;
       if (count > 0) {
-        busy.get(upload.id)?.();
+        for (const request of patches.get(upload.id) ?? []) request.abort(changed());
         return c.body(null, 204); // its content: ub.keep_unfinished_uploads
       }
     }

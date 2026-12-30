@@ -256,7 +256,7 @@ test('a failed part leaves the offset unchanged and can be retried', async (t) =
   assert.equal(await (await app().storage.download(path.split('/').at(-1)!)).text(), 'KEPT');
 });
 
-/** A backend with few connections, whose storage doesn't answer until `answers` says so. */
+/** A backend with few connections. The uploads created with `begin` wait for `answers` in storage. */
 async function slowStorage(t: TestContext, poolSize: number) {
   const small = await start({ env: { ...database.env(), 'storage.local.path': dir, 'db.pool-size': String(poolSize) } });
   const answers = Promise.withResolvers<void>();
@@ -278,17 +278,30 @@ async function slowStorage(t: TestContext, poolSize: number) {
   };
   const put = small.storage.putPart.bind(small.storage);
   const started: string[] = [];
+  const slow = new Set<string>();
+  const writing = Promise.withResolvers<void>();
   t.mock.method(small.storage, 'putPart', async (...args: Parameters<typeof put>) => {
+    if (!slow.has(args[0])) return put(...args);
     started.push(args[0]);
+    writing.resolve();
     await answers.promise;
     return put(...args);
   });
   const written = (path: string) => started.includes(path.split('/').at(-1)!);
   const begin = (count: number) =>
-    Promise.all(Array.from({ length: count }, async () => (await send('POST', '/api/storage/uploads', { 'Upload-Length': '4' })).headers.get('Location')!));
+    Promise.all(Array.from({ length: count }, async () => {
+      const path = (await send('POST', '/api/storage/uploads', { 'Upload-Length': '4' })).headers.get('Location')!;
+      slow.add(path.split('/').at(-1)!);
+      return path;
+    }));
   const part = async (path: string, signal?: AbortSignal) =>
     (await send('PATCH', path, { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': '0' }, 'FILM', signal)).status;
-  return { send, quick, answers, written, begin, part };
+  const startFirst = async (path: string) => {
+    const active = part(path);
+    await Promise.race([writing.promise, active.then((status) => assert.fail(`first PATCH ended before reaching storage (${status})`))]);
+    return { active };
+  };
+  return { send, quick, answers, written, begin, part, startFirst, port: small.port };
 }
 
 test('a slow storage: the rest of the backend goes on, and so do the uploads once it answers', async (t) => {
@@ -313,18 +326,17 @@ test('a slow storage: the rest of the backend goes on, and so do the uploads onc
 });
 
 test('a slow storage: few parts wait for it, not for long, and not those nobody wants any more', async (t) => {
-  const { send, quick, answers, written, begin, part } = await slowStorage(t, 2);
-  const [last, next, ...uploads] = await begin(19);
+  const { send, quick, answers, startFirst, begin, part } = await slowStorage(t, 2);
+  const [first, last, next, disconnected, ...uploads] = await begin(19);
+  const { active } = await startFirst(first!);
   const leaves = new AbortController();
-  const parts = new Map(uploads.map((path, i) => [path, part(path, i === 16 ? leaves.signal : undefined)]));
-  const left = assert.rejects(parts.get(uploads[16]!)!);
+  const parts = new Map(uploads.map((path) => [path, part(path)]));
+  const left = assert.rejects(part(disconnected!, leaves.signal), { name: 'AbortError' });
   await sleep(500);
   // One is on its way, 16 wait: no more in memory.
-  assert.equal(uploads.filter(written).length, 1);
   assert.equal(await part(last!), 503);
   // The same part again, on its way or waiting: refused at once.
-  const [first] = uploads.filter(written);
-  const [cancelled, waits] = uploads.slice(0, 16).filter((path) => !written(path));
+  const [cancelled, waits] = uploads;
   const before = Date.now();
   assert.deepEqual([await part(first!), await part(waits!)], [409, 409]);
   // Cancelled, or its connection cut: it waits no more, and another has its place.
@@ -334,13 +346,17 @@ test('a slow storage: few parts wait for it, not for long, and not those nobody 
   await left;
   assert.ok(Date.now() - before < 2000, `${Date.now() - before} ms`);
   await sleep(200);
-  const late = [part(last!), part(next!)];
-  // As any call that waits for a connection: 10 seconds.
-  const others = uploads.slice(0, 16).filter((path) => ![first, cancelled].includes(path));
-  assert.deepEqual(await Promise.all([...others.map((path) => parts.get(path)), ...late]), [...others, last, next].map(() => 503));
+  // Both replacements must get a place. A full queue also gives 503, but immediately.
+  const admitted = async (path: string) => {
+    const start = performance.now();
+    assert.equal(await part(path), 503);
+    assert.ok(performance.now() - start >= 9000, 'the replacement was refused instead of waiting for its turn');
+  };
+  await Promise.all([admitted(last!), admitted(next!)]);
+  assert.deepEqual(await Promise.all(uploads.slice(1).map((path) => parts.get(path))), uploads.slice(1).map(() => 503));
   await quick('nothing waits any more');
   answers.resolve();
-  assert.equal(await parts.get(first!), 204);
+  assert.equal(await active, 204);
   assert.equal(await part(waits!), 204);
 });
 
@@ -393,10 +409,10 @@ test('an upload left aside goes after a day, or with its account, and its conten
 });
 
 // Start a streaming PATCH, but keep the last four bytes back until the first part is committed.
-async function pausedPatch() {
+async function pausedPatch(port = server.port) {
   const path = (await create(PART + 4)).headers.get('Location')!;
   const id = path.split('/').at(-1)!;
-  const sending = request(url(path), {
+  const sending = request(`http://localhost:${port}${path}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', 'Content-Type': 'application/offset+octet-stream',
@@ -414,6 +430,20 @@ async function pausedPatch() {
   }
   return { path, id, sending, result };
 }
+
+test('a PATCH cancelled between parts never queues its remaining bytes behind a slow write', async (t) => {
+  const { port, begin, startFirst, send, answers } = await slowStorage(t, 2);
+  const { path, sending, result } = await pausedPatch(port);
+  try {
+    const [other] = await begin(1);
+    const { active } = await startFirst(other!);
+    assert.equal((await send('DELETE', path)).status, 204);
+    sending.end('LATE');
+    assert.equal(await Promise.race([result, sleep(2000, 'still waiting')]), 409);
+    answers.resolve();
+    assert.equal(await active, 204);
+  } finally { sending.destroy(); }
+});
 
 test('a late PATCH that gets 409 cannot overwrite the published file', async () => {
   const { path, id, sending, result } = await pausedPatch();
