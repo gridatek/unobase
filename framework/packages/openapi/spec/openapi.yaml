@@ -870,6 +870,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`conflict`: a part is still being written, by a slow storage. Again later, or it goes by itself after a day'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '412':
           description: '`unsupported_version`: without `Tus-Resumable: 1.0.0`'
           content:

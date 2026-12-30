@@ -256,6 +256,54 @@ test('a failed part leaves the offset unchanged and can be retried', async (t) =
   assert.equal(await (await app().storage.download(path.split('/').at(-1)!)).text(), 'KEPT');
 });
 
+test('a slow storage: the rest of the backend goes on, and so do the uploads once it answers', async (t) => {
+  const small = await start({ env: { ...database.env(), 'storage.local.path': dir, 'db.pool-size': '4' } });
+  t.after(() => small.close());
+  const send = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+    fetch(`http://localhost:${small.port}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', ...headers },
+      signal: AbortSignal.timeout(20_000),
+      ...(body && { body }),
+    });
+  const quick = async (what: string) => {
+    const start = Date.now();
+    assert.equal((await send('GET', '/api/storage/files')).status, 200);
+    assert.ok(Date.now() - start < 1500, `${what}: ${Date.now() - start} ms`);
+  };
+  const answers = Promise.withResolvers<void>();
+  t.after(() => answers.resolve());
+  const put = small.storage.putPart.bind(small.storage);
+  const started: string[] = [];
+  t.mock.method(small.storage, 'putPart', async (...args: Parameters<typeof put>) => {
+    started.push(args[0]);
+    await answers.promise;
+    return put(...args);
+  });
+
+  const uploads = await Promise.all(
+    Array.from({ length: 8 }, async () => (await send('POST', '/api/storage/uploads', { 'Upload-Length': '4' })).headers.get('Location')!),
+  );
+  const parts = uploads.map(async (path) =>
+    (await send('PATCH', path, { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': '0' }, 'FILM')).status);
+  await sleep(500);
+  await quick('parts wait for the storage');
+
+  // Their users cancel. One whose part is on its way: not yet, and the backend doesn't wait for it for long.
+  const written = (path: string) => started.includes(path.split('/').at(-1)!);
+  const [busy, waiting] = [uploads.filter(written), uploads.filter((path) => !written(path))];
+  assert.ok(busy.length > 0 && waiting.length > 1, `${busy.length} on their way, ${waiting.length} waiting`);
+  const cancelled = [...busy, ...busy, waiting[0]!].map(async (path) => (await send('DELETE', path)).status);
+  await sleep(500);
+  await quick('cancelled uploads wait for their part');
+  assert.deepEqual(await Promise.all(cancelled), [...busy, ...busy].map(() => 409).concat(204));
+
+  answers.resolve();
+  const kept = uploads.map((path) => (path === waiting[0] ? 409 : 204));
+  assert.deepEqual(await Promise.all(parts), kept);
+  assert.equal((await send('DELETE', busy[0]!)).status, 204);
+});
+
 test('two requests with the same part: one counts, and its bytes are kept', async () => {
   const path = (await create(film.size)).headers.get('Location')!;
   const contents = [randomBytes(PART), randomBytes(PART)];

@@ -22,6 +22,7 @@ export { FRAMEWORK_PATHS } from './public-routes.ts';
 export { BodyTooLargeError } from './http/context.ts';
 export { Context, type RequestState } from './http/context.ts';
 export { sendResponse } from './http/node.ts';
+export { inTurn } from './in-turn.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { requestState, runAs } from './running.ts';

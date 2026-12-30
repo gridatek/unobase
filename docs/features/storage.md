@@ -66,6 +66,7 @@ const file = await client.storage.upload(film, {
 - **The same rules, before the first byte.** A file that is too large, or of a refused type, isn't sent at all.
 - **Five minutes without a connection, and it stops trying:** the error is `fetch`'s own. A new `upload()` starts over.
 - **The file is there when it is whole**, not before: neither in `list()` nor in `ub.files`. An upload left aside goes after a day, with its content.
+- **A slow S3 slows only the uploads.** Each part on its way there keeps a connection to the database, and parts take at most half of `db.pool-size`: the others wait for their turn.
 - **Not the pictures of a bucket that [converts them](#logical-buckets):** the backend needs them whole, so they are sent so.
 - **A proxy only has to let 8 MB pass at a time.** nginx refuses more than 1 MB unless told otherwise: `client_max_body_size 10m`.
 
