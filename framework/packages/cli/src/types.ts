@@ -59,6 +59,7 @@ async function generate(project: Project): Promise<string> {
   const { createNodeHost, findLanguage } = await import('@supabase/typegen');
   // Formatted as the generator does: people read it, and its changes. Not with its oxfmt, an optional peer dependency of
   // one exact version: npm installs that one as soon as the CLI has any, with its vulnerabilities (#293).
+  // Prettier's version is exact in the root package.json: --check compares the text, which another one may lay out differently.
   const prettier = await import('prettier');
   const format = (generated: string) => prettier.format(nullableColumns(generated), { parser: 'typescript', semi: false, printWidth: 80 });
   const host = createNodeHost({ cwd: project.unobase, format });
