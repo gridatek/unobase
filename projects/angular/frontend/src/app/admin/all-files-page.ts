@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, linkedSignal, resource, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import {
   ScTable,
   ScTableBody,
@@ -12,8 +12,8 @@ import {
 
 import { Problem } from '../layout/problem';
 import { size } from '../sizes';
-import { adminApi, latest } from './admin-api';
-import { Older, Search } from './list-parts';
+import { adminApi } from './admin-api';
+import { Older, pages, Search } from './list-parts';
 
 /** Everyone's files: what the database knows of them, not what is in them. */
 @Component({
@@ -35,7 +35,7 @@ import { Older, Search } from './list-parts';
     <h1 class="text-2xl font-semibold tracking-tight">All files</h1>
     <app-search label="Search by owner's address" [(text)]="owner" />
     <app-problem [text]="list.error()?.message" />
-    @if (found(); as found) {
+    @if (list.shown(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -58,25 +58,19 @@ import { Older, Search } from './list-parts';
               </tr>
             } @empty {
               <tr scTableRow>
-                <td scTableCell colspan="5" class="h-24 text-center text-muted-foreground">No files</td>
+                <td scTableCell colspan="5" class="h-24 text-center text-muted-foreground">{{ found.before ? 'No older files' : 'No files' }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
-      <app-older [(before)]="before" [older]="found.older" />
+      <app-older [list]="list" />
     }
   `,
   host: { class: 'contents' },
 })
 export class AllFilesPage {
   protected readonly owner = signal('');
-  /** The newest again with another search. */
-  protected readonly before = linkedSignal<string, string>({ source: this.owner, computation: () => '' });
-  protected readonly list = resource({
-    params: () => ({ owner: this.owner(), before: this.before() }),
-    loader: ({ params, abortSignal }) => adminApi.files(params, abortSignal),
-  });
-  protected readonly found = latest(this.list);
+  protected readonly list = pages(() => ({ owner: this.owner() }), adminApi.files);
   protected readonly size = size;
 }

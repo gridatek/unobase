@@ -12,6 +12,75 @@ test('an interrupted login configuration request offers a way to start again', a
   await expect(page.getByTestId('email')).toBeVisible();
 });
 
+// Mocked: the backend's own tests have more than 100 files.
+test('the older files are added to the list', async ({ page }) => {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  await page.route(/\/api\/storage\/files(\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before');
+    return route.fulfill({
+      json: before === 'the_100th' ? { files: [file('old.txt')], older: null } : { files: [file('new.txt')], older: 'the_100th' },
+    });
+  });
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  const files = page.getByTestId('files').getByRole('listitem');
+  await expect(files).toHaveCount(1);
+  await page.getByTestId('older-files').click();
+  await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+  await expect(page.getByTestId('older-files')).toHaveCount(0);
+});
+
+/** Older files, clicked twice: the page's list, and what gives each click its answer, the list as it was then or an error. */
+async function olderFilesTwice(page: Page) {
+  const file = (name: string) => ({ id: name, name, size: 1, contentType: 'text/plain', path: name, public: false, createdAt: '2026-12-25T08:00:00Z' });
+  const answers: ((status: number) => void)[] = [];
+  await page.route(/\/api\/storage\/files(\?|$)/, async (route) => {
+    if (!new URL(route.request().url()).searchParams.has('before')) {
+      return route.fulfill({ json: { files: [file('new.txt')], older: 'the_100th' } });
+    }
+    const status = await new Promise<number>((resolve) => answers.push(resolve));
+    return route.fulfill({
+      status,
+      json: status === 200 ? { files: [file('old.txt')], older: null } : { error: 'unavailable', message: 'Down for a moment' },
+    });
+  });
+  await page.route('**/api/storage/files/old.txt', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  const files = page.getByTestId('files').getByRole('listitem');
+  await page.getByTestId('older-files').dblclick();
+  await expect.poll(() => answers.length).toBe(2);
+  return { files, answers };
+}
+
+for (const failing of [0, 1]) {
+  test(`Older files clicked twice, click ${failing + 1} fails: the files, and no error`, async ({ page }) => {
+    const { files, answers } = await olderFilesTwice(page);
+    answers[0]!(failing === 0 ? 503 : 200);
+    if (failing === 0) await expect(page.getByText('Down for a moment')).toBeVisible();
+    else await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+    answers[1]!(failing === 1 ? 503 : 200);
+    await page.waitForTimeout(300);
+    await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+    await expect(page.getByText('Down for a moment')).toHaveCount(0);
+  });
+}
+
+test('an older file deleted before the answer to a second click: it stays deleted', async ({ page }) => {
+  const { files, answers } = await olderFilesTwice(page);
+  answers[0]!(200);
+  await expect(files).toHaveText([/new\.txt/, /old\.txt/]);
+  await files.filter({ hasText: 'old.txt' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByTestId('older-files')).toBeVisible(); // read again from the start
+  answers[1]!(200);
+  await page.waitForTimeout(300); // the late answer changes nothing
+  await expect(files).toHaveText([/new\.txt/]);
+});
+
 test('saving a project keeps the next name typed while waiting', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('email').fill(uniqueEmail());

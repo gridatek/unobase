@@ -77,7 +77,9 @@ test("the project's own routes: any path, with the type given to the call; a sig
     client.request('GET', '/elsewhere', undefined, { signal });
     await client.authConfig({ signal });
     client.storage.upload(new Blob([]), { name: 'a.txt', signal });
-    client.storage.list({ signal });
+    let { files, older } = await client.storage.list({ signal });
+    while (older) ({ files, older } = await client.storage.list({ before: older }));
+    export const names: string[] = files.map((file) => file.name);
     client.storage.download('1', { signal });
     createClient().rpc('any', { a: 1 }, { signal, method: 'QUERY' });`;
   assert.deepEqual(errors(DATABASE + calls), []);

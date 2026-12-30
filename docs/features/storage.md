@@ -33,7 +33,7 @@ public file:       browser   →  public bucket / CDN                (no backend
 | Endpoint | Action |
 |---|---|
 | `POST /api/storage/files` (multipart: field `file`, optional `bucket` or `public=true`) | Upload |
-| `GET /api/storage/files` | List my files (each with `public`) |
+| `GET /api/storage/files` | My files (each with `public`), the newest 100, [then the older ones](#listing) |
 | `GET /api/storage/files/{id}` | Download one of my files |
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
 | `GET /api/storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
@@ -68,6 +68,19 @@ Delete the row, and the content follows: with the endpoint, with the user's acco
 - **The content goes just after the transaction:** the database notes its path in `ub.deleted_files`, and a running backend removes it from the storage.
 - **If the storage fails,** the backend says so in its log and tries again every minute. A backend that starts removes what is left. A slow storage holds no connection to the database.
 - **A file your tables still use** isn't deleted: `400 invalid_input` with the name of the constraint, unless yours says `ON DELETE SET NULL` or `CASCADE`.
+
+### Listing
+
+`client.storage.list()` answers the newest 100 files of the user, and where the older ones start:
+
+```ts
+const { files, older } = await client.storage.list();
+if (older) await client.storage.list({ before: older }); // the 100 before them
+```
+
+- **`older` is `null`** when these are the last.
+- **A file sent or deleted meanwhile** neither repeats nor skips another.
+- **Another order, a search, or only some of them:** a function on your own table that refers to the files, as [below](#example-a-profile-picture).
 
 ### Moving to another storage
 
@@ -254,7 +267,7 @@ SELECT path, store, remove_at FROM ub.deleted_files ORDER BY remove_at;
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; caches; parts of a file), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
+- **Integration (real PostgreSQL):** `framework/packages/storage/test/storage.it.ts` (contents removed with their rows, whoever deletes them, again until the storage answers; an upload that fails, with the storage, the database or both; a slow storage; another bucket, files moved meanwhile; the limit; the list, 100 at a time; caches; parts of a file), `framework/packages/core/test/endpoints.it.ts` (the endpoints, private and public files, limits) and `framework/packages/storage/test/s3.it.ts` (S3, on RustFS).
 - **E2E (CI):** the demo's profile picture, on local disk and on S3.
 
 ## Later

@@ -10,6 +10,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - Storage checks file availability for `HEAD` requests without opening a download stream. S3 uses `HeadObject`.
 - Files served by the backend can be read in parts (`Range`): audio and video can go to any moment, and a download that was cut goes on. With their `ETag`, a file the browser still has isn't sent again. An app on another origin can do the same with `fetch`.
 - Public uploads and listings now include `url` and, when available, `thumbnailUrl`. Use `ub.public_url` and `ub.thumbnail_url` in SQL or `ub.publicUrl` and `ub.thumbnailUrl` in Node. Demo's `avatar_path` becomes `avatar_url`, and Shop's `image_path` and `image_paths` become `image_url` and `image_urls`.
+- `client.storage.list()` and `GET /api/storage/files` answer `{ files, older }` instead of an array: the newest 100 files, then the [older ones](docs/features/storage.md#listing) with `list({ before: older })`.
 - In Node, use `ub.claimUpload`, `ub.publicPath` and `ub.thumbnailPath` with the same arguments as in SQL. The admin files API returns a null `ownerEmail` for application-owned files.
 - `@unobase/cli` no longer installs `oxfmt`, whose `tinypool` has critical advisories: `unobase types` formats with Prettier. Run it once after upgrading: a few lines of the file are laid out differently, so `unobase types --check` asks for it.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.

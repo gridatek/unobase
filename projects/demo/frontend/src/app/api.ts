@@ -6,7 +6,7 @@ import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
 import type { Database, Tables } from '../../../shared/types';
 
-export type { StoredFile, User } from '@unobase/client';
+export type { StoredFile, StoredFiles, User } from '@unobase/client';
 // The project's types, shared with the backend (shared/types.ts): unobase types, from the database.
 export type Project = Tables<'projects'>;
 

@@ -323,6 +323,9 @@
           <li class="muted">No files yet.</li>
         }
       </ul>
+      @if (olderFiles()) {
+        <button type="button" data-testid="older-files" (click)="showOlderFiles()">Older files</button>
+      }
     </section>
 
     <section class="card">

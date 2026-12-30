@@ -10,6 +10,7 @@ import {
   Passkey,
   Project,
   StoredFile,
+  StoredFiles,
   User,
   UserSession,
 } from './api';
@@ -121,6 +122,10 @@ export class App implements OnInit {
   protected readonly projects = signal<Project[]>([]);
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
+  /** Where the files older than those start; null: there are none. */
+  protected readonly olderFiles = signal<string | null>(null);
+  /** Goes up each time the files are read from the start: what was asked for before is dropped. */
+  private fileList = 0;
 
   protected readonly lobby = signal<LobbyMessage[]>([]);
   protected readonly lobbyMessage = signal('');
@@ -487,7 +492,9 @@ export class App implements OnInit {
     this.password.set('');
     this.lobby.set([]);
     this.projects.set([]);
+    this.fileList++;
     this.files.set([]);
+    this.olderFiles.set(null);
     this.avatarUrl.set(null);
     this.adminOverview.set(null);
     this.loginMethods.set([]);
@@ -539,6 +546,18 @@ export class App implements OnInit {
     });
   }
 
+  protected showOlderFiles(): Promise<void> {
+    return this.run(async () => {
+      const [list, before] = [this.fileList, this.olderFiles()];
+      // Not after a new list, or another click, meanwhile.
+      const found = await this.listFiles(() => this.fileList === list && this.olderFiles() === before, before);
+      if (!found) return;
+      this.error.set(null); // of another click
+      this.files.update((shown) => [...shown, ...found.files]);
+      this.olderFiles.set(found.older);
+    });
+  }
+
   protected downloadFile(file: StoredFile): Promise<void> {
     return this.run(async () => {
       const link = document.createElement('a');
@@ -555,6 +574,7 @@ export class App implements OnInit {
   protected deleteFile(file: StoredFile): Promise<void> {
     return this.run(async () => {
       await this.client.storage.delete(file.id);
+      this.files.update((shown) => shown.filter(({ id }) => id !== file.id));
       await this.loadFiles();
     });
   }
@@ -659,7 +679,22 @@ export class App implements OnInit {
   }
 
   private async loadFiles(): Promise<void> {
-    this.files.set(await this.client.storage.list());
+    const list = ++this.fileList;
+    const found = await this.listFiles(() => this.fileList === list);
+    if (!found) return;
+    this.files.set(found.files);
+    this.olderFiles.set(found.older);
+  }
+
+  /** Null when it comes too late to be shown, an error too. */
+  private async listFiles(wanted: () => boolean, before?: string | null): Promise<StoredFiles | null> {
+    try {
+      const found = await this.client.storage.list({ before });
+      return wanted() ? found : null;
+    } catch (e) {
+      if (wanted()) throw e;
+      return null;
+    }
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

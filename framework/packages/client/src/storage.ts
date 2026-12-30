@@ -19,6 +19,18 @@ export interface StoredFile {
   createdAt: string;
 }
 
+/** The newest 100 files, or those from `before` on. */
+export interface StoredFiles {
+  files: StoredFile[];
+  /** For the older ones: `list({ before: older })`. `null`: these are the last. */
+  older: string | null;
+}
+
+export interface ListOptions extends CallOptions {
+  /** The `older` of the answer before, as it is. Without it, or `null`: the newest files. */
+  before?: string | null;
+}
+
 export interface UploadOptions extends CallOptions {
   /** A named bucket determines visibility and upload rules. Omit public when using it. */
   bucket?: string;
@@ -68,9 +80,10 @@ export class StorageApi {
     return `${this.#client.storageUrl}/${path.split('/').map(encodeURIComponent).join('/')}`;
   }
 
-  /** My files, newest first. */
-  list(options?: CallOptions): Promise<StoredFile[]> {
-    return this.#client.request<StoredFile[]>('GET', '/api/storage/files', undefined, options);
+  /** My files, the newest first, 100 at a time: the older ones with `{ before: older }`. */
+  list({ before, signal }: ListOptions = {}): Promise<StoredFiles> {
+    const query = before ? `?before=${encodeURIComponent(before)}` : '';
+    return this.#client.request<StoredFiles>('GET', `/api/storage/files${query}`, undefined, { signal });
   }
 
   /** Downloads one of my files (public or not). */

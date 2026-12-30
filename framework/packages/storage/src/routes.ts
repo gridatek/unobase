@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { BodyTooLargeError, type Context, getCurrentUserOrThrow, hasRoleOrThrow, type Router } from '@unobase/core/internal';
+import { BodyTooLargeError, type Context, filePlace, getCurrentUserOrThrow, hasRoleOrThrow, LIST_LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
 
 import { picture, uploadBucket, type StoragePolicy } from './buckets.ts';
 import type { ByteRange, FileStore } from './store.ts';
@@ -30,12 +30,18 @@ interface FileRow {
 const COLUMNS = `id, name, path, size, content_type, public, bucket, thumbnail_path, thumbnail_size,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_at`;
 
+/** A page of a user's files: their owner, then the place it starts from, or two nulls. Read in the order of their index. */
+export const MY_FILES = `SELECT ${COLUMNS} FROM ub.files
+  WHERE owner_id = $1 AND ($2::timestamptz IS NULL OR (ub.files.created_at, id) < ($2::timestamptz, $3::uuid))
+  ORDER BY ub.files.created_at DESC, id DESC
+  LIMIT ${LIST_LIMIT + 1}`;
+
 /**
  * File storage. Files are private to the user who uploaded them, unless uploaded as public:
  * then they go to the public store, where anyone can read them without the backend (docs/features/storage.md).
  *
  * - `POST /api/storage/files` (multipart, field `file`, optional field `public=true`): upload
- * - `GET /api/storage/files`: list my files
+ * - `GET /api/storage/files`: my files, the newest 100, then the older ones (`?before=`)
  * - `GET /api/storage/files/:id`: download one of my files
  * - `DELETE /api/storage/files/:id`: delete one of my files (its content: deleted-files.ts)
  * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
@@ -118,11 +124,10 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
 
   app.get('/api/storage/files', async (c) => {
     const owner = getCurrentUserOrThrow(c).id;
-    const rows = await db.sql.unsafe<FileRow[]>(
-      `SELECT ${COLUMNS} FROM ub.files WHERE owner_id = $1 ORDER BY ub.files.created_at DESC`,
-      [owner],
-    );
-    return c.json(rows.map(row => view(row, config.publicUrl)), 200, PRIVATE_HEADERS);
+    const [at, id] = readFilePlace(c.req.query('before'));
+    const rows = await db.sql.unsafe<FileRow[]>(MY_FILES, [owner, at, id]);
+    const files = rows.map(row => view(row, config.publicUrl));
+    return c.json({ files: files.slice(0, LIST_LIMIT), older: older(files, filePlace) }, 200, PRIVATE_HEADERS);
   });
 
   app.get('/api/storage/files/:id', async (c) => {

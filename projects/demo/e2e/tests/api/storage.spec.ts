@@ -15,7 +15,7 @@ test('upload, list, download and delete a private file', async () => {
   expect(stored.size).toBe(13);
 
   const list = await (await user.api.get('/api/storage/files')).json();
-  expect(list.map((f: { id: string }) => f.id)).toEqual([stored.id]);
+  expect(list.files.map((f: { id: string }) => f.id)).toEqual([stored.id]);
 
   const download = await user.api.get(`/api/storage/files/${stored.id}`);
   expect(download.status()).toBe(200);
@@ -30,7 +30,7 @@ test("users cannot see, download or delete another user's file", async () => {
   const bob = await signup();
   const stored = await (await alice.api.post('/api/storage/files', { multipart: file('secret') })).json();
 
-  expect(await (await bob.api.get('/api/storage/files')).json()).toEqual([]);
+  expect(await (await bob.api.get('/api/storage/files')).json()).toEqual({ files: [], older: null });
   expect((await bob.api.get(`/api/storage/files/${stored.id}`)).status()).toBe(404);
   expect((await bob.api.delete(`/api/storage/files/${stored.id}`)).status()).toBe(404);
 

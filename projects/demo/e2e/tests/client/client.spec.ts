@@ -184,7 +184,7 @@ test('a call cancelled with its signal: an AbortError', async () => {
     expect(await answer, String(call)).toBe('AbortError');
   }
   // None of them went through: still logged in.
-  expect(await client.storage.list()).toEqual([]);
+  expect(await client.storage.list()).toEqual({ files: [], older: null });
 
   // An upload, once it is on its way.
   const leave = new AbortController();
@@ -320,13 +320,13 @@ test('storage: upload, list, download, delete', async () => {
     contentType: 'text/plain',
   });
 
-  expect((await client.storage.list()).map((f) => f.id)).toEqual([stored.id]);
+  expect((await client.storage.list()).files.map((f) => f.id)).toEqual([stored.id]);
 
   const blob = await client.storage.download(stored.id);
   expect(await blob.text()).toBe('hello client');
 
   await client.storage.delete(stored.id);
-  expect(await client.storage.list()).toEqual([]);
+  expect(await client.storage.list()).toEqual({ files: [], older: null });
   const error = await client.storage.download(stored.id).catch((e: unknown) => e);
   expect((error as UnobaseError).status).toBe(404);
 });

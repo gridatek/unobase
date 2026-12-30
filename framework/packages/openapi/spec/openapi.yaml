@@ -531,15 +531,29 @@ paths:
     get:
       tags: [storage]
       operationId: listFiles
-      summary: My files, newest first
+      summary: My files, the newest first, 100 at a time
+      parameters:
+        - name: before
+          in: query
+          description: 'The older ones: the `older` of the answer before, as it is'
+          schema: { type: string }
       responses:
         '200':
           description: The files of the logged-in user
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/StoredFile' }
+                type: object
+                properties:
+                  files: { type: array, items: { $ref: '#/components/schemas/StoredFile' } }
+                  older: { type: [string, 'null'], description: 'For the older ones: `before`. Null: these are the last' }
+                required: [files, older]
+                additionalProperties: false
+        '400':
+          description: '`invalid_before`: not an answer''s `older`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [storage]

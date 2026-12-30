@@ -21,4 +21,4 @@ export type { ExternalLogin } from './external.js';
 export type {
   Channel, ChannelHandler, ChannelMember, ChannelMessage, MembersChange, MembersHandler, Realtime, TableChange, WebSocketFactory, WebSocketLike,
 } from './realtime.js';
-export type { StorageApi, StoredFile, UploadOptions } from './storage.js';
+export type { ListOptions, StorageApi, StoredFile, StoredFiles, UploadOptions } from './storage.js';

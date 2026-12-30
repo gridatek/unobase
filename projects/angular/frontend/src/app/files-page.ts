@@ -1,4 +1,4 @@
-import { Component, resource, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import {
   ScButton,
   ScFileInput,
@@ -14,6 +14,7 @@ import {
 import { SiDownloadIcon, SiTrashIcon, SiUploadIcon } from '@semantic-icons/lucide-icons';
 import type { StoredFile } from '@unobase/client';
 
+import { Older, pages } from './admin/list-parts';
 import { unobase } from './clients';
 import { Problem } from './layout/problem';
 import { size } from './sizes';
@@ -22,6 +23,7 @@ import { size } from './sizes';
 @Component({
   selector: 'app-files-page',
   imports: [
+    Older,
     Problem,
     ScButton,
     ScFileInput,
@@ -44,8 +46,8 @@ import { size } from './sizes';
         <button scFileInputTrigger><svg siUploadIcon></svg> Upload a file</button>
       </div>
     </div>
-    <app-problem [text]="problem() || files.error()?.message" />
-    @if (files.hasValue()) {
+    <app-problem [text]="problem() || list.error()?.message" />
+    @if (list.shown(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -56,7 +58,7 @@ import { size } from './sizes';
             </tr>
           </thead>
           <tbody scTableBody>
-            @for (file of files.value(); track file.id) {
+            @for (file of files(); track file.id) {
               <tr scTableRow>
                 <td scTableCell>{{ file.name }}</td>
                 <td scTableCell>{{ size(file.size) }}</td>
@@ -83,27 +85,41 @@ import { size } from './sizes';
               </tr>
             } @empty {
               <tr scTableRow>
-                <td scTableCell colspan="3" class="h-24 text-center text-muted-foreground">No files yet</td>
+                <td scTableCell colspan="3" class="h-24 text-center text-muted-foreground">{{ found.before ? 'No older files' : 'No files yet' }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
+      @if (found.before || found.older || list.error()) {
+        <app-older [list]="list" />
+      }
     }
   `,
   host: { class: 'contents' },
 })
 export class FilesPage {
-  protected readonly files = resource({ loader: () => unobase.storage.list() });
+  protected readonly list = pages(() => ({}), (asked, signal) => unobase.storage.list({ ...asked, signal }));
+  /** Gone from the page at once: reading it again may fail. */
+  private readonly deleted = signal<readonly string[]>([]);
+  protected readonly files = computed(() => this.list.shown()?.files.filter(({ id }) => !this.deleted().includes(id)) ?? []);
   protected readonly problem = signal('');
   protected readonly size = size;
 
   protected upload([file]: File[]): Promise<void> {
-    return file ? this.run(() => unobase.storage.upload(file)) : Promise.resolve();
+    if (!file) return Promise.resolve();
+    return this.run(async () => {
+      await unobase.storage.upload(file);
+      this.list.show('');
+    });
   }
 
   protected remove(file: StoredFile): Promise<void> {
-    return this.run(() => unobase.storage.delete(file.id));
+    return this.run(async () => {
+      await unobase.storage.delete(file.id);
+      this.deleted.update((ids) => [...ids, file.id]);
+      this.list.reload();
+    });
   }
 
   /** Read with the session, then given to the browser: a link alone would not say who asks from another site. */
@@ -119,7 +135,6 @@ export class FilesPage {
     try {
       await action();
       this.problem.set('');
-      this.files.reload();
     } catch (e) {
       this.problem.set((e as Error).message);
     }
