@@ -86,7 +86,8 @@ The JSON the backend sends (`to_jsonb`):
 |---|---|
 | `text`, `varchar`, `char` | `string` |
 | `uuid` | `string`, `format: uuid` |
-| `timestamptz`, `timestamp` | `string`, `format: date-time` |
+| `timestamptz` | `string`, `format: date-time` |
+| `timestamp` | `string`, `format: date-time-local` |
 | `date` | `string`, `format: date` |
 | `smallint`, `integer`, `bigint` | `integer` |
 | `numeric`, `real`, `double precision` | `number` |

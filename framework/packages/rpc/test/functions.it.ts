@@ -69,6 +69,7 @@ before(async () => {
       day date DEFAULT NULL, tags text[] DEFAULT '{}', meta jsonb DEFAULT '{}') RETURNS text LANGUAGE sql
       AS $$ SELECT concat_ws(' ', name, n, price, ok, day, tags, meta) $$;
     CREATE FUNCTION fn.moments(at timestamptz DEFAULT NULL, others timestamptz[] DEFAULT '{}') RETURNS timestamptz[] LANGUAGE sql AS $$ SELECT at || others $$;
+    CREATE FUNCTION fn.planned(date_time timestamp, time_zone text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('date_time', date_time, 'moment', date_time AT TIME ZONE time_zone) $$;
     CREATE FUNCTION fn.box(width integer, height integer) RETURNS integer LANGUAGE sql AS $$ SELECT width * height $$;
     CREATE FUNCTION fn.parse(input text) RETURNS date LANGUAGE plpgsql AS $$ BEGIN RETURN CAST(input AS date); END $$;
     CREATE FUNCTION fn.any_type(value anyelement) RETURNS text LANGUAGE sql AS $$ SELECT value::text $$;
@@ -219,6 +220,14 @@ describe('arguments', () => {
     }
     const nine = '2026-12-30T09:00:00+00:00';
     assert.deepEqual(await call('moments', { at: '2026-12-30T10:00+01:00', others: ['2026-12-30T09:00:00.000Z', null] }), [200, [nine, nine, null]]);
+  });
+
+  test('a date and time as on the clock (timestamp) is kept as it is: refused with a time zone, which would be dropped', async () => {
+    const time_zone = 'Europe/Paris';
+    assert.deepEqual(await call('planned', { date_time: '2026-12-30T09:00', time_zone }), [200, { date_time: '2026-12-30T09:00:00', moment: '2026-12-30T08:00:00+00:00' }]);
+    for (const date_time of ['2026-12-30T08:00:00Z', '2026-12-30T09:00+01:00']) {
+      assert.deepEqual(await call('planned', { date_time, time_zone }), refused('date_time must be a date and time without a time zone, such as 2026-12-30T09:00'));
+    }
   });
 
   test('null is NULL, whatever the type; left out, the default', async () => {

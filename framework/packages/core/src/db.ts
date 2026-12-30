@@ -4,10 +4,10 @@ import postgres from 'postgres';
 
 import type { UnobaseConfig } from './config.ts';
 import { databaseFunctions, type DatabaseFunctions } from './database-functions.ts';
+import { expectedDateTime } from './date-times.ts';
 import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
 import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
-import { isMoment, MOMENT_EXPECTED } from './moment.ts';
 import { whatRuns } from './running.ts';
 
 export type Sql = postgres.Sql;
@@ -97,23 +97,23 @@ const isoText = (text: string): string =>
 
 const dateText = (value: unknown): string => (value instanceof Date ? value.toISOString() : String(value));
 
+/** The text of a date and time for its type, or an error: PostgreSQL would guess. */
+const dateTimeText = (type: 'timestamptz' | 'timestamp') => (value: unknown): string => {
+  const text = dateText(value);
+  const expected = expectedDateTime(type, text);
+  if (expected) throw new TypeError(`"${text}" is not ${expected}`);
+  return text;
+};
+
 /**
  * The project's values in JavaScript (docs/database/types.md), those of the API's JSON and of `unobase types`: dates and
  * times are their ISO text, bigint a number (an error past 2^53), numeric a number.
  */
 const TYPES = {
   /** A moment, as postgres.js' own `date`: `sql.typed.date(…)` sends a `timestamptz`. */
-  date: {
-    to: 1184,
-    from: [1184],
-    serialize: (value: unknown) => {
-      const text = dateText(value);
-      if (!isMoment(text)) throw new TypeError(`"${text}" is not ${MOMENT_EXPECTED}`);
-      return text;
-    },
-    parse: isoText,
-  },
-  day: { to: 1082, from: [1082, 1114], serialize: dateText, parse: isoText },
+  date: { to: 1184, from: [1184], serialize: dateTimeText('timestamptz'), parse: isoText },
+  localDate: { to: 1114, from: [1114], serialize: dateTimeText('timestamp'), parse: isoText },
+  day: { to: 1082, from: [1082], serialize: dateText, parse: isoText },
   bigint: { to: 20, from: [20], serialize: (value: unknown) => String(value), parse: safeNumber },
   numeric: { to: 1700, from: [1700], serialize: (value: unknown) => String(value), parse: Number },
 };

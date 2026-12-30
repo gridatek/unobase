@@ -33,12 +33,47 @@ type DatabaseFunctions<D> = D extends { fn: { Functions: infer F } } ? F : never
 type ArgsOf<F> = F extends { Args: infer A } ? A : never;
 type ReturnsOf<F> = F extends { Returns: infer R } ? R : never;
 
+/**
+ * An argument as the app gives it: where it is a text, also a value that JSON writes as one, `Temporal`'s for example
+ * (docs/database/dates.md). By its shape: an app without `Temporal`'s types compiles too.
+ */
+type Given<A> = A extends string
+  ? string extends A
+    ? A | { toJSON(): string }
+    : A
+  : A extends readonly (infer Item)[]
+    ? Given<Item>[]
+    : A extends object
+      ? { [K in keyof A]: Given<A[K]> }
+      : A;
+
 /** What a call of a function takes: its arguments, left out when none is required, and the call's options. */
 type RpcArgs<A> = [A] extends [never]
   ? [args?: Record<PropertyKey, never>, options?: RpcOptions]
   : Record<PropertyKey, never> extends A
-    ? [args?: A, options?: RpcOptions]
-    : [args: A, options?: RpcOptions];
+    ? [args?: Given<A>, options?: RpcOptions]
+    : [args: Given<A>, options?: RpcOptions];
+
+/**
+ * A `Temporal.ZonedDateTime` as its moment in UTC: its own text ends in `[Europe/Paris]`, which PostgreSQL doesn't read.
+ * By its name: a polyfill has a class of its own.
+ */
+function inUtc(value: unknown): string | undefined {
+  if (Object.prototype.toString.call(value) !== '[object Temporal.ZonedDateTime]') return undefined;
+  return String((value as { toInstant(): unknown }).toInstant());
+}
+
+/** The JSON of a body. The function gets each value as JSON writes it, and `this` has it as it was given. */
+const toJson = (body: unknown): string =>
+  JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
+    return inUtc(this[key]) ?? written;
+  });
+
+/** A value in a query string: the text it is in JSON. */
+function toText(value: unknown): string {
+  const { toJSON } = Object(value) as { toJSON?: unknown };
+  return inUtc(value) ?? String(typeof toJSON === 'function' ? toJSON.call(value) : value);
+}
 
 /**
  * - `cookie`, `token`: the backend's own sessions (default mode, docs/auth/authentication.md).
@@ -289,7 +324,7 @@ export class UnobaseClient<D = AnyDatabase> {
       }
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
       if (Array.isArray(value) && value.length === 0) query.append(key, '');
-      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
+      for (const item of Array.isArray(value) ? value : [value]) query.append(key, toText(item));
     }
     const search = query.toString();
     return this.request('GET', search ? `${path}?${search}` : path, undefined, { signal });
@@ -345,7 +380,7 @@ export class UnobaseClient<D = AnyDatabase> {
       payload = body;
     } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
-      payload = JSON.stringify(body);
+      payload = toJson(body);
     }
     const bearer = await this.#bearer();
     const session = this.#session;

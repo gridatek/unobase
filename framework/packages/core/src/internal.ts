@@ -26,6 +26,6 @@ export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { requestState, runAs } from './running.ts';
 export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';
-export { isMoment, MOMENT_EXPECTED } from './moment.ts';
+export { expectedDateTime } from './date-times.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
 export { cookieCounts, hashToken, readToken, sessionKey } from './tokens.ts';

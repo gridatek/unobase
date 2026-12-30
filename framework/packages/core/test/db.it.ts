@@ -130,6 +130,20 @@ test('a date and time as a parameter says its time zone: refused without, never 
   }
 });
 
+test('a timestamp parameter has no time zone, which PostgreSQL would drop: refused with one', async () => {
+  for (const at of ['2026-12-30T08:00:00Z', '2026-12-30T09:00+01:00', '2026-12-30 09:00:00-03', '2026-12-30T09:00+01:00[Europe/Paris]', 'now']) {
+    await assert.rejects(db.sql`SELECT CAST(${at} AS timestamp)`, /".+" is not a date and time without a time zone, such as 2026-12-30T09:00/, at);
+  }
+  for (const at of ['2026-12-30T09:00', '2026-12-30 09:00:00', String(Temporal.PlainDateTime.from('2026-12-30T09:00'))]) {
+    const [row] = await db.sql`SELECT CAST(${at} AS timestamp) AS at`;
+    assert.equal(row!.at, '2026-12-30T09:00:00', at);
+  }
+  for (const at of ['infinity', '0044-03-15T12:00:00 BC', '2026-12-30']) {
+    const [row] = await db.sql`SELECT CAST(${at} AS timestamp) = CAST(CAST(${at} AS text) AS timestamp) AS same`;
+    assert.equal(row!.same, true, at);
+  }
+});
+
 /** A table of names, and what adds to it as a caller, in a transaction of its own. */
 async function steps(table: string) {
   await database.owner.unsafe(`CREATE TABLE public.${table} (name text); GRANT SELECT, INSERT ON public.${table} TO ub_caller, demo_app`);

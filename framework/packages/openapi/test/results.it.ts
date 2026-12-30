@@ -85,6 +85,12 @@ beforeEach(() => {
 });
 afterEach(() => (console.warn = warn));
 
+test('a date and time says in the spec whether it has a time zone', async () => {
+  const doc = (await (await fetch(`http://localhost:${dev.port}/api/openapi.json`)).json()) as any;
+  const { at, local, day } = doc.components.schemas['public.many'].properties;
+  assert.deepEqual([at.format, local.format, day.format], ['date-time', 'date-time-local', 'date']);
+});
+
 /** Calls a function: its answer, which the check never changes. */
 async function call(name: string, args: object = {}, server = dev): Promise<unknown> {
   const response = await fetch(`http://localhost:${server.port}/api/rpc/${name}`, {
