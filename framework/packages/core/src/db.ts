@@ -102,8 +102,8 @@ const dateText = (value: unknown): string => (value instanceof Date ? value.toIS
  * times are their ISO text, bigint a number (an error past 2^53), numeric a number.
  */
 const TYPES = {
-  date: { to: 1082, from: [1082, 1114], serialize: dateText, parse: isoText },
-  moment: {
+  /** A moment, as postgres.js' own `date`: `sql.typed.date(…)` sends a `timestamptz`. */
+  date: {
     to: 1184,
     from: [1184],
     serialize: (value: unknown) => {
@@ -113,6 +113,7 @@ const TYPES = {
     },
     parse: isoText,
   },
+  day: { to: 1082, from: [1082, 1114], serialize: dateText, parse: isoText },
   bigint: { to: 20, from: [20], serialize: (value: unknown) => String(value), parse: safeNumber },
   numeric: { to: 1700, from: [1700], serialize: (value: unknown) => String(value), parse: Number },
 };

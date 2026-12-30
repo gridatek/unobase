@@ -208,7 +208,7 @@ export async function migrate(
   }
   if (zoneless.length > 0) {
     warn(
-      `${zoneless.join(', ')}: timestamp forgets the time zone: in a migration, ALTER TABLE … ALTER COLUMN … TYPE timestamptz USING … AT TIME ZONE 'UTC' (${DOCS}/database/dates.md)`,
+      `${zoneless.join(', ')}: timestamp forgets the time zone: make it timestamptz in a migration that says the time zone its values are in (${DOCS}/database/dates.md#a-timestamp-column)`,
     );
   }
 }

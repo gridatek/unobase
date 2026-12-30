@@ -18,13 +18,18 @@ CREATE TABLE public.meetings (
 ```
 
 - **Every connection is in UTC:** your functions, migrations, seeds and jobs, and the backend's, whatever the server's setting or the machine that runs `unobase migrate`. `CAST(now() AS date)` is the day in UTC, and `'2026-12-30 09:00'` in a seed is 9:00 UTC, everywhere.
-- **`timestamp` forgets the time zone:** `10:00+01:00` is kept as `10:00`. `unobase migrate` names such columns, and goes on. To change one, when what it has is in UTC:
-
-  ```sql
-  ALTER TABLE public.meetings ALTER COLUMN starts_at TYPE timestamptz USING starts_at AT TIME ZONE 'UTC';
-  ```
-
 - **A pool of your own** (an ORM's) isn't Unobase's: give it the same, `connection: { TimeZone: 'UTC' }` in postgres.js.
+
+### A `timestamp` column
+
+It forgets the time zone: `10:00+01:00` is kept as `10:00`. `unobase migrate` names such columns, and goes on. To change one, a migration of its own says **the time zone its values are in**, which only you know:
+
+```sql
+SET LOCAL TimeZone = 'Europe/Paris'; -- 'UTC' if they are in UTC
+ALTER TABLE public.meetings ALTER COLUMN starts_at TYPE timestamptz; -- timestamptz[] for a timestamp[]
+```
+
+`now()` wrote them in the time zone of the connection: before Unobase set UTC, the server's (`SHOW TimeZone`), or in a migration, the machine's.
 
 ## In the API and Node
 
@@ -64,7 +69,7 @@ Temporal.Instant.from(meeting.starts_at).toLocaleString(undefined, { timeZone: z
 const today = Temporal.Now.zonedDateTimeISO(zone).startOfDay();
 await client.rpc('list_meetings', {
   from_at: today.toInstant().toString(),
-  to_at: today.add({ days: 1 }).toInstant().toString(), // 23 or 25 hours later, on two days of the year
+  to_at: today.add({ days: 1 }).startOfDay().toInstant().toString(), // a day has 23 or 25 hours twice a year
 });
 ```
 

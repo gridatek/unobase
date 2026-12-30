@@ -212,12 +212,21 @@ describe('up, migrate and db-reset', () => {
     const [said, ...others] = warnings();
     assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
     assert.deepEqual(others, []);
-    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\nALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN day date;\n');
+    migration(shop, 'V4__tags_for_all.sql', `
+      ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);
+      ALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN times timestamp[], ADD COLUMN day date;
+      INSERT INTO public.tags (at, times) VALUES ('2026-12-30 09:00', '{2026-12-30 09:00}');
+    `);
     const [zone, ...more] = warnings();
-    assert.match(zone ?? '', /^unobase: warning: public\.tags\.at: timestamp forgets the time zone: .*TYPE timestamptz.*dates\.md/);
+    assert.match(zone ?? '', /^unobase: warning: public\.tags\.at, public\.tags\.times: timestamp forgets the time zone: .*timestamptz.*the time zone its values are in.*dates\.md/);
     assert.deepEqual(more, []);
-    migration(shop, 'V5__tags_in_utc.sql', "ALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz USING at AT TIME ZONE 'UTC';\n");
+    // As docs/database/dates.md says.
+    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\n");
     assert.deepEqual(warnings(), []);
+    const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-Atc'];
+    const read = succeeds(shop, [...psql, "SELECT at = '2026-12-29T20:00Z' AND times = '{2026-12-29T20:00Z}' FROM public.tags WHERE at IS NOT NULL"]);
+    assert.equal(read.trim(), 't');
   });
 
   test('migrate goes on, and says which functions are still there without a file, still open to visitors, or never called', () => {

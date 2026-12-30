@@ -91,6 +91,12 @@ test("the database's own DateStyle changes nothing: the pool asks for ISO", asyn
   }
 });
 
+test('sql.typed.date is a moment: its hour is kept', async () => {
+  const { date } = db.sql.typed as unknown as { date: (value: Date) => string };
+  const [row] = await db.sql`SELECT ${date(new Date('2026-12-30T09:00Z'))} AS at`;
+  assert.equal(row!.at, '2026-12-30T09:00:00+00:00');
+});
+
 test("the database's own time zone changes nothing: every connection is in UTC", async () => {
   const config = loadConfig(database.env()).db;
   await database.owner.unsafe(`ALTER DATABASE "${config.name}" SET timezone = 'Pacific/Auckland'`);
