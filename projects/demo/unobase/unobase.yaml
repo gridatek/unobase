@@ -5,6 +5,7 @@
 # this machine).
 
 project: demo
+default-locale: en
 
 # The project's TypeScript types, one file the frontend and the backend share (docs/database/types.md): unobase types.
 types:
@@ -57,7 +58,14 @@ auth:
 email:                             # a real SMTP server: its variables
   from: ${DEMO_EMAIL_FROM}
   templates:
-    verification:
+    verification:                  # its texts: translations/ (docs/features/translations.md)
+      subject: "{{ t.subject }}"
+      text: |
+        {{ t.intro }}
+
+        {{ link }}
+
+        {{ t.ignore }}
       html-file: emails/verification.html
   smtp:
     host: ${DEMO_SMTP_HOST}

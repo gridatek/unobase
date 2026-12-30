@@ -219,6 +219,108 @@ test('auth templates render in the worker, including SQL-only notifications and 
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
 
+/** One template per email, and a file of texts per locale (translations/), as unobase backend-config gives them. */
+const TRANSLATED = {
+  'default-locale': 'en',
+  translations: JSON.stringify({
+    en: {
+      verification: { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
+      'email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
+      'account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
+    },
+    fr: {
+      verification: { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
+      'email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
+      'account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
+    },
+    // Only what differs from fr.
+    'fr-CA': { verification: { button: 'Oui, certain' } },
+  }),
+  'email.templates.verification.subject': '{{ t.subject }}',
+  'email.templates.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
+  'email.templates.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
+  'email.templates.email-login.subject': '{{ t.subject }}',
+  'email.templates.email-login.text': '{{ t.code }}',
+  'email.templates.account-deleted.subject': '{{ t.subject }}',
+  'email.templates.account-deleted.text': '{{ t.intro }}',
+};
+
+test("an authentication email is in the user's locale: one template, a file of texts per locale", async (t) => {
+  const server = await start({
+    env: {
+      ...database.env(),
+      'email.from': FROM,
+      'email.smtp.host': mailpit.getHost(),
+      'email.smtp.port': String(mailpit.getMappedPort(1025)),
+      'email.smtp.security': 'none',
+      'auth.email-login.enabled': 'true',
+      'auth.email-login.signup': 'true',
+      ...TRANSLATED,
+    },
+    features: [auth(), jobs(), email()],
+  });
+  t.after(() => server.close());
+  const post = (path: string, body: object, headers: Record<string, string> = {}) =>
+    fetch(`http://localhost:${server.port}/api/auth/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:10100', ...headers },
+      body: JSON.stringify(body),
+    });
+  const password = 'correct-horse-battery';
+  const signUp = async (locale?: unknown, headers: Record<string, string> = {}) => {
+    const to = address();
+    const response = await post('sign-up/email', { email: to, password, name: '', ...(locale !== undefined && { locale }) }, headers);
+    const cookie = response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
+    return { to, cookie, status: response.status, body: (await response.json()) as { user: { locale: string | null } } };
+  };
+  const french = { 'Accept-Language': 'de, fr-FR;q=0.8, en;q=0.5' };
+
+  for (const [locale, saved, lang, subject, button] of [
+    ['fr', 'fr', 'fr', 'Confirmez votre adresse', 'Oui'],
+    ['fr-ca', 'fr-CA', 'fr-CA', 'Confirmez votre adresse', 'Oui, certain'],
+    ['fr-BE', 'fr-BE', 'fr', 'Confirmez votre adresse', 'Oui'],
+    ['de', 'de', 'en', 'Confirm your address', 'Yes'],
+    // The app didn't say: the default, whatever the browser asks for.
+    [undefined, null, 'en', 'Confirm your address', 'Yes'],
+  ] as const) {
+    const { to, body } = await signUp(locale, french);
+    assert.equal(body.user.locale, saved);
+    const [mail] = await inbox(to);
+    assert.equal(mail!.Subject, subject, locale);
+    const intro = lang === 'en' ? `Is ${to} yours?` : `L'adresse ${to} est <la vôtre> ?`;
+    assert.match(mail!.Text, new RegExp(`^${RegExp.escape(`${intro} ${button}: http`)}`));
+    const inHtml = intro.replace("'", '&#39;').replace('<', '&lt;').replace('>', '&gt;');
+    assert.match(mail!.HTML, new RegExp(`^${RegExp.escape(`<p lang="${lang}">${inHtml}</p>`)}<a href="http[^"]+">${button}</a>`));
+  }
+
+  // Not a locale: refused, never saved.
+  for (const locale of ['', 'fr_FR', 'français', 12]) assert.equal((await signUp(locale)).status, 400, String(locale));
+
+  // Changed later: an email to a new address, and the one after the account is gone.
+  const { to, cookie } = await signUp();
+  await inbox(to);
+  assert.equal((await post('update-user', { locale: 'fr' }, { Cookie: cookie })).status, 200);
+  const next = address();
+  assert.equal((await post('change-email', { newEmail: next }, { Cookie: cookie })).status, 200);
+  assert.deepEqual((await inbox(next)).map((mail) => mail.Subject), ['Confirmez votre adresse']);
+  assert.equal((await post('delete-user', { password }, { Cookie: cookie })).status, 200);
+  const last = (await inbox(next, 2)).find((mail) => mail.Subject !== 'Confirmez votre adresse')!;
+  assert.deepEqual([last.Subject, last.Text.trim()], ['Au revoir', 'Votre compte est supprimé']);
+
+  // A login code: without an account, in the browser's first translated language; with one, as its other emails.
+  const code = (email: string) => post('email-otp/send-verification-otp', { email, type: 'sign-in' }, french);
+  const visitor = address();
+  await code(visitor);
+  const [first] = await inbox(visitor);
+  assert.equal(first!.Subject, 'Votre code');
+  const otp = /^Votre code : (\d{6})/.exec(first!.Text)![1]!;
+  const login = await post('sign-in/email-otp', { email: visitor, otp, locale: 'fr' });
+  assert.equal(((await login.json()) as { user: { locale: string } }).user.locale, 'fr');
+  const { to: known } = await signUp();
+  await code(known);
+  assert.deepEqual((await inbox(known, 2)).map((mail) => mail.Subject).sort(), ['Confirm your address', 'Your code']);
+});
+
 test("a template changes only what it has, and only the backend's own emails: a job of a request stays as written", async (t) => {
   const server = await start({
     env: {
@@ -262,12 +364,14 @@ const queued = async (to: string) =>
     payload: { subject: string; text: string; validUntil?: string };
   }[];
 
-test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address", async (t) => {
+test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address, the locale", async (t) => {
   await database.owner`
     CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT kind, CAST(details AS text), NULL::text $$`;
   t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)'));
   const to = address();
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
   await db.asSystem(async (sql) => {
     await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234')`;
     await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
@@ -275,14 +379,16 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
     await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
     await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example')`;
     await sql`SELECT ub.send_account_deleted_email(${to}, 'https://example.com')`;
+    await sql`SELECT ub.send_password_changed_email(${user.email}, 'https://example.com')`;
   });
+  assert.equal(JSON.parse((await queued(user.email))[0]!.payload.text).locale, 'fr');
   assert.deepEqual(Object.fromEntries((await queued(to)).map(({ payload }) => [payload.subject, JSON.parse(payload.text)])), {
-    email_login: { to, code: '001234' },
-    passkey_added: { to, passkeyName: 'My phone' },
-    provider_linked: { to, providerName: 'GitHub' },
-    recovery_code_used: { to, codesLeft: 3 },
-    email_change: { to, newEmail: 'ada@new.example' },
-    account_deleted: { to },
+    email_login: { to, code: '001234', locale: null },
+    passkey_added: { to, passkeyName: 'My phone', locale: null },
+    provider_linked: { to, providerName: 'GitHub', locale: null },
+    recovery_code_used: { to, codesLeft: 3, locale: null },
+    email_change: { to, newEmail: 'ada@new.example', locale: null },
+    account_deleted: { to, locale: null },
   });
 });
 

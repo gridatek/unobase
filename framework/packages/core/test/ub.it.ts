@@ -283,6 +283,16 @@ test("in Better Auth's hooks too: the user who calls /api/auth", async () => {
   assert.deepEqual(jobs.map((job) => [(job.payload as { to: string }).to, job.user_id]), [[ada.email, ada.id]]);
 });
 
+test("ub.userLocale(): any user's, as the app gave it", async () => {
+  const locale = async () => (await call('/api/call/userLocale', [ada.id], bob)).body;
+  assert.equal(await locale(), null);
+  assert.equal((await call('/api/auth/update-user', { locale: 'fr-CA' })).status, 200);
+  assert.equal(await locale(), 'fr-CA');
+  assert.equal((await call('/api/auth/update-user', { locale: null })).status, 200);
+  assert.equal(await locale(), null);
+  assert.equal(await ub.db.asSystem(() => ub.userLocale(randomUUID())), null);
+});
+
 test('in a job handler: as who the job runs as', async () => {
   for (const [expected, enqueue] of [
     [{ user: ada.id, id: ada.id, role: 'ub_caller' }, () => call('/api/call/enqueueJob', ['relay'])],

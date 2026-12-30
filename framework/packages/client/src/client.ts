@@ -15,6 +15,8 @@ export interface User {
   image: string | null;
   /** The user's app roles (e.g. `admin`), sorted. Given in SQL or by an admin (docs/auth/authentication.md). */
   roles: string[];
+  /** Their locale, e.g. `fr` or `fr-CA`, as your app gave it (docs/features/translations.md). */
+  locale?: string | null;
   /** Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md). */
   twoFactorEnabled?: boolean;
 }

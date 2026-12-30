@@ -218,6 +218,7 @@ function appYaml(p: NewProject, schema: string): string {
 # ${DOCS}/get-started/configuration.md
 
 project: ${p.name}
+default-locale: en             # the whole app's, when a user has none (${DOCS}/features/translations.md)
 
 frontend:
   url: ${url}                # replace the example.com addresses

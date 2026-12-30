@@ -61,6 +61,7 @@ unobase/
 # yaml-language-server: $schema=../node_modules/@unobase/cli/config.schema.json
 # unobase.yaml
 project: shop
+default-locale: en
 
 frontend:
   url: https://shop.company.com
@@ -191,6 +192,8 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 │   ├── unobase.yaml        (committed: the project, the app's settings)
 │   ├── unobase-local.yaml  (committed: what differs on this machine)
 │   ├── compose.yaml    (optional: its own services)
+│   ├── emails/         (optional: the emails' HTML)
+│   ├── translations/   (optional: their texts, one file per locale)
 │   └── db/
 ├── frontend/
 └── backend/
@@ -203,6 +206,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 <!-- settings-table:start -->
 | Key | Required | What |
 |---|---|---|
+| `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with a translations/ folder. |
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
@@ -398,4 +402,4 @@ There are no profiles: a project branches on `config.environment` and `config.de
 
 ## The frontend
 
-The frontend reads its settings **at startup** from `config.json` (`backendUrl`, `storageUrl`, `authClientId`, `devMode`), which `unobase frontend-config` writes, so one build serves every environment. See [client.md](client.md#runtime-configuration-configjson) and [deployment.md](../deploy/README.md#the-frontend).
+The frontend reads its settings **at startup** from `config.json` (`backendUrl`, `storageUrl`, `defaultLocale`, `authClientId`, `devMode`), which `unobase frontend-config` writes, so one build serves every environment. See [client.md](client.md#runtime-configuration-configjson) and [deployment.md](../deploy/README.md#the-frontend).

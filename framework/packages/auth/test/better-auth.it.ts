@@ -80,7 +80,7 @@ describe('sign up, sign in, sign out', () => {
     assert.deepEqual(
       { ...data!.user, createdAt: 0, updatedAt: 0 },
       {
-        id, email, name: 'Ada', image: null, emailVerified: false, twoFactorEnabled: false,
+        id, email, name: 'Ada', image: null, emailVerified: false, twoFactorEnabled: false, locale: null,
         role: 'editor,user', roles: ['editor', 'user'], banned: false, banReason: null, banExpires: null, createdAt: 0, updatedAt: 0,
       },
     );

@@ -2,13 +2,15 @@
 
 > Status: built: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](../auth/authentication.md#email-verification-and-password-reset)).
 
-See also: [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
+See also: [translations.md](translations.md) · [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
 
 ## Authentication email templates
 
 Edit `email.templates` in `unobase/unobase.yaml`. Keep `jobs()` and `email()` in the worker’s features. The settings work across Hono, Express, Fastify, NestJS and standalone workers.
 
-To add HTML while keeping the built-in subject and plain text, set just `html-file`. The [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase/emails) uses this approach.
+**In several languages:** one template, and a file of texts per locale ([translations.md](translations.md#the-emails)), as the [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase) does.
+
+To add HTML while keeping the built-in subject and plain text, set just `html-file`.
 
 ```yaml
 # unobase/unobase.yaml

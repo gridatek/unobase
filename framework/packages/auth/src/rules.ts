@@ -359,7 +359,8 @@ export function authRules(
         delete: {
           before: (user) => keepAnAdmin(user.id),
           after: async (user) => {
-            await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
+            const { locale = null } = user as { locale?: string | null };
+            await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app}, ${locale})`;
           },
         },
         update: {

@@ -22,7 +22,7 @@ $$;
 -- A mistake in it (an error, no body) is a warning in the backend's log, and the default is sent: what the email tells
 -- of is done already.
 -- details: the template's other values (code, passkeyName, providerName, codesLeft, newEmail); the hook gets the address in
--- "to" too.
+-- "to" too. "locale" is the user's, found by their address unless given (docs/features/translations.md).
 -- valid_for: how long the link or the code works.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
@@ -35,10 +35,16 @@ DECLARE
     custom_subject text;
     custom_body text;
     custom_html text;
+    locale text := details ->> 'locale';
 BEGIN
     IF recipient LIKE '%.placeholder.invalid' THEN
         RETURN NULL;
     END IF;
+    -- Outside a request: requests can't read ub.users, and the templates are for the backend's own emails.
+    IF locale IS NULL AND current_setting('role') = 'none' THEN
+        SELECT u.locale INTO locale FROM ub.users u WHERE u.email = recipient;
+    END IF;
+    details := details || jsonb_build_object('locale', locale);
     IF to_regprocedure('ub.auth_email(text,text,jsonb)') IS NOT NULL THEN
         BEGIN
             EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
@@ -69,7 +75,8 @@ AS $$
         'Confirm your email address',
         format(E'Hello,\n\nPlease confirm your email address by opening this link:\n\n%s\n\n'
                'The link is valid for 24 hours. If you didn''t ask for it, you can ignore this email.', link),
-        valid_for => '24 hours')
+        -- By the user: a new address isn't theirs yet.
+        jsonb_build_object('locale', ub.user_locale(user_id)), '24 hours')
 $$;
 
 -- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
@@ -90,8 +97,9 @@ AS $$
 $$;
 
 -- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
--- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once.
-CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text)
+-- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once. locale: for an address without an
+-- account, the browser's.
+CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text, locale text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -103,7 +111,7 @@ AS $$
         format(E'Hello,\n\nYour login code is %s\n\nOr open this link to log in:\n\n%s\n\n'
                'The code and the link are valid for 15 minutes, once. If you didn''t ask for them, you can ignore '
                'this email.', code, link),
-        jsonb_build_object('code', code), '15 minutes')
+        jsonb_build_object('code', code, 'locale', locale), '15 minutes')
 $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
@@ -231,8 +239,9 @@ AS $$
         jsonb_build_object('newEmail', new_email), '24 hours')
 $$;
 
--- Sent once the user deleted their account (docs/auth/account.md), or an admin did (docs/features/admin.md).
-CREATE OR REPLACE FUNCTION ub.send_account_deleted_email(recipient text, link text)
+-- Sent once the user deleted their account (docs/auth/account.md), or an admin did (docs/features/admin.md). locale: the
+-- user's, who is no longer in ub.users.
+CREATE OR REPLACE FUNCTION ub.send_account_deleted_email(recipient text, link text, locale text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -241,7 +250,8 @@ AS $$
         recipient,
         link,
         'Your account was deleted',
-        format(E'Hello,\n\nYour account and its data were deleted.\n\n%s', link))
+        format(E'Hello,\n\nYour account and its data were deleted.\n\n%s', link),
+        jsonb_build_object('locale', locale))
 $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From

@@ -277,6 +277,7 @@ export class App implements OnInit {
           email: this.email(),
           password: this.password(),
           name: '',
+          locale: navigator.language,
           callbackURL: CONFIRMED_PAGE,
         }),
       );

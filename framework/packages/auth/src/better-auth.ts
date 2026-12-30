@@ -1,7 +1,7 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
-import { logError, type Sql, warnSeldom } from '@unobase/core/internal';
+import { browserLocale, canonicalLocale, logError, type Sql, warnSeldom } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
@@ -43,6 +43,24 @@ export const CLIENT_ADDRESS_HEADER = 'x-unobase-client-address';
 /** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/auth/passwordless.md). */
 const EMAIL_LOGIN_SECONDS = 15 * 60;
 const EMAIL_LOGIN_ATTEMPTS = 5;
+
+/** A user's locale (docs/features/translations.md): the app gives it, at signup or later. Null: none. */
+const LOCALE = {
+  type: 'string',
+  required: false,
+  validator: {
+    input: {
+      '~standard': {
+        version: 1,
+        vendor: 'unobase',
+        validate: (value: unknown) => {
+          const locale = value === null ? null : canonicalLocale(value);
+          return locale === undefined ? { issues: [{ message: 'locale must be a locale, e.g. fr or fr-CA' }] } : { value: locale };
+        },
+      },
+    },
+  },
+} as const;
 
 export interface BetterAuthParts {
   /** The project's plugins (docs/auth/plugins.md). */
@@ -128,7 +146,7 @@ export function createBetterAuth(
         twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
       },
     },
-    user: { ...named('user'), ...rules.user },
+    user: { ...named('user'), ...rules.user, additionalFields: { locale: LOCALE } },
     account: {
       ...named('account'),
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
@@ -186,9 +204,13 @@ export function createBetterAuth(
               storeOTP: 'hashed',
               resendStrategy: 'rotate',
               disableSignUp: !auth.emailLoginSignup,
-              sendVerificationOTP: async ({ email, otp }) => {
+              sendVerificationOTP: async ({ email, otp }, ctx) => {
                 const link = `${config.appUrl}/email-login?${new URLSearchParams({ email, code: otp })}`;
-                await db.sql`SELECT ub.send_email_login_email(${email}, ${link}, ${otp})`;
+                // Without an account, the app had nowhere to say the locale: the browser's.
+                const locale = browserLocale(ctx?.headers?.get('accept-language'), Object.keys(config.translations));
+                await db.sql`
+                  SELECT ub.send_email_login_email(${email}, ${link}, ${otp},
+                    CASE WHEN NOT EXISTS (SELECT FROM ub.users WHERE email = ${email}) THEN CAST(${locale} AS text) END)`;
               },
             }),
           ]

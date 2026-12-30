@@ -135,6 +135,64 @@ test('backend-config refuses missing, conflicting or out-of-project HTML before 
   }
 });
 
+test('backend-config puts translations/ in config.yaml, a file per locale, a region on top of its language', () => {
+  const folder = project('letters-fr');
+  const text = (file: string, texts: object) => writeFileSync(join(folder, 'translations', file), JSON.stringify(texts));
+  mkdirSync(join(folder, 'translations'));
+  text('en.json', { verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } });
+  text('fr.json', { verification: { subject: 'Confirmez', button: 'Oui' } });
+  text('fr-CA.json', { verification: { button: 'Certain' } });
+  writeFileSync(join(folder, 'translations', 'README.md'), 'For the translators');
+  set(join(folder, 'unobase.yaml'), ['email', 'templates', 'verification'], {
+    subject: '{{ t.subject }}',
+    text: '{{ t.button }} {{ link }}',
+    html: '<a lang="{{ locale }}" href="{{ link }}">{{ t.button }}</a>',
+  });
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const settings = fileSettings(join(folder, '..', 'backend', 'config.yaml'), {});
+  assert.equal(settings['default-locale'], 'en');
+  assert.deepEqual(JSON.parse(settings['translations']!), {
+    en: { verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } },
+    fr: { verification: { subject: 'Confirmez', button: 'Oui' } },
+    'fr-CA': { verification: { button: 'Certain' } },
+  });
+});
+
+test('backend-config refuses a missing text, a file that is no locale, and an email in two languages', () => {
+  const folder = project('badletters');
+  const file = join(folder, 'unobase.yaml');
+  const translations = join(folder, 'translations');
+  const template = { subject: '{{ t.subject }}', text: '{{ t.button }} {{ link }}' };
+  const en = { verification: { subject: 'Confirm', button: 'Yes' } };
+  const fr = { verification: { subject: 'Confirmez', button: 'Oui' } };
+  const refused = (problem: RegExp, files: Record<string, unknown>, verification: object = template, locale = 'en') => {
+    rmSync(translations, { recursive: true, force: true });
+    mkdirSync(translations);
+    for (const [name, texts] of Object.entries(files)) {
+      writeFileSync(join(translations, name), typeof texts === 'string' ? texts : JSON.stringify(texts));
+    }
+    set(file, ['email', 'templates', 'verification'], verification);
+    set(file, ['default-locale'], locale);
+    const result = unobase(folder, ['backend-config']);
+    assert.equal(result.status, 1, `${problem}: ${result.stdout}`);
+    assert.match(result.stderr, problem);
+  };
+  refused(/translations\/fr\.json: verification\.button is missing/, { 'en.json': en, 'fr.json': { verification: { subject: 'Confirmez' } } });
+  refused(/translations\/fr\.json: verification\.subject.*one line/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, subject: 'a\nb' } } });
+  refused(/translations\/fr\.json: verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: '{{ code }}' } } });
+  refused(/translations\/fr\.json: verification\.button must be a text/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: ['Oui'] } } });
+  refused(/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
+  refused(/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
+  // The built-in text and subject are in English.
+  refused(/email\.templates\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
+  refused(/email\.templates\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
+  refused(/default-locale is required/, { 'en.json': en, 'fr.json': fr }, template, '');
+  refused(/default-locale.*translations\/de\.json/, { 'en.json': en, 'fr.json': fr }, template, 'de');
+  refused(/default-locale must be a locale.*fr_FR/, { 'en.json': en, 'fr.json': fr }, template, 'fr_FR');
+  refused(/email\.templates\.verification\.subject.*translations/, {});
+});
+
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {
   const folder = project('helpdesk');
   for (const key of ['frontend', 'backend']) set(join(folder, 'unobase.yaml'), [key, 'url'], 'https://helpdesk.test');

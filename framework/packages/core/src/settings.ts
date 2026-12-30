@@ -28,6 +28,7 @@ import { oauthProviders } from './login-providers.ts';
 
 export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
+export { readTranslations } from './translations.ts';
 export { migrationFolders, versionedScript } from './migrations/scripts.ts';
 
 /** The CLI and the runtime read the same booleans. A typo must never turn a setting off. */
@@ -119,6 +120,11 @@ const S3 = { required: is('storage.type', 's3') };
 
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
+  s(
+    'default-locale',
+    'string',
+    "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with a translations/ folder.",
+  ),
   s('frontend.url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
   s(
     'frontend.config-dir',
@@ -372,8 +378,11 @@ export const SETTINGS: readonly Setting[] = [
   ),
 ];
 
-/** Keys the code gives, never a file: the project's db/ folder (for the startup check). */
-export const CODE_KEYS: readonly string[] = ['db.location'];
+/**
+ * Keys the code gives, never unobase.yaml: the project's db/ folder (for the startup check), and its translations by
+ * locale, as JSON (unobase backend-config puts the translations/ folder in config.yaml).
+ */
+export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 
 /**
  * Settings given in the code (`createUnobase`'s `settings`): by key, as unobase.yaml writes them, with `UB_ENV` and
@@ -747,7 +756,8 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
   if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (frontend, db, auth…)`]);
-  const { variables, problems } = flatten(data);
+  const { translations, ...settings } = data;
+  const { variables, problems } = flatten(settings);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];
   for (const [variable, value] of Object.entries(variables)) {
@@ -758,6 +768,8 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   if (missing.length > 0) throw new ConfigError(missing);
   const storage = variables['storage.local.path'];
   if (storage) variables['storage.local.path'] = resolve(dirname(path), storage);
+  // Texts, not settings: a ${…} in one stays as written.
+  if (translations !== undefined) variables['translations'] = JSON.stringify(translations);
   return variables;
 }
 

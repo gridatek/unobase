@@ -4,8 +4,8 @@
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { stringify } from 'yaml';
 
@@ -14,6 +14,7 @@ import {
   environmentPlace,
   environmentSettings,
   readEmailTemplates,
+  readTranslations,
   resolvePlaceholders,
   SETTINGS,
 } from '@unobase/core/settings';
@@ -103,11 +104,29 @@ function embedEmailHtml(folder: string, settings: Record<string, string>): void 
   }
 }
 
+/** The translations/ folder (docs/features/translations.md): its .json files' content, by locale. */
+function translationFiles(folder: string): Record<string, unknown> {
+  const translations = join(folder, 'translations');
+  if (!existsSync(translations)) return {};
+  const files = readdirSync(translations).filter((file) => file.endsWith('.json')).sort();
+  return Object.fromEntries(
+    files.map((file) => {
+      try {
+        return [file.slice(0, -'.json'.length), JSON.parse(readFileSync(join(translations, file), 'utf8'))];
+      } catch (error) {
+        throw new CliError(`translations/${file}: not valid JSON (${(error as Error).message})`);
+      }
+    }),
+  );
+}
+
 /** Writes these settings as a config.yaml, under this header. */
 function write(project: Project, variables: Record<string, string>, out: string, header: string[]): string {
   embedEmailHtml(project.unobase, variables);
   const problems: string[] = [];
-  readEmailTemplates((key) => variables[key] ?? '', problems);
+  const files = translationFiles(project.unobase);
+  const translations = readTranslations(files, variables['default-locale'] ?? '', problems);
+  readEmailTemplates((key) => variables[key] ?? '', problems, translations);
   if (problems.length) throw new CliError(problems.join('\n  '));
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
   const tree: Record<string, unknown> = {};
@@ -119,6 +138,7 @@ function write(project: Project, variables: Record<string, string>, out: string,
     for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
     parent[parts.at(-1)!] = typed(setting.key, setting.type, value, out, project.unobase);
   }
+  if (Object.keys(translations).length > 0) tree['translations'] = translations;
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${header.join('\n')}\n\n${stringify(tree, { lineWidth: 0 })}`);

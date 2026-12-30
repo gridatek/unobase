@@ -23,7 +23,7 @@ export function email(): Feature {
       if (!config.email.smtp.host && config.environment !== 'local') {
         log(`warning: no email.smtp.host in ${config.environment}: no email is sent, each is a failed job (${DOCS}/deploy/email-provider.md)`);
       }
-      backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer, config.email.templates));
+      backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer, config));
       backend.email = mailer;
     },
   };
