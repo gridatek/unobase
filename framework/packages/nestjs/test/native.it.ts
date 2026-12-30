@@ -212,6 +212,7 @@ for (const [name, start] of Object.entries(apps)) {
                   twoFactor: token === admin,
                   twoFactorMissing: false,
                   tokenRoles: roles,
+                  impersonatedBy: null,
                 };
               },
             };
