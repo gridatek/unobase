@@ -163,17 +163,17 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
   app.get('/api/storage/temporary/:id', async (c) => {
     const [id, until, signature] = [c.req.param('id'), c.req.query('until') ?? '', c.req.query('signature') ?? ''];
     const [row] = UUID.test(id) && /^\d{1,15}$/.test(until)
-      ? await db.sql.unsafe<(FileRow & { signature: string; seconds: number })[]>(
-          `SELECT ${COLUMNS}, ub.file_signature(id, $2::bigint) AS signature,
-             CAST(floor($2::bigint - extract(epoch FROM clock_timestamp())) AS float8) AS seconds
-           FROM ub.files WHERE id = $1`, [id, until])
+      ? await db.sql.unsafe<(FileRow & { signature: string })[]>(
+          `SELECT ${COLUMNS}, ub.file_signature(id, $2::bigint) AS signature
+           FROM ub.files WHERE id = $1 AND $2::bigint > extract(epoch FROM clock_timestamp())`, [id, until])
       : [];
-    if (!row || !isSame(signature, row.signature) || row.seconds < 0) {
+    if (!row || !isSame(signature, row.signature)) {
       throw ApiError.notFound('File not found, or its link has expired');
     }
     return sendFile(c, storeOf(row), { path: row.path, size: Number(row.size), type: row.content_type }, {
       ...PUBLIC_HEADERS,
-      'Cache-Control': `private, max-age=${row.seconds}`,
+      // Revalidate the ETag on every reuse so deleting the file or rotating the key takes effect immediately.
+      'Cache-Control': 'private, no-cache',
       'Content-Disposition': contentDisposition(row.name),
     });
   });

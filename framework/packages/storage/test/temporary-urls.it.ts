@@ -102,13 +102,31 @@ test('a link opens a private file without a login: whole, or a part, with its na
   assert.equal((await open(link, { headers: { Authorization: 'Bearer ended' } })).status, 200);
 });
 
-test("kept by the browser alone, no longer than the link; and what it holds can't run on the backend's origin", async () => {
+test("the browser revalidates the file and its contents can't run on the backend's origin", async () => {
   const id = await ana.upload({ content: '<script>alert(1)</script>', type: 'text/html', name: 'page.html' });
-  const { headers } = await open(await ana.link(id));
-  const [, seconds] = /^private, max-age=(\d+)$/.exec(headers.get('Cache-Control')!)!;
-  assert.ok(Number(seconds) > 50 && Number(seconds) <= 60, seconds);
+  const link = await ana.link(id);
+  const { headers } = await open(link);
+  assert.equal(headers.get('Cache-Control'), 'private, no-cache');
   assert.equal(headers.get('X-Content-Type-Options'), 'nosniff');
   assert.match(headers.get('Content-Security-Policy')!, /sandbox/);
+  const revalidate = () => open(link, { headers: { 'If-None-Match': headers.get('ETag')! } });
+  const cached = await revalidate();
+  assert.equal(cached.status, 304);
+  assert.equal(cached.headers.get('Cache-Control'), 'private, no-cache');
+  assert.equal((await ana.remove(id)).status, 204);
+  assert.equal((await revalidate()).status, 404);
+});
+
+test('time spent earlier in a transaction does not count against the link', async () => {
+  const id = await ana.upload();
+  await ub.db.asSystem(async (sql) => {
+    // Cross a whole second, then check the deadline against the database clock before issuing the link.
+    await sql`SELECT pg_sleep(1)`;
+    const [row] = await sql`SELECT ceil(extract(epoch FROM clock_timestamp()))::bigint AS earliest`;
+    const link = await ub.temporaryUrl(id, 60);
+    assert.ok(link);
+    assert.ok(Number(new URL(link).searchParams.get('until')) >= row!.earliest + 60);
+  });
 });
 
 test('it stops at its time, and with the file', async () => {
@@ -181,7 +199,9 @@ test('a public file has one too; and how long is asked for', async () => {
 test('another key: no link made before opens anything', async () => {
   const id = await ana.upload();
   const link = await ana.link(id);
+  const etag = (await open(link)).headers.get('ETag')!;
   await database.owner`UPDATE ub.storage_key SET key = DEFAULT`;
   assert.equal((await open(link)).status, 404);
+  assert.equal((await open(link, { headers: { 'If-None-Match': etag } })).status, 404);
   assert.equal((await open(await ana.link(id))).status, 200);
 });

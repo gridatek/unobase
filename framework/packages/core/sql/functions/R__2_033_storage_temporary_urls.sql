@@ -28,7 +28,8 @@ BEGIN
     IF current_user = 'ub_caller' THEN
         RETURN ub.my_temporary_url(file_id, seconds);
     END IF;
-    until := ceil(extract(epoch FROM now())) + seconds;
+    -- Earlier work in this transaction must not shorten the link's lifetime.
+    until := ceil(extract(epoch FROM statement_timestamp())) + seconds;
     RETURN (
         SELECT coalesce(current_setting('app.backend_url', true), '') || '/api/storage/temporary/' || f.id
                || '?until=' || until || '&signature=' || ub.file_signature(f.id, until)

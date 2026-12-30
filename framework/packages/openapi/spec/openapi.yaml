@@ -615,8 +615,8 @@ paths:
       operationId: temporaryFile
       summary: A file by its temporary link, for who has it
       description: |
-        The backend makes the link, whole, with `ub.temporary_url()`. Sent as a download, and kept by the browser no longer
-        than the link works.
+        The backend makes the link with `ub.temporary_url()`. The file is sent as a download.
+        Browsers must revalidate cached copies before reusing them.
       security: [{}]
       responses:
         '200':
