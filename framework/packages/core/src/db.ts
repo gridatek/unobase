@@ -7,6 +7,7 @@ import { databaseFunctions, type DatabaseFunctions } from './database-functions.
 import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
 import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
+import { isMoment, MOMENT_EXPECTED } from './moment.ts';
 import { whatRuns } from './running.ts';
 
 export type Sql = postgres.Sql;
@@ -94,26 +95,37 @@ function safeNumber(text: string): number {
 const isoText = (text: string): string =>
   text.replace(/ (\d\d:[\d:.]+)(?:([+-]\d\d)(?![\d:]))?/, (_, time: string, zone?: string) => `T${time}${zone ? `${zone}:00` : ''}`);
 
+const dateText = (value: unknown): string => (value instanceof Date ? value.toISOString() : String(value));
+
 /**
  * The project's values in JavaScript (docs/database/types.md), those of the API's JSON and of `unobase types`: dates and
  * times are their ISO text, bigint a number (an error past 2^53), numeric a number.
  */
 const TYPES = {
+  /** A moment, as postgres.js' own `date`: `sql.typed.date(…)` sends a `timestamptz`. */
   date: {
     to: 1184,
-    from: [1082, 1114, 1184],
-    serialize: (value: unknown) => (value instanceof Date ? value.toISOString() : String(value)),
+    from: [1184],
+    serialize: (value: unknown) => {
+      const text = dateText(value);
+      if (!isMoment(text)) throw new TypeError(`"${text}" is not ${MOMENT_EXPECTED}`);
+      return text;
+    },
     parse: isoText,
   },
+  day: { to: 1082, from: [1082, 1114], serialize: dateText, parse: isoText },
   bigint: { to: 20, from: [20], serialize: (value: unknown) => String(value), parse: safeNumber },
   numeric: { to: 1700, from: [1700], serialize: (value: unknown) => String(value), parse: Number },
 };
+
+/** Every connection's, whatever the server's, the database's or the role's time zone (docs/database/dates.md). */
+const UTC = { TimeZone: 'UTC' };
 
 /**
  * postgres.js' options for these values: every pool of the project's database (and the tests') takes them. The
  * connection asks for ISO text, whatever the database's or role's DateStyle and IntervalStyle.
  */
-export const TYPE_OPTIONS = { types: TYPES, connection: { DateStyle: 'ISO, MDY', IntervalStyle: 'iso_8601' } };
+export const TYPE_OPTIONS = { types: TYPES, connection: { ...UTC, DateStyle: 'ISO, MDY', IntervalStyle: 'iso_8601' } };
 
 /** postgres.js' options for the project's database: the connection, the pool's size, and how many connections. */
 function connection(config: UnobaseConfig['db']) {
@@ -148,13 +160,13 @@ export function createDb(config: UnobaseConfig['db'], storageUrl?: string): Pool
  * feature). Its own connections, up to db.pool-size, opened when used.
  */
 export function createDriverPool(config: UnobaseConfig['db']): Sql {
-  return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
+  return postgres({ ...connection(config), connection: { ...UTC, application_name: 'unobase-auth' } });
 }
 
 /** One connection of its own, for what can't wait when every other is held by a call: the health check, the jobs' leases, the list
  * of the functions in dev mode. */
 export function createOwnConnection(config: UnobaseConfig['db'], name: 'unobase-health' | 'unobase-jobs' | 'unobase-functions'): Sql {
-  return postgres({ ...connection(config), max: 1, connection: { application_name: name } });
+  return postgres({ ...connection(config), max: 1, connection: { ...UTC, application_name: name } });
 }
 
 /** Holding a connection longer than this is said in the log, for a call. */

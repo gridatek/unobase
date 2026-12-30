@@ -125,6 +125,7 @@ The same settings in every environment:
 | Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub` (created if missing) | `public`: a name without a schema goes there |
 | History table | `ub.flyway_schema_history` | `public.flyway_schema_history` |
+| Time zone | UTC, whatever the machine's (`FLYWAY_INIT_SQL`): [dates](dates.md) | The same |
 | Baseline | | Version 0, if `public` already has something: every migration still runs |
 | Ignored | `*:future,repeatable:missing`: a migration applied by a newer release (a rolling deploy), and a repeatable file deleted since it ran ([removing a function](database-structure.md#removing-a-function)) | The same |
 

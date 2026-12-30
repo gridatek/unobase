@@ -1,0 +1,92 @@
+# Dates and time zones
+
+**One rule: everything is in UTC, in the database, in your server and in the API. The app converts, before it sends and when it shows:** only the app knows where its user is.
+
+| Where | What you write |
+|---|---|
+| Database | `timestamptz` for a moment, `date` for a day without a time (a birthday). Never `timestamp` |
+| API and Node | A moment always has its time zone: `2026-12-30T09:00:00Z`. Without one, it is refused |
+| App | `Temporal`, to send a moment and to show it in the user's time zone |
+
+## In the database
+
+```sql
+CREATE TABLE public.meetings (
+    id        uuid        PRIMARY KEY DEFAULT uuidv7(),
+    starts_at timestamptz NOT NULL
+);
+```
+
+- **Every connection is in UTC:** your functions, migrations, seeds and jobs, and the backend's, whatever the server's setting or the machine that runs `unobase migrate`. `CAST(now() AS date)` is the day in UTC, and `'2026-12-30 09:00'` in a seed is 9:00 UTC, everywhere.
+- **A pool of your own** (an ORM's) isn't Unobase's: give it the same, `connection: { TimeZone: 'UTC' }` in postgres.js.
+
+### A `timestamp` column
+
+It forgets the time zone: `10:00+01:00` is kept as `10:00`. `unobase migrate` names such columns, and goes on. To change one, a migration of its own says **the time zone its values are in**, which only you know:
+
+```sql
+SET LOCAL TimeZone = 'Europe/Paris'; -- 'UTC' if they are in UTC
+ALTER TABLE public.meetings ALTER COLUMN starts_at TYPE timestamptz; -- timestamptz[] for a timestamp[]
+```
+
+`now()` wrote them in the time zone of the connection: before Unobase set UTC, the server's (`SHOW TimeZone`), or in a migration, the machine's.
+
+## In the API and Node
+
+A moment is a text with `Z` or an offset, in both directions. The answers are in UTC (`2026-12-30T09:00:00+00:00`).
+
+```ts
+await client.rpc('book_meeting', { starts_at: '2026-12-30T09:00' });
+// 400 invalid_input: starts_at must be a date and time with its time zone, such as 2026-12-30T09:00Z
+```
+
+The same in Node, for a parameter of a query: a text with its time zone, `String(instant)` for a `Temporal.Instant`, or a `Date` that a library gave. In an argument that is `text` or `jsonb`, PostgreSQL doesn't see a date, and neither does Unobase: declare it `timestamptz`.
+
+## In the app
+
+Use `Temporal`, JavaScript's dates that name their time zone:
+
+```ts
+const zone = Temporal.Now.timeZoneId(); // the browser's: Europe/Paris
+```
+
+**A form's field** (`<input type="datetime-local">`) gives a date and time without its time zone. Say which, and send the moment:
+
+```ts
+const startsAt = Temporal.PlainDateTime.from(input.value).toZonedDateTime(zone);
+await client.rpc('book_meeting', { starts_at: startsAt.toInstant().toString() });
+```
+
+**To show it:**
+
+```ts
+Temporal.Instant.from(meeting.starts_at).toLocaleString(undefined, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
+```
+
+**"Today"** is not the same moments for everyone: the app sends its start and its end.
+
+```ts
+const today = Temporal.Now.zonedDateTimeISO(zone).startOfDay();
+await client.rpc('list_meetings', {
+  from_at: today.toInstant().toString(),
+  to_at: today.add({ days: 1 }).startOfDay().toInstant().toString(), // a day has 23 or 25 hours twice a year
+});
+```
+
+```sql
+WHERE starts_at >= from_at AND starts_at < to_at
+```
+
+**A day without a time** (`date`) is never converted: `Temporal.PlainDate.from(user.born_on).toLocaleString()`.
+
+> **Not `Date`, which guesses.** `new Date('2026-12-30T09:00')` takes the time zone of the machine, `new Date('2026-12-30')` takes UTC (still the 29th in New York), and 31 February becomes 3 March. `Temporal` asks, or refuses.
+
+- **Where it is:** Node 26, Chrome and Edge 144, Firefox 139, Safari 27.3 (December 2026). For older browsers, `import 'temporal-polyfill/global'` (the `temporal-polyfill` package) once in the app.
+- **In TypeScript,** add `"esnext.temporal"` to `lib` in `tsconfig.json`.
+- **Angular's `date` pipe** takes the API's text as it is, and shows it in the browser's time zone.
+- **A page rendered on the server** doesn't know the user's time zone: show the date in UTC, as `projects/blog` does, or once the page is in the browser.
+
+## What UTC doesn't do
+
+- **A [schedule](../features/jobs.md#schedules) has no summer time:** `0 8 * * *` is 9:00 in Paris in winter, 10:00 in summer.
+- **A meeting keeps its moment, not its hour on the clock:** if a country changes its time zone after it was booked, it shows an hour off there.

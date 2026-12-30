@@ -324,6 +324,7 @@ Your app is a Node.js server and your database is PostgreSQL, so they run wherev
 - [Authentication](docs/auth/authentication.md), [Storage](docs/features/storage.md), [Realtime](docs/features/realtime.md), [Background jobs](docs/features/jobs.md), [Email](docs/features/email.md), [OpenAPI](docs/database/openapi.md), [Admin](docs/features/admin.md)
 - [TypeScript client](docs/get-started/client.md)
 - [Migrations](docs/database/migrations.md) and [database structure](docs/database/database-structure.md)
+- [Dates and time zones](docs/database/dates.md)
 - [How Unobase compares with Supabase](docs/get-started/supabase.md)
 - [Every doc](docs/README.md), by section
 

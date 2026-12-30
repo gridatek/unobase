@@ -207,13 +207,26 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
-  test('migrate names the tables without row-level security, until a migration gives them a policy', () => {
+  test('migrate names the tables without row-level security, and the columns without a time zone, until a migration changes them', () => {
     const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
     const [said, ...others] = warnings();
     assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
     assert.deepEqual(others, []);
-    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\n');
+    migration(shop, 'V4__tags_for_all.sql', `
+      ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);
+      ALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN times timestamp[], ADD COLUMN day date;
+      INSERT INTO public.tags (at, times) VALUES ('2026-12-30 09:00', '{2026-12-30 09:00}');
+    `);
+    const [zone, ...more] = warnings();
+    assert.match(zone ?? '', /^unobase: warning: public\.tags\.at, public\.tags\.times: timestamp forgets the time zone: .*timestamptz.*the time zone its values are in.*dates\.md/);
+    assert.deepEqual(more, []);
+    // As docs/database/dates.md says.
+    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\n");
     assert.deepEqual(warnings(), []);
+    const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-Atc'];
+    const read = succeeds(shop, [...psql, "SELECT at = '2026-12-29T20:00Z' AND times = '{2026-12-29T20:00Z}' FROM public.tags WHERE at IS NOT NULL"]);
+    assert.equal(read.trim(), 't');
   });
 
   test('migrate goes on, and says which functions are still there without a file, still open to visitors, or never called', () => {
@@ -241,12 +254,12 @@ describe('up, migrate and db-reset', () => {
   });
 
   test('a mistake in the SQL stays the last thing said', () => {
-    migration(shop, 'V5__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
+    migration(shop, 'V6__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
     const { code, output } = unobase(shop, ['migrate']);
     assert.equal(code, 1);
     assert.match(output, /relation "public\.nots" does not exist/);
     assert.match(output, /unobase: flyway migrate failed/);
-    rmSync(join(shop, 'db', 'migrations', 'V5__mistake.sql'));
+    rmSync(join(shop, 'db', 'migrations', 'V6__mistake.sql'));
   });
 
   test("the database's password changed after its first start: put it back, or start over", () => {

@@ -68,6 +68,7 @@ before(async () => {
     CREATE FUNCTION fn.typed(name text DEFAULT '', n integer DEFAULT 0, price numeric DEFAULT 0, ok boolean DEFAULT true,
       day date DEFAULT NULL, tags text[] DEFAULT '{}', meta jsonb DEFAULT '{}') RETURNS text LANGUAGE sql
       AS $$ SELECT concat_ws(' ', name, n, price, ok, day, tags, meta) $$;
+    CREATE FUNCTION fn.moments(at timestamptz DEFAULT NULL, others timestamptz[] DEFAULT '{}') RETURNS timestamptz[] LANGUAGE sql AS $$ SELECT at || others $$;
     CREATE FUNCTION fn.box(width integer, height integer) RETURNS integer LANGUAGE sql AS $$ SELECT width * height $$;
     CREATE FUNCTION fn.parse(input text) RETURNS date LANGUAGE plpgsql AS $$ BEGIN RETURN CAST(input AS date); END $$;
     CREATE FUNCTION fn.any_type(value anyelement) RETURNS text LANGUAGE sql AS $$ SELECT value::text $$;
@@ -207,6 +208,17 @@ describe('arguments', () => {
     // Its numbers too are as they were sent.
     const exact = await request('documents', { method: 'POST', body: '{"items": [9007199254740993, [1.10]]}' });
     assert.equal(await exact.text(), '[9007199254740993, [1.10]]');
+  });
+
+  test('a date and time says its time zone: refused without, never guessed; answered in UTC', async () => {
+    const zone = ' must be a date and time with its time zone, such as 2026-12-30T09:00Z';
+    // What a form's fields give.
+    for (const at of ['2026-12-30T09:00', '2026-12-30']) {
+      assert.deepEqual(await call('moments', { at }), refused(`at${zone}`));
+      assert.deepEqual(await call('moments', { others: ['2026-12-30T09:00Z', at] }), refused(`others.1${zone}`));
+    }
+    const nine = '2026-12-30T09:00:00+00:00';
+    assert.deepEqual(await call('moments', { at: '2026-12-30T10:00+01:00', others: ['2026-12-30T09:00:00.000Z', null] }), [200, [nine, nine, null]]);
   });
 
   test('null is NULL, whatever the type; left out, the default', async () => {

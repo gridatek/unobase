@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { columnsWithoutTimeZone, DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -502,6 +502,22 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         ALTER EXTENSION plpgsql DROP TABLE public.of_an_extension;
         DROP SCHEMA billing, closed CASCADE;
         DROP TABLE public.open, public.locked, public.of_another_app, public.of_an_extension CASCADE`);
+    }
+  });
+
+  test('the timestamp columns requests reach are reported: they forget the time zone', async () => {
+    assert.deepEqual(await columnsWithoutTimeZone(db.app), []);
+    await db.owner.unsafe(`
+      CREATE TABLE public."Trips" (id int, leaves timestamp, "backAt" timestamp(0)[], booked timestamptz, day date, gone timestamp) PARTITION BY LIST (id);
+      ALTER TABLE public."Trips" DROP COLUMN gone;
+      CREATE TABLE public.trips_1 PARTITION OF public."Trips" FOR VALUES IN (1);
+      CREATE TABLE public.of_another_app (at timestamp);
+      CREATE VIEW public.leaving AS SELECT leaves FROM public."Trips";
+      GRANT SELECT ON public."Trips", public.trips_1, public.leaving TO ub_caller`);
+    try {
+      assert.deepEqual(await columnsWithoutTimeZone(db.app), ['public."Trips".leaves', 'public."Trips"."backAt"']);
+    } finally {
+      await db.owner.unsafe('DROP TABLE public."Trips", public.of_another_app CASCADE');
     }
   });
 

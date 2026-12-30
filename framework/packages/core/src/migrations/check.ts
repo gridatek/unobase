@@ -326,6 +326,16 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
   return rows.map((row) => row.name).filter((name) => created.has(name) && !open.has(name));
 }
 
+/** The tables requests have rights on (afterMigrate.sql), but an extension's: `c` in pg_class, `n` its schema. */
+const reachedByRequests = (sql: Sql) => sql`
+  c.relkind IN ('r', 'p')
+    AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
+    AND has_schema_privilege('ub_caller', n.oid, 'USAGE')
+    AND has_table_privilege('ub_caller', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+    )`;
+
 /**
  * The tables requests have rights on (afterMigrate.sql) without row-level security: a function that forgets its WHERE
  * answers everyone's rows (docs/database/database-structure.md, "Policies"). Partitions too: read by their own name, their
@@ -339,14 +349,27 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
     SELECT format('%I.%I', n.nspname, c.relname) AS name
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
-      AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
-      AND has_schema_privilege('ub_caller', n.oid, 'USAGE')
-      AND has_table_privilege('ub_caller', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
-      AND NOT EXISTS (
-        SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
-      )
+    WHERE ${reachedByRequests(sql)} AND NOT c.relrowsecurity
     ORDER BY n.nspname, c.relname`;
+  return rows.map((row) => row.name);
+}
+
+/**
+ * The `timestamp` columns of the tables requests have rights on: they keep a date and time without its time zone, whichever
+ * it came with (docs/database/dates.md). A partition has its parent's.
+ *
+ * @param sql a connection pool (the catalogs are readable by any account)
+ * @returns `schema.table.column` of each as SQL writes it, in the tables' order
+ */
+export async function columnsWithoutTimeZone(sql: Sql): Promise<string[]> {
+  const rows = await sql<{ name: string }[]>`
+    SELECT format('%I.%I.%I', n.nspname, c.relname, a.attname) AS name
+    FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE ${reachedByRequests(sql)} AND NOT c.relispartition
+      AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid IN ('timestamp'::regtype, 'timestamp[]'::regtype)
+    ORDER BY n.nspname, c.relname, a.attnum`;
   return rows.map((row) => row.name);
 }
 

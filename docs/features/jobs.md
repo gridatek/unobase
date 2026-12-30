@@ -138,7 +138,7 @@ SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove 
 
 In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_drafts')` and `await ub.unscheduleJob('report_refresh')`, at startup for example: they run as the application, wherever they are called.
 
-- **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs; when one starts with `*` (`*/2` too), a day must match both.
+- **Cron in UTC** ([as everything](../database/dates.md)), 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs; when one starts with `*` (`*/2` too), a day must match both.
 - **The kind and the payload** have the same rules as `ub.enqueue_job`'s, and a cron that never comes (`0 0 31 2 *`) is refused: said when the schedule is declared.
 - Each run is one job, run as system, on whichever instance takes it. Instances never create the same run twice.
 - **No overlap:** while the previous run is still pending or running, the next is skipped.
