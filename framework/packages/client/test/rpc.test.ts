@@ -70,3 +70,40 @@ test('a body with getters: each is read once, and its value is the one sent', as
   assert.equal(sent, '{"list":["2026-12-30T10:00:00Z","last"],"quiet":{"at":"2026-12-30T11:00:00Z"}}');
   assert.equal(reads, 4);
 });
+
+test('a body is written as JSON.stringify does, whatever its getters do', async () => {
+  let sent = '';
+  const client = createClient({
+    fetch: async (_url, init) => {
+      sent = String(init?.body);
+      return Response.json(null);
+    },
+  });
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+  const fail = { get: () => assert.fail('JSON does not read it'), enumerable: true };
+  // Each made anew: a getter changes what it is in.
+  const bodies: Record<string, () => object> = {
+    'changes a date before it': () => {
+      const at = day(1);
+      return { at, get next() { at.setUTCDate(2); return at; } };
+    },
+    'adds to its list': () => {
+      const list: unknown[] = [0, 'last'];
+      return Object.defineProperty(list, 0, { get: () => list.push('added'), enumerable: true });
+    },
+    'a list without its iterator': () => Object.defineProperties([1, 2], { 0: { get: () => 'x' }, [Symbol.iterator]: fail }),
+    'removes a property after it': () => ({ get a(): number { delete (this as { b?: number }).b; return 1; }, b: 2, c: 3 }),
+    'gives an object with its own': () => ({ get a() { return { get b() { return [day(3), undefined, () => 1]; }, toJSON: undefined }; } }),
+    'gives what JSON must not look at': () => ({ get a() { return Object.defineProperty({ b: 1 }, Symbol.toStringTag, fail); } }),
+    'is frozen, of a class with private fields': () => Object.freeze(new (class { #n = 5; at = day(4); constructor() { Object.defineProperty(this, 'n', { get: () => this.#n, enumerable: true }); } })()),
+  };
+  for (const [name, body] of Object.entries(bodies)) {
+    await client.post('/api/any', body());
+    assert.equal(sent, JSON.stringify(body()), name);
+  }
+  const once = { get at() { delete (this as { at?: unknown }).at; return Temporal.ZonedDateTime.from('2026-12-30T09:00[Europe/Paris]'); } };
+  await client.post('/api/any', once);
+  assert.equal(sent, '{"at":"2026-12-30T08:00:00Z"}');
+  const circle = { get self(): unknown { return circle; } };
+  await assert.rejects(async () => client.post('/api/any', circle), /circular/);
+});

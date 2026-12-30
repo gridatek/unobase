@@ -64,20 +64,24 @@ function inUtc(value: unknown): string | undefined {
 }
 
 /**
- * An object or a list with getters as a copy with their values: {@link toJson} reads a property twice, and a getter may
- * change. Only the properties JSON reads: not a symbol's.
+ * The JSON of a body, as `JSON.stringify` writes it but for {@link inUtc}. Its function gets each value as a text already,
+ * and finds in `this` the one that was given. Not a getter's, which could give another one the second time: JSON reads an
+ * object with getters through a proxy, which keeps the last value read.
  */
-function withoutGetters(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) return value;
-  if (!Object.getOwnPropertyNames(value).some((name) => Object.getOwnPropertyDescriptor(value, name)?.get)) return value;
-  return Array.isArray(value) ? Array.from(value) : Object.fromEntries(Object.entries(value));
-}
-
-/** The JSON of a body. The function gets each value as JSON writes it, and `this` has it as it was given. */
-const toJson = (body: unknown): string =>
-  JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
-    return typeof written === 'string' ? (inUtc(this[key]) ?? written) : withoutGetters(written);
+function toJson(body: unknown): string {
+  let last: unknown;
+  const proxies = new Map<object, object>();
+  const proxy = (value: object): object => {
+    const made = proxies.get(value) ?? new Proxy(value, { get: (target, name) => (last = Reflect.get(target, name)) });
+    proxies.set(value, made).set(made, made); // the same one each time: JSON finds a circle by it
+    return made;
+  };
+  const hasGetters = (value: object) => Object.getOwnPropertyNames(value).some((name) => Object.getOwnPropertyDescriptor(value, name)?.get);
+  return JSON.stringify(body, function (this: Record<string, unknown>, key, written: unknown) {
+    if (typeof written === 'string') return inUtc(proxies.has(this) ? last : this[key]) ?? written;
+    return typeof written === 'object' && written !== null && hasGetters(written) ? proxy(written) : written;
   });
+}
 
 /** A value in a query string: the text it is in JSON, or null when it has none there (null, NaN, an object, a list). */
 function toText(value: unknown): string | null {
