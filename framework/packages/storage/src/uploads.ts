@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type Db } from '@unobase/core';
+import { ApiError, type Db, type TransactionSql } from '@unobase/core';
 import { type Context, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
 
 import type { Bucket } from './buckets.ts';
@@ -74,6 +74,21 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
              CASE WHEN temporary THEN now() + interval '1 hour' END FROM whole`;
   };
 
+  /** Keeps a part, and says until when the upload goes on. Nothing if it isn't at `start` any more, or was cancelled. */
+  const keep = ({ upload: { id, multipart_id }, store }: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array) => {
+    const write = async (tx: TransactionSql): Promise<string | undefined> => {
+      const [there] = await tx`
+        SELECT 1 FROM ub.uploads WHERE id = ${id} AND received = ${start} AND expires_at > now() ${store.lockParts ? tx`FOR UPDATE` : tx``}`;
+      if (!there) return undefined;
+      await store.putPart(id, multipart_id, start, bytes);
+      const [row] = await tx<{ expires_at: string }[]>`
+        UPDATE ub.uploads SET received = ${start + bytes.length}, expires_at = now() + interval '1 day'
+        WHERE id = ${id} AND received = ${start} RETURNING expires_at`;
+      return row?.expires_at;
+    };
+    return store.lockParts ? sql.begin(write) : write(sql as unknown as TransactionSql);
+  };
+
   const expires = (at: string) => ({ 'Upload-Expires': new Date(at).toUTCString() });
 
   app.use('/api/storage/uploads/*', async (c, next) => {
@@ -130,7 +145,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
       throw new ApiError(415, 'unsupported_type', 'Content-Type: application/offset+octet-stream is expected');
     }
     const found = await find(c);
-    const { upload, store } = found;
+    const { upload } = found;
     const elsewhere = (at: number | string) => new ApiError(409, 'conflict', `The upload is at ${at} (HEAD says where)`);
     if (c.req.header('Upload-Offset') !== String(upload.received)) throw elsewhere(upload.received);
     const { size } = upload;
@@ -145,14 +160,11 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
         left = bytes;
         break;
       }
-      await store.putPart(upload.id, upload.multipart_id, received, bytes);
+      const until = await keep(found, received, bytes);
       // Another request sent the same part: theirs counts, and this one asks where the upload is.
-      const [row] = await sql<{ expires_at: string }[]>`
-        UPDATE ub.uploads SET received = ${received + bytes.length}, expires_at = now() + interval '1 day'
-        WHERE id = ${upload.id} AND received = ${received} RETURNING expires_at`;
-      if (!row) throw elsewhere('another place');
+      if (!until) throw elsewhere('another place');
       received += bytes.length;
-      upload.expires_at = row.expires_at;
+      upload.expires_at = until;
     }
     // Never "nothing kept" as a success: the client would send the same bytes for ever.
     if (left > 0 && received === kept) {

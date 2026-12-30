@@ -70,6 +70,9 @@ test('in parts: whole once it ends, sent twice or not; an upload that is given u
   await s3.finish(key, upload);
   assert.deepEqual(new Uint8Array(await new Response(await s3.get(key)).arrayBuffer()), content);
   await s3.finish(key, upload); // the database didn't answer after the first: again
+  // Too late: S3 refuses it, and the file stays as it is (FileStore.lockParts).
+  await assert.rejects(s3.putPart(key, upload, 0, new Uint8Array(PART_SIZE)), /failed: 404/);
+  assert.deepEqual(new Uint8Array(await new Response(await s3.get(key)).arrayBuffer()), content);
   await s3.delete(key, upload);
   await assert.rejects(s3.head(key), /failed: 404/);
 

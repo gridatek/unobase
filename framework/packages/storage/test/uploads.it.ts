@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,11 +242,14 @@ test('a connection cut in the middle of a request: the parts that arrived are ke
   assert.equal(sha(new Uint8Array(await (await app().storage.download(id)).arrayBuffer())), sha(bytes));
 });
 
-test('two requests with the same part: one counts', async () => {
+test('two requests with the same part: one counts, and its bytes are kept', async () => {
   const path = (await create(film.size)).headers.get('Location')!;
-  const answers = await Promise.all([1, 2].map(() => patch(path, 0, bytes.subarray(0, PART))));
+  const contents = [randomBytes(PART), randomBytes(PART)];
+  const answers = await Promise.all(contents.map((content) => patch(path, 0, content)));
   assert.deepEqual(answers.map(({ status }) => status).sort(), [204, 409]);
   assert.equal(await offsetOf(path), PART);
+  const counts = contents[answers.findIndex(({ status }) => status === 204)]!;
+  assert.equal(sha(await readFile(join(dir, path.split('/').at(-1)!))), sha(counts));
 });
 
 test('an upload left aside goes after a day, or with its account, and its content with it', async () => {
@@ -271,4 +274,79 @@ test('an upload left aside goes after a day, or with its account, and its conten
     await sleep(50);
   }
   assert.equal((await database.owner`SELECT 1 FROM ub.uploads WHERE id = ${late.split('/').at(-1)!}`).length, 0);
+});
+
+// Start a streaming PATCH, but keep the last four bytes back until the first part is committed.
+async function pausedPatch() {
+  const path = (await create(PART + 4)).headers.get('Location')!;
+  const id = path.split('/').at(-1)!;
+  const sending = request(url(path), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`, 'Tus-Resumable': '1.0.0', 'Content-Type': 'application/offset+octet-stream',
+      'Upload-Offset': '0', 'Content-Length': PART + 4,
+    },
+  });
+  const result = new Promise<number | undefined>((resolve, reject) => {
+    sending.on('error', reject);
+    sending.on('response', (res) => { res.resume(); resolve(res.statusCode); });
+  });
+  sending.write(bytes.subarray(0, PART));
+  for (let i = 0; (await offsetOf(path)) !== PART; i++) {
+    if (i > 100) { sending.destroy(); throw new Error('first part never committed'); }
+    await sleep(50);
+  }
+  return { path, id, sending, result };
+}
+
+test('a late PATCH that gets 409 cannot overwrite the published file', async () => {
+  const { path, id, sending, result } = await pausedPatch();
+  const tail = async () => (await app().storage.download(id)).slice(-4).text();
+  try {
+    assert.equal((await patch(path, PART, Buffer.from('GOOD'))).status, 204);
+    assert.equal(await tail(), 'GOOD');
+    sending.end('LATE');
+    assert.equal(await result, 409);
+    assert.equal(await tail(), 'GOOD');
+  } finally { sending.destroy(); }
+});
+
+test('a cancelled upload stays deleted when an in-flight PATCH continues', async () => {
+  const { path, id, sending, result } = await pausedPatch();
+  const onDisk = async () => (await readdir(dir)).includes(id);
+  try {
+    assert.equal(await onDisk(), true);
+    assert.equal((await tus('DELETE', path)).status, 204);
+    for (let i = 0; (await onDisk()) || (await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${id}`).length; i++) {
+      assert.ok(i < 100, 'did not clean up');
+      await sleep(50);
+    }
+    sending.end('LATE');
+    assert.ok([404, 409, 410].includes((await result)!));
+    assert.equal((await database.owner`SELECT 1 FROM ub.uploads WHERE id = ${id}`).length, 0);
+    for (let i = 0; await onDisk(); i++) {
+      const queued = await database.owner`SELECT 1 FROM ub.deleted_files WHERE path = ${id}`;
+      if (!queued.length) break;
+      assert.ok(i < 100, 'late bytes never cleaned up');
+      await sleep(50);
+    }
+    assert.equal(await onDisk(), false, 'orphaned content on disk');
+  } finally { sending.destroy(); }
+});
+
+test('progress reaches the total after losing the final PATCH response', async () => {
+  const progress: number[] = [];
+  let dropped = false;
+  const client = app(async (input, init) => {
+    const response = await fetch(input, init);
+    if (!dropped && init?.method === 'PATCH' && response.headers.get('Upload-Offset') === String(film.size)) {
+      dropped = true;
+      throw new TypeError('Lost response');
+    }
+    return response;
+  });
+  const file = await client.storage.upload(film, { onProgress: sent => progress.push(sent) });
+  assert.equal(dropped, true);
+  assert.equal(file.size, film.size);
+  assert.deepEqual(progress, [PART, 2 * PART, film.size]);
 });

@@ -118,12 +118,11 @@ export class StorageApi {
             const created = await send('POST', '/api/storage/uploads', { 'Upload-Length': String(file.size), 'Upload-Metadata': about });
             path = created.headers.get('Location')!;
           }
-          if (ask) offset = Number((await send('HEAD', path)).headers.get('Upload-Offset'));
-          ask = false;
-          if (offset === file.size) return (await (await send('GET', path)).json()) as StoredFile;
+          if (!ask && offset === file.size) return (await (await send('GET', path)).json()) as StoredFile;
           const headers = { 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': String(offset) };
-          const answer = await send('PATCH', path, headers, file.slice(offset, offset + PART_SIZE));
+          const answer = await (ask ? send('HEAD', path) : send('PATCH', path, headers, file.slice(offset, offset + PART_SIZE)));
           offset = Number(answer.headers.get('Upload-Offset'));
+          ask = false;
         } catch (e) {
           if (signal?.aborted || !mayPass(e) || failures === WAITS.length) throw e;
           await sleep(WAITS[failures++]! * 1000, signal);
