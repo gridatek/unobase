@@ -63,9 +63,24 @@ function inUtc(value: unknown): string | undefined {
   return String((value as { toInstant(): unknown }).toInstant());
 }
 
-/** What JSON writes by what it is, not by its properties: `new Number(5)`, `JSON.rawJSON('5')`. */
-const isOneValue = (value: object): boolean =>
-  [Number, String, Boolean, BigInt].some((type) => value instanceof type) || !!(JSON as { isRawJSON?(value: object): boolean }).isRawJSON?.(value);
+/**
+ * What JSON writes by what it is, not by its properties: `new Number(5)`, `JSON.rawJSON('5')`. An iframe's too, which
+ * `instanceof` doesn't know: by `valueOf`, which only the real ones can run, and which reads nothing of the object.
+ */
+function isOneValue(value: object): boolean {
+  if ((JSON as { isRawJSON?(value: object): boolean }).isRawJSON?.(value)) return true;
+  // A list, or a plain object, whose parent has none: most are, and an error for each takes time.
+  const parent: unknown = Object.getPrototypeOf(value);
+  if (Array.isArray(value) || parent === null || Object.getPrototypeOf(parent) === null) return false;
+  return [Number, String, Boolean, BigInt].some(({ prototype }: { prototype: object }) => {
+    try {
+      prototype.valueOf.call(value);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
 
 /**
  * The JSON of a body, as `JSON.stringify` writes it but for {@link inUtc}. Its function gets each value as a text already.
@@ -86,6 +101,12 @@ function toJson(body: unknown, bigints = false): string {
     return proxy;
   });
 }
+
+/** `JSON.parse`, with each number as the text it was: a JavaScript number may not hold it. */
+const parseNumbersAsText = (json: string): unknown =>
+  (JSON.parse as (json: string, reviver: (key: string, value: unknown, context?: { source?: string }) => unknown) => unknown)(json, (_key, value, context) =>
+    typeof value === 'number' ? (context?.source ?? String(value)) : value,
+  );
 
 /**
  * - `cookie`, `token`: the backend's own sessions (default mode, docs/auth/authentication.md).
@@ -328,7 +349,11 @@ export class UnobaseClient<D = AnyDatabase> {
     if (method !== 'GET') return this.request(method, path, args ?? {}, { signal });
     // GET: the arguments in the query string, with the values the other methods send, an array as its name repeated.
     const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(JSON.parse(toJson(args ?? {}, true)) as Record<string, unknown>)) {
+    const given = parseNumbersAsText(toJson(args ?? {}, true) ?? 'null'); // undefined: a toJSON() gave it
+    if (typeof given !== 'object' || given === null || Array.isArray(given)) {
+      throw new TypeError(`The arguments of ${name} must be an object, in JSON too: their toJSON() gives something else`);
+    }
+    for (const [key, value] of Object.entries(given as Record<string, unknown>)) {
       const items: unknown[] = Array.isArray(value) ? value : [value];
       // An omitted argument takes the SQL default. A single empty string in a list would become [].
       if (items.some((item) => typeof item === 'object') || (Array.isArray(value) && items.length === 1 && items[0] === '')) {

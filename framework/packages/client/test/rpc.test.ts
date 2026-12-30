@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import { createClient } from '../dist/index.js';
 
@@ -130,4 +131,56 @@ test('a body is written as JSON.stringify does, whatever its getters do', async 
 
   const circle = { get self(): unknown { return circle; } };
   await assert.rejects(async () => client.post('/api/any', circle), /circular/);
+});
+
+/** A client, and the last request it sent: its query, or its body. */
+function sending() {
+  const last = { sent: '' };
+  const client = createClient({
+    fetch: async (url, init) => {
+      last.sent = init?.body === undefined ? String(url).slice('/api/rpc/any'.length) : String(init.body);
+      return Response.json(null);
+    },
+  });
+  return { client, last };
+}
+
+test('GET sends a number as JSON writes it, past what a JavaScript number holds too', async () => {
+  const { client, last } = sending();
+  const { rawJSON } = JSON as unknown as { rawJSON(text: string): unknown };
+  const args = { id: rawJSON('9007199254740993'), ids: [rawJSON('1e400'), rawJSON('1.10'), -0, 1e21, 0.1] };
+  await client.rpc('any', args);
+  assert.equal(last.sent, '{"id":9007199254740993,"ids":[1e400,1.10,0,1e+21,0.1]}');
+  await client.rpc('any', args, { method: 'GET' });
+  assert.equal(last.sent, '?id=9007199254740993&ids=1e400&ids=1.10&ids=0&ids=1e%2B21&ids=0.1');
+});
+
+test('GET refuses arguments that JSON does not write as an object: the function would get none, and its defaults', async () => {
+  const { client, last } = sending();
+  for (const root of [5, true, null, 'text', [], [1], undefined]) {
+    await assert.rejects(client.rpc('any', { a: 1, toJSON: () => root }, { method: 'GET' }), /arguments.*object/, String(root));
+  }
+  assert.equal(last.sent, '');
+  await client.rpc('any', { toJSON: () => ({ a: 1 }) }, { method: 'GET' });
+  assert.equal(last.sent, '?a=1');
+});
+
+test("a value of another window (an iframe's) is written as JSON does", async () => {
+  const { client, last } = sending();
+  const code = `({
+    boxed: [Object(5), Object(false), Object('word'), Object.assign(Object(6), { more: 1 })],
+    plain: { list: [1, { a: null }], date: new Date(0), map: new Map([[1, 2]]) },
+    tagged: Object.defineProperty(Object(7), Symbol.toStringTag, { value: 'Mine' }),
+    named: Object.defineProperty({ a: 1 }, Symbol.toStringTag, { value: 'Number' }),
+  })`;
+  const body = runInNewContext(code) as object;
+  await client.post('/api/any', body);
+  assert.equal(last.sent, JSON.stringify(body));
+  await assert.rejects(client.post('/api/any', runInNewContext('({ big: Object(1n) })') as object), { name: 'TypeError' });
+
+  // Nothing more is read than by JSON: a strict proxy refuses what it doesn't have.
+  const strict = (of: object) =>
+    new Proxy(of, { get: (object, name) => (name in object || name === 'toJSON' ? Reflect.get(object, name) : assert.fail(`read ${String(name)}`)) });
+  await client.post('/api/any', strict({ a: 1, of: strict(new (class Trip { seats = 2; })()), list: strict([3]) }));
+  assert.equal(last.sent, '{"a":1,"of":{"seats":2},"list":[3]}');
 });

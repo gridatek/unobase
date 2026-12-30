@@ -167,6 +167,27 @@ test("9:00 on the clock is the same moment for PostgreSQL and Temporal, when an 
   }
 });
 
+test("the CHECK of a time_zone column takes the names that Temporal reads too, and no other (docs/database/dates.md)", async () => {
+  await database.owner.unsafe(`CREATE TABLE public.planned (
+    date_time timestamp NOT NULL,
+    time_zone text      NOT NULL,
+    CHECK (time_zone ~ '^(UTC|[A-Z][^0-9]*/[^0-9]+)$' AND date_time AT TIME ZONE time_zone IS NOT NULL)
+  )`);
+  const keep = (zone: string) => database.owner`INSERT INTO public.planned VALUES ('2026-07-01T09:00', ${zone})`;
+  try {
+    for (const zone of ['Europe/Paris', 'UTC', 'America/Port-au-Prince', 'America/Argentina/Buenos_Aires']) {
+      await keep(zone);
+      assert.ok(Temporal.Now.zonedDateTimeISO(zone), zone);
+    }
+    // The last ones are rules of POSIX, which PostgreSQL reads, whatever name they have.
+    for (const zone of ['+01:00', 'CET', 'Nowhere/Land', 'EST5EDT,M3.2.0/2,M11.1.0/2', 'Nowhere/Land+5', '<A/B>3', 'posix/Europe/Paris']) {
+      await assert.rejects(keep(zone), /check constraint|not recognized/, zone);
+    }
+  } finally {
+    await database.owner.unsafe('DROP TABLE public.planned');
+  }
+});
+
 /** A table of names, and what adds to it as a caller, in a transaction of its own. */
 async function steps(table: string) {
   await database.owner.unsafe(`CREATE TABLE public.${table} (name text); GRANT SELECT, INSERT ON public.${table} TO ub_caller, demo_app`);
