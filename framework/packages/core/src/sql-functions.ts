@@ -42,6 +42,12 @@ export interface SqlFunctions {
   /** Asks the rule of a channel again now, for one user or for everyone in it: whoever it refuses is out. Anywhere too. */
   recheckChannel(channel: string, userId?: string): Promise<void>;
 
+  /**
+   * The changes of a row in the audit log, the newest first: its primary key by name, `{ id }`. For anyone who calls it:
+   * check them first. (docs/database/audit-log.md)
+   */
+  rowHistory(tableName: string, rowKey: object): Promise<RowChange[]>;
+
   /** Adds a job at each time of `cron` (UTC), as the application. The next one. (docs/features/jobs.md) */
   scheduleJob(name: string, cron: string, kind: string, payload?: object): Promise<string>;
   /** Removes a schedule, as the application. False: there was none. */
@@ -60,6 +66,25 @@ export interface JobOptions {
   uniqueKey?: string;
   /** From 1 to 100. Default: 5. */
   maxAttempts?: number;
+}
+
+/** An entry of the audit log (docs/database/audit-log.md). */
+export interface RowChange {
+  id: number;
+  /** In ISO 8601: `new Date(createdAt)`. The same for all the changes of a transaction. */
+  createdAt: string;
+  tableName: string;
+  /** The row's primary key, by name. */
+  rowKey: Record<string, unknown>;
+  change: 'insert' | 'update' | 'delete';
+  /** What it was: the columns that changed, or the whole row when deleted. Null for a new one. */
+  oldValues: Record<string, unknown> | null;
+  /** What it is: the columns that changed, or the whole row when new. Null for a deleted one. */
+  newValues: Record<string, unknown> | null;
+  /** Null: the application (a job, a migration, `asSystem`), or a visitor. */
+  userId: string | null;
+  /** The admin who was acting as this user. */
+  impersonatedBy: string | null;
 }
 
 type Query = (sql: TransactionSql) => Promise<{ value?: unknown }[]>;
@@ -106,6 +131,11 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
     recheckChannel: async (channel, userId) => {
       await asAnyone((sql) => sql`SELECT ub.recheck_channel(${given(channel)}, ${given(userId)})`);
     },
+    rowHistory: async (tableName, rowKey) =>
+      (await db.joined('ub.rowHistory()', (sql) => sql<RowChange[]>`
+        SELECT id, created_at AS "createdAt", table_name AS "tableName", row_key AS "rowKey", change, old_values AS "oldValues",
+               new_values AS "newValues", user_id AS "userId", impersonated_by AS "impersonatedBy"
+        FROM ub.row_history(${given(tableName)}, ${json(sql, rowKey)})`)).slice(),
     scheduleJob: (name, cron, kind, payload = {}) =>
       asSystem((sql) => sql`SELECT ub.schedule_job(${given(name)}, ${given(cron)}, ${given(kind)}, ${json(sql, payload)}) AS value`),
     unscheduleJob: (name) => asSystem((sql) => sql`SELECT ub.unschedule_job(${given(name)}) AS value`),

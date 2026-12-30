@@ -33,6 +33,8 @@ export interface CurrentUserFunctions {
 
   /** The logged-in user, or null for a visitor, who only reaches the routes of `publicRoutes`. */
   getCurrentUser(): CurrentUser | null;
+  /** The id of the admin who is acting as this user (docs/features/admin.md), or null. */
+  impersonatedBy(): string | null;
   /** The logged-in user; a visitor gets a 401. */
   getCurrentUserOrThrow(): CurrentUser;
 
@@ -49,6 +51,7 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
     isAuthenticated: () => state('isAuthenticated()').user !== null,
     isAnonymous: () => state('isAnonymous()').user === null,
     twoFactor: () => state('twoFactor()').twoFactorPassed,
+    impersonatedBy: () => state('impersonatedBy()').impersonatedBy,
     getCurrentUser: () => state('getCurrentUser()').user,
     getCurrentUserOrThrow: () => getCurrentUserOrThrow(state('getCurrentUserOrThrow()')),
     hasRole: (role) => hasRole(state('hasRole()'), role),
@@ -58,11 +61,11 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
 
 /** Session flags passed to PostgreSQL by the request database and internal routes. */
 export function sqlOptions(state: RequestState): AsUserOptions {
-  return { twoFactor: state.twoFactorPassed, roles: state.tokenRoles };
+  return { twoFactor: state.twoFactorPassed, roles: state.tokenRoles, impersonatedBy: state.impersonatedBy };
 }
 
 /** Runs code for this caller: `ub` answers for them, and `ub.db.transaction` is theirs, within these limits. */
-export function runAsCaller<T>(db: Db, state: RequestState, limits: Omit<AsUserOptions, 'twoFactor' | 'roles'>, work: () => T): T {
+export function runAsCaller<T>(db: Db, state: RequestState, limits: Omit<AsUserOptions, 'twoFactor' | 'roles' | 'impersonatedBy'>, work: () => T): T {
   const transaction: Db['transaction'] = (queries) =>
     db.asUser(state.user?.id ?? null, queries, { ...sqlOptions(state), ...limits });
   return runAs({ pool: db.sql, state, transaction }, work);

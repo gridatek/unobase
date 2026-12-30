@@ -276,7 +276,7 @@ export class ExternalAuth implements Sessions {
       roles: tokenRoles ?? rolesIn(copy.role),
       twoFactor: false,
     };
-    return { user, twoFactor: false, twoFactorMissing: false, tokenRoles };
+    return { user, twoFactor: false, twoFactorMissing: false, tokenRoles, impersonatedBy: null };
   }
 
   /** The user's copy, with their role in this app: made, or updated, when the token says otherwise. */

@@ -119,6 +119,7 @@ export function foundSession({ user, session }: RequestSession, requiredRoles: r
     twoFactor: session.twoFactor === true,
     twoFactorMissing: twoFactorMissing(user, session, requiredRoles),
     tokenRoles: null,
+    impersonatedBy: (session as { impersonatedBy?: string | null }).impersonatedBy ?? null,
   };
 }
 
