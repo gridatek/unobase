@@ -341,6 +341,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `realtime.retention-hours` | Yes | How long saved messages are kept, for apps that come back after a disconnect. From 1 to 8760. |
 | `jobs.concurrency` | Yes | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
 | `jobs.retention-days` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
+| `push.public-key` |  | Push notifications ([push.md](../features/push.md)): the public key, from npx web-push generate-vapid-keys. Not written: off. |
+| `push.private-key` | When push.public-key is written | Its private key: ${…}. |
+| `push.contact` | When push.public-key is written | Where the push services can reach you about them, e.g. mailto:admin@example.com. |
 | `services.s3-console` |  | local only: the port of RustFS's console (S3), on this machine. From 1 to 65535. |
 | `services.mailpit` |  | local only: the port of Mailpit's page, where this machine's emails are. From 1 to 65535. |
 | `services.mailpit-smtp` |  | local only: the port of Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port). From 1 to 65535. |

@@ -308,6 +308,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
 | `ub.user_locale(id)` | `ub.userLocale(id)` ([translations](../features/translations.md#the-users-locale)) |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
+| `ub.send_push(…)` | `ub.sendPush(…)` ([push notifications](../features/push.md#sending)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |
 | `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([realtime](../features/realtime.md#sending-from-the-backend)) |
@@ -621,7 +622,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
-- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.3.0` (core), `better-auth >=1.7.32` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` and `ajv` (openapi), the framework (the adapters). It is installed once, at the backend's version.
+- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.3.0` (core), `better-auth >=1.7.32` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `web-push` (push), `yaml` and `ajv` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
 - **Between the @unobase packages:** `^` their version. Upgrade them together ([upgrading](#upgrading)).
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.

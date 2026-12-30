@@ -36,6 +36,8 @@ tags:
     description: Files, private to the user who uploaded them, or public for anyone (docs/features/storage.md)
   - name: realtime
     description: What the backend and the apps send to a channel, as it happens (docs/features/realtime.md)
+  - name: push
+    description: Notifications to the users' browsers and phones (docs/features/push.md)
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
   - name: admin
@@ -492,6 +494,87 @@ paths:
       responses:
         '101':
           description: Switching to the WebSocket protocol
+
+  /api/push/key:
+    get:
+      tags: [push]
+      operationId: pushKey
+      summary: The application's key, for the browser's pushManager.subscribe()
+      responses:
+        '200':
+          description: The public key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  publicKey: { type: string }
+                required: [publicKey]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/PushOff' }
+
+  /api/push/subscription:
+    post:
+      tags: [push]
+      operationId: subscribeToPush
+      summary: This device gets my notifications, as long as its session lasts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: The browser's `PushSubscription`, as JSON
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 2048, description: "A browser's push service, and this device there" }
+                keys:
+                  type: object
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+                  required: [p256dh, auth]
+              required: [endpoint, keys]
+      responses:
+        '204':
+          description: Done, for a device that was already there too
+        '400':
+          description: '`invalid_input`: not the address of a browser''s push service, or not its keys; `invalid_body`: not JSON'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`session_required`: the caller has no session, whose end would be the end of the notifications (an API key)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/PushOff' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    delete:
+      tags: [push]
+      operationId: unsubscribeFromPush
+      summary: This device doesn't get my notifications anymore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                endpoint: { type: string }
+              required: [endpoint]
+      responses:
+        '204':
+          description: Done, for a device that wasn't there too
+        '400':
+          description: '`invalid_input`: no `endpoint`; `invalid_body`: not JSON'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /api/openapi.json:
     get:
       tags: [docs]
@@ -1135,6 +1218,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    PushOff:
+      description: '`push_off`: the backend has no keys for push notifications (`push.public-key`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     FunctionBadRequest:
       description: |
         `invalid_body` (not a JSON object, or nested too deeply), `unknown_argument`, `missing_argument`,
@@ -1323,7 +1411,9 @@ components:
         - missing_file
         - not_found
         - payload_too_large
+        - push_off
         - range_not_satisfiable
+        - session_required
         - timeout
         - two_factor_required
         - unauthorized

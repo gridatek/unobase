@@ -1281,6 +1281,24 @@
         }
       }
     },
+    "push": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "public-key": {
+          "description": "Push notifications (https://github.com/gridatek/unobase/blob/main/docs/features/push.md): the public key, from npx web-push generate-vapid-keys. Not written: off.",
+          "type": ["string", "number", "boolean"]
+        },
+        "private-key": {
+          "description": "Its private key: ${…}. Required when push.public-key is written.",
+          "type": ["string", "number", "boolean"]
+        },
+        "contact": {
+          "description": "Where the push services can reach you about them, e.g. mailto:admin@example.com. Required when push.public-key is written.",
+          "type": ["string", "number", "boolean"]
+        }
+      }
+    },
     "services": {
       "type": ["object", "null"],
       "additionalProperties": false,

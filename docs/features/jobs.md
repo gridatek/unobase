@@ -163,6 +163,7 @@ In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_draft
 ## Kinds reserved by the framework
 
 - `send_email`: the emails of `ub.send_email()` ([email.md](email.md)), sent by a handler built into the backend. Don't register another handler for it.
+- `send_push`: the notifications of `ub.send_push()` ([push.md](push.md)), one job for each device, the same way.
 
 ## In the demo
 

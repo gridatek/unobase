@@ -1282,6 +1282,24 @@
         }
       }
     },
+    "push": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "public-key": {
+          "description": "Push notifications (https://github.com/gridatek/unobase/blob/main/docs/features/push.md): the public key, from npx web-push generate-vapid-keys. Not written: off.",
+          "type": ["string", "number", "boolean"]
+        },
+        "private-key": {
+          "description": "Its private key: ${…}. Required when push.public-key is written.",
+          "type": ["string", "number", "boolean"]
+        },
+        "contact": {
+          "description": "Where the push services can reach you about them, e.g. mailto:admin@example.com. Required when push.public-key is written.",
+          "type": ["string", "number", "boolean"]
+        }
+      }
+    },
     "project": {
       "description": "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
       "type": "string",
@@ -2632,6 +2650,24 @@
                     { "type": "string", "pattern": "^[0-9]+$" },
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
+                }
+              }
+            },
+            "push": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "public-key": {
+                  "description": "Push notifications (https://github.com/gridatek/unobase/blob/main/docs/features/push.md): the public key, from npx web-push generate-vapid-keys. Not written: off.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "private-key": {
+                  "description": "Its private key: ${…}. Required when push.public-key is written.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "contact": {
+                  "description": "Where the push services can reach you about them, e.g. mailto:admin@example.com. Required when push.public-key is written.",
+                  "type": ["string", "number", "boolean"]
                 }
               }
             },
@@ -4002,6 +4038,24 @@
                   { "type": "string", "pattern": "^[0-9]+$" },
                   { "type": "string", "pattern": "\\$\\{" }
                 ]
+              }
+            }
+          },
+          "push": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "public-key": {
+                "description": "Push notifications (https://github.com/gridatek/unobase/blob/main/docs/features/push.md): the public key, from npx web-push generate-vapid-keys. Not written: off.",
+                "type": ["string", "number", "boolean"]
+              },
+              "private-key": {
+                "description": "Its private key: ${…}. Required when push.public-key is written.",
+                "type": ["string", "number", "boolean"]
+              },
+              "contact": {
+                "description": "Where the push services can reach you about them, e.g. mailto:admin@example.com. Required when push.public-key is written.",
+                "type": ["string", "number", "boolean"]
               }
             }
           }

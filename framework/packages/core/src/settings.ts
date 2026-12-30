@@ -116,6 +116,7 @@ const RATE = { minimum: 1, maximum: 100_000, required: on('auth.rate-limit.enabl
 const DEFAULT_MODE = { required: is('auth.mode', 'default') };
 const EXTERNAL_MODE = { required: is('auth.mode', 'external') };
 const SMTP = { required: written('email.smtp.host') };
+const PUSH = { required: written('push.public-key') };
 const S3 = { required: is('storage.type', 's3') };
 
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
@@ -363,6 +364,10 @@ export const SETTINGS: readonly Setting[] = [
     minimum: 1,
     maximum: 3650,
   }),
+
+  s('push.public-key', 'string', 'Push notifications (docs/features/push.md): the public key, from npx web-push generate-vapid-keys. Not written: off.'),
+  s('push.private-key', 'string', 'Its private key: ${…}.', PUSH),
+  s('push.contact', 'string', 'Where the push services can reach you about them, e.g. mailto:admin@example.com.', PUSH),
 
   // This machine's services (Docker Compose), local only: their ports. The backend's own are its settings above
   // (backend.port, db.port, storage.s3.endpoint).

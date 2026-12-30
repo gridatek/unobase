@@ -41,6 +41,7 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/realtime` | Channels: messages and who is there, over a WebSocket ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
+| `@unobase/push` | `/api/push`: the users' devices; sending the `send_push` jobs ([push.md](../features/push.md)) | `web-push` |
 | `@unobase/openapi` | `/api/openapi.json`, `/api/docs` ([openapi.md](../database/openapi.md)) | `yaml`, `ajv` |
 | `@unobase/admin` | The admin API ([admin.md](../features/admin.md)) | |
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |

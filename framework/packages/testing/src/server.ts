@@ -15,6 +15,7 @@ import { email, type Mailer } from '@unobase/email';
 import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { type JobWorker, jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
+import { push } from '@unobase/push';
 import { realtime, type Connections, type RealtimeChannel } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
@@ -24,7 +25,7 @@ import { assertDocumented } from './contract.ts';
 
 /** Every feature, in their order, with these channels. */
 export function allFeatures(channels: RealtimeChannel[] = []): Feature[] {
-  return [auth(), rpc(), storage(), realtime(channels), jobs(), email(), openapi(), admin()];
+  return [auth(), rpc(), storage(), realtime(channels), jobs(), email(), push(), openapi(), admin()];
 }
 
 export interface TestServer {

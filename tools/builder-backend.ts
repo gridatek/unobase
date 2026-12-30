@@ -15,12 +15,13 @@ import { email } from '@unobase/email';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
+import { push } from '@unobase/push';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
 import { Hono } from 'hono';
 
-const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, jobs, email, openapi, admin };
+const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, jobs, email, push, openapi, admin };
 const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
 const app = new Hono();

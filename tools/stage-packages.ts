@@ -32,6 +32,7 @@ const PACKAGES = [
   'realtime',
   'jobs',
   'email',
+  'push',
   'openapi',
   'admin',
   'hono',
