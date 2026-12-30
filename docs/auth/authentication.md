@@ -147,7 +147,7 @@ CREATE POLICY own_projects ON public.projects
   USING (owner_id = ub.user_id());
 ```
 
-- **Optional, and nothing warns about a table without one.** The browser never queries a table, only your functions do, so what protects the rows is the function; but then nothing catches a forgotten `WHERE`.
+- **Optional:** the browser never queries a table, only your functions do, so what protects the rows is the function; but without row-level security nothing catches a forgotten `WHERE`. `unobase migrate` warns about each table without row-level security ([how to answer it](../database/database-structure.md#policies-your-choice-and-the-recommended-way)).
 - **Keep it that simple.** Who may do what (a status, a role, a team's rules) reads better in the function than in policies, which run on every query and are hard to test. A policy that needs a join is a sign that the rule belongs to the function.
 - **Not a lock in a `SECURITY DEFINER` function:** it runs as the tables' owner, which policies don't stop. There, the `WHERE` and the role check are all there is.
 

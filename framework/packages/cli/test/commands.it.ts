@@ -65,7 +65,7 @@ describe('up, migrate and db-reset', () => {
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'unobase-commands-'));
     shop = project('shop', SHOP);
-    migration(shop, 'V1__create_notes.sql', "CREATE TABLE public.notes (text text);\nCOMMENT ON TABLE public.notes IS 'Of ${name}';\nINSERT INTO public.notes VALUES ('mine');\n");
+    migration(shop, 'V1__create_notes.sql', "CREATE TABLE public.notes (text text);\nCOMMENT ON TABLE public.notes IS 'Of ${name}';\nINSERT INTO public.notes VALUES ('mine');\nALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;\n");
   });
 
   after(() => {
@@ -207,6 +207,15 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
+  test('migrate names the tables without row-level security, until a migration gives them a policy', () => {
+    const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
+    const [said, ...others] = warnings();
+    assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
+    assert.deepEqual(others, []);
+    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\n');
+    assert.deepEqual(warnings(), []);
+  });
+
   test('migrate goes on, and says which functions are still there without a file, still open to visitors, or never called', () => {
     const write = (name: string, file: string, comment: string) =>
       writeFileSync(join(shop, 'db', 'functions', file), `CREATE OR REPLACE FUNCTION ${name} RETURNS text LANGUAGE sql AS $$ SELECT 'hello' $$;\n${comment}`);
@@ -232,12 +241,12 @@ describe('up, migrate and db-reset', () => {
   });
 
   test('a mistake in the SQL stays the last thing said', () => {
-    migration(shop, 'V4__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
+    migration(shop, 'V5__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
     const { code, output } = unobase(shop, ['migrate']);
     assert.equal(code, 1);
     assert.match(output, /relation "public\.nots" does not exist/);
     assert.match(output, /unobase: flyway migrate failed/);
-    rmSync(join(shop, 'db', 'migrations', 'V4__mistake.sql'));
+    rmSync(join(shop, 'db', 'migrations', 'V5__mistake.sql'));
   });
 
   test("the database's password changed after its first start: put it back, or start over", () => {

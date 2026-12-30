@@ -14,6 +14,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - `@unobase/cli` no longer installs `oxfmt`, whose `tinypool` has critical advisories: `unobase types` formats with Prettier. Run it once after upgrading: a few lines of the file are laid out differently, so `unobase types --check` asks for it.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.
 - Demo replaces an avatar in one database transaction. Shop supports ordered galleries owned by the application, including when the uploader leaves.
+- `unobase migrate` names the tables without [row-level security](docs/database/database-structure.md#policies-your-choice-and-the-recommended-way), where a function that forgets its `WHERE` answers everyone's rows. It is a warning: the migration goes on.
 - The jobs worker runs each standalone queue operation in one SQL statement, avoiding extra database round trips for storage settings.
 
 ## 0.16.0 (2026-12-29)
