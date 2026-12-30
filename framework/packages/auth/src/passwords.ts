@@ -1,3 +1,4 @@
+import { inTurn } from '@unobase/core/internal';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 
 /**
@@ -6,25 +7,9 @@ import { hashPassword, verifyPassword } from 'better-auth/crypto';
  * once, everyone's calls would wait behind their passwords. One thread stays free.
  */
 const THREADS = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
-const MOST = Math.max(1, THREADS - 1);
-
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (running < MOST) running++;
-  // The one that ends gives its place.
-  else await new Promise<void>((resolve) => waiting.push(resolve));
-  try {
-    return await work();
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-  }
-}
+const turn = inTurn(Math.max(1, THREADS - 1));
 
 export const passwords = {
-  hash: (password: string) => inTurn(() => hashPassword(password)),
-  verify: (given: { hash: string; password: string }) => inTurn(() => verifyPassword(given)),
+  hash: (password: string) => turn(() => hashPassword(password)),
+  verify: (given: { hash: string; password: string }) => turn(() => verifyPassword(given)),
 };

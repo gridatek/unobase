@@ -836,7 +836,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: '`conflict`: the upload is not at this `Upload-Offset`: ask with HEAD'
+          description: '`conflict`: the upload is not at this `Upload-Offset`, or another request sends the same part: ask with HEAD'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -855,6 +855,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: '`unavailable`: the storage is slow, and too many parts wait for it, or this one for 10 seconds. Again later'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       tags: [storage]
       operationId: cancelUpload
@@ -867,6 +872,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: '`not_found`: not an upload of mine, cancelled, or left aside for a day'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`conflict`: a part is still being written, by a slow storage. Again later, or it goes by itself after a day'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

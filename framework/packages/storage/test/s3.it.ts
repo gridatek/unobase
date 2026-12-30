@@ -92,6 +92,7 @@ test('a concurrent PATCH cannot replace an accepted S3 part before the upload en
   const server = await start({
     env: {
       ...database.env(),
+      'db.pool-size': '2', // one part at a time: the second is refused, it doesn't wait for the first
       'storage.type': 's3',
       'storage.max-file-size-mb': '20',
       'storage.s3.endpoint': endpoint,

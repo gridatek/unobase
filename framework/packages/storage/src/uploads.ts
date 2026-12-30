@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { ApiError, type Db } from '@unobase/core';
-import { type Context, getCurrentUserOrThrow, type Router } from '@unobase/core/internal';
+import { CONNECTION_WAIT_SECONDS, type Context, getCurrentUserOrThrow, inTurn, type Router, warnSeldom } from '@unobase/core/internal';
 
 import type { Bucket } from './buckets.ts';
 import { type FileStore, PART_SIZE } from './store.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERSION = '1.0.0';
+/** The parts that wait for a slow storage are in memory: 128 MB at most. */
+const MOST_WAITING = 16;
 
 /** What the upload rules say of a file. */
 export interface Accepted {
@@ -74,21 +77,50 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
              CASE WHEN temporary THEN now() + interval '1 hour' END FROM whole`;
   };
 
+  /** A part keeps its connection until the storage has it: half of them stay free for the rest when the storage is slow. */
+  const most = Math.max(1, Math.floor(sql.options.max / 2));
+  const turn = inTurn(most);
+  /** Only complete parts count against the limit. Several PATCH requests can still be receiving bytes for one upload. */
+  const busy = new Set<string>();
+  const patches = new Map<string, Set<AbortController>>();
+  const changed = () => new ApiError(409, 'conflict', 'The upload is busy or has changed. Check its offset with HEAD');
+  const slow = () => {
+    warnSeldom('slow-storage', 'Uploads in parts are refused for now (503): the storage is slow, and too many wait for it');
+    return new ApiError(503, 'unavailable', 'The storage is slow: try again later');
+  };
   /**
    * Both disk and S3 let a second write replace the same part. Lock only once the bytes have arrived, and let
    * competing requests get a conflict immediately. The new offset commits only if the write succeeds.
    */
-  const keep = ({ upload: { id, multipart_id }, store }: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array) =>
+  const write = ({ upload: { id, multipart_id }, store }: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array) =>
     sql.begin(async (tx) => {
       const [row] = await tx<{ expires_at: string }[]>`
         UPDATE ub.uploads SET received = ${start + bytes.length}, expires_at = now() + interval '1 day'
         WHERE id = (SELECT id FROM ub.uploads WHERE id = ${id} AND received = ${start} AND expires_at > now()
                     FOR UPDATE SKIP LOCKED)
         RETURNING expires_at`;
-      if (!row) return undefined;
+      if (!row) throw changed();
       await store.putPart(id, multipart_id, start, bytes);
       return row.expires_at;
     });
+  /** Writes a part in its turn, and says until when its upload goes on. What nobody wants any more doesn't wait. */
+  const keep = async (leave: AbortController, found: { upload: UploadRow; store: FileStore }, start: number, bytes: Uint8Array): Promise<string> => {
+    const { id } = found.upload;
+    leave.signal.throwIfAborted();
+    if (busy.has(id)) throw changed();
+    if (busy.size >= most + MOST_WAITING) throw slow();
+    const timer = setTimeout(() => leave.abort(slow()), CONNECTION_WAIT_SECONDS * 1000);
+    busy.add(id);
+    try {
+      return await turn(() => {
+        clearTimeout(timer);
+        return write(found, start, bytes);
+      }, leave.signal);
+    } finally {
+      clearTimeout(timer);
+      busy.delete(id);
+    }
+  };
 
   const expires = (at: string) => ({ 'Upload-Expires': new Date(at).toUTCString() });
 
@@ -141,7 +173,7 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
     return c.json(await file(getCurrentUserOrThrow(c).id, upload.id));
   });
 
-  app.on(['PATCH'], '/api/storage/uploads/:id', async (c) => {
+  const patch = async (c: Context, leave: AbortController) => {
     if (c.req.header('Content-Type') !== 'application/offset+octet-stream') {
       throw new ApiError(415, 'unsupported_type', 'Content-Type: application/offset+octet-stream is expected');
     }
@@ -162,10 +194,8 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
         left = bytes;
         break;
       }
-      const until = await keep(found, received, bytes);
-      if (!until) throw new ApiError(409, 'conflict', 'The upload is busy or has changed. Check its offset with HEAD');
+      upload.expires_at = await keep(leave, found, received, bytes);
       received += bytes.length;
-      upload.expires_at = until;
     }
     // Never "nothing kept" as a success: the client would send the same bytes for ever.
     if (left > 0 && received === kept) {
@@ -174,12 +204,41 @@ export function uploadRoutes(app: Router, { sql }: Db, { stores, accept, file }:
     upload.received = received;
     await finish(found);
     return c.body(null, 204, { 'Upload-Offset': String(received), ...expires(upload.expires_at) });
+  };
+
+  app.on(['PATCH'], '/api/storage/uploads/:id', async (c) => {
+    // Register before the lookup. DELETE can win during it, while bytes arrive, or between two parts.
+    const id = c.req.param('id').toLowerCase();
+    const requests = patches.get(id) ?? new Set<AbortController>();
+    const leave = new AbortController();
+    requests.add(leave);
+    patches.set(id, requests);
+    const { signal } = c.req.raw;
+    const unwanted = () => leave.abort(changed());
+    if (signal.aborted) unwanted();
+    signal.addEventListener('abort', unwanted);
+    try {
+      return await patch(c, leave);
+    } finally {
+      signal.removeEventListener('abort', unwanted);
+      requests.delete(leave);
+      if (!requests.size) patches.delete(id);
+    }
   });
 
   app.delete('/api/storage/uploads/:id', async (c) => {
-    const { upload } = await find(c);
-    await sql`DELETE FROM ub.uploads WHERE id = ${upload.id}`; // its content: ub.keep_unfinished_uploads
-    return c.body(null, 204);
+    // A part is on its way to the storage: after it, without a connection that waits. A slow storage: later, or in a day.
+    for (let tries = 0; tries < 30; tries++) {
+      if (tries > 0) await sleep(100);
+      const { upload } = await find(c);
+      const { count } = await sql`
+        DELETE FROM ub.uploads WHERE id = (SELECT id FROM ub.uploads WHERE id = ${upload.id} FOR UPDATE SKIP LOCKED)`;
+      if (count > 0) {
+        for (const request of patches.get(upload.id) ?? []) request.abort(changed());
+        return c.body(null, 204); // its content: ub.keep_unfinished_uploads
+      }
+    }
+    throw new ApiError(409, 'conflict', 'A part of the upload is still being written: cancel it again later');
   });
 }
 
@@ -199,10 +258,12 @@ async function* parts(
       length += Math.min(chunk.length, wanted);
       chunk = chunk.subarray(wanted);
       if (length < Math.min(PART_SIZE, missing)) continue;
-      yield { whole: true, bytes: Buffer.concat(chunks) };
+      const bytes = Buffer.concat(chunks);
       missing -= length;
+      // Before the part is written, which may take long: it isn't in memory twice.
       chunks = [];
       length = 0;
+      yield { whole: true, bytes };
     }
   }
   if (length > 0) yield { whole: false, bytes: length };
