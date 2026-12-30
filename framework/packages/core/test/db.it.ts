@@ -144,6 +144,19 @@ test('a timestamp parameter has no time zone, which PostgreSQL would drop: refus
   }
 });
 
+test("Temporal's values go in and come back the same, each with its type (docs/database/dates.md)", async () => {
+  const startsAt = Temporal.ZonedDateTime.from('2026-12-30T09:00:00.123456[Europe/Paris]');
+  const [row] = await db.sql`
+    SELECT CAST(${String(startsAt.toInstant())} AS timestamptz) AS moment, CAST(${String(startsAt.toPlainDateTime())} AS timestamp) AS date_time,
+      CAST(${startsAt.timeZoneId} AS text) AS time_zone, CAST(${String(startsAt.toPlainDate())} AS date) AS day,
+      CAST(${String(startsAt.toPlainTime())} AS time) AS hour, CAST(${'P1DT2H30M'} AS interval) AS duration`;
+  assert.ok(Temporal.Instant.from(row!.moment).equals(startsAt.toInstant()));
+  assert.ok(Temporal.PlainDateTime.from(row!.date_time).toZonedDateTime(row!.time_zone).equals(startsAt));
+  assert.ok(Temporal.PlainDate.from(row!.day).equals(startsAt.toPlainDate()));
+  assert.ok(Temporal.PlainTime.from(row!.hour).equals(startsAt.toPlainTime()));
+  assert.equal(String(Temporal.Duration.from(row!.duration)), 'P1DT2H30M');
+});
+
 /** A table of names, and what adds to it as a caller, in a transaction of its own. */
 async function steps(table: string) {
   await database.owner.unsafe(`CREATE TABLE public.${table} (name text); GRANT SELECT, INSERT ON public.${table} TO ub_caller, demo_app`);
