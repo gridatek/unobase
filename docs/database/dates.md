@@ -4,7 +4,7 @@
 
 | Where | What you write |
 |---|---|
-| Database | `timestamptz` for a moment, `date` for a day without a time (a birthday). Never `timestamp` |
+| Database | `timestamptz` for a moment, `date` for a day without a time (a birthday), `time` for an hour (a shop opens at 9:00) |
 | API and Node | A moment always has its time zone: `2026-12-30T09:00:00Z`. Without one, it is refused |
 | App | `Temporal`, to send a moment and to show it in the user's time zone |
 
@@ -20,9 +20,25 @@ CREATE TABLE public.meetings (
 - **Every connection is in UTC:** your functions, migrations, seeds and jobs, and the backend's, whatever the server's setting or the machine that runs `unobase migrate`. `CAST(now() AS date)` is the day in UTC, and `'2026-12-30 09:00'` in a seed is 9:00 UTC, everywhere.
 - **A pool of your own** (an ORM's) isn't Unobase's: give it the same, `connection: { TimeZone: 'UTC' }` in postgres.js.
 
-### A `timestamp` column
+### 9:00 on the clock
 
-It forgets the time zone: `10:00+01:00` is kept as `10:00`. `unobase migrate` names such columns, and goes on. To change one, a migration of its own says **the time zone its values are in**, which only you know:
+A `timestamptz` keeps the moment, not the hour nor the time zone it came with. To keep what the user chose, 9:00 in Paris whatever happens, use two columns, stored as they are:
+
+```sql
+date_time timestamp NOT NULL, -- 2026-12-30 09:00
+time_zone text      NOT NULL  -- Europe/Paris
+```
+
+```ts
+await client.rpc('plan_meeting', { date_time: input.value, time_zone: Temporal.Now.timeZoneId() });
+```
+
+- **The moment** is worked out when you need it: `date_time AT TIME ZONE time_zone`. PostgreSQL's own time zones do it: keep PostgreSQL up to date.
+- **A `timestamp` has no time zone,** which PostgreSQL would drop in silence: `2026-12-30T08:00:00Z`, the same moment, would be kept as 8:00. It is refused.
+
+### A `timestamp` column alone
+
+It forgets the time zone. `unobase migrate` names those without a `time_zone` column in their table, and goes on. To change one, a migration of its own says **the time zone its values are in**, which only you know:
 
 ```sql
 SET LOCAL TimeZone = 'Europe/Paris'; -- 'UTC' if they are in UTC

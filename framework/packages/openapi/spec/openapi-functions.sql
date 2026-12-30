@@ -9,7 +9,8 @@
 -- Returns one row, one column, as text: {"paths": {"/api/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
---   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
+--   text, varchar, char, name -> string; uuid -> string uuid; timestamptz -> string date-time;
+--   timestamp -> string date-time-local; date -> string date;
 --   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number;
 --   boolean -> boolean;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
@@ -98,7 +99,8 @@ WITH RECURSIVE
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')
-             WHEN t.typname IN ('timestamptz', 'timestamp') THEN jsonb_build_object('type', 'string', 'format', 'date-time')
+             WHEN t.typname = 'timestamptz' THEN jsonb_build_object('type', 'string', 'format', 'date-time')
+             WHEN t.typname = 'timestamp' THEN jsonb_build_object('type', 'string', 'format', 'date-time-local')
              WHEN t.typname = 'date' THEN jsonb_build_object('type', 'string', 'format', 'date')
              ELSE jsonb_build_object('type', 'string')
            END AS schema

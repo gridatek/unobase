@@ -356,7 +356,7 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
 
 /**
  * The `timestamp` columns of the tables requests have rights on: they keep a date and time without its time zone, whichever
- * it came with (docs/database/dates.md). A partition has its parent's.
+ * it came with (docs/database/dates.md). Not next to a `time_zone` column, which keeps it. A partition has its parent's.
  *
  * @param sql a connection pool (the catalogs are readable by any account)
  * @returns `schema.table.column` of each as SQL writes it, in the tables' order
@@ -369,6 +369,9 @@ export async function columnsWithoutTimeZone(sql: Sql): Promise<string[]> {
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE ${reachedByRequests(sql)} AND NOT c.relispartition
       AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid IN ('timestamp'::regtype, 'timestamp[]'::regtype)
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute z WHERE z.attrelid = c.oid AND z.attnum > 0 AND NOT z.attisdropped AND z.attname ~* 'time_?zone$'
+      )
     ORDER BY n.nspname, c.relname, a.attnum`;
   return rows.map((row) => row.name);
 }

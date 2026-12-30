@@ -1,4 +1,4 @@
-import { isMoment, MOMENT_EXPECTED } from '@unobase/core/internal';
+import { expectedDateTime } from '@unobase/core/internal';
 import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
 
 /**
@@ -148,7 +148,7 @@ const MAX_DIMENSIONS = 6;
 
 /**
  * What is wrong with a value for its type, after its name (` must be string`, `.0.quantity must be number`), or null: its
- * JSON type only (docs/database/types.md), and a `timestamptz`'s time zone. PostgreSQL reads the value itself. A text is right for every type but a list
+ * JSON type only (docs/database/types.md), and whether a date and time has a time zone. PostgreSQL reads the value itself. A text is right for every type but a list
  * and a row: numbers past what JavaScript holds, a query string's values.
  */
 function valueProblem(type: ValueType, value: unknown, dimension = 1): string | null {
@@ -175,7 +175,8 @@ function valueProblem(type: ValueType, value: unknown, dimension = 1): string | 
   }
   const takes = { N: 'number', B: 'boolean' }[type.category] ?? 'string';
   if (typeof value !== 'string') return typeof value === takes ? null : ` must be ${takes}`;
-  return type.name === 'timestamptz' && !isMoment(value) ? ` must be ${MOMENT_EXPECTED}` : null;
+  const expected = expectedDateTime(type.name, value);
+  return expected && ` must be ${expected}`;
 }
 
 /** Quotes an identifier: `my"name` becomes `"my""name"`. */
