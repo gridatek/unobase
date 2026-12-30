@@ -146,13 +146,13 @@ function connection(config: UnobaseConfig['db']) {
   };
 }
 
-export function createDb(config: UnobaseConfig['db'], storageUrl?: string): PoolDb {
+export function createDb(config: UnobaseConfig['db'], storageUrl?: string, backendUrl?: string): PoolDb {
   const sql = postgres({
     ...connection(config),
     types: TYPE_OPTIONS.types,
     connection: { ...TYPE_OPTIONS.connection, application_name: 'unobase' },
   });
-  return dbFor(sql, storageUrl);
+  return dbFor(sql, storageUrl, backendUrl);
 }
 
 /**
@@ -183,9 +183,12 @@ interface OpenTransaction {
 type Work<T> = (sql: TransactionSql) => Promise<T>;
 
 /** Wraps an existing pool (for example one created by tests). */
-export function dbFor(sql: Sql, storageUrl?: string): PoolDb {
+export function dbFor(sql: Sql, storageUrl?: string, backendUrl?: string): PoolDb {
   // A transaction can share a connection with another deployment. Never persist its public base URL.
-  const storage: Record<string, string> = storageUrl ? { 'app.storage_url': storageUrl } : {};
+  const storage: Record<string, string> = {
+    ...(storageUrl && { 'app.storage_url': storageUrl }),
+    ...(backendUrl && { 'app.backend_url': backendUrl }),
+  };
   const current = new AsyncLocalStorage<OpenTransaction>();
 
   const run = async <T>(tx: TransactionSql, caller: string, work: Work<T>): Promise<T> => {

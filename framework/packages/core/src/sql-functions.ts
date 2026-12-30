@@ -12,6 +12,11 @@ import type { PoolDb, TransactionSql } from './db.ts';
 export interface SqlFunctions {
   /** Claim the caller's temporary upload inside the transaction that saves its reference. */
   claimUpload(fileId: string, bucket: string, applicationOwned?: boolean): Promise<boolean>;
+  /**
+   * A link to a private file that works without a login, for so many seconds. Null: not a file of the caller. For another's,
+   * once your code has checked: `ub.db.asSystem(() => ub.temporaryUrl(id, 3600))`. (docs/features/storage.md)
+   */
+  temporaryUrl(fileId: string, seconds: number): Promise<string | null>;
   /** A public path or null for a private or unknown file. */
   publicPath(fileId: string): Promise<string | null>;
   /** The public thumbnail path, falling back to the full picture. */
@@ -68,6 +73,8 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
   return {
     claimUpload: (fileId, bucket, applicationOwned = false) =>
       asCaller('claimUpload', (sql) => sql`SELECT ub.claim_upload(${given(fileId)}, ${given(bucket)}, ${applicationOwned}) AS value`),
+    temporaryUrl: (fileId, seconds) =>
+      asCaller('temporaryUrl', (sql) => sql`SELECT ub.temporary_url(${given(fileId)}, ${given(seconds)}) AS value`),
     publicPath: (fileId) =>
       asCaller('publicPath', (sql) => sql`SELECT ub.public_path(${given(fileId)}) AS value`),
     thumbnailPath: (fileId) =>

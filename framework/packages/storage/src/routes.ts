@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
 import { BodyTooLargeError, type Context, filePlace, getCurrentUserOrThrow, hasRoleOrThrow, LIST_LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
@@ -46,6 +46,7 @@ export const MY_FILES = `SELECT ${COLUMNS} FROM ub.files
  * - `GET /api/storage/files/:id`: download one of my files
  * - `DELETE /api/storage/files/:id`: delete one of my files (its content: deleted-files.ts)
  * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
+ * - `GET /api/storage/temporary/:id`: a file, for who has its link (open), made by `ub.temporary_url()`
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
@@ -156,6 +157,25 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, config 
     const path = c.req.param('path');
     const size = Number(path === row.thumbnail_path ? row.thumbnail_size : row.size);
     return sendFile(c, publicStore, { path, size, type: row.content_type }, PUBLIC_HEADERS);
+  });
+
+  // Open too. Sent as a download: a link in an email saves the file, and <img>, <video> and <audio> show it all the same.
+  app.get('/api/storage/temporary/:id', async (c) => {
+    const [id, until, signature] = [c.req.param('id'), c.req.query('until') ?? '', c.req.query('signature') ?? ''];
+    const [row] = UUID.test(id) && /^\d{1,15}$/.test(until)
+      ? await db.sql.unsafe<(FileRow & { signature: string })[]>(
+          `SELECT ${COLUMNS}, ub.file_signature(id, $2::bigint) AS signature
+           FROM ub.files WHERE id = $1 AND $2::bigint > extract(epoch FROM clock_timestamp())`, [id, until])
+      : [];
+    if (!row || !isSame(signature, row.signature)) {
+      throw ApiError.notFound('File not found, or its link has expired');
+    }
+    return sendFile(c, storeOf(row), { path: row.path, size: Number(row.size), type: row.content_type }, {
+      ...PUBLIC_HEADERS,
+      // Revalidate the ETag on every reuse so deleting the file or rotating the key takes effect immediately.
+      'Cache-Control': 'private, no-cache',
+      'Content-Disposition': contentDisposition(row.name),
+    });
   });
 
   app.delete('/api/storage/files/:id', async (c) => {
@@ -314,6 +334,12 @@ function view(row: FileRow, base: string) {
 /** `2026-12-04T16:43:32.066100` (UTC, microseconds) to `2026-12-04T16:43:32.0661Z`, the API's format. */
 function isoTimestamp(utc: string): string {
   return `${utc.replace(/\.?0+$/, '')}Z`;
+}
+
+/** Whether a signature is the right one, in the same time wherever it differs. */
+function isSame(given: string, expected: string): boolean {
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The declared content type if it is a valid media type, otherwise `application/octet-stream`. */

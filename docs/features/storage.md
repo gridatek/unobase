@@ -38,6 +38,7 @@ public file:       browser   →  public bucket / CDN                (no backend
 | `GET /api/storage/files/{id}` | Download one of my files |
 | `DELETE /api/storage/files/{id}` | Delete one of my files |
 | `GET /api/storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
+| `GET /api/storage/temporary/{id}` | A private file, for who has [its link](#temporary-links) |
 
 Another user's file answers `404`, so its existence is not revealed. A user's files and their list are never kept by a shared cache (`Cache-Control: private`).
 
@@ -102,6 +103,34 @@ The backend answers as browsers expect of a server of files, for private files a
 - **From an app on another origin** ([`cors-origins`](../deploy/README.md#b-the-api-on-its-own-origin)), `fetch` can send `Range`, `If-Range` and `If-None-Match`, and read `ETag`, `Content-Range` and `Accept-Ranges`: enough to go on with a download.
 
 A public bucket does this itself.
+
+### Temporary links
+
+A link to a private file that works without a login, until its time: an invoice in an email, or a private photo in `<img src>` when the app has a token and no cookie. `3600` is in seconds:
+
+```ts
+const url = await ub.temporaryUrl(file.id, 3600);
+await ub.sendEmailToUser(user.id, 'Your invoice', `It is here for an hour: ${url}`);
+```
+
+In SQL, with the rows of a list, so the app asks once:
+
+```sql
+CREATE OR REPLACE FUNCTION fn.my_photos()
+RETURNS TABLE (id uuid, title text, url text)
+LANGUAGE sql STABLE
+AS $$
+    SELECT p.id, p.title, ub.temporary_url(p.file_id, 3600) FROM public.photos p WHERE p.user_id = ub.user_id()
+$$;
+```
+
+- **Only for the caller's own files.** For another's, or one that doesn't exist, the answer is null. When your code has checked that they may read it, it says so: in Node, `ub.db.asSystem(() => ub.temporaryUrl(id, 3600))`; in SQL, a function that is `SECURITY DEFINER`. A job of the application may link to any file.
+- **Whoever has the link has the file,** as with a key: choose a short time, and don't put it in a log. It can't be withdrawn alone. It stops at its time, or when the file is deleted. To stop them all at once: `UPDATE ub.storage_key SET key = DEFAULT`.
+- **Save the file's id, never the link.** Ask for a new one each time you show the file.
+- **It downloads the file, under its name.** `<img>`, `<video>` and `<audio>` show it all the same.
+- **The address is the backend's** (`backend.url`), on local disk and on S3.
+
+Tested in `framework/packages/storage/test/temporary-urls.it.ts`.
 
 ### Deleting
 
@@ -229,7 +258,7 @@ const profile = await client.rpc('set_avatar', { file_id: picture.id });
 }
 ```
 
-Public uploads and file listings also include `url`, plus `thumbnailUrl` when a thumbnail exists. Private files omit both fields. Use `client.storage.download(id)` for those.
+Public uploads and file listings also include `url`, plus `thumbnailUrl` when a thumbnail exists. Private files omit both fields. Use `client.storage.download(id)` for those, or [a temporary link](#temporary-links).
 
 Store the file ID and generate URLs when reading. Set `storage.public-url` to the public bucket or CDN base URL and regenerate the backend configuration with `unobase backend-config`. By default the backend uses `<backend.url>/api/storage/public/<path>`. Changing the domain needs no database updates.
 
