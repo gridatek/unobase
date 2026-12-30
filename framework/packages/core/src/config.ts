@@ -187,12 +187,6 @@ export interface UnobaseConfig {
     /** `realtime.retention-hours`: how long saved messages are kept for apps that come back (docs/features/realtime.md). */
     retentionHours: number;
   };
-  jobs: {
-    /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
-    concurrency: number;
-    /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
-    retentionDays: number;
-  };
   /** `default-locale` (docs/features/translations.md): the app's locale when a user has none, e.g. `en`. '': not written. */
   defaultLocale: string;
   /** The `translations/` folder's texts by locale, a region's completed with its language's. */
@@ -204,6 +198,12 @@ export interface UnobaseConfig {
     /** `mailto:` or `https:`, given to the push services. */
     contact: string;
   } | null;
+  jobs: {
+    /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
+    concurrency: number;
+    /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
+    retentionDays: number;
+  };
   email: {
     templates?: EmailTemplates;
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */

@@ -31,10 +31,10 @@ export interface SqlFunctions {
   sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
   /** A user's locale, as the app gave it, e.g. `fr`. Null: it never did. (docs/features/translations.md) */
   userLocale(userId: string): Promise<string | null>;
-  /** Sends a notification to each of a user's devices once the change is saved. How many devices: 0, nobody will see it. (docs/features/push.md) */
-  sendPush(userId: string, title: string, body?: string, url?: string): Promise<number>;
   /** Adds a background job, which runs once the change is saved. Its id. (docs/features/jobs.md) */
   enqueueJob(kind: string, payload?: object, options?: JobOptions): Promise<number>;
+  /** Sends a notification to each of a user's devices once the change is saved. How many devices: 0, nobody will see it. (docs/features/push.md) */
+  sendPush(userId: string, title: string, body?: string, url?: string): Promise<number>;
   /** Sends to everyone in a channel, once the change is saved, and to who comes back later. (docs/features/realtime.md) */
   publish(channel: string, event: string, payload?: object): Promise<void>;
   /** The same, to a user's own channel. */
@@ -131,11 +131,11 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>
       asCaller('sendEmailToUser', (sql) => sql`SELECT ub.send_email_to_user(${given(userId)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
-    sendPush: (userId, title, body, url) =>
-      asCaller('sendPush', (sql) => sql`SELECT ub.send_push(${given(userId)}, ${given(title)}, ${given(body)}, ${given(url)}) AS value`),
     enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5 } = {}) =>
       asCaller('enqueueJob', (sql) => sql`
         SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}) AS value`),
+    sendPush: (userId, title, body, url) =>
+      asCaller('sendPush', (sql) => sql`SELECT ub.send_push(${given(userId)}, ${given(title)}, ${given(body)}, ${given(url)}) AS value`),
     publish: async (channel, event, payload = {}) => {
       await asCaller('publish', (sql) => sql`SELECT ub.publish(${given(channel)}, ${given(event)}, ${json(sql, payload)})`);
     },
