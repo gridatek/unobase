@@ -62,6 +62,12 @@ describe('up, migrate and db-reset', () => {
     return succeeds(folder, ['compose', 'exec', '-T', 'postgres', 'psql', '-U', `${id}_owner`, '-d', id, '-Atc', sql]).trim();
   };
 
+  /** The project's services, as Docker Compose reads them. */
+  const servicesOf = (folder: string) => {
+    const said = succeeds(folder, ['compose', 'config', '--format', 'json']);
+    return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)).services;
+  };
+
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'unobase-commands-'));
     shop = project('shop', SHOP);
@@ -72,7 +78,7 @@ describe('up, migrate and db-reset', () => {
     for (const name of [SHOP, MARKET]) docker('compose', '-p', name, 'down', '-v');
     docker('rm', '-f', '-v', DEPLOYED, `${DEPLOYED}-older`);
     docker('volume', 'rm', `${SHOP}_postgres-data`, `${MARKET}_postgres-data`);
-    docker('image', 'rm', `${SHOP}-postgres`, `${MARKET}-postgres`);
+    docker('image', 'rm', `${SHOP}-postgres`, `${MARKET}-postgres`, `${SHOP}-own:19`);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -112,12 +118,36 @@ describe('up, migrate and db-reset', () => {
   test("the project's own services, on top of the framework's; their paths from its Unobase folder", () => {
     writeFileSync(join(shop, 'compose.yaml'), 'services:\n  search:\n    image: example/search\n    volumes: [./search:/data]\n');
     writeFileSync(join(shop, 'compose.override.yaml'), 'services:\n  search:\n    command: from-the-override\n');
-    const said = succeeds(shop, ['compose', 'config', '--format', 'json']);
-    const { services } = JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1));
+    const services = servicesOf(shop);
     for (const file of ['compose.yaml', 'compose.override.yaml']) rmSync(join(shop, file));
     assert.deepEqual(Object.keys(services).sort(), ['mailpit', 'migrate', 'migrate-framework', 'postgres', 'rustfs', 'search']);
     const { image, command, volumes } = services.search;
     assert.deepEqual([image, command, volumes[0].source], ['example/search', ['from-the-override'], join(shop, 'search')]);
+  });
+
+  test("a project's own PostgreSQL image: when it isn't there, never Unobase's under its name", () => {
+    const own = `${SHOP}-own:19`;
+    const file = join(shop, 'compose.yaml');
+    const postgres = (change: string) => {
+      writeFileSync(file, `services:\n  postgres:\n    ${change}\n`);
+      return servicesOf(shop).postgres;
+    };
+    try {
+      const { image, build } = postgres(`image: ${own}`);
+      assert.deepEqual([image, build], [own, undefined]);
+      const { code, output } = unobase(shop, ['compose', 'create', '--pull', 'never', 'postgres']); // as when the download fails, without its retries
+      assert.notEqual(code, 0, output);
+      assert.match(output, /No such image/i);
+      assert.equal(docker('image', 'ls', '-q', own), '');
+
+      // Its own Dockerfile too. Any other change keeps Unobase's image.
+      const { context, dockerfile_inline } = postgres('build: ./database').build;
+      assert.deepEqual([context, dockerfile_inline], [join(shop, 'database'), undefined]);
+      const changed = postgres('shm_size: 1gb');
+      assert.ok(changed.build && changed.shm_size && !changed.image, JSON.stringify(changed));
+    } finally {
+      rmSync(file);
+    }
   });
 
   test('migrate.runner: docker or download, and one of them', () => {
