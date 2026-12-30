@@ -207,12 +207,16 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
-  test('migrate names the tables without row-level security, until a migration gives them a policy', () => {
+  test('migrate names the tables without row-level security, and the columns without a time zone, until a migration changes them', () => {
     const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
     const [said, ...others] = warnings();
     assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
     assert.deepEqual(others, []);
-    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\n');
+    migration(shop, 'V4__tags_for_all.sql', 'ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;\nCREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);\nALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN day date;\n');
+    const [zone, ...more] = warnings();
+    assert.match(zone ?? '', /^unobase: warning: public\.tags\.at: timestamp forgets the time zone: .*TYPE timestamptz.*dates\.md/);
+    assert.deepEqual(more, []);
+    migration(shop, 'V5__tags_in_utc.sql', "ALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz USING at AT TIME ZONE 'UTC';\n");
     assert.deepEqual(warnings(), []);
   });
 
@@ -241,12 +245,12 @@ describe('up, migrate and db-reset', () => {
   });
 
   test('a mistake in the SQL stays the last thing said', () => {
-    migration(shop, 'V5__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
+    migration(shop, 'V6__mistake.sql', 'ALTER TABLE public.nots ADD COLUMN x int;\n');
     const { code, output } = unobase(shop, ['migrate']);
     assert.equal(code, 1);
     assert.match(output, /relation "public\.nots" does not exist/);
     assert.match(output, /unobase: flyway migrate failed/);
-    rmSync(join(shop, 'db', 'migrations', 'V5__mistake.sql'));
+    rmSync(join(shop, 'db', 'migrations', 'V6__mistake.sql'));
   });
 
   test("the database's password changed after its first start: put it back, or start over", () => {

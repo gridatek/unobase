@@ -21,6 +21,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/contributing/limits.md': () => import('../../../../docs/contributing/limits.md'),
   'docs/contributing/repository.md': () => import('../../../../docs/contributing/repository.md'),
   'docs/database/database-structure.md': () => import('../../../../docs/database/database-structure.md'),
+  'docs/database/dates.md': () => import('../../../../docs/database/dates.md'),
   'docs/database/migrations.md': () => import('../../../../docs/database/migrations.md'),
   'docs/database/openapi.md': () => import('../../../../docs/database/openapi.md'),
   'docs/database/types.md': () => import('../../../../docs/database/types.md'),

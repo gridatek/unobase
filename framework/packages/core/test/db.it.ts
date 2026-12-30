@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import { type Database, startDatabase } from '@unobase/testing';
 
 import { loadConfig } from '../src/config.ts';
-import { createDb, type Db, type TransactionSql } from '../src/db.ts';
+import { createDb, createDriverPool, createOwnConnection, type Db, type TransactionSql } from '../src/db.ts';
 
 let database: Database;
 let db: Db;
@@ -88,6 +88,39 @@ test("the database's own DateStyle changes nothing: the pool asks for ISO", asyn
   } finally {
     await german.close();
     await database.owner.unsafe(`ALTER DATABASE "${name}" RESET datestyle`);
+  }
+});
+
+test("the database's own time zone changes nothing: every connection is in UTC", async () => {
+  const config = loadConfig(database.env()).db;
+  await database.owner.unsafe(`ALTER DATABASE "${config.name}" SET timezone = 'Pacific/Auckland'`);
+  const values = createDb(config);
+  const others = [createDriverPool(config), createOwnConnection(config, 'unobase-jobs')];
+  try {
+    // There, it was the 31st already.
+    const [row] = await values.sql`
+      SELECT at, to_jsonb(at) AS json, CAST(at AS date) AS day FROM (VALUES (timestamptz '2026-12-30 12:30+00')) AS moment(at)`;
+    assert.deepEqual({ ...row }, { at: '2026-12-30T12:30:00+00:00', json: '2026-12-30T12:30:00+00:00', day: '2026-12-30' });
+    for (const other of others) assert.equal((await other`SELECT current_setting('TimeZone') AS zone`)[0]!.zone, 'UTC');
+  } finally {
+    await Promise.all([values.close(), ...others.map((other) => other.end())]);
+    await database.owner.unsafe(`ALTER DATABASE "${config.name}" RESET timezone`);
+  }
+});
+
+test('a date and time as a parameter says its time zone: refused without, never guessed', async () => {
+  for (const at of ['2026-12-30T09:00', '2026-12-30 09:00:00.5', '2026-12-30', 'now', '30/12/2026 09:00']) {
+    await assert.rejects(db.sql`SELECT CAST(${at} AS timestamptz)`, /".+" is not a date and time with its time zone, such as 2026-12-30T09:00Z/, at);
+    await assert.rejects(db.sql`SELECT CAST(${[at]} AS timestamptz[])`, /with its time zone/, at);
+  }
+  for (const at of ['2026-12-30T09:00Z', '2026-12-30T10:00+01:00', '2026-12-30 14:30:00.000+0530', '2026-12-30T09:00:00+00']) {
+    const [row] = await db.sql`SELECT CAST(${at} AS timestamptz) AS at`;
+    assert.equal(row!.at, '2026-12-30T09:00:00+00:00', at);
+  }
+  // What a query gave goes back as it was; the pool goes on.
+  for (const at of ['infinity', '-infinity', '0044-03-15T12:00:00+00:00 BC', '1890-01-01T00:00:00+00:09:21']) {
+    const [row] = await db.sql`SELECT CAST(${at} AS timestamptz) = CAST(CAST(${at} AS text) AS timestamptz) AS same`;
+    assert.equal(row!.same, true, at);
   }
 });
 
