@@ -14,7 +14,7 @@ import {
 import { SiDownloadIcon, SiTrashIcon, SiUploadIcon } from '@semantic-icons/lucide-icons';
 import type { StoredFile } from '@unobase/client';
 
-import { latest } from './admin/admin-api';
+import { latest, startingAt } from './admin/admin-api';
 import { Older } from './admin/list-parts';
 import { unobase } from './clients';
 import { Problem } from './layout/problem';
@@ -92,19 +92,19 @@ import { size } from './sizes';
           </tbody>
         </table>
       </div>
-      @if (before() || found.older) {
-        <app-older [(before)]="before" [older]="found.older" />
+      @if (found.before || found.older) {
+        <app-older [page]="found" [(before)]="before" (again)="files.reload()" />
       }
     }
   `,
   host: { class: 'contents' },
 })
 export class FilesPage {
-  /** Where the page starts (empty: the newest files). */
+  /** Where the page asked for starts (empty: the newest files). */
   protected readonly before = signal('');
   protected readonly files = resource({
     params: () => ({ before: this.before() }),
-    loader: ({ params, abortSignal }) => unobase.storage.list({ ...params, signal: abortSignal }),
+    loader: ({ params, abortSignal }) => startingAt(params.before, unobase.storage.list({ ...params, signal: abortSignal })),
   });
   protected readonly found = latest(this.files);
   protected readonly problem = signal('');

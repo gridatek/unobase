@@ -69,7 +69,7 @@ import { Older } from './list-parts';
           </tbody>
         </table>
       </div>
-      <app-older [(before)]="before" [older]="found.older" />
+      <app-older [page]="found" [(before)]="before" (again)="list.reload()" />
     }
     <h2 class="text-lg font-semibold">Schedules</h2>
     <app-problem [text]="schedules.error()?.message" />

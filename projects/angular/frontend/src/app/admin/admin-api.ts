@@ -53,6 +53,9 @@ export interface AnyFile {
 
 const EMAIL = 'send_email';
 
+/** A page with where it starts, for the buttons to the others: they go from the one shown, also when the next one fails. */
+export const startingAt = async <T>(before: string, page: Promise<T>) => ({ ...(await page), before });
+
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
 
 /** `signal`: a resource's, so that the backend stops what the page no longer waits for. */
@@ -62,16 +65,16 @@ export const adminApi = {
   setRole: (userId: string, role: string, granted: boolean) =>
     unobase.post<{ roles: string[] }>(`/api/admin/users/${userId}/roles`, { role, granted }),
   jobs: (asked: Asked<'status' | 'before'>, signal: AbortSignal) =>
-    unobase.get<Page<'jobs', Job>>(`/api/admin/jobs${query({ ...asked, exclude: EMAIL })}`, { signal }),
+    startingAt(asked.before, unobase.get<Page<'jobs', Job>>(`/api/admin/jobs${query({ ...asked, exclude: EMAIL })}`, { signal })),
   emails: (asked: Asked<'status' | 'to' | 'before'>, signal: AbortSignal) =>
-    unobase.get<Page<'jobs', EmailJob>>(`/api/admin/jobs${query({ ...asked, kind: EMAIL })}`, { signal }),
+    startingAt(asked.before, unobase.get<Page<'jobs', EmailJob>>(`/api/admin/jobs${query({ ...asked, kind: EMAIL })}`, { signal })),
   retry: (job: Job) => unobase.post<void>(`/api/admin/jobs/${job.id}/retry`),
   retryJobs: () => unobase.post<{ retried: number }>(`/api/admin/jobs/retry${query({ exclude: EMAIL })}`),
   retryEmails: (to: string) =>
     unobase.post<{ retried: number }>(`/api/admin/jobs/retry${query({ kind: EMAIL, to })}`),
   schedules: (signal: AbortSignal) => unobase.get<Schedule[]>('/api/admin/schedules', { signal }),
   files: (asked: Asked<'owner' | 'before'>, signal: AbortSignal) =>
-    unobase.get<Page<'files', AnyFile>>(`/api/admin/files${query(asked)}`, { signal }),
+    startingAt(asked.before, unobase.get<Page<'files', AnyFile>>(`/api/admin/files${query(asked)}`, { signal })),
 };
 
 /** A resource's value, kept while it loads the next one: the table stays when a filter changes. */

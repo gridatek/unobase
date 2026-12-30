@@ -75,7 +75,7 @@ import { Older, Search } from './list-parts';
           </tbody>
         </table>
       </div>
-      <app-older [(before)]="before" [older]="found.older" />
+      <app-older [page]="found" [(before)]="before" (again)="list.reload()" />
     }
   `,
   host: { class: 'contents' },
