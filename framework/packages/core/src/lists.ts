@@ -19,7 +19,13 @@ export const filePlace = ({ createdAt, id }: { createdAt: string; id: string }) 
 /** The time and the id of filePlace, from a call's `before`; both null without one: from the newest. */
 export function readFilePlace(before: string | undefined): [at: string, id: string] | [at: null, id: null] {
   if (!before) return [null, null];
-  const [at = '', id = ''] = before.split('_');
-  if (!UUID.test(id) || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at) || Number.isNaN(Date.parse(at))) throw invalidBefore();
+  const [at = '', id = '', ...more] = before.split('_');
+  if (!isTime(at) || !UUID.test(id) || more.length > 0) throw invalidBefore();
   return [at, id];
+}
+
+/** A time that PostgreSQL reads. JavaScript takes February 30 for March 2: written again, it isn't the same. */
+function isTime(text: string): boolean {
+  const time = /^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(text) ? new Date(text) : null;
+  return time !== null && !Number.isNaN(time.getTime()) && time.toISOString().slice(0, 19) === text.slice(0, 19);
 }

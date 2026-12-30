@@ -119,7 +119,8 @@ test('my files, 100 at a time: the newest first, then the older ones, none twice
   await database.owner`DELETE FROM ub.files WHERE id IN ${database.owner(mine.slice(0, 105))}`;
   assert.deepEqual(await page(), { ids: mine.slice(105), older: null });
 
-  for (const before of ['1', mine[0]!, `2026-99-99T00:00:00Z_${mine[0]}`]) {
+  const at = (time: string) => `${time}_${mine[0]}`;
+  for (const before of ['1', mine[0]!, at('2026-99-99T00:00:00Z'), at('2026-02-30T00:00:00Z'), at('0000-01-01T00:00:00Z'), at('2026-01-01T24:00:00Z'), `${first.older}_1`]) {
     const refused = await user.call('GET', `/api/storage/files?before=${before}`);
     assert.deepEqual([refused.status, ((await refused.json()) as { error: string }).error], [400, 'invalid_before'], before);
   }
