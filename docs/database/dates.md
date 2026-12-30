@@ -26,7 +26,8 @@ A `timestamptz` keeps the moment, not the hour nor the time zone it came with. T
 
 ```sql
 date_time timestamp NOT NULL, -- 2026-12-30 09:00
-time_zone text      NOT NULL  -- Europe/Paris
+time_zone text      NOT NULL, -- Europe/Paris
+CHECK (isfinite(date_time) AND time_zone ~ '^(UTC|[A-Z][^0-9]*/[^0-9]+)$' AND date_time AT TIME ZONE time_zone IS NOT NULL)
 ```
 
 ```ts
@@ -34,6 +35,10 @@ await client.rpc('plan_meeting', { date_time: input.value, time_zone: Temporal.N
 ```
 
 - **The moment** is worked out when you need it: `date_time AT TIME ZONE time_zone`. PostgreSQL's own time zones do it: keep PostgreSQL up to date.
+- **The `CHECK` wants the name of a place that PostgreSQL knows,** such as `Europe/Paris`, or `UTC`. It reads the sign of `+01:00` the other way round, and `CET` without its summer time: 9:00 would be another moment than in the app. With digits, it reads rules that `Temporal` refuses (`EST5EDT,M3.2.0/2,M11.1.0/2`): the `CHECK` takes none, nor `Etc/GMT-1`.
+- **`isfinite(date_time)` rules out `infinity` and `-infinity`.** PostgreSQL skips the time zone lookup for those values, and `Temporal` can't read them.
+- **Chrome and Node still use the old name of a few zones** (`Asia/Calcutta`, `Europe/Kiev`), which the `postgres` image refuses: `time zone "Asia/Calcutta" not recognized`. Debian's `tzdata-legacy` package adds them: `unobase up` has it, and [your hosted database](../deploy/hosted-postgres.md#what-the-database-must-offer) may need it.
+- **When the clock changes,** an hour comes twice (2:30 in Paris on 25 October 2026), and another never does. The two columns don't say which one it was: PostgreSQL takes the later moment, and so does `Temporal` when you [ask for it](#postgresql-and-temporal). If it matters, keep the moment instead (`timestamptz`).
 - **A `timestamp` has no time zone,** which PostgreSQL would drop in silence: `2026-12-30T08:00:00Z`, the same moment, would be kept as 8:00. It is refused.
 
 ### A `timestamp` column alone
@@ -65,12 +70,13 @@ Each type of PostgreSQL has its own in `Temporal`, JavaScript's dates. What a qu
 | PostgreSQL | `Temporal` | To read it |
 |---|---|---|
 | `timestamptz` | `Instant` | `Temporal.Instant.from(row.starts_at)` |
-| `timestamp` and a `time_zone` | `ZonedDateTime` | `Temporal.PlainDateTime.from(row.date_time).toZonedDateTime(row.time_zone)` |
+| `timestamp` and a `time_zone` | `ZonedDateTime` | `Temporal.PlainDateTime.from(row.date_time).toZonedDateTime(row.time_zone, { disambiguation: 'later' })` |
 | `timestamp` | `PlainDateTime` | `Temporal.PlainDateTime.from(row.date_time)` |
 | `date` | `PlainDate` | `Temporal.PlainDate.from(row.born_on)` |
 | `time` | `PlainTime` | `Temporal.PlainTime.from(row.opens_at)` |
 | `interval` | `Duration` | `Temporal.Duration.from(row.duration)` |
 
+- **`disambiguation: 'later'`** gives the same moment as PostgreSQL's `AT TIME ZONE` when an hour comes twice. Without it, `Temporal` takes the first.
 - **To send one:** `client.rpc` takes the value as it is. In a query in Node, its text: `${String(day)}`.
 - **A `ZonedDateTime`** goes in a `timestamptz` as its moment, and its time zone is not kept: in Node, `String(startsAt.toInstant())`. To keep it, two arguments, `startsAt.toPlainDateTime()` and `startsAt.timeZoneId`.
 - **PostgreSQL counts in microseconds,** `Temporal` in nanoseconds: the last three digits are rounded.
@@ -91,6 +97,8 @@ const zone = Temporal.Now.timeZoneId(); // the browser's: Europe/Paris
 const startsAt = Temporal.PlainDateTime.from(input.value).toZonedDateTime(zone);
 await client.rpc('book_meeting', { starts_at: startsAt });
 ```
+
+An hour that comes twice, when summer time ends, is the first one. To ask the user instead, `{ disambiguation: 'reject' }` throws a `RangeError`.
 
 **To show it:**
 
