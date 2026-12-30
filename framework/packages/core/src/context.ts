@@ -1,6 +1,7 @@
 import type { AsUserOptions, Db, Sql } from './db.ts';
 import { ApiError } from './errors.ts';
 import type { RequestState } from './http/context.ts';
+import { countCall, isRateLimit, type RateLimitPeriod } from './rate-limit.ts';
 import { requestState, runAs } from './running.ts';
 
 /** The logged-in user of a request. */
@@ -42,6 +43,12 @@ export interface CurrentUserFunctions {
   hasRole(role: string): boolean;
   /** Stops anyone without this role: a 401 for a visitor, a 403 for a user. */
   hasRoleOrThrow(role: string): void;
+
+  /**
+   * Counts this call, and stops a user (or a visitor's address) who made more than `max` of this `name`: a 429. Before
+   * the work, and outside `ub.db.transaction`: `await ub.rateLimitOrThrow('contact', 5, 'minute')`.
+   */
+  rateLimitOrThrow(name: string, max: number, per: RateLimitPeriod): Promise<void>;
 }
 
 /** They answer for the request in progress, of the backend that has this pool. */
@@ -56,6 +63,12 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
     getCurrentUserOrThrow: () => getCurrentUserOrThrow(state('getCurrentUserOrThrow()')),
     hasRole: (role) => hasRole(state('hasRole()'), role),
     hasRoleOrThrow: (role) => hasRoleOrThrow(state('hasRoleOrThrow()'), role),
+    rateLimitOrThrow: async (name, max, per) => {
+      if (!isRateLimit(max, per)) {
+        throw new Error(`Unobase: ub.rateLimitOrThrow('${name}', ${max}, '${per}'): a whole number of calls (1 to 1000000) per second, minute, hour or day`);
+      }
+      await countCall(pool, state('rateLimitOrThrow()'), name, { max, per });
+    },
   };
 }
 

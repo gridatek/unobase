@@ -407,7 +407,7 @@ export async function uncalledFunctions(sql: Sql): Promise<string[]> {
       SELECT n.nspname AS schema, p.proname AS name,
              p.proname IN ${sql(names)}
                OR (p.proname ~ '^job_.' AND n.nspname <> 'fn' AND oidvectortypes(p.proargtypes) = 'jsonb') AS hook,
-             (regexp_match(obj_description(p.oid, 'pg_proc'), '(?:^|\\n)(@(?:public|method|max-body-size-kb))(?:\\s|$)'))[1] AS hint
+             (regexp_match(obj_description(p.oid, 'pg_proc'), '(?:^|\\n)(@(?:public|method|max-body-size-kb|rate-limit))(?:\\s|$)'))[1] AS hint
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname <> 'ub' AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_' AND p.prokind = 'f'

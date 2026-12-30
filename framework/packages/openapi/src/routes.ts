@@ -44,6 +44,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, serve
           methods: (fn.methods ?? ['POST']).map((m) => m.toLowerCase()),
           public: served?.sessions === NO_SESSIONS || fn.public === true,
           maxBodySizeKb: fn.maxBodySizeKb,
+          rateLimit: fn.rateLimit && `${fn.rateLimit.max}/${fn.rateLimit.per}`,
         },
       ]),
   );

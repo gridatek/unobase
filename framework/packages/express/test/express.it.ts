@@ -76,6 +76,10 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.get('/custom/who', async (_req, res) => {
     res.json((await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
   });
+  app.get('/custom/limited', async (_req, res) => {
+    await ub.rateLimitOrThrow('limited', 1, 'hour');
+    res.json('done');
+  });
   app.get('/custom/nested', async (_req, res) => {
     res.json(await nestedTransactions(ub.db));
   });

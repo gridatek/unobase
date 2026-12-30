@@ -19,6 +19,11 @@ COMMENT ON COLUMN ub.events.tx
 
 COMMENT ON TABLE ub.presence IS 'Who is in each realtime channel. See docs/features/realtime.md.';
 
+-- Not in ub.rate_limits, Better Auth's: it deletes what is older than its own limits. UNLOGGED: written at each call, and
+-- lost by a crash of PostgreSQL without harm.
+COMMENT ON TABLE ub.call_counts
+    IS 'How many calls each user or visitor made, until resets_at (@rate-limit). See docs/get-started/backend.md.';
+
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';
 COMMENT ON COLUMN ub.jobs.claims

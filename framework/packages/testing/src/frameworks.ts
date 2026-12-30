@@ -16,6 +16,7 @@
  * - `GET /custom/taken`: `ub.db.fn.taken()`, which raises a unique violation;
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
  * - `GET /custom/crash`: throws `new Error('secret detail')`;
+ * - `GET /custom/limited`: one call an hour, by `ub.rateLimitOrThrow()`;
  * - `GET /custom/who`: `{ id }`, `ub.user_id()` in the caller's transaction, in `publicRoutes`;
  * - `POST /custom/stream`: `{ email, bytes }`, a `text/raw` body read by the route itself (`readStream`);
  * - `GET /custom/nested`: `{ same }`, whether a transaction in another one is the same (`nestedTransactions`);
@@ -351,6 +352,14 @@ export function frameworkTests(
   test(`${framework}: db.transaction runs as whoever is calling: a visitor too, on a public route`, async () => {
     assert.deepEqual(await json(await call('/custom/who', { auth: false })), { id: null });
     assert.match((await json(await call('/custom/who'))).id, /^[0-9a-f-]{36}$/);
+  });
+
+  test(`${framework}: ub.rateLimitOrThrow(): past the limit, a 429 that says when to come back`, async () => {
+    assert.equal((await call('/custom/limited')).status, 200);
+    const refused = await call('/custom/limited');
+    const { retryAfter, ...body } = await json(refused);
+    assert.deepEqual([refused.status, body], [429, { error: 'too_many_requests', message: 'Too many calls: try again in 60 minutes' }]);
+    assert.ok(retryAfter > 3500 && retryAfter <= 3600, String(retryAfter));
   });
 
   test(`${framework}: who is calling: each request its own, many at once, once its body is read`, async () => {

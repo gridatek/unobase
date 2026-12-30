@@ -1276,6 +1276,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    FunctionTooManyRequests:
+      description: '`too_many_requests`: more calls than the function allows (`x-rate-limit`); `retryAfter` says when to try again'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
       description: '`payload_too_large`: the request body is over `backend.max-body-size-kb`'
       content:
@@ -1332,6 +1337,10 @@ components:
         constraint:
           type: string
           description: The name of the SQL constraint that refused a value (unique, exclusion, foreign key, check), if one did
+        retryAfter:
+          type: integer
+          minimum: 1
+          description: 'After `too_many_requests`: in how many seconds to try again'
       required: [error, message]
       additionalProperties: false
 
@@ -1435,6 +1444,7 @@ components:
         - range_not_satisfiable
         - session_required
         - timeout
+        - too_many_requests
         - two_factor_required
         - unauthorized
         - unavailable

@@ -63,7 +63,7 @@ before(async () => {
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
   await db.owner.unsafe(`
     CREATE FUNCTION fn.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-    COMMENT ON FUNCTION fn.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public\\n@max-body-size-kb 3';
+    COMMENT ON FUNCTION fn.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public\\n@max-body-size-kb 3\\n@rate-limit 5/minute';
     CREATE FUNCTION fn.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
     COMMENT ON FUNCTION fn.change_it(integer) IS E'Changes it.\\n@method put, delete\\n@max-body-size-kb 2048';
     CREATE FUNCTION fn.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
@@ -602,6 +602,10 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual([change['x-max-body-size-kb'], change.description], [2048, 'Changes it.']);
   const { get, post } = doc.paths['/api/rpc/read_tags'];
   assert.deepEqual([post['x-max-body-size-kb'], 'x-max-body-size-kb' in get, 'x-max-body-size-kb' in remove], [3, false, false]);
+  // How many calls (@rate-limit): on each of its methods, with the answer past it.
+  assert.deepEqual([post['x-rate-limit'], get['x-rate-limit'], 'x-rate-limit' in remove], ['5/minute', '5/minute', false]);
+  assert.deepEqual([get.responses['429'], '429' in remove.responses], [{ $ref: '#/components/responses/FunctionTooManyRequests' }, false]);
+  assert.doesNotMatch(get.description, /rate-limit/);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 

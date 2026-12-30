@@ -171,6 +171,7 @@ What `ub` holds:
 |---|---|---|
 | [Auth](../auth/authentication.md) | Better Auth's: `users`, `sessions`, `accounts`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `has_role_or_throw()`, `email_verified()`, `user_email()`, `user_locale()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `claim_upload()`, `public_path()`, `thumbnail_path()`, `public_url()`, `thumbnail_url()` |
+| [Your functions' limits](../get-started/backend.md#how-many-calls-rate-limit) | `call_counts` | none: `@rate-limit` in a comment |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()`, `broadcast()`, `publish_changes()`, `recheck_channel()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
 | [Push notifications](../features/push.md) | `push_subscriptions`, `push_key`; each notification is a job | `send_push()` |

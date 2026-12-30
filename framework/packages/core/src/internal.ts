@@ -30,4 +30,6 @@ export { browserLocale, canonicalLocale, writtenLocale } from './translations.ts
 export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';
 export { expectedDateTime } from './date-times.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
+export { clientAddress } from './address.ts';
+export { countCall, isRateLimit, type RateLimit } from './rate-limit.ts';
 export { cookieCounts, hashToken, readToken, sessionKey } from './tokens.ts';

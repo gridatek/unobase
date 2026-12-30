@@ -28,6 +28,7 @@
 --   @method get, …    on a function: the methods it answers (the rpc feature reads it; $1 gives them).
 --   @public           on a function: visitors may call it, without a login (the same: $1 says so).
 --   @max-body-size-kb on a function: the largest body it takes (the same: $1 says so).
+--   @rate-limit on a function: how many calls a user or a visitor may make (the same: $1 says so).
 -- A @schema that isn't JSON becomes {} with a description saying so.
 WITH RECURSIVE
   fn AS (
@@ -131,7 +132,7 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.text, '(^|\n)@(notNull|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.text, '(^|\n)@(notNull|schema|method|public|max-body-size-kb|rate-limit)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
@@ -266,6 +267,7 @@ WITH RECURSIVE
                               THEN CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb)
                               ELSE CAST('[{"session": []}, {"bearer": []}]' AS jsonb) END,
              'x-max-body-size-kb', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'maxBodySizeKb',
+             'x-rate-limit', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'rateLimit',
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(
@@ -295,6 +297,8 @@ WITH RECURSIVE
                '404', jsonb_build_object('$ref', '#/components/responses/FunctionNotFound'),
                '409', jsonb_build_object('$ref', '#/components/responses/FunctionConflict'),
                '413', jsonb_build_object('$ref', '#/components/responses/PayloadTooLarge'),
+               '429', CASE WHEN CAST(CAST($1 AS text) AS jsonb) -> fn.name ? 'rateLimit'
+                           THEN jsonb_build_object('$ref', '#/components/responses/FunctionTooManyRequests') END,
                '500', jsonb_build_object('$ref', '#/components/responses/InternalError'),
                '504', jsonb_build_object('$ref', '#/components/responses/FunctionTimeout')))) AS operation
     FROM fn

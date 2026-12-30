@@ -202,6 +202,33 @@ COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
 - **A route of yours** has your framework's limit instead ([body limits](#request-handling)).
 
+### How many calls: `@rate-limit`
+
+A function that costs something, or that a stranger could call all day (a contact form, a search), says how many calls it takes:
+
+```sql
+COMMENT ON FUNCTION fn.send_contact_form(text, text) IS E'Writes to us.\n@public\n@rate-limit 5/minute';
+```
+
+- **For each user**, wherever they are logged in; for a visitor, for each address (an IPv6 connection, which has many, counts as one). Behind a proxy, set [`backend.client-address-header`](../auth/login-server.md#limits-per-address): without it, all your visitors share one count.
+- **A number per `second`, `minute`, `hour` or `day`.** The time starts at the first call. All the instances of your backend share the counts, in `ub.call_counts`.
+- **Past it, the function doesn't run:** `429 too_many_requests`, and `retryAfter`, the seconds to wait ([client.md](client.md#too-many-calls-retryafter)). A call that failed counts too.
+- **A limit that isn't written so** (`5 per minute`, two of them) isn't ignored: the function isn't exposed, and the backend's log says why.
+- **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
+
+In a route of yours, the same limit has a name, before the work:
+
+```ts
+app.post('/api/contact', async (c) => {
+  await ub.rateLimitOrThrow('contact', 5, 'minute');
+  // …
+});
+```
+
+Two routes with the same name share the count. Call it outside `ub.db.transaction`: it counts on a connection of its own.
+
+The logins and signups have [their own limits](../auth/login-server.md#limits-per-address), in `unobase.yaml`. No limit stops an attack from many addresses at once: that is the work of what is in front of your backend (Cloudflare, your host).
+
 ### Arguments and results
 
 PostgreSQL reads the arguments' values, and writes the result. An argument takes the JSON of its type:
@@ -231,7 +258,7 @@ At most `backend.function-timeout-seconds` (30 in a new project): past it, Postg
 
 ### What is exposed
 
-The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type, functions that can't answer any of the methods of their `@method`. `/api/rpc`, `ub.db.fn`, `/api/docs` and [`unobase types`](../database/types.md) have the same ones. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
+The functions of the `fn` schema. Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, arguments of a pseudo-type (`anyelement`), functions returning `trigger` or another pseudo-type, functions that can't answer any of the methods of their `@method`, functions whose `@rate-limit` isn't one. `/api/rpc`, `ub.db.fn`, `/api/docs` and [`unobase types`](../database/types.md) have the same ones. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
 `/api/rpc` is only for these functions. In TypeScript, write a [route of your own](#custom-endpoints), at another address: from the start, or later, to [rewrite a SQL function in Node](sql-to-node.md).
 
@@ -359,7 +386,7 @@ declare module '@unobase/core' {
 Your type check then finds an unknown function, a missing argument or a wrong one, wherever there is a `ub`: routes, services, jobs, realtime, in every framework. Without these lines, `ub.db.fn` takes any name, and nothing is checked before it runs.
 
 - **As the caller,** like `ub.db.transaction`, and part of it when called inside. In `ub.db.asSystem`, as the application.
-- **Your route decides who may call it.** `@public`, `@method` and `@max-body-size-kb` are for `/api/rpc`: on a route of [`publicRoutes`](#your-routes-publicroutes), a visitor reaches a function without `@public` too.
+- **Your route decides who may call it.** `@public`, `@method`, `@max-body-size-kb` and `@rate-limit` are for `/api/rpc`: on a route of [`publicRoutes`](#your-routes-publicroutes), a visitor reaches a function without `@public` too.
 - **Its errors are those of `/api/rpc`:** a wrong argument is a 400, and what the function raises keeps [its status](#sql-errors). A function that doesn't exist is a mistake in your code: a 500, and the log names it.
 - **It needs the `rpc()` feature,** and calls the functions `/api/rpc` exposes. For any other SQL, write the query.
 

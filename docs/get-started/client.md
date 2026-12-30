@@ -72,6 +72,14 @@ A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USI
 - **`not_json`:** something else than the API answered, most often the frontend's own page: `backendUrl` is wrong, or the proxy doesn't forward `/api`.
 - **No answer at all** (no network, the backend is down) is `fetch`'s own error, a `TypeError`, not a `UnobaseError`.
 
+### Too many calls: `retryAfter`
+
+Past [a function's limit](backend.md#how-many-calls-rate-limit), the error is a `too_many_requests`, with the seconds to wait:
+
+```ts
+if (e instanceof UnobaseError && e.retryAfter) show(`Try again in ${e.retryAfter} seconds`);
+```
+
 ### Cancelling a call: `signal`
 
 Every call takes the [`signal`](https://developer.mozilla.org/docs/Web/API/AbortSignal) that `fetch` does, last: a search the user types over, a page they left. The call then fails with an `AbortError`, and a SQL function still running is stopped.
