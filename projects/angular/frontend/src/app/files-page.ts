@@ -1,4 +1,4 @@
-import { Component, resource, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import {
   ScButton,
   ScFileInput,
@@ -14,8 +14,7 @@ import {
 import { SiDownloadIcon, SiTrashIcon, SiUploadIcon } from '@semantic-icons/lucide-icons';
 import type { StoredFile } from '@unobase/client';
 
-import { latest, reloadShown, startingAt } from './admin/admin-api';
-import { Older } from './admin/list-parts';
+import { Older, pages } from './admin/list-parts';
 import { unobase } from './clients';
 import { Problem } from './layout/problem';
 import { size } from './sizes';
@@ -47,8 +46,8 @@ import { size } from './sizes';
         <button scFileInputTrigger><svg siUploadIcon></svg> Upload a file</button>
       </div>
     </div>
-    <app-problem [text]="problem() || files.error()?.message" />
-    @if (found(); as found) {
+    <app-problem [text]="problem() || list.error()?.message" />
+    @if (list.shown(); as found) {
       <div scTableContainer>
         <table scTable>
           <thead scTableHeader>
@@ -86,27 +85,21 @@ import { size } from './sizes';
               </tr>
             } @empty {
               <tr scTableRow>
-                <td scTableCell colspan="3" class="h-24 text-center text-muted-foreground">No files yet</td>
+                <td scTableCell colspan="3" class="h-24 text-center text-muted-foreground">{{ found.before ? 'No older files' : 'No files yet' }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
       @if (found.before || found.older) {
-        <app-older [page]="found" [(before)]="before" (again)="files.reload()" />
+        <app-older [list]="list" />
       }
     }
   `,
   host: { class: 'contents' },
 })
 export class FilesPage {
-  /** Where the page asked for starts (empty: the newest files). */
-  protected readonly before = signal('');
-  protected readonly files = resource({
-    params: () => ({ before: this.before() }),
-    loader: ({ params, abortSignal }) => startingAt(params.before, unobase.storage.list({ ...params, signal: abortSignal })),
-  });
-  protected readonly found = latest(this.files);
+  protected readonly list = pages(() => ({}), (asked, signal) => unobase.storage.list({ ...asked, signal }));
   protected readonly problem = signal('');
   protected readonly size = size;
 
@@ -114,15 +107,14 @@ export class FilesPage {
     if (!file) return Promise.resolve();
     return this.run(async () => {
       await unobase.storage.upload(file);
-      this.before.set('');
-      this.files.reload();
+      this.list.show('');
     });
   }
 
   protected remove(file: StoredFile): Promise<void> {
     return this.run(async () => {
       await unobase.storage.delete(file.id);
-      reloadShown(this.files, this.found(), this.before);
+      this.list.reload();
     });
   }
 

@@ -304,22 +304,23 @@ test('the overview opens the failed jobs, and the emails not sent', async ({ pag
   }
 });
 
+const job = (id: number, status: string) => ({
+  id,
+  kind: `report_${id}`,
+  status,
+  runAs: 'system',
+  userEmail: null,
+  attempts: 1,
+  maxAttempts: 5,
+  runAt: '2026-12-25T10:00:00Z',
+  createdAt: '2026-12-25T08:00:00Z',
+  finishedAt: null,
+  lastError: null,
+  email: null,
+});
+
 // Nor can hundreds of them, which the backend's own tests have.
 test('the older jobs; all the failed ones run again, once confirmed', async ({ page }) => {
-  const job = (id: number, status: string) => ({
-    id,
-    kind: `report_${id}`,
-    status,
-    runAs: 'system',
-    userEmail: null,
-    attempts: 1,
-    maxAttempts: 5,
-    runAt: '2026-12-25T10:00:00Z',
-    createdAt: '2026-12-25T08:00:00Z',
-    finishedAt: null,
-    lastError: null,
-    email: null,
-  });
   let failed = [job(7, 'failed'), job(6, 'failed')];
   await page.route('**/api/admin/jobs?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
@@ -347,4 +348,26 @@ test('the older jobs; all the failed ones run again, once confirmed', async ({ p
   await page.getByRole('alertdialog').getByRole('button', { name: 'Retry all' }).click();
   await expect(page.getByText('2 run again')).toBeVisible();
   await expect(page.getByText('No jobs')).toBeVisible();
+});
+
+test('a job retried after another status failed to load: the newest with that status, none skipped', async ({ page }) => {
+  let down = false;
+  await page.route('**/api/admin/jobs?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    if (down) return route.fulfill({ status: 503, json: { error: 'unavailable', message: 'Down for a moment' } });
+    if (asked.get('status') === 'done') return route.fulfill({ json: { jobs: [job(asked.get('before') ? 50 : 300, 'done')], older: null } });
+    const older = asked.get('before') === '102';
+    return route.fulfill({ json: older ? { jobs: [job(7, 'failed')], older: null } : { jobs: [job(102, 'done')], older: '102' } });
+  });
+  await page.route('**/api/admin/jobs/7/retry', (route) => route.fulfill({ status: 204 }));
+  await logIn(page, ADMIN);
+  await page.getByRole('link', { name: 'Jobs' }).click();
+  await button(page, 'Older').click();
+  await expect(row(page, 'report_7')).toBeVisible();
+  down = true;
+  await page.getByLabel('Status').selectOption('done');
+  await expect(page.getByText('Down for a moment')).toBeVisible();
+  down = false;
+  await button(page, 'Retry job 7').click();
+  await expect(row(page, 'report_300')).toBeVisible();
 });
