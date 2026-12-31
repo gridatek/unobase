@@ -89,6 +89,8 @@ export class JobWorker {
   readonly #stopTimeoutMs: number;
   readonly #handlers = new Map<string, JobHandler>();
   readonly #running = new Map<Promise<void>, JobRow>();
+  /** The kinds it took jobs of, the last one at the end: another kind that waits goes first. */
+  #recent: string[] = [];
   readonly #unhandled = new Set<string>();
   #filling: Promise<void> | undefined;
   #fillAgain = false;
@@ -244,8 +246,9 @@ export class JobWorker {
       const kinds = [...this.#handlers.keys()];
       const rows = await this.#db.sql<JobRow[]>`
         SELECT id, kind, CAST(payload AS text) AS payload, run_as, user_id, attempts, max_attempts, claims
-        FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`;
+        FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}, ${this.#recent}::text[]) ORDER BY run_at, id`;
       for (const row of rows) {
+        this.#recent = [...this.#recent.filter((kind) => kind !== row.kind), row.kind];
         const run: Promise<void> = this.#run(row).catch(logError).finally(() => {
           this.#running.delete(run);
           this.wake();

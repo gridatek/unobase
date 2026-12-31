@@ -305,6 +305,21 @@ test('no more jobs at once than the concurrency', async () => {
   assert.equal(most, 3);
 });
 
+test('one place: what someone waits for goes first, then the kinds take turns, whatever waited longer', async () => {
+  const ran: string[] = [];
+  const run = (j: Job) => void ran.push(j.kind);
+  const w = worker({ concurrency: 1 }).handle('notify', run).handle('report', run).handle('login_code', run);
+  await enqueue('notify');
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.enqueue_job('notify') FROM generate_series(1, 4)`;
+    await sql`SELECT ub.enqueue_job('report') FROM generate_series(1, 2)`;
+    await sql`SELECT ub.enqueue_job('login_code', urgent => true)`;
+  });
+  await w.start();
+  await waitFor('all of them', async () => ran.length === 8);
+  assert.deepEqual(ran, ['login_code', 'notify', 'report', 'notify', 'report', 'notify', 'notify', 'notify']);
+});
+
 test('a kind no instance can run waits, and an instance that can runs it', async () => {
   const id = await enqueue('only_elsewhere');
   await worker().start();

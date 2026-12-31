@@ -68,6 +68,8 @@ export interface JobOptions {
   uniqueKey?: string;
   /** From 1 to 100. Default: 5. */
   maxAttempts?: number;
+  /** Someone waits for it: it goes before the jobs that aren't urgent. Default: false. */
+  urgent?: boolean;
 }
 
 /** An entry of the audit log (docs/database/audit-log.md). In its values, a whole number past 2^53 is its text. */
@@ -131,9 +133,9 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>
       asCaller('sendEmailToUser', (sql) => sql`SELECT ub.send_email_to_user(${given(userId)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
-    enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5 } = {}) =>
+    enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5, urgent = false } = {}) =>
       asCaller('enqueueJob', (sql) => sql`
-        SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}) AS value`),
+        SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}, ${urgent}) AS value`),
     sendPush: (userId, title, body, url) =>
       asCaller('sendPush', (sql) => sql`SELECT ub.send_push(${given(userId)}, ${given(title)}, ${given(body)}, ${given(url)}) AS value`),
     publish: async (channel, event, payload = {}) => {
