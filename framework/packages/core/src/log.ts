@@ -48,7 +48,7 @@ export function logError(feature: string, error: unknown): void {
 }
 
 /** postgres.js' codes when the database can't be used now. */
-const NO_CONNECTION = new Set(['CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'CONNECT_TIMEOUT', 'QUEUE_TIMEOUT']);
+export const NO_CONNECTION: ReadonlySet<string> = new Set(['CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'CONNECT_TIMEOUT', 'QUEUE_TIMEOUT']);
 
 /** On an error of a connection to the database that couldn't be opened, copied by postgres.js to each query that waited. */
 const NOT_CONNECTED = Symbol('unobase: not connected');

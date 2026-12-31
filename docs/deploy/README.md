@@ -51,6 +51,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 | [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, HTTPS with a Cloudflare Tunnel, the Dockerfile, the settings, files on R2, building and restarting from GitHub Actions |
 | [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker that forwards `/api` to the backend, `config.json`, the custom domain, deploying from GitHub Actions |
 | [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storage.public-url`, checking, what goes wrong |
+| [What is slow and what fails](opentelemetry.md) | OpenTelemetry: installing it, starting the backend with it, what you see of the requests, the SQL functions and the jobs, three alerts, what is sent |
 | [The mail server](email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md), which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
@@ -161,6 +162,8 @@ A larger pool isn't faster by itself: most calls take a few milliseconds of a co
 **The health check** (`GET /api/health`) says whether the database answers, on a connection of its own. A backend that is only busy stays `UP`: restarting it would make things worse.
 
 **Many people logging in at once** wait for each other, not the rest of your app: a password takes about a tenth of a second of a processor, on purpose, and the backend checks three at a time. That is about 30 logins a second. For more on a larger machine, set Node's own variable `UV_THREADPOOL_SIZE` (4 by default) where the backend runs: one less than its value are checked at a time.
+
+**What is slow, and what fails,** over time: [OpenTelemetry](opentelemetry.md), in the service you already use. And in the log, without anything to install:
 
 **What the log says:**
 

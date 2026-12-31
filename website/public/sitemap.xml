@@ -28,6 +28,7 @@
   <url><loc>https://unobase.dev/docs/deploy/email-provider</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/frontend-cloudflare</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/hosted-postgres</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/opentelemetry</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/storage-r2</loc></url>
   <url><loc>https://unobase.dev/docs/features/admin</loc></url>
   <url><loc>https://unobase.dev/docs/features/email</loc></url>

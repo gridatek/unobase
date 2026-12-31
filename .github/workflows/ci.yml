@@ -729,8 +729,9 @@ jobs:
           libraries=$(node -e '
             const names = new Map();
             for (const p of process.argv.slice(1)) {
-              const peers = require(`${process.env.GITHUB_WORKSPACE}/dist-packages/${p}/package.json`).peerDependencies ?? {};
-              for (const [name, range] of Object.entries(peers)) if (!name.startsWith("@unobase/")) names.set(name, range.replace(/^>=/, "^"));
+              const { peerDependencies: peers = {}, peerDependenciesMeta: meta = {} } = require(`${process.env.GITHUB_WORKSPACE}/dist-packages/${p}/package.json`);
+              // Not the optional ones: a backend runs without them.
+              for (const [name, range] of Object.entries(peers)) if (!name.startsWith("@unobase/") && !meta[name]?.optional) names.set(name, range.replace(/^>=/, "^"));
             }
             console.log([...names].map(([name, range]) => `${name}@${range}`).join(" "));
           ' $packages)

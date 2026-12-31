@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import { DOCS, logError as log, runAs, type Sql } from '@unobase/core/internal';
+import { DOCS, logError as log, observe, runAs, type Sql, traceJob } from '@unobase/core/internal';
 
 /** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 const JOBS_CHANNEL = 'unobase_jobs';
@@ -97,6 +97,7 @@ export class JobWorker {
   #timers: NodeJS.Timeout[] = [];
   #leases: NodeJS.Timeout | undefined;
   #unlisten: (() => Promise<void>) | undefined;
+  #unobserve: (() => void) | undefined;
 
   /** `leases`: a connection of its own. When the handlers hold the whole pool, their jobs stay this instance's. Closed by `stop()`. */
   constructor(db: Db, leases: Sql, options: JobWorkerOptions) {
@@ -136,6 +137,7 @@ export class JobWorker {
       () => this.wake(),
     );
     this.#unlisten = () => listener.unlisten();
+    this.#unobserve = observe('unobase.jobs.waiting', '{job}', 'Jobs that are due and nobody runs', () => this.waiting());
     this.#timers.push(setInterval(() => this.wake(), this.#pollMs));
     this.#timers.push(setInterval(() => void this.enqueueDue().catch(logError), this.#scheduleMs));
     const cleanup = () => void this.cleanup().catch(logError);
@@ -158,6 +160,7 @@ export class JobWorker {
       clearInterval(timer);
     }
     this.#timers = [];
+    this.#unobserve?.();
     await this.#unlisten?.().catch(() => undefined);
     this.#unlisten = undefined;
     await this.#filling;
@@ -197,6 +200,13 @@ export class JobWorker {
   /** Creates the jobs of due schedules. Returns how many. */
   async enqueueDue(): Promise<number> {
     const [row] = await this.#db.sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`;
+    return row!.n;
+  }
+
+  /** How many jobs are due that no instance has taken: more and more when the workers don't follow. */
+  async waiting(): Promise<number> {
+    const [row] = await this.#db.sql<{ n: number }[]>`
+      SELECT CAST(count(*) AS integer) AS n FROM ub.jobs WHERE status = 'pending' AND run_at <= now()`;
     return row!.n;
   }
 
@@ -252,15 +262,14 @@ export class JobWorker {
     const job = this.#job(row);
     const handler = this.#handlers.get(job.kind);
     try {
-      if (handler) {
+      await traceJob(job, async () => {
+        if (!handler) return this.#runSql(job, row);
         await runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job));
         const [done] = await this.#db.sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${row.claims}) AS ok`;
         if (!done?.ok) {
           throw new LeaseLost();
         }
-      } else {
-        await this.#runSql(job, row);
-      }
+      });
     } catch (e) {
       if (e instanceof LeaseLost) {
         console.warn(

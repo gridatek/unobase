@@ -32,6 +32,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/deploy/email-provider.md': () => import('../../../../docs/deploy/email-provider.md'),
   'docs/deploy/frontend-cloudflare.md': () => import('../../../../docs/deploy/frontend-cloudflare.md'),
   'docs/deploy/hosted-postgres.md': () => import('../../../../docs/deploy/hosted-postgres.md'),
+  'docs/deploy/opentelemetry.md': () => import('../../../../docs/deploy/opentelemetry.md'),
   'docs/deploy/storage-r2.md': () => import('../../../../docs/deploy/storage-r2.md'),
   'docs/features/admin.md': () => import('../../../../docs/features/admin.md'),
   'docs/features/email.md': () => import('../../../../docs/features/email.md'),
