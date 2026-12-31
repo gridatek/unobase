@@ -55,6 +55,14 @@ export const environments: Environment[] = [
 - **Which one it is** stays at the top of every page, in red where it is `careful`. An address missing from the list is in red too.
 - **In [external mode](../auth/external-auth.md),** write `external = true` in the same file: the dashboard opens the company's login, without asking who is logged in there already, and its users page has the roles alone. `projects/shop` and `projects/helpdesk` use it this way, with one login for both.
 
+### The dashboards of several projects
+
+`projects/meta-dashboard` lists them on one page, with one login: each project, with a link to its dashboard in each environment. Optional: each dashboard works without it.
+
+- **One login:** the page and the dashboards log in on the same [login server](../auth/login-server.md). A project with its own users is in the list too, and asks for its own login.
+- **A user sees the projects they were given,** and an admin of the page sees them all. The link opens the dashboard; the project still says who its admins are.
+- **The list is written with SQL,** in the page's own database: names, addresses and who sees them, never the projects' data or keys.
+
 ## The users
 
 What an admin does with them is Better Auth's [admin plugin](https://better-auth.com/docs/plugins/admin), on in every backend that has accounts. Call it with Better Auth's own client:

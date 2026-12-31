@@ -122,7 +122,8 @@ unobase/                           (Nx workspace)
     │                               (a company's apps: one login server, its apps, an app of another company)
     ├── company-e2e/                (their E2E tests)
     ├── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
-    └── dashboard/                  (the dashboard of a project and its environments, in Angular with semantic components)
+    ├── dashboard/                  (the dashboard of a project and its environments, in Angular with semantic components)
+    └── meta-dashboard/             (the dashboards of several projects on one page)
 ```
 
 - **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).

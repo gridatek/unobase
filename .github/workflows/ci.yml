@@ -329,7 +329,7 @@ jobs:
         run: npx unobase db-reset
 
   e2e-company:
-    name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
+    name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk, a partner and the dashboards)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -355,9 +355,9 @@ jobs:
           tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/api/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/api/auth"'
 
-      - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
+      - name: Start the shop, the helpdesk, the partner and the meta dashboard, in external mode, logging in at accounts
         run: |
-          for p in shop helpdesk partner; do
+          for p in shop helpdesk partner meta-dashboard; do
             (cd projects/$p/unobase && npx unobase up)
             tools/start-backend.sh projects/$p
           done
@@ -368,15 +368,15 @@ jobs:
           # The partner, an app of another company (not trusted on accounts).
           curl -fsS http://localhost:10501/api/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/api/auth","clientId":"partner","audience":"http://localhost:10501"'
 
-      - name: Build and serve the four frontends, each calling its backend
+      - name: Build and serve their frontends, each calling its backend
         run: |
-          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
-          for p in accounts:2 shop:3 helpdesk:4 partner:5; do
-            name=${p%%:*}; n=${p##*:}
-            (BACKEND_URL=http://localhost:10${n}01 \
-              nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
+          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend,meta-dashboard-frontend
+          for p in accounts:102 shop:103 helpdesk:104 partner:105 meta-dashboard:111; do
+            name=${p%%:*}; ports=${p##*:}
+            (BACKEND_URL=http://localhost:${ports}01 \
+              nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser ${ports}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
           done
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:11100/ && break; sleep 1; done
         env:
           NX_DAEMON: 'false'
 
@@ -393,7 +393,7 @@ jobs:
           NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the databases' tables, types and functions
-        run: npx nx run-many -t types-check -p shop-frontend,helpdesk-frontend,partner-frontend
+        run: npx nx run-many -t types-check -p shop-frontend,helpdesk-frontend,partner-frontend,meta-dashboard-unobase
         env:
           NX_DAEMON: 'false'
 
@@ -410,7 +410,7 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/*-backend.log "$RUNNER_TEMP"/*-frontend.log
-          for p in accounts shop helpdesk partner; do (cd projects/$p/unobase && npx unobase compose logs --no-color); done
+          for p in accounts shop helpdesk partner meta-dashboard; do (cd projects/$p/unobase && npx unobase compose logs --no-color); done
 
       - name: Upload Playwright report
         if: always()
@@ -423,7 +423,7 @@ jobs:
 
       - name: Stop the services
         if: always()
-        run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
+        run: for p in meta-dashboard partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
   # An app in each framework: its accounts, its pages and its admin.
   e2e-apps:

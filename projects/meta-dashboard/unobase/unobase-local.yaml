@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# meta-dashboard on this machine (docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
+# chose free ones, change any (two projects never share one).
+
+frontend:
+  url: http://localhost:11100 # the frontend
+backend:
+  url: http://localhost:11101 # the backend: the frontend calls it directly (no proxy)
+  port: 11101
+db:
+  host: localhost
+  port: 11102
+  app-password: meta_dashboard_app_local
+  migration-password: meta_dashboard_owner_local
+  ssl: disable
+# External mode (docs/auth/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
+# with the public client client-id; it asks for refresh tokens. The tokens
+# are made for this app's API, its URL (audience).
+auth:
+  external:
+    issuer: http://localhost:10201/api/auth
+    audience: http://localhost:11101
+storage:
+  s3:
+    endpoint: http://localhost:11103 # RustFS
+    region: us-east-1
+    bucket: meta-dashboard
+    public-bucket: meta-dashboard-public
+    access-key: meta_dashboard_s3_local
+    secret-key: meta_dashboard_s3_local_secret
+    path-style: true
+    create-bucket: true
+services:
+  s3-console: 11104
+  mailpit: 11105 # its page, the emails
+  mailpit-smtp: 11106 # its SMTP server
+  keycloak: 11107
