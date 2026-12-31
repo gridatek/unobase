@@ -31,6 +31,7 @@ const ADMIN = [
   { url: '/emails', label: 'Emails' },
   { url: '/files', label: 'Files' },
 ];
+const TABLES = [{ url: '/tables', label: 'Tables' }];
 const MINE = [{ url: '/account', label: 'My account' }];
 
 /** The pages of a logged-in user: the sidebar, with the other environments and the pages they may open, and the page. */
@@ -93,7 +94,7 @@ const MINE = [{ url: '/account', label: 'My account' }];
                       [routerLink]="link.url"
                       routerLinkActive
                       #page="routerLinkActive"
-                      [routerLinkActiveOptions]="{ paths: 'exact' }"
+                      [routerLinkActiveOptions]="{ paths: link.url === '/' ? 'exact' : 'subset' }"
                       [active]="page.isActive"
                     >
                       <span>{{ link.label }}</span>
@@ -148,7 +149,11 @@ const MINE = [{ url: '/account', label: 'My account' }];
 export class Frame {
   protected readonly session = inject(Session);
   protected readonly presets = inject(ScPresetManager);
-  protected readonly links = computed(() => (this.session.isAdmin() ? [...ADMIN, ...MINE] : MINE));
+  protected readonly links = computed(() => [
+    ...(this.session.isAdmin() ? ADMIN : []),
+    ...(this.session.readsTables() ? TABLES : []),
+    ...MINE,
+  ]);
   protected readonly project = project;
   protected readonly environment = environment;
   protected readonly environments = environments;

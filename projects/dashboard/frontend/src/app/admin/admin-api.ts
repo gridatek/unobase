@@ -54,6 +54,19 @@ export interface AnyFile {
   ownerEmail: string | null;
 }
 
+export interface Table {
+  name: string;
+  /** About how many; none counted yet: null. */
+  rows: number | null;
+  rowLevelSecurity: boolean;
+}
+
+export interface TableColumn {
+  name: string;
+  type: string;
+  key: boolean;
+}
+
 const EMAIL = 'send_email';
 
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
@@ -75,6 +88,13 @@ export const adminApi = {
   schedules: (signal: AbortSignal) => unobase.get<Schedule[]>('/api/admin/schedules', { signal }),
   files: (asked: Asked<'owner' | 'before'>, signal: AbortSignal) =>
     unobase.get<Page<'files', AnyFile>>(`/api/admin/files${query(asked)}`, { signal }),
+  tables: (signal: AbortSignal) => unobase.get<Table[]>('/api/admin/tables', { signal }),
+  /** By its key, from the last: `older` and `before` are the next rows, as in the other lists. */
+  table: async ({ name, as, before }: Asked<'name' | 'as' | 'before'>, signal: AbortSignal) => {
+    const path = `/api/admin/tables/${encodeURIComponent(name)}${query({ as, after: before })}`;
+    const { next, ...found } = await unobase.get<{ columns: TableColumn[]; rows: (string | null)[][]; next: string | null }>(path, { signal });
+    return { ...found, older: next };
+  },
 };
 
 /** A resource's value, kept while it loads the next one: the table stays when a filter changes. */

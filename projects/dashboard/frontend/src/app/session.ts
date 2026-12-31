@@ -10,8 +10,11 @@ export class Session {
   readonly user = computed(() => this.current()?.user ?? null);
   /** Which of the user's sessions is this device's. */
   readonly token = computed(() => this.current()?.session.token);
+  private readonly roles = computed(() => (this.user()?.role ?? '').split(','));
   /** To show the pages only: the backend checks each call. */
-  readonly isAdmin = computed(() => (this.user()?.role ?? '').split(',').includes('admin'));
+  readonly isAdmin = computed(() => this.roles().includes('admin'));
+  /** The project's tables: a right of its own, given in SQL only (docs/features/admin.md, "The tables"). */
+  readonly readsTables = computed(() => this.isAdmin() && this.roles().includes('read_tables'));
   /** An admin acts as this user (docs/features/admin.md). */
   readonly impersonated = computed(() => !!this.current()?.session.impersonatedBy);
   private readonly router = inject(Router);
@@ -54,3 +57,4 @@ export const loggedIn: CanActivateFn = (_route, { url }) =>
   inject(Router).createUrlTree(['/login'], { queryParams: url === '/' ? {} : { returnTo: url } });
 
 export const isAdmin: CanMatchFn = () => inject(Session).isAdmin();
+export const readsTables: CanMatchFn = () => inject(Session).readsTables();

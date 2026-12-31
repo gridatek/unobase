@@ -29,6 +29,9 @@ local, staging and production. An Angular app on [the admin's routes](../../docs
     one an admin: Unobase's.
   - **Jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)): 100 at a
     time, with a search, and all the failed jobs or emails run again at once.
+  - **Tables:** the rows of the project's own tables, everyone's or as a user or a visitor sees them, only to read. For an admin
+    with the `read_tables` role too, which [only SQL gives](../../docs/features/admin.md#the-tables); the one of this machine
+    has it.
   - The backend checks each call. The frontend only hides these pages from the others, who never load them.
 - **The login** (`frontend/src/app/account/`), with
   [Better Auth's own client](../../docs/get-started/client.md#logging-in-better-auths-client): a forgotten password, the second

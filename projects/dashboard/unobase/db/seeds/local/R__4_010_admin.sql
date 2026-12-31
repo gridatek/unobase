@@ -11,4 +11,4 @@ SELECT id, 'credential', id::text,
        now()
 FROM made;
 
-SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'admin@dashboard.localhost';
+SELECT ub.grant_role(id, 'admin'), ub.grant_role(id, 'read_tables') FROM ub.users WHERE email = 'admin@dashboard.localhost';
