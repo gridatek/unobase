@@ -36,7 +36,7 @@ Two examples, to copy or to learn from:
 
 The routes check each call. Your frontend only hides the pages from the others: read the roles in `getSession()`'s `user.roles`, and load the pages when `admin` is one of them.
 
-**An admin at another address** (`admin.example.com`): a second frontend, on the same backend. Add its origin to `cors-origins` ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)), and in external mode its return address at the login server.
+**An admin at another address** (`admin.example.com`): a second frontend, on the same backend. Add its origin to `cors-origins` ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)), and in external mode its return address at the login server: on a Unobase one, `ub.register_client`'s `redirect_uris` and `post_logout_redirect_uris`.
 
 ### One dashboard for the environments
 
@@ -53,6 +53,7 @@ export const environments: Environment[] = [
 - **The same build in each,** at the address you wrote, on that environment's own backend: nothing to open between them. The sidebar opens the same page in another one.
 - **Its own login, its own admins:** an admin in staging is nobody in production.
 - **Which one it is** stays at the top of every page, in red where it is `careful`. An address missing from the list is in red too.
+- **In [external mode](../auth/external-auth.md),** write `external = true` in the same file: the dashboard opens the company's login, without asking who is logged in there already, and its users page has the roles alone. `projects/shop` and `projects/helpdesk` use it this way, with one login for both.
 
 ## The users
 

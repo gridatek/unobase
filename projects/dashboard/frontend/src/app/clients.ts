@@ -4,6 +4,7 @@ import { createAuthClient } from 'better-auth/client';
 import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 
 import type { Database } from '../types';
+import { external } from './environments';
 
 /** Where the backend is (unobase frontend-config writes it). */
 const { backendUrl } = await loadConfig();
@@ -27,10 +28,13 @@ const reach: typeof fetch = async (input, init) => {
   }
 };
 
-/** The admin's endpoints, and the project's SQL functions, as the logged-in user. */
-export const unobase = createClient<Database>({ backendUrl, fetch: reach });
+/**
+ * The admin's endpoints, and the project's SQL functions, as the logged-in user. `unobase.external`: the login on the
+ * company's login server, null when the project has the accounts.
+ */
+export const unobase = createClient<Database>({ backendUrl, fetch: reach, ...(external && { auth: 'external' as const }) });
 
-/** Accounts and logins: Better Auth's own client, on the same session. */
+/** Accounts and logins: Better Auth's own client, on the same session. In external mode, `getSession()` alone. */
 export const authClient = createAuthClient({
   ...unobase.authOptions,
   plugins: [adminClient(), twoFactorClient(), passkeyClient()],

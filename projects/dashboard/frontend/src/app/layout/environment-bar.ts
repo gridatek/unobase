@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 
-import { environment } from '../environments';
+import { environment } from '../environment';
 
 /** Which environment it is: at the top of every page, always in view. The frames count its 2rem. */
 @Component({

@@ -24,6 +24,7 @@ npx nx serve shop-frontend  # the frontend, in another terminal
 - The page: http://localhost:10300
 - API: http://localhost:10301
 - Emails: http://localhost:10305 (Mailpit)
+- Its [dashboard](../dashboard/README.md#the-dashboards-of-the-shop-and-the-helpdesk): `npx nx serve dashboard-frontend --configuration=shop`, then http://localhost:10308
 
 The backend reaches accounts at its local address (`http://localhost:10201/api/auth`), as another company app would through
 its public address.

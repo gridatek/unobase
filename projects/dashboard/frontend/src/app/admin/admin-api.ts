@@ -54,6 +54,16 @@ export interface AnyFile {
   ownerEmail: string | null;
 }
 
+/** Who logged in once, in external mode: Better Auth's client lists the others. */
+export interface ExternalUser {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: string;
+  /** In the login server's tokens: null. */
+  roles: string[] | null;
+}
+
 export interface Table {
   name: string;
   /** About how many; none counted yet: null. */
@@ -74,6 +84,9 @@ const query = (values: Record<string, string>) => `?${new URLSearchParams(values
 /** `signal`: a resource's, so that the backend stops what the page no longer waits for. */
 export const adminApi = {
   overview: (signal: AbortSignal) => unobase.get<Overview>('/api/admin/overview', { signal }),
+  /** The newest 100, or those whose email or name has the search. */
+  users: (search: string, signal: AbortSignal) =>
+    unobase.get<ExternalUser[]>(`/api/admin/users${query({ search })}`, { signal }),
   /** One role, given or taken away: the others stay, whoever gave them meanwhile. Those they have now. */
   setRole: (userId: string, role: string, granted: boolean) =>
     unobase.post<{ roles: string[] }>(`/api/admin/users/${userId}/roles`, { role, granted }),

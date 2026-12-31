@@ -7,7 +7,12 @@
   "tags": ["project:dashboard", "type:frontend"],
   "targets": {
     "build": {
-      "dependsOn": ["^build", "dashboard-unobase:frontend-config"],
+      "dependsOn": [
+        "^build",
+        "dashboard-unobase:frontend-config",
+        "shop-unobase:frontend-config",
+        "helpdesk-unobase:frontend-config"
+      ],
       "executor": "@angular/build:application",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
@@ -27,22 +32,60 @@
           "optimization": false,
           "extractLicenses": false,
           "sourceMap": true
+        },
+        "shop": {
+          "outputHashing": "all",
+          "outputPath": "dist/projects/dashboard/shop",
+          "fileReplacements": [
+            {
+              "replace": "projects/dashboard/frontend/src/app/environments.ts",
+              "with": "projects/dashboard/frontend/src/app/environments.shop.ts"
+            }
+          ],
+          "assets": [
+            { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
+            { "glob": "config.json", "input": "projects/shop/frontend/public" }
+          ]
+        },
+        "helpdesk": {
+          "outputHashing": "all",
+          "outputPath": "dist/projects/dashboard/helpdesk",
+          "fileReplacements": [
+            {
+              "replace": "projects/dashboard/frontend/src/app/environments.ts",
+              "with": "projects/dashboard/frontend/src/app/environments.helpdesk.ts"
+            }
+          ],
+          "assets": [
+            { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
+            { "glob": "config.json", "input": "projects/helpdesk/frontend/public" }
+          ]
         }
       }
     },
     "serve": {
-      "dependsOn": ["^build", "dashboard-unobase:frontend-config"],
+      "dependsOn": [
+        "^build",
+        "dashboard-unobase:frontend-config",
+        "shop-unobase:frontend-config",
+        "helpdesk-unobase:frontend-config"
+      ],
       "continuous": true,
       "readyWhen": { "signal": true },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
-      "options": {
-        "port": 10700,
-        "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
-      },
+      "options": { "port": 10700 },
       "configurations": {
-        "production": { "buildTarget": "dashboard-frontend:build:production" },
-        "development": { "buildTarget": "dashboard-frontend:build:development" }
+        "production": {
+          "buildTarget": "dashboard-frontend:build:production",
+          "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
+        },
+        "development": {
+          "buildTarget": "dashboard-frontend:build:development",
+          "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
+        },
+        "shop": { "buildTarget": "dashboard-frontend:build:shop", "port": 10308 },
+        "helpdesk": { "buildTarget": "dashboard-frontend:build:helpdesk", "port": 10408 }
       }
     }
   }

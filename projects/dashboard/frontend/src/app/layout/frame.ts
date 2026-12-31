@@ -19,8 +19,9 @@ import {
 } from '@semantic-components/ui';
 import { SiLogOutIcon, SiMoonIcon, SiPanelLeftIcon, SiSunIcon } from '@semantic-icons/lucide-icons';
 
-import { authClient, refusal } from '../clients';
-import { environment, environments, project } from '../environments';
+import { authClient, refusal, unobase } from '../clients';
+import { environment } from '../environment';
+import { environments, project } from '../environments';
 import { Session } from '../session';
 
 /** The admin's pages (admin/routes.ts), then everyone's. */
@@ -152,7 +153,8 @@ export class Frame {
   protected readonly links = computed(() => [
     ...(this.session.isAdmin() ? ADMIN : []),
     ...(this.session.readsTables() ? TABLES : []),
-    ...MINE,
+    // In external mode, the login server has it.
+    ...(unobase.external ? [] : MINE),
   ]);
   protected readonly project = project;
   protected readonly environment = environment;
@@ -169,7 +171,7 @@ export class Frame {
   protected async logOut(): Promise<void> {
     const problem = await this.session.logOut();
     if (problem) this.toaster.show({ variant: 'error', title: problem });
-    else await this.router.navigateByUrl('/login');
+    else if (!unobase.external) await this.router.navigateByUrl('/login');
   }
 
   protected async stopActing(): Promise<void> {

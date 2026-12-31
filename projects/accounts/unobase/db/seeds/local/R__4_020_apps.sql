@@ -1,21 +1,22 @@
 -- Local only: the company's apps that log in here (docs/auth/login-server.md). Each runs as its own project, on its own
 -- port block: the shop is projects/shop (frontend 10300, backend 10301, its API the audience).
--- Its backend hears at once when a session ends here (back-channel logout), at its local address.
+-- Its backend hears at once when a session ends here (back-channel logout), at its local address. Its dashboard
+-- (projects/dashboard, on 10308) is the same client, at a second address.
 SELECT ub.register_client(
     'shop',
     'Shop',
-    ARRAY['http://localhost:10300/'],
-    ARRAY['http://localhost:10300/'],
+    ARRAY['http://localhost:10300/', 'http://localhost:10308/'],
+    ARRAY['http://localhost:10300/', 'http://localhost:10308/'],
     'http://localhost:10301',
     backchannel_logout_uri => 'http://localhost:10301/api/auth/backchannel-logout'
 );
 
--- The helpdesk is projects/helpdesk (frontend 10400, backend 10401), the same way.
+-- The helpdesk is projects/helpdesk (frontend 10400, backend 10401, dashboard 10408), the same way.
 SELECT ub.register_client(
     'helpdesk',
     'Helpdesk',
-    ARRAY['http://localhost:10400/'],
-    ARRAY['http://localhost:10400/'],
+    ARRAY['http://localhost:10400/', 'http://localhost:10408/'],
+    ARRAY['http://localhost:10400/', 'http://localhost:10408/'],
     'http://localhost:10401',
     backchannel_logout_uri => 'http://localhost:10401/api/auth/backchannel-logout'
 );

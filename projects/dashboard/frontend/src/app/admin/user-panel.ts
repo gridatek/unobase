@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, linkedSignal, model, output, resource, signal } from '@angular/core';
+import { Component, inject, model, output, resource, signal } from '@angular/core';
 import { form, FormField, FormRoot, minLength, required } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import {
@@ -18,7 +18,6 @@ import {
   ScSheetPortal,
   ScSheetProvider,
   ScSheetTitle,
-  ScSwitch,
   ScToaster,
 } from '@semantic-components/ui';
 import { SiChevronDownIcon, SiXIcon } from '@semantic-icons/lucide-icons';
@@ -29,7 +28,7 @@ import { ConfirmDialog } from '../layout/confirm-dialog';
 import { PasswordField } from '../layout/password-field';
 import { Problem } from '../layout/problem';
 import { Session } from '../session';
-import { adminApi } from './admin-api';
+import { AdminSwitch } from './admin-switch';
 
 const DAY = 24 * 60 * 60;
 
@@ -40,6 +39,7 @@ const DAY = 24 * 60 * 60;
 @Component({
   selector: 'app-user-panel',
   imports: [
+    AdminSwitch,
     ConfirmDialog,
     DatePipe,
     FormField,
@@ -61,7 +61,6 @@ const DAY = 24 * 60 * 60;
     ScSheetPortal,
     ScSheetProvider,
     ScSheetTitle,
-    ScSwitch,
     SiChevronDownIcon,
     SiXIcon,
   ],
@@ -79,19 +78,7 @@ const DAY = 24 * 60 * 60;
               <p scSheetDescription>{{ user.email }}</p>
             </div>
             <div class="flex flex-col gap-6 px-4 pb-4">
-              <div scField orientation="horizontal">
-                <input scSwitch [checked]="admin()" (checkedChange)="switched($event)" />
-                <label scLabel>Admin</label>
-              </div>
-              <app-confirm-dialog
-                heading="Leave the admins?"
-                description="You lose these pages now. Only another admin can give them back to you."
-                confirm="Leave the admins"
-                variant="destructive"
-                [open]="leaving()"
-                (openChange)="closeLeaving()"
-                (confirmed)="setAdmin(false)"
-              />
+              <app-admin-switch [user]="user" [roles]="user.role?.split(',') ?? []" (changed)="hasRoles(user, $event)" />
 
               <section class="flex flex-col gap-3">
                 <h3 class="font-medium">Ban</h3>
@@ -172,10 +159,6 @@ export class UserPanel {
   /** None: closed. */
   readonly user = model.required<UserWithRole | undefined>();
   readonly changed = output<void>();
-  private readonly isAdmin = computed(() => !!this.user()?.role?.split(',').includes('admin'));
-  /** The switch: as it is asked, then as it is. */
-  protected readonly admin = linkedSignal(() => this.isAdmin());
-  protected readonly leaving = signal(false);
   protected readonly deleting = signal(false);
   protected readonly sessions = resource({
     params: () => this.user()?.id,
@@ -217,26 +200,10 @@ export class UserPanel {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
 
-  /** One's own role: asked first. */
-  protected switched(admin: boolean): void {
-    this.admin.set(admin);
-    if (!admin && this.isMine()) this.leaving.set(true);
-    else void this.setAdmin(admin);
-  }
-
-  protected closeLeaving(): void {
-    this.leaving.set(false);
-    this.admin.set(this.isAdmin());
-  }
-
-  protected async setAdmin(admin: boolean): Promise<void> {
-    const mine = this.isMine();
-    const done = await this.run(admin ? 'is an admin' : 'is no longer an admin', async (userId, user) => {
-      const { roles } = await adminApi.setRole(userId, 'admin', admin);
-      return { ...user, role: roles.join(',') };
-    });
-    this.admin.set(this.isAdmin());
-    if (done && mine) await this.startAgain();
+  /** The panel may show someone else by now. */
+  protected hasRoles(user: UserWithRole, roles: string[]): void {
+    this.user.update((shown) => (shown?.id === user.id ? { ...shown, role: roles.join(',') } : shown));
+    this.changed.emit();
   }
 
   protected async unban(): Promise<void> {
@@ -264,15 +231,6 @@ export class UserPanel {
       this.toaster.show({ variant: 'error', title: (e as Error).message });
       return;
     }
-    await this.startAgain();
-  }
-
-  private isMine(): boolean {
-    return this.user()?.id === this.session.user()?.id;
-  }
-
-  /** This browser's user, or their role, changed. */
-  private async startAgain(): Promise<void> {
     await this.session.load();
     await this.router.navigateByUrl('/');
   }
@@ -280,11 +238,11 @@ export class UserPanel {
   /** Does it, and says so; the call answers the user when it changes what the panel shows. False: refused. */
   private async run(
     done: string,
-    call: (userId: string, user: UserWithRole) => Promise<UserWithRole | void>,
+    call: (userId: string) => Promise<UserWithRole | void>,
   ): Promise<boolean> {
     const user = this.user()!;
     try {
-      const changed = await call(user.id, user);
+      const changed = await call(user.id);
       // The panel may show someone else by now.
       if (changed) this.user.update((shown) => (shown?.id === user.id ? changed : shown));
     } catch (e) {
