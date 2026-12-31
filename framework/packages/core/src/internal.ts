@@ -23,6 +23,7 @@ export { BodyTooLargeError } from './http/context.ts';
 export { Context, type RequestState } from './http/context.ts';
 export { sendResponse } from './http/node.ts';
 export { inTurn } from './in-turn.ts';
+export { keyedCall, type KeyedCall, once } from './once.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
 export { observe, traceFunction, traceJob } from './telemetry.ts';

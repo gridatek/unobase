@@ -1,5 +1,5 @@
 import { ApiError, type TransactionSql } from '@unobase/core';
-import { databaseFunctions, type PoolDb, traceFunction } from '@unobase/core/internal';
+import { databaseFunctions, type KeyedCall, once, type PoolDb, traceFunction } from '@unobase/core/internal';
 
 import { argumentProblem, bodyFor, isVoid, querySql, readingSql, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
@@ -27,8 +27,13 @@ export function functionsFromNode(functions: FunctionRegistry, db: PoolDb): Pool
   });
 }
 
-/** Calls the function: its result as PostgreSQL writes it in JSON, null for a void one. */
-export async function callFunction(transaction: Transaction, fn: RpcFunction, { json, given }: Arguments): Promise<string | null> {
+/** Calls the function: its result as PostgreSQL writes it in JSON, null for a void one. `keyed`: once for its key. */
+export async function callFunction(
+  transaction: Transaction,
+  fn: RpcFunction,
+  { json, given }: Arguments,
+  keyed: KeyedCall | null = null,
+): Promise<string | null> {
   const problem = argumentProblem(fn, given);
   if (problem) throw ApiError.badRequest(problem.code, problem.message);
   const names = new Set(Object.keys(given));
@@ -41,10 +46,15 @@ export async function callFunction(transaction: Transaction, fn: RpcFunction, { 
   }
   try {
     // The arguments ($1) are in the SQL only when some are passed: PostgreSQL refuses a parameter it doesn't use.
-    const rows = await traceFunction(`fn.${fn.name}`, () =>
-      transaction((sql) => sql.unsafe(querySql(fn, names), names.size > 0 ? [body] : []).values()),
+    return await traceFunction(`fn.${fn.name}`, () =>
+      transaction((sql) => {
+        const run = async () => {
+          const rows = await sql.unsafe(querySql(fn, names), names.size > 0 ? [body] : []).values();
+          return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
+        };
+        return keyed ? once(sql, keyed, run) : run();
+      }),
     );
-    return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
   } catch (error) {
     const e = error as DatabaseError;
     // Without a `where`, no function was running: the arguments, or the function's SQL as part of the call's.

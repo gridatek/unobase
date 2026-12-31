@@ -229,6 +229,44 @@ Two routes with the same name and period share the count. For two limits, call i
 
 The logins and signups have [their own limits](../auth/login-server.md#limits-per-address), in `unobase.yaml`. No limit stops an attack from many addresses at once: that is the work of what is in front of your backend (Cloudflare, your host).
 
+### A call sent twice: `Idempotency-Key`
+
+A phone loses its network just after the order. The app has an error, and can't know whether the order was placed: sent again, there may be two; not sent, there may be none. A double click does the same. With a key, the app sends it again without a doubt:
+
+```ts
+const key = crypto.randomUUID(); // once for this order: when the form opens, not at each click
+await client.rpc('place_order', { product_id }, { key });
+```
+
+The function has nothing to do for it. The first call runs it; another one with the same key gets the same answer, and the function doesn't run.
+
+- **The key is the `Idempotency-Key` header,** at most 255 characters, so any client can send it. A call without one costs nothing more.
+- **Its answer is kept with what it changed,** in the same transaction: both, or neither. A call that failed, or was stopped halfway, kept nothing, so the next one runs.
+- **Two at the same moment:** the second waits for the first, and gets its answer.
+- **For each user.** Someone else's key is another one. A visitor has none: `400 key_needs_login`, because nothing says that two visitors are the same.
+- **For one call.** The same key with other arguments, or for another function, is refused: `422 key_reused`.
+- **For a day,** in `ub.call_answers`. The calls that follow delete the older ones.
+- **`GET` and `QUERY`** only read, so a key changes nothing for them.
+
+In a route of yours, `ub.db.once` is a [transaction](#custom-endpoints) that does the same. First what the request asks, which must be the same when it is sent again:
+
+```ts
+app.post('/api/orders', async (c) => {
+  const { productId } = await c.req.json();
+  const order = await ub.db.once({ productId }, async (sql) => {
+    const [row] = await sql`INSERT INTO public.orders (user_id, product_id) VALUES (ub.user_id(), ${productId}) RETURNING id`;
+    await ub.enqueueJob('send_receipt', { order_id: row!.id });
+    return row;
+  });
+  return c.json(order);
+});
+```
+
+- **Once in a route:** its result is kept as JSON, and given so each time: a `Date` is its text.
+- **Only what the transaction does is done once:** its changes, its jobs and its emails. A payment at another service isn't undone when the transaction fails: give that service the same key, most take one.
+
+A [job](../features/jobs.md#one-job-per-key) has a key of its own.
+
 ### Arguments and results
 
 PostgreSQL reads the arguments' values, and writes the result. An argument takes the JSON of its type:
@@ -342,6 +380,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
 | `ub.row_history(table, key)`, `ub.impersonated_by()` | `ub.rowHistory(table, key)`, `ub.impersonatedBy()` ([audit log](../database/audit-log.md)) |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
+| | `ub.db.once(args, work)`: a transaction that a request sent twice runs once ([above](#a-call-sent-twice-idempotency-key)) |
 | `fn.create_project('Website')`, a function of yours | `ub.db.fn.create_project({ project_name: 'Website' })` ([below](#your-sql-functions-ubdbfn)) |
 
 ```ts

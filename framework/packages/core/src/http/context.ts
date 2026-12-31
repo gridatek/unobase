@@ -10,6 +10,8 @@ export interface RequestState {
   user: CurrentUser | null;
   /** The browser's address, for the limits of a visitor. None: not a request (a realtime message). */
   address?: () => string;
+  /** What was asked for (`POST /api/orders`), and its `Idempotency-Key` if it has one. None: a request that only reads. */
+  sent?: () => { to: string; key: string | undefined };
   /** The request's session passed a second step: a two-factor code or a passkey (docs/auth/two-factor.md). */
   twoFactorPassed: boolean;
   /** One of the user's roles requires a second step that the session hasn't passed. */
