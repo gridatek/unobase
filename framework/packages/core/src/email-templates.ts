@@ -1,7 +1,7 @@
 /**
- * A project's emails (docs/features/email.md), a template each. Two kinds, apart as their rules differ: Unobase's own,
- * `email.auth.<name>`, with known names and variables and a built-in text, where an app may have its version of what its
- * users ask for; the builder's, `email.templates.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
+ * A project's emails (docs/features/email.md), a template each. Two kinds, apart as their rules differ: Unobase's,
+ * `email.built-in.<name>`, with known names and variables and a default text, where an app may have its version of what its
+ * users ask for; the builder's, `email.custom.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
  */
 import type { UnobaseConfig } from './config.ts';
 import { frontendNamed } from './frontends.ts';
@@ -9,8 +9,8 @@ import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 import { completeTranslations, parentLocale, type Translations, writtenLocale } from './translations.ts';
 
-/** Unobase's own. The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
-export const AUTH_EMAIL_VARIABLES = {
+/** Unobase's, with their variables. The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
+export const BUILT_IN_EMAILS = {
   verification: ['to', 'link'],
   'password-reset': ['to', 'link'],
   'email-login': ['to', 'link', 'code'],
@@ -25,13 +25,13 @@ export const AUTH_EMAIL_VARIABLES = {
   'account-deleted': ['to', 'link'],
 } as const;
 
-export type AuthEmail = keyof typeof AUTH_EMAIL_VARIABLES;
+export type BuiltInEmail = keyof typeof BUILT_IN_EMAILS;
 
 /** What every email has besides: `appUrl` is the address of the app it opens, the one the user asked from for {@link ASKED_EMAILS}. */
 export const GIVEN = ['to', 'appUrl'] as const;
 
 /** Of them, what a user asks for: the app they ask from may have its own. The others are notices, the same for every app. */
-export const ASKED_EMAILS = ['verification', 'password-reset', 'email-login', 'account-exists', 'email-change'] as const satisfies readonly AuthEmail[];
+export const ASKED_EMAILS = ['verification', 'password-reset', 'email-login', 'account-exists', 'email-change'] as const satisfies readonly BuiltInEmail[];
 
 export interface EmailTemplate {
   subject?: string;
@@ -42,8 +42,8 @@ export interface EmailTemplate {
 /** By name. */
 export type EmailTemplates = Readonly<Record<string, EmailTemplate>>;
 
-/** The builder's own: complete, there is no built-in text. */
-export interface OwnTemplate extends EmailTemplate {
+/** One of the builder's: complete, there is no default text. */
+export interface CustomTemplate extends EmailTemplate {
   /** The frontend that it opens, by its name: `{{ appUrl }}` is its address. Undefined: the main one. */
   app?: string;
   subject: string;
@@ -55,11 +55,12 @@ export interface OwnTemplate extends EmailTemplate {
 }
 
 export interface ProjectEmails {
-  /** What the project changes in Unobase's. */
-  auth: EmailTemplates;
+  /** `email.built-in`: what the project changes in Unobase's. */
+  builtIn: EmailTemplates;
   /** What an app has of these for itself, by its name, completed with the ones above. */
   apps: Readonly<Record<string, EmailTemplates>>;
-  templates: Readonly<Record<string, OwnTemplate>>;
+  /** `email.custom`: the builder's. */
+  custom: Readonly<Record<string, CustomTemplate>>;
 }
 
 /** `{{ link }}`, a variable, or `{{ t.title }}`, the email's text of that name in the user's locale. */
@@ -133,9 +134,9 @@ export function readEmailTemplates(
     for (const field of ['subject', 'text'] as const) {
       if (template[field]) continue;
       if (own) {
-        problems.push(`${prefix}.${field} is required: only Unobase's own emails, in email.auth, have a built-in one`);
+        problems.push(`${prefix}.${field} is required: only the built-in emails, in email.built-in, have a default one`);
       } else if (used.size > 0) {
-        problems.push(`${prefix}.${field} is required with {{ t.… }}: the built-in one is in English`);
+        problems.push(`${prefix}.${field} is required with {{ t.… }}: the default one is in English`);
       }
     }
     if (used.size > 0) {
@@ -161,14 +162,14 @@ export function readEmailTemplates(
     return template;
   };
 
-  const auth: Record<string, EmailTemplate> = {};
-  for (const [name, variables] of Object.entries(AUTH_EMAIL_VARIABLES)) {
-    const template = read(`email.auth.${name}`, `email.auth.${name}`, variables);
-    if (template) auth[name] = template;
+  const builtIn: Record<string, EmailTemplate> = {};
+  for (const [name, variables] of Object.entries(BUILT_IN_EMAILS)) {
+    const template = read(`email.built-in.${name}`, `email.built-in.${name}`, variables);
+    if (template) builtIn[name] = template;
   }
-  const templates: Record<string, OwnTemplate> = {};
-  for (const name of namesUnder(settings, 'email.templates')) {
-    const email = `email.templates.${name}`;
+  const custom: Record<string, CustomTemplate> = {};
+  for (const name of namesUnder(settings, 'email.custom')) {
+    const email = `email.custom.${name}`;
     const template = read(email, email);
     if (!template) continue;
     const app = settings[`${email}.app`];
@@ -183,18 +184,18 @@ export function readEmailTemplates(
       return [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
     };
     const { subject = '', text = '', html = '' } = template;
-    templates[name] = { ...template, ...(app && { app }), subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
+    custom[name] = { ...template, ...(app && { app }), subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
   }
   const ofApps: Record<string, Record<string, EmailTemplate>> = {};
   for (const app of namesUnder(settings, apps)) {
     const own: Record<string, EmailTemplate> = {};
     for (const name of ASKED_EMAILS) {
-      const template = read(`${apps}.${app}.email.auth.${name}`, `email.auth.${name}`, AUTH_EMAIL_VARIABLES[name], auth[name]);
+      const template = read(`${apps}.${app}.email.built-in.${name}`, `email.built-in.${name}`, BUILT_IN_EMAILS[name], builtIn[name]);
       if (template) own[name] = template;
     }
     if (Object.keys(own).length > 0) ofApps[app] = own;
   }
-  return { auth, apps: ofApps, templates };
+  return { builtIn, apps: ofApps, custom };
 }
 
 /** What an email is written from: the templates, the texts in each locale, and the apps' addresses. */
@@ -214,7 +215,7 @@ function escapeHtml(value: string): string {
 }
 
 type Values = Readonly<Record<string, unknown>>;
-type OwnMessage = EmailTemplate & { subject: string; text: string };
+type CustomMessage = EmailTemplate & { subject: string; text: string };
 
 /** The address of the app of this name, or the main one's: without a name, and for one gone since the email was asked. */
 const addressOf = (config: EmailTexts, app?: unknown): string =>
@@ -223,7 +224,7 @@ const addressOf = (config: EmailTexts, app?: unknown): string =>
 /**
  * A template with its values and its texts in this locale. A value is never read as a template.
  *
- * @param name its email, by its key in unobase.yaml: `email.auth.verification`
+ * @param name its email, by its key in unobase.yaml: `email.built-in.verification`
  */
 function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate, values: Values, locale: unknown): EmailTemplate {
   const written = writtenLocale(config, locale);
@@ -244,14 +245,14 @@ function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate
 
 /**
  * What the project changes in one of Unobase's emails, for the app that asked for it (null: none did). The rest keeps the
- * built-in text.
+ * default text.
  */
-export function writeAuthEmail(config: EmailTexts, name: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
-  const { auth, apps } = config.email;
+export function writeBuiltInEmail(config: EmailTexts, name: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
+  const { builtIn, apps } = config.email;
   const ofApp = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
-  const from = Object.hasOwn(ofApp, name) ? ofApp : auth;
+  const from = Object.hasOwn(ofApp, name) ? ofApp : builtIn;
   if (!Object.hasOwn(from, name)) return {};
-  return writeTemplate(config, `email.auth.${name}`, from[name]!, { ...values, appUrl: addressOf(config, app) }, locale);
+  return writeTemplate(config, `email.built-in.${name}`, from[name]!, { ...values, appUrl: addressOf(config, app) }, locale);
 }
 
 /**
@@ -259,12 +260,12 @@ export function writeAuthEmail(config: EmailTexts, name: string, values: Values,
  * error names what is wrong. `ub.sendTemplate()` asks before the job is there; the job asks too, as SQL doesn't know the
  * templates.
  */
-export function checkOwnEmail(config: EmailTexts, name: string, values: Values): OwnTemplate {
-  const { templates } = config.email;
-  if (!Object.hasOwn(templates, name)) {
-    throw new Error(`no "${name}" in email.templates (${Object.keys(templates).join(', ') || 'none'})`);
+export function checkCustomEmail(config: EmailTexts, name: string, values: Values): CustomTemplate {
+  const { custom } = config.email;
+  if (!Object.hasOwn(custom, name)) {
+    throw new Error(`no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
   }
-  const template = templates[name]!;
+  const template = custom[name]!;
   for (const key of template.values) {
     const value = Object.hasOwn(values, key) ? values[key] : undefined;
     if (typeof value !== 'string' && !Number.isFinite(value)) throw new Error(`${name} needs "${key}", a text or a number`);
@@ -277,9 +278,9 @@ export function checkOwnEmail(config: EmailTexts, name: string, values: Values):
 }
 
 /** It, to this address: the finished message. */
-export function writeOwnEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): OwnMessage {
-  const template = checkOwnEmail(config, name, values);
-  const message = writeTemplate(config, `email.templates.${name}`, template, { ...values, to, appUrl: addressOf(config, template.app) }, locale) as OwnMessage;
+export function writeCustomEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): CustomMessage {
+  const template = checkCustomEmail(config, name, values);
+  const message = writeTemplate(config, `email.custom.${name}`, template, { ...values, to, appUrl: addressOf(config, template.app) }, locale) as CustomMessage;
   if (message.subject.trim() === '' || !isShort(message.subject)) throw new Error(`${name}: its subject must have 1 to 998 characters`);
   return message;
 }

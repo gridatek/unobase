@@ -1,6 +1,6 @@
 {
   "email": {
-    "auth": {
+    "built-in": {
       "verification": {
         "subject": "Confirmez votre adresse email",
         "intro": "Confirmez que {{ to }} est bien votre adresse email. Ce lien expire dans 24 heures.",

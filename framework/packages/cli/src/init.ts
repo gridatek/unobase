@@ -258,7 +258,7 @@ auth:
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, a deployment sends no email
 #   from: ${p.name} <no-reply@example.com>
-#   auth:
+#   built-in:
 #     verification:
 #       subject: Welcome to ${p.name}
 #       text: "Confirm your address at {{ link }}"

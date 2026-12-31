@@ -69,7 +69,7 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
-              "auth": {
+              "built-in": {
                 "type": ["object", "null"],
                 "additionalProperties": false,
                 "properties": {
@@ -1010,7 +1010,7 @@
             }
           }
         },
-        "auth": {
+        "built-in": {
           "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {
@@ -1280,7 +1280,7 @@
             }
           }
         },
-        "templates": {
+        "custom": {
           "type": ["object", "null"],
           "additionalProperties": {
             "type": ["object", "null"],
@@ -1533,7 +1533,7 @@
                     "type": ["object", "null"],
                     "additionalProperties": false,
                     "properties": {
-                      "auth": {
+                      "built-in": {
                         "type": ["object", "null"],
                         "additionalProperties": false,
                         "properties": {
@@ -2519,7 +2519,7 @@
                     }
                   }
                 },
-                "auth": {
+                "built-in": {
                   "type": ["object", "null"],
                   "additionalProperties": false,
                   "properties": {
@@ -2789,7 +2789,7 @@
                     }
                   }
                 },
-                "templates": {
+                "custom": {
                   "type": ["object", "null"],
                   "additionalProperties": {
                     "type": ["object", "null"],
@@ -3070,7 +3070,7 @@
                   "type": ["object", "null"],
                   "additionalProperties": false,
                   "properties": {
-                    "auth": {
+                    "built-in": {
                       "type": ["object", "null"],
                       "additionalProperties": false,
                       "properties": {
@@ -4053,7 +4053,7 @@
                   }
                 }
               },
-              "auth": {
+              "built-in": {
                 "type": ["object", "null"],
                 "additionalProperties": false,
                 "properties": {
@@ -4323,7 +4323,7 @@
                   }
                 }
               },
-              "templates": {
+              "custom": {
                 "type": ["object", "null"],
                 "additionalProperties": {
                   "type": ["object", "null"],

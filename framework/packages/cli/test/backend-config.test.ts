@@ -135,20 +135,20 @@ test('backend-config embeds HTML from the Unobase folder and keeps multiline tex
   const html = '<h1>Acme</h1>\n<a href="{{ link }}">Verify</a>\n';
   mkdirSync(join(folder, 'emails'));
   writeFileSync(join(folder, 'emails', 'verify.html'), html);
-  set(file, ['email', 'auth', 'verification'], {
+  set(file, ['email', 'built-in', 'verification'], {
     subject: 'Welcome',
     text: 'Hello {{ to }}\n\n{{ link }}',
     'html-file': 'emails/verify.html',
   });
-  set(join(folder, 'unobase-local.yaml'), ['email', 'auth', 'verification', 'subject'], 'Preview');
-  set(file, ['email', 'auth', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
+  set(join(folder, 'unobase-local.yaml'), ['email', 'built-in', 'verification', 'subject'], 'Preview');
+  set(file, ['email', 'built-in', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const config = parse(readFileSync(out, 'utf8'));
-  assert.deepEqual(config.email.auth.verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
-  assert.equal(config.email.auth['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
-  assert.equal(fileSettings(out, {})['email.auth.verification.html'], html);
+  assert.deepEqual(config.email['built-in'].verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
+  assert.equal(config.email['built-in']['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
+  assert.equal(fileSettings(out, {})['email.built-in.verification.html'], html);
 });
 
 test('backend-config refuses missing, conflicting or out-of-project HTML before writing config.yaml', () => {
@@ -164,10 +164,10 @@ test('backend-config refuses missing, conflicting or out-of-project HTML before 
     [{ 'html-file': 'unobase.yaml' }, /\.html/],
     [{ 'html-file': 'verify.html', html: '<b>Hi</b>' }, /html-file.*html/],
   ] as const) {
-    set(file, ['email', 'auth', 'verification'], template);
+    set(file, ['email', 'built-in', 'verification'], template);
     const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /email.auth.verification/);
+    assert.match(result.stderr, /email.built-in.verification/);
     assert.match(result.stderr, problem);
   }
 });
@@ -190,18 +190,18 @@ test("the builder's own emails, with the app that each opens, and those that an 
   const { folder, file } = shopWithDashboard('ownmail');
   writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n');
   writeFileSync(join(folder, 'emails', 'admin-reset.html'), '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n');
-  set(file, ['email', 'auth'], { 'password-reset': { subject: 'Your password' } });
-  set(file, ['email', 'templates'], {
+  set(file, ['email', 'built-in'], { 'password-reset': { subject: 'Your password' } });
+  set(file, ['email', 'custom'], {
     'new-order': { app: 'dashboard', subject: 'Order {{ order }}', text: 'See it: {{ appUrl }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
   });
-  set(file, ['apps', 'dashboard', 'email'], { auth: { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
+  set(file, ['apps', 'dashboard', 'email'], { 'built-in': { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const { frontends, email } = parse(readFileSync(out, 'utf8'));
   // The backend fills in the app's address, which it has in its place, with its variable.
-  assert.deepEqual(email.auth, { 'password-reset': { subject: 'Your password' } });
-  assert.deepEqual(email.templates, {
+  assert.deepEqual(email['built-in'], { 'password-reset': { subject: 'Your password' } });
+  assert.deepEqual(email.custom, {
     'new-order': {
       app: 'dashboard',
       subject: 'Order {{ order }}',
@@ -213,25 +213,25 @@ test("the builder's own emails, with the app that each opens, and those that an 
     web: { url: 'https://app.example.com' },
     dashboard: {
       url: '${ADMIN_URL:https://admin.example.com}',
-      email: { auth: { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
+      email: { 'built-in': { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
     },
   });
 });
 
 test("the app that an email opens, from a variable: the backend checks it, once it has its value", () => {
   const { folder, file } = shopWithDashboard('variablemail');
-  set(file, ['email', 'templates'], { order: { app: '${MAIL_APP:dashboard}', subject: 'Order', text: '{{ appUrl }}' } });
+  set(file, ['email', 'custom'], { order: { app: '${MAIL_APP:dashboard}', subject: 'Order', text: '{{ appUrl }}' } });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
-  assert.equal(parse(readFileSync(out, 'utf8')).email.templates.order.app, '${MAIL_APP:dashboard}');
+  assert.equal(parse(readFileSync(out, 'utf8')).email.custom.order.app, '${MAIL_APP:dashboard}');
   for (const [env, app, wrong] of [
     [{}, 'dashboard', []],
     [{ MAIL_APP: 'web' }, 'web', []],
-    [{ MAIL_APP: 'dashbord' }, 'dashbord', ['email.templates.order.app must be one of the frontends (web, dashboard), got: dashbord']],
+    [{ MAIL_APP: 'dashbord' }, 'dashbord', ['email.custom.order.app must be one of the frontends (web, dashboard), got: dashbord']],
   ] as const) {
     const problems: string[] = [];
-    assert.equal(readEmailTemplates(fileSettings(out, env), problems).templates['order']!.app, app);
+    assert.equal(readEmailTemplates(fileSettings(out, env), problems).custom['order']!.app, app);
     assert.deepEqual(problems.map((problem) => problem.replace('dashboard, web', 'web, dashboard')), wrong);
   }
 });
@@ -240,18 +240,18 @@ test('one server for the pages and the API: the app that an email opens is that 
   const folder = project('oneservermail');
   const file = join(folder, 'unobase.yaml');
   const run = (app: string) => {
-    set(file, ['email', 'templates'], { order: { app, subject: 'Order', text: '{{ appUrl }}' } });
+    set(file, ['email', 'custom'], { order: { app, subject: 'Order', text: '{{ appUrl }}' } });
     return unobase(folder, ['backend-config']);
   };
   const [server] = Object.keys(parse(readFileSync(file, 'utf8')).apps);
   const written = run(server!);
   assert.equal(written.status, 0, written.stderr);
   const { email, frontends } = parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8'));
-  assert.deepEqual([frontends, email.templates], [undefined, { order: { subject: 'Order', text: '{{ appUrl }}' } }]);
+  assert.deepEqual([frontends, email.custom], [undefined, { order: { subject: 'Order', text: '{{ appUrl }}' } }]);
   for (const [app, problem] of [
-    ['missing', new RegExp(`email\\.templates\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`)],
+    ['missing', new RegExp(`email\\.custom\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`)],
     // The backend couldn't check its value.
-    ['${MAIL_APP:missing}', new RegExp(`email\\.templates\\.order\\.app: .*${server} is the only app`)],
+    ['${MAIL_APP:missing}', new RegExp(`email\\.custom\\.order\\.app: .*${server} is the only app`)],
   ] as const) {
     const refused = run(app);
     assert.equal(refused.status, 1, app);
@@ -263,63 +263,63 @@ test('a name that every JavaScript object has is a name as any other: of an emai
   const { folder, file } = shopWithDashboard('constructormail');
   const own = { subject: 'Hi', text: 'Hello' };
   const reset = { 'password-reset': { subject: 'Your password' } };
-  set(file, ['email', 'templates'], { constructor: own });
-  set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', email: { auth: reset } });
+  set(file, ['email', 'custom'], { constructor: own });
+  set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', email: { 'built-in': reset } });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const { frontends, email } = parse(readFileSync(out, 'utf8'));
-  assert.deepEqual(email.templates, { constructor: own });
-  assert.deepEqual(Object.entries(frontends).find(([name]) => name === 'constructor'), ['constructor', { url: 'https://build.example.com', email: { auth: reset } }]);
+  assert.deepEqual(email.custom, { constructor: own });
+  assert.deepEqual(Object.entries(frontends).find(([name]) => name === 'constructor'), ['constructor', { url: 'https://build.example.com', email: { 'built-in': reset } }]);
   // As the backend reads it.
   const problems: string[] = [];
-  const { apps, templates } = readEmailTemplates(fileSettings(out, {}), problems);
-  assert.deepEqual([problems, Object.keys(templates), Object.entries(apps)], [[], ['constructor'], [['constructor', reset]]]);
+  const { apps, custom } = readEmailTemplates(fileSettings(out, {}), problems);
+  assert.deepEqual([problems, Object.keys(custom), Object.entries(apps)], [[], ['constructor'], [['constructor', reset]]]);
 });
 
 test("the builder's own emails and an app's: what is wrong is named", () => {
   const { folder, file } = shopWithDashboard('wrongmail');
   const own = { subject: 'Order', text: 'Order {{ order }}' };
-  const refused = (templates: object, dashboard: object, problem: RegExp, auth = {}) => {
-    set(file, ['email', 'templates'], templates);
-    set(file, ['email', 'auth'], auth);
-    set(file, ['apps', 'dashboard', 'email'], { auth: dashboard });
+  const refused = (custom: object, dashboard: object, problem: RegExp, builtIn = {}) => {
+    set(file, ['email', 'custom'], custom);
+    set(file, ['email', 'built-in'], builtIn);
+    set(file, ['apps', 'dashboard', 'email'], { 'built-in': dashboard });
     const { status, stderr } = unobase(folder, ['backend-config']);
     assert.equal(status, 1, String(problem));
     assert.match(stderr, problem);
   };
   // No built-in one to complete it. Unobase's have theirs, and only its names.
-  refused({ 'password-reset': { subject: 'Hi' } }, {}, /email\.templates\.password-reset\.text is required: only Unobase's own emails, in email\.auth, have a built-in one/);
-  refused({}, {}, /email\.auth\.password-rest: unknown setting \(email\.auth: verification, password-reset, /, { 'password-rest': { subject: 'Hi' } });
+  refused({ 'password-reset': { subject: 'Hi' } }, {}, /email\.custom\.password-reset\.text is required: only the built-in emails, in email\.built-in, have a default one/);
+  refused({}, {}, /email\.built-in\.password-rest: unknown setting \(email\.built-in: verification, password-reset, /, { 'password-rest': { subject: 'Hi' } });
   // The app that it opens has pages: one of the frontends.
   for (const app of ['dashbord', 'api', 'constructor']) {
-    refused({ 'new-order': { ...own, app } }, {}, new RegExp(`email\\.templates\\.new-order\\.app must be one of the frontends \\(dashboard, web\\), got: ${app}`));
+    refused({ 'new-order': { ...own, app } }, {}, new RegExp(`email\\.custom\\.new-order\\.app must be one of the frontends \\(dashboard, web\\), got: ${app}`));
   }
-  refused({ 'new-order': { app: 'dashboard' } }, {}, /email\.templates\.new-order\.subject is required/);
-  refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.templates\.new-order\.text: invalid email template/);
-  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: app, subject, text, html, html-file\)/);
+  refused({ 'new-order': { app: 'dashboard' } }, {}, /email\.custom\.new-order\.subject is required/);
+  refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.custom\.new-order\.text: invalid email template/);
+  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.custom\.new-order\.body: unknown setting \(email\.custom\.new-order: app, subject, text, html, html-file\)/);
   // Too long whatever its values are.
-  refused({ 'new-order': { ...own, subject: `${'a'.repeat(999)}{{ order }}` } }, {}, /email\.templates\.new-order\.subject must be a single line of 1 to 998 characters/);
-  refused({ NewOrder: own }, {}, /email\.templates\.NewOrder: .*lowercase letters, digits and dashes/);
+  refused({ 'new-order': { ...own, subject: `${'a'.repeat(999)}{{ order }}` } }, {}, /email\.custom\.new-order\.subject must be a single line of 1 to 998 characters/);
+  refused({ NewOrder: own }, {}, /email\.custom\.NewOrder: .*lowercase letters, digits and dashes/);
   // A notice is the same for every app; the builder's own emails say their app themselves.
   for (const name of ['password-changed', 'new-order']) {
-    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.auth\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.auth: verification, password-reset, email-login, account-exists, email-change\\)`));
+    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.built-in\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.built-in: verification, password-reset, email-login, account-exists, email-change\\)`));
   }
-  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.auth\.password-reset\.text: unknown variable "code"/);
+  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.built-in\.password-reset\.text: unknown variable "code"/);
 });
 
-/** A translation file with the texts of Unobase's own emails, where unobase.yaml has their templates. */
-const inAuth = (auth: object) => ({ email: { auth } });
+/** A translation file with the texts of built-in emails, where unobase.yaml has their templates. */
+const builtIn = (emails: object) => ({ email: { 'built-in': emails } });
 
 test('backend-config puts translations/ in config.yaml, a file per locale, a region on top of its language', () => {
   const folder = project('letters-fr');
   const text = (file: string, texts: object) => writeFileSync(join(folder, 'translations', file), JSON.stringify(texts));
   mkdirSync(join(folder, 'translations'));
-  text('en.json', inAuth({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }));
-  text('fr.json', inAuth({ verification: { subject: 'Confirmez', button: 'Oui' } }));
-  text('fr-CA.json', inAuth({ verification: { button: 'Certain' } }));
+  text('en.json', builtIn({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }));
+  text('fr.json', builtIn({ verification: { subject: 'Confirmez', button: 'Oui' } }));
+  text('fr-CA.json', builtIn({ verification: { button: 'Certain' } }));
   writeFileSync(join(folder, 'translations', 'README.md'), 'For the translators');
-  set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], {
+  set(join(folder, 'unobase.yaml'), ['email', 'built-in', 'verification'], {
     subject: '{{ t.subject }}',
     text: '{{ t.button }} {{ link }}',
     html: '<a lang="{{ locale }}" href="{{ link }}">{{ t.button }}</a>',
@@ -329,9 +329,9 @@ test('backend-config puts translations/ in config.yaml, a file per locale, a reg
   const settings = fileSettings(join(folder, '..', 'config.yaml'), {});
   assert.equal(settings['default-locale'], 'en');
   assert.deepEqual(JSON.parse(settings['translations']!), {
-    en: inAuth({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }),
-    fr: inAuth({ verification: { subject: 'Confirmez', button: 'Oui' } }),
-    'fr-CA': inAuth({ verification: { button: 'Certain' } }),
+    en: builtIn({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }),
+    fr: builtIn({ verification: { subject: 'Confirmez', button: 'Oui' } }),
+    'fr-CA': builtIn({ verification: { button: 'Certain' } }),
   });
 });
 
@@ -341,15 +341,15 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
   const translations = join(folder, 'translations');
   const template = { subject: '{{ t.subject }}', text: '{{ t.button }} {{ link }}' };
   const french = { subject: 'Confirmez', button: 'Oui' };
-  const en = inAuth({ verification: { subject: 'Confirm', button: 'Yes' } });
-  const fr = inAuth({ verification: french });
+  const en = builtIn({ verification: { subject: 'Confirm', button: 'Yes' } });
+  const fr = builtIn({ verification: french });
   const refused = (problem: RegExp, files: Record<string, unknown>, verification: object = template, locale = 'en') => {
     rmSync(translations, { recursive: true, force: true });
     mkdirSync(translations);
     for (const [name, texts] of Object.entries(files)) {
       writeFileSync(join(translations, name), typeof texts === 'string' ? texts : JSON.stringify(texts));
     }
-    set(file, ['email', 'auth', 'verification'], verification);
+    set(file, ['email', 'built-in', 'verification'], verification);
     set(file, ['default-locale'], locale);
     const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, `${problem}: ${result.stdout}`);
@@ -359,34 +359,34 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
     assert.deepEqual(lines, [...new Set(lines)]);
     assert.ok((result.stderr.match(/verification\.button is missing/g) ?? []).length <= 1, result.stderr);
   };
-  refused(/translations\/fr\.json: email\.auth\.verification\.button is missing/, { 'en.json': en, 'fr.json': inAuth({ verification: { subject: 'Confirmez' } }) });
+  refused(/translations\/fr\.json: email\.built-in\.verification\.button is missing/, { 'en.json': en, 'fr.json': builtIn({ verification: { subject: 'Confirmez' } }) });
   // Each kind of email has its place, as in unobase.yaml.
-  for (const email of ['Hi', { verification: french }, { auth: 'Hi' }]) {
-    refused(/translations\/fr\.json: email.* email\.auth \(Unobase's own\) or email\.templates \(yours\)/, { 'en.json': en, 'fr.json': { email } });
+  for (const email of ['Hi', { verification: french }, { 'built-in': 'Hi' }]) {
+    refused(/translations\/fr\.json: email.* email\.built-in \(Unobase's\) or email\.custom \(yours\)/, { 'en.json': en, 'fr.json': { email } });
   }
   // The backend's own pages: Unobase doesn't see which texts they use, so each file has them all.
   const home = { home: { title: 'Welcome' } };
   refused(/translations\/fr\.json: home\.title is missing/, { 'en.json': { ...en, ...home }, 'fr.json': fr });
   refused(/translations\/en\.json: home\.title is missing/, { 'en.json': en, 'fr.json': { ...fr, ...home } });
   refused(/translations\/en\.json: home\.locale .*another name/, { 'en.json': { ...en, home: { locale: 'Language' } }, 'fr.json': fr });
-  refused(/translations\/fr\.json: email\.auth\.verification\.subject.*one line/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, subject: 'a\nb' } }) });
-  refused(/translations\/fr\.json: email\.auth\.verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, button: '{{ code }}' } }) });
-  refused(/translations\/fr\.json: email\.auth\.verification\.button must be a text/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, button: ['Oui'] } }) });
+  refused(/translations\/fr\.json: email\.built-in\.verification\.subject.*one line/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, subject: 'a\nb' } }) });
+  refused(/translations\/fr\.json: email\.built-in\.verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: '{{ code }}' } }) });
+  refused(/translations\/fr\.json: email\.built-in\.verification\.button must be a text/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: ['Oui'] } }) });
   refused(/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
   refused(/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
   // The built-in text and subject are in English.
-  refused(/email\.auth\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
-  refused(/email\.auth\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
+  refused(/email\.built-in\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
+  refused(/email\.built-in\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
   refused(/default-locale is required/, { 'en.json': en, 'fr.json': fr }, template, '');
   refused(/default-locale.*translations\/de\.json/, { 'en.json': en, 'fr.json': fr }, template, 'de');
   refused(/default-locale must be a locale.*fr_FR/, { 'en.json': en, 'fr.json': fr }, template, 'fr_FR');
-  refused(/email\.auth\.verification\.subject.*translations/, {});
+  refused(/email\.built-in\.verification\.subject.*translations/, {});
   // Names that every JavaScript object has: missing as any other.
   for (const name of ['constructor', '__proto__']) {
     const missing = (text: string) => new RegExp(`translations/fr\\.json: ${RegExp.escape(text)} is missing`);
     refused(missing(`home.${name}`), { 'en.json': { ...en, home: { title: 'Hi', [name]: 'A' } }, 'fr.json': { ...fr, home: { title: 'Salut' } } });
     refused(missing(`${name}.title`), { 'en.json': { ...en, [name]: { title: 'A' } }, 'fr.json': fr });
-    refused(missing(`email.auth.verification.${name}`), { 'en.json': en, 'fr.json': fr }, { ...template, text: `{{ t.${name} }}` });
+    refused(missing(`email.built-in.verification.${name}`), { 'en.json': en, 'fr.json': fr }, { ...template, text: `{{ t.${name} }}` });
   }
 });
 
@@ -396,14 +396,14 @@ test("backend-config measures an email's subject with its texts in it, in each l
   const run = (subject: string, french: string) => {
     const texts = { 'en.json': { subject: 'Hi' }, 'fr.json': { subject: french }, 'fr-CA.json': {} };
     for (const [file, verification] of Object.entries(texts)) {
-      writeFileSync(join(folder, 'translations', file), JSON.stringify(inAuth({ verification })));
+      writeFileSync(join(folder, 'translations', file), JSON.stringify(builtIn({ verification })));
     }
-    set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], { subject, text: '{{ link }}' });
+    set(join(folder, 'unobase.yaml'), ['email', 'built-in', 'verification'], { subject, text: '{{ link }}' });
     return unobase(folder, ['backend-config']);
   };
   const long = run('Acme: {{ t.subject }}', 'é'.repeat(993));
   assert.equal(long.status, 1, long.stdout);
-  assert.match(long.stderr, /email\.auth\.verification\.subject .*998 characters.* fr-CA, fr$/m);
+  assert.match(long.stderr, /email\.built-in\.verification\.subject .*998 characters.* fr-CA, fr$/m);
   for (const [subject, french] of [['Acme: {{ t.subject }}', 'é'.repeat(992)], [`${'a'.repeat(996)}{{ t.subject }}`, 'Hé']] as const) {
     const fits = run(subject, french);
     assert.equal(fits.status, 0, fits.stderr);
@@ -415,9 +415,9 @@ test("a subject of the builder's own email: its values aren't measured before th
   mkdirSync(join(folder, 'translations'));
   const run = (subject: string, french: string, english = 'Hi') => {
     for (const [locale, text] of [['en', english], ['fr', french]] as const) {
-      writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { templates: { order: { subject: text } } } }));
+      writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject: text } } } }));
     }
-    set(join(folder, 'unobase.yaml'), ['email', 'templates'], { order: { subject, text: 'Hello' } });
+    set(join(folder, 'unobase.yaml'), ['email', 'custom'], { order: { subject, text: 'Hello' } });
     return unobase(folder, ['backend-config']);
   };
   const fits = 'é'.repeat(992);
@@ -432,7 +432,7 @@ test("a subject of the builder's own email: its values aren't measured before th
   }
   const long = run('Acme: {{ t.subject }}{{ customer }}', `${fits}é`);
   assert.equal(long.status, 1, long.stdout);
-  assert.match(long.stderr, /email\.templates\.order\.subject .*998 characters.* fr$/m);
+  assert.match(long.stderr, /email\.custom\.order\.subject .*998 characters.* fr$/m);
 });
 
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {

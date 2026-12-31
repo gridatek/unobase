@@ -95,7 +95,7 @@ function ofBackend(variables: Record<string, string>, { server, pages, main }: R
     }
   } else {
     // The backend doesn't know its app's name: an email that says it (checked above) opens the only one there is.
-    for (const key of Object.keys(own).filter((each) => /^email\.templates\.[^.]+\.app$/.test(each))) {
+    for (const key of Object.keys(own).filter((each) => /^email\.custom\.[^.]+\.app$/.test(each))) {
       if (own[key]!.includes('${')) throw new CliError(`${key}: no variable here, ${server} is the only app: write its name, or leave it out`);
       delete own[key];
     }
@@ -114,8 +114,8 @@ function settings(project: Project, name: string): Record<string, string> {
   }
 }
 
-/** A template of an email: Unobase's own, for every app or for one, or the builder's. */
-const EMAIL_TEMPLATE = /^((apps\.[^.]+\.)?email\.auth|email\.templates)\./;
+/** A template of an email: Unobase's, for every app or for one, or the builder's. */
+const EMAIL_TEMPLATE = /^((apps\.[^.]+\.)?email\.built-in|email\.custom)\./;
 
 /** Bundle HTML so a deployment only needs config.yaml. Never expand environment variables from a designer's file. */
 function embedEmailHtml(folder: string, settings: Record<string, string>): void {

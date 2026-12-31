@@ -53,4 +53,4 @@ user_id uuid REFERENCES ub.users (id) ON DELETE SET NULL
 
 ## The emails
 
-Each has a default text and [its template](../features/email.md#authentication-email-templates): `password-changed`, `email-change` and `account-deleted`, [in the user's language](../features/translations.md) if you translate it.
+Each has a default text and [its template](../features/email.md#built-in-emails): `password-changed`, `email-change` and `account-deleted`, [in the user's language](../features/translations.md) if you translate it.

@@ -1,11 +1,11 @@
 /**
  * The project's translations (docs/features/translations.md): `translations/<locale>.json` in the Unobase folder, one
- * file per locale, with the texts of each email, where unobase.yaml has its template (`email.auth.verification`), and of
+ * file per locale, with the texts of each email, where unobase.yaml has its template (`email.built-in.verification`), and of
  * each page the backend writes, by name. The templates take them with `{{ t.<name> }}`.
  */
 import { DOCS } from './docs.ts';
 
-/** The texts by locale, then by email (`email.auth.verification`) or page (`home`), then by name. */
+/** The texts by locale, then by email (`email.built-in.verification`) or page (`home`), then by name. */
 export type Translations = Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>;
 
 /** The longest locale BCP 47 asks to accept. */
@@ -98,12 +98,12 @@ function partsOf(file: string, content: Record<string, unknown>, problems: strin
   return Object.entries(content).flatMap(([name, part]) => {
     if (name !== 'email') return [[name, part]];
     const misplaced = (where: string) => {
-      problems.push(`${file}: ${where}: an email's texts are in email.auth (Unobase's own) or email.templates (yours), by its name`);
+      problems.push(`${file}: ${where}: an email's texts are in email.built-in (Unobase's) or email.custom (yours), by its name`);
       return [];
     };
     if (!isMap(part)) return misplaced(name);
     return Object.entries(part).flatMap(([kind, emails]): [string, unknown][] =>
-      (kind === 'auth' || kind === 'templates') && isMap(emails)
+      (kind === 'built-in' || kind === 'custom') && isMap(emails)
         ? Object.entries(emails).map(([email, texts]) => [`email.${kind}.${email}`, texts])
         : misplaced(`email.${kind}`),
     );

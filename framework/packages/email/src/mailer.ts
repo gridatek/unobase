@@ -4,7 +4,7 @@ import type { UnobaseConfig } from '@unobase/core';
 import type { EmailTexts } from '@unobase/core/internal';
 import { type JobHandler, NoRetry } from '@unobase/jobs';
 
-import { renderAuthEmail, renderOwnEmail } from './templates.ts';
+import { renderBuiltInEmail, renderCustomEmail } from './templates.ts';
 
 /** The job kind of an email (docs/features/email.md): enqueued by `ub.send_email()` or `ub.send_template()` in SQL, sent by the backend. */
 export const SEND_EMAIL = 'send_email';
@@ -80,12 +80,12 @@ export function sendEmailHandler(mailer: Mailer, texts?: EmailTexts): JobHandler
   return async (job) => {
     const { auth, validUntil, template } = (job.payload ?? {}) as { auth?: unknown; validUntil?: string; template?: unknown };
     // A name or a value that is missing is tried again: during a deployment, the next backend may have it.
-    const message = emailMessage(texts && typeof template === 'string' ? renderOwnEmail(job.payload, texts) : job.payload);
+    const message = emailMessage(texts && typeof template === 'string' ? renderCustomEmail(job.payload, texts) : job.payload);
     if (validUntil && Date.parse(validUntil) < Date.now()) {
       throw new NoRetry('Not sent: its link or code no longer works');
     }
     if (texts && job.runAs === 'system') {
-      await mailer.send(renderAuthEmail(message, auth, texts));
+      await mailer.send(renderBuiltInEmail(message, auth, texts));
     } else {
       await mailer.send(message);
     }

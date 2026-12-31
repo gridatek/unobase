@@ -153,7 +153,7 @@ test('background jobs: concurrency and retention, with their limits', () => {
 });
 
 test('email: logged without an SMTP server; with one, a sender is required', () => {
-  const NO_TEMPLATES = { auth: {}, apps: {}, templates: {} };
+  const NO_TEMPLATES = { builtIn: {}, apps: {}, custom: {} };
   // No server: none of its settings is used, nor required.
   assert.deepEqual(loadConfig(REQUIRED).email, {
     ...NO_TEMPLATES,
@@ -792,23 +792,23 @@ test('its own settings and its frontends, by name: main-frontend is the main one
   const both = loadConfig(one);
   assert.deepEqual([both.frontends, both.mainFrontend], [{}, null]);
   assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
-  assert.deepEqual(refused({ 'frontends.dashboard.email.auth.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
+  assert.deepEqual(refused({ 'frontends.dashboard.email.built-in.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
 });
 
 test("an email of the builder's opens the main app, or the one it names", () => {
-  const order = { 'email.templates.order.subject': 'Order', 'email.templates.order.text': '{{ appUrl }}/orders/{{ order }}' };
+  const order = { 'email.custom.order.subject': 'Order', 'email.custom.order.text': '{{ appUrl }}/orders/{{ order }}' };
   const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
-  const named = (app: string) => ({ ...order, 'email.templates.order.app': app });
-  const { app, values } = loadConfig({ ...REQUIRED, ...dashboard, ...named('dashboard') }).email.templates['order']!;
+  const named = (app: string) => ({ ...order, 'email.custom.order.app': app });
+  const { app, values } = loadConfig({ ...REQUIRED, ...dashboard, ...named('dashboard') }).email.custom['order']!;
   // Its address isn't asked of who sends it.
   assert.deepEqual([app, values], ['dashboard', ['order']]);
-  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, ...order }).email.templates['order']!.app, undefined);
-  assert.deepEqual(refused({ ...dashboard, ...named('shop') }), ['email.templates.order.app must be one of the frontends (web, dashboard), got: shop']);
+  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, ...order }).email.custom['order']!.app, undefined);
+  assert.deepEqual(refused({ ...dashboard, ...named('shop') }), ['email.custom.order.app must be one of the frontends (web, dashboard), got: shop']);
   // One server for the pages and the API: it has no name here, so none can be checked. unobase backend-config leaves it out.
   const { 'frontends.web.url': _web, 'main-frontend': _main, ...one } = REQUIRED as Record<string, string>;
-  assert.equal(loadConfig({ ...one, ...order }).email.templates['order']!.app, undefined);
-  assert.throws(() => loadConfig({ ...one, ...named('web') }), /email\.templates\.order\.app must be one of the frontends \(none\), got: web/);
+  assert.equal(loadConfig({ ...one, ...order }).email.custom['order']!.app, undefined);
+  assert.throws(() => loadConfig({ ...one, ...named('web') }), /email\.custom\.order\.app must be one of the frontends \(none\), got: web/);
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {

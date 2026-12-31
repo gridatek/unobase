@@ -56,7 +56,7 @@ auth:
     issuer: Unobase with React
 email:                             # a real SMTP server: its variables
   from: ${REACT_EMAIL_FROM}
-  templates:
+  custom:
     invitation:                    # its own: ub.sendTemplate in backend/src/main.ts
       subject: Join {{ organization }}
       text: |

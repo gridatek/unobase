@@ -40,7 +40,7 @@ test('bad headers and unsupported or malformed placeholders fail at startup', ()
     ['html', '<a href="{{ lnik }}">Verify</a>'],
     ['html', '{{link}'],
   ]) {
-    const key = 'email.auth.verification.' + field;
+    const key = 'email.built-in.verification.' + field;
     assert.throws(() => loadConfig({ ...TEST_SETTINGS, [key]: value }), new RegExp(key));
   }
 });

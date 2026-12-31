@@ -85,7 +85,7 @@ export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.e
  * RFC 2606). A CliError naming each; `keys`: only these.
  */
 export function checkAddresses(settings: Record<string, string>, place: string, keys = Object.keys(settings)): void {
-  const examples = keys.filter((key) => !/^(apps\.[^.]+\.)?email\.(auth|templates)\./.test(key) && /\bexample\.(com|org|net)\b/i.test(settings[key] ?? ''));
+  const examples = keys.filter((key) => !/^(apps\.[^.]+\.)?email\.(built-in|custom)\./.test(key) && /\bexample\.(com|org|net)\b/i.test(settings[key] ?? ''));
   if (examples.length === 0) return;
   throw new CliError(
     `${place}: still an example's address, write yours:\n${examples.map((key) => `  ${key}: ${settings[key]}`).join('\n')}`,

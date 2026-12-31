@@ -360,7 +360,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
 | `ub.user_locale(id)` | `ub.userLocale(id)` ([translations](../features/translations.md#the-users-locale)) |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
-| `ub.send_template(…)`, `ub.send_template_to_user(…)` | `ub.sendTemplate(…)`, `ub.sendTemplateToUser(…)` ([your templates](../features/email.md#your-own-emails)) |
+| `ub.send_template(…)`, `ub.send_template_to_user(…)` | `ub.sendTemplate(…)`, `ub.sendTemplateToUser(…)` ([your templates](../features/email.md#custom-emails)) |
 | `ub.send_push(…)` | `ub.sendPush(…)` ([push notifications](../features/push.md#sending)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |

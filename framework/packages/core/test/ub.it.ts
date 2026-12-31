@@ -35,8 +35,8 @@ before(async () => {
       'storage.public-url': 'https://cdn.example.com/photos/',
       'default-locale': 'en',
       translations: JSON.stringify({
-        en: { home: { title: 'Welcome {{ name }}', empty: 'No posts' }, email: { templates: { ready: { subject: 'Ready' } } } },
-        fr: { home: { title: 'Bienvenue {{name}}', empty: 'Aucun article' }, email: { templates: { ready: { subject: 'Prêt' } } } },
+        en: { home: { title: 'Welcome {{ name }}', empty: 'No posts' }, email: { custom: { ready: { subject: 'Ready' } } } },
+        fr: { home: { title: 'Bienvenue {{name}}', empty: 'Aucun article' }, email: { custom: { ready: { subject: 'Prêt' } } } },
         'fr-CA': { home: { empty: 'Aucun billet' } },
       }),
     },
@@ -317,9 +317,9 @@ test('ub.texts(): the texts of a page in the closest locale, with the values giv
   // A value is never read as a template, and one that isn't given shows.
   assert.equal(ub.texts('home', 'en', { name: '{{ name }} $&' }).title, 'Welcome {{ name }} $&');
   assert.equal(ub.texts('home', 'en').title, 'Welcome {{ name }}');
-  assert.match(message(() => ub.texts('hom', 'fr')), /ub\.texts\(\): no "hom" in translations\/ \(home, email\.templates\.ready\)/);
+  assert.match(message(() => ub.texts('hom', 'fr')), /ub\.texts\(\): no "hom" in translations\/ \(home, email\.custom\.ready\)/);
   // An email's, by where unobase.yaml has it: for a text that another renderer writes.
-  assert.deepEqual(ub.texts('email.templates.ready', 'fr'), { locale: 'fr', subject: 'Prêt' });
+  assert.deepEqual(ub.texts('email.custom.ready', 'fr'), { locale: 'fr', subject: 'Prêt' });
   assert.match(message(() => other.texts('home', 'fr')), /ub\.texts\(\): .*translations\/ folder/);
 });
 
