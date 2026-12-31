@@ -329,6 +329,8 @@ export class Connections {
     } catch (e) {
       logError('realtime socket', e);
       error('internal_error', 'Unexpected error');
+      // A token that couldn't be checked (the database doesn't answer) isn't a bad one: the client connects again.
+      if (message['type'] === 'auth') connection.close(CLOSE_ERROR, 'Unexpected error');
     }
   }
 

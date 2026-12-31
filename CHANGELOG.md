@@ -42,6 +42,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 ### Fixes
 
 - External login now works in WebKit on Windows even when the browser sends a session cookie. The login server ignores that cookie when exchanging the login code for a token.
+- An app that logs in to realtime with a token, or sends a new one, while the database is away connects again by itself. It was closed as not logged in, and stayed without realtime until the next login, or the next token in external mode.
 - Realtime joins can retry after a failed presence lookup without losing saved messages or a pending `onResync`. A message received while joining no longer repeats after reconnecting.
 - Leaving during a presence refresh no longer brings a member back. Quickly untracking and tracking again keeps the new state.
 - Retrying all failed jobs skips jobs that another retry has already finished. A job handler can throw a value that cannot be converted to text without crashing the worker.
