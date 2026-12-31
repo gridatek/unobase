@@ -1,0 +1,78 @@
+{
+  "name": "meta-dashboard-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/meta-dashboard/frontend/src",
+  "tags": [
+    "project:meta-dashboard",
+    "type:frontend"
+  ],
+  "targets": {
+    "build": {
+      "dependsOn": [
+        "^build",
+        "meta-dashboard-unobase:frontend-config"
+      ],
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/meta-dashboard/frontend",
+        "browser": "projects/meta-dashboard/frontend/src/main.ts",
+        "tsConfig": "projects/meta-dashboard/frontend/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "projects/meta-dashboard/frontend/public"
+          }
+        ],
+        "styles": [
+          "projects/meta-dashboard/frontend/src/styles.css"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "750kb",
+              "maximumError": "1mb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "dependsOn": [
+        "^build",
+        "meta-dashboard-unobase:frontend-config"
+      ],
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 11100
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "meta-dashboard-frontend:build:production"
+        },
+        "development": {
+          "buildTarget": "meta-dashboard-frontend:build:development"
+        }
+      }
+    }
+  }
+}

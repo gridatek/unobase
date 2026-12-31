@@ -1,0 +1,50 @@
+{
+  "name": "meta-dashboard-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/meta-dashboard/backend/src",
+  "tags": ["project:meta-dashboard", "type:backend"],
+  "implicitDependencies": [
+    "core",
+    "auth",
+    "rpc",
+    "openapi",
+    "hono",
+    "meta-dashboard-unobase"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/meta-dashboard/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["meta-dashboard-unobase:backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/meta-dashboard/backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["meta-dashboard-unobase:up", "meta-dashboard-unobase:backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/meta-dashboard/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

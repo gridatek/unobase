@@ -37,6 +37,7 @@
     "projects/react/backend",
     "projects/react/frontend",
     "projects/dashboard/backend",
+    "projects/meta-dashboard/backend",
     "projects/game/backend",
     "projects/game/frontend",
     "projects/blog-react"

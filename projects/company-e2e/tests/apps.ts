@@ -9,6 +9,8 @@ export const PARTNER = process.env['E2E_PARTNER_URL'] ?? 'http://localhost:10500
 /** Their dashboards: projects/dashboard, with each one's settings (environments.shop.ts, environments.helpdesk.ts). */
 export const SHOP_DASHBOARD = process.env['E2E_SHOP_DASHBOARD_URL'] ?? 'http://localhost:10308';
 export const HELPDESK_DASHBOARD = process.env['E2E_HELPDESK_DASHBOARD_URL'] ?? 'http://localhost:10408';
+/** The page that lists them (projects/meta-dashboard). */
+export const META_DASHBOARD = process.env['E2E_META_DASHBOARD_URL'] ?? 'http://localhost:11100';
 /** The shop's Mailpit (docs/features/email.md): the emails the shop sent. */
 export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://localhost:10305';
 
@@ -19,10 +21,22 @@ export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://local
 export const ADMIN = 'admin@accounts.localhost';
 /** An admin of the partner (its local seed): its admin routes are theirs. */
 export const PARTNER_ADMIN_USER = 'partner.admin@accounts.localhost';
+/** An admin of the shop only, by the local seeds of the shop and of the meta dashboard. */
+export const SHOP_ADMIN = 'shop.admin@accounts.localhost';
 export const PASSWORD = 'correct-horse-battery';
 
 export function uniqueEmail(): string {
   return `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@company.test`;
+}
+
+export const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+
+/** On the login server's page, where an app that asks for a login at once sent the user. */
+export async function logIn(page: Page, email: string, signup = false): Promise<void> {
+  await expect(page.getByTestId('login-request')).toBeVisible();
+  await page.getByTestId('email').fill(email);
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId(signup ? 'signup' : 'login').click();
 }
 
 /**

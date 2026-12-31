@@ -3,8 +3,9 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import {
   ACCOUNTS,
   ADMIN,
+  heading,
   HELPDESK_DASHBOARD,
-  PASSWORD,
+  logIn,
   SHOP_DASHBOARD,
   shopLogin,
   uniqueEmail,
@@ -12,17 +13,8 @@ import {
 
 /** The dashboards of the shop and the helpdesk (projects/dashboard): their admins log in on the login server too. */
 
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link');
 const notAdmin = (page: Page, email: string) => heading(page, `${email} isn't an admin of local`);
-
-/** The login server's page, where a dashboard sent the user. */
-async function logIn(page: Page, email: string, signup = false): Promise<void> {
-  await expect(page.getByTestId('login-request')).toBeVisible();
-  await page.getByTestId('email').fill(email);
-  await page.getByTestId('password').fill(PASSWORD);
-  await page.getByTestId(signup ? 'signup' : 'login').click();
-}
 
 async function open(page: Page, name: string): Promise<void> {
   await menu(page).filter({ hasText: name }).click();

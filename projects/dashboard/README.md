@@ -82,4 +82,4 @@ npx nx serve dashboard-frontend --configuration=helpdesk  # http://localhost:104
 
 Log in as `admin@accounts.localhost`, password `correct-horse-battery`: an admin of both, by their local seeds. What each project
 needed for it: this address in its `cors-origins`, and in its app's addresses on accounts (`ub.register_client`). Their tests are
-in [`company-e2e`](../company-e2e) (`tests/dashboards.spec.ts`).
+in [`company-e2e`](../company-e2e) (`tests/dashboards.spec.ts`). [`meta-dashboard`](../meta-dashboard) lists them on one page.
