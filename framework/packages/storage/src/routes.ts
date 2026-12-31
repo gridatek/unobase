@@ -336,7 +336,10 @@ async function isLetIn(backend: FeatureContext, { buckets }: StoragePolicy, row:
     return (await buckets![row.bucket]!.authorize?.(file, backend)) === true;
   } catch (e) {
     if (isRefusal(e)) return false;
-    throw e;
+    // An answer the rule chose.
+    if (e instanceof ApiError) throw e;
+    // Its own mistake, not the caller's: PostgreSQL's code would make it a 4xx that names the project's tables.
+    throw new Error(`Storage bucket "${row.bucket}": authorize failed: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
 }
 

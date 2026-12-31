@@ -149,6 +149,10 @@ test('the helpdesk, without its policies: a ticket is its customer’s and the a
     const { body: other } = await bob.rpc('open_ticket', { subject: 'Curious', body: 'What do they send?' });
     const steal = await bob.rpc('reply', { ticket_id: other.id, body: 'Mine', file_id, file_name: 'x' });
     assert.equal(steal.status, 400);
+    // Without its name, the page would have nothing to show for it. Refused, the file is still there to send.
+    for (const file_name of [undefined, null, ' ']) {
+      assert.equal((await alice.rpc('reply', { ticket_id, body: 'See', file_id, file_name })).status, 400);
+    }
     const { body: sent } = await alice.rpc('reply', { ticket_id, body: 'See', file_id, file_name: 'screenshot.png' });
     assert.deepEqual([sent.file_id, sent.file_name], [file_id, 'screenshot.png']);
     assert.deepEqual([await alice.downloads(file_id), await agent.downloads(file_id), await bob.downloads(file_id)], [200, 200, 404]);

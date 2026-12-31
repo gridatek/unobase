@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 import sharp from 'sharp';
-import { ApiError } from '@unobase/core';
+import { ApiError, type FeatureContext } from '@unobase/core';
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { type BucketFile, storage } from '../src/index.ts';
 import { MY_FILES } from '../src/routes.ts';
@@ -178,13 +178,23 @@ test("a private file for others too: who the bucket's rule lets in, as the one w
     CREATE TABLE public.letters (file_id uuid NOT NULL REFERENCES ub.files ON DELETE CASCADE, reader_id uuid NOT NULL);
     ALTER TABLE public.letters ENABLE ROW LEVEL SECURITY;
     CREATE POLICY my_letters ON public.letters FOR SELECT USING (reader_id = ub.user_id());
-    GRANT SELECT ON public.letters TO ub_caller`);
-  t.after(() => database.owner`DROP TABLE public.letters`);
+    GRANT SELECT ON public.letters TO ub_caller;
+    CREATE TABLE public.secret_salaries (file_id uuid);
+    REVOKE ALL ON public.secret_salaries FROM ub_caller`);
+  t.after(() => database.owner`DROP TABLE public.letters, public.secret_salaries`);
   const asked: BucketFile[] = [];
   const answers: Record<string, () => unknown> = {
     role: () => { throw new ApiError(403, 'forbidden', 'Not you'); },
     broken: () => { throw new Error('a bug in the rule'); },
     truthy: () => 'yes',
+    chosen: () => { throw new ApiError(409, 'conflict', 'Not signed yet'); },
+  };
+  // The rule's mistakes, in its SQL: PostgreSQL's codes would be a 403, 400s and a 404 in a function the app calls.
+  const mistakes: Record<string, string> = {
+    'no-grant': 'SELECT 1 FROM public.secret_salaries',
+    'bad-value': "SELECT 'secret_salaries'::uuid",
+    raise: "DO $$ BEGIN RAISE EXCEPTION 'secret_salaries'; END $$",
+    'no-row': "DO $$ BEGIN RAISE EXCEPTION 'secret_salaries' USING ERRCODE = 'P0002'; END $$",
   };
   await server.close();
   const configured = storage({
@@ -198,6 +208,12 @@ test("a private file for others too: who the bucket's rule lets in, as the one w
       },
       sql: { authorize: (_file, ub) => ub.db.transaction((sql) => sql`SELECT ub.has_role_or_throw('agent')`).then(() => true) },
       ...Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, { authorize: answer as () => boolean }])),
+      ...Object.fromEntries(
+        Object.entries(mistakes).map(([name, query]) => [
+          name,
+          { authorize: (_file: BucketFile, ub: FeatureContext) => ub.db.transaction((sql) => sql.unsafe(query)).then(() => true) },
+        ]),
+      ),
       mine: {},
     },
   });
@@ -247,12 +263,22 @@ test("a private file for others too: who the bucket's rule lets in, as the one w
 
   // Only true lets in: a refusal is a 404 too, and a bug isn't a way in.
   const error = t.mock.method(console, 'error', () => undefined);
-  const others = await Promise.all(['sql', 'role', 'truthy', 'mine', 'broken'].map(async (bucket) => {
+  const others = await Promise.all(['sql', 'role', 'truthy', 'mine', 'chosen', 'broken'].map(async (bucket) => {
     const { id } = await upload(bucket);
     return [bucket, (await bob.call('GET', `/api/storage/files/${id}`)).status];
   }));
-  assert.deepEqual(Object.fromEntries(others), { sql: 404, role: 404, truthy: 404, mine: 404, broken: 500 });
-  assert.match(error.mock.calls.map((call) => call.arguments.join(' ')).join('\n'), /a bug in the rule/);
+  assert.deepEqual(Object.fromEntries(others), { sql: 404, role: 404, truthy: 404, mine: 404, chosen: 409, broken: 500 });
+  const logged = () => error.mock.calls.map((call) => call.arguments.join(' ')).join('\n');
+  assert.match(logged(), /a bug in the rule/);
+
+  // Its SQL's errors are its own too: what they say is for the log, not for who asks.
+  for (const bucket of Object.keys(mistakes)) {
+    error.mock.resetCalls();
+    const { id } = await upload(bucket);
+    const answer = await bob.call('GET', `/api/storage/files/${id}`);
+    assert.deepEqual([answer.status, await answer.json()], [500, { error: 'internal_error', message: 'Internal error' }], bucket);
+    assert.match(logged(), new RegExp(`"${bucket}"[^]*secret_salaries`), bucket);
+  }
 });
 
 test("a bucket's rule that could not work stops the startup", () => {

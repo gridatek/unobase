@@ -263,7 +263,7 @@ const content = await client.storage.download(message.file_id);
 ```
 
 - **The rule is asked at each download**, as the user who asks, like a [channel's](realtime.md#channels). A message deleted, or a role withdrawn, closes the file at once.
-- **Only `true` lets in.** Anything else, or `ub.hasRoleOrThrow()`, is a `404`. Another error is a `500`.
+- **Only `true` lets in.** Anything else, or `ub.hasRoleOrThrow()`, is a `404`. An `ApiError` you throw is answered as it is. Any other error, your SQL's too, is a `500`: what went wrong is in your backend's log, not in the answer.
 - **`file`** has `id`, `name`, `size`, `contentType`, `bucket`, `ownerId` and `createdAt`.
 - **To read, only.** The file stays its uploader's: it is in their list, they alone delete it, and it goes with their account. Give your column `ON DELETE SET NULL`.
 - **A login is needed**, and a `public` bucket has no rule: the backend refuses to start with both.
