@@ -1,0 +1,54 @@
+{
+  "name": "dashboard-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/dashboard/backend/src",
+  "tags": ["project:dashboard", "type:backend"],
+  "implicitDependencies": [
+    "core",
+    "auth",
+    "rpc",
+    "storage",
+    "jobs",
+    "email",
+    "openapi",
+    "admin",
+    "hono",
+    "dashboard-unobase"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/dashboard/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["dashboard-unobase:backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/dashboard/backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["dashboard-unobase:up", "dashboard-unobase:backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/dashboard/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

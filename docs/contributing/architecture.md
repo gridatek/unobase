@@ -122,7 +122,7 @@ unobase/                           (Nx workspace)
     │                               (a company's apps: one login server, its apps, an app of another company)
     ├── company-e2e/                (their E2E tests)
     ├── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
-    └── angular/                    (an Angular app with settings and admin pages of its own, made with semantic components)
+    └── dashboard/                  (the dashboard of a project and its environments, in Angular with semantic components)
 ```
 
 - **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).
@@ -149,6 +149,8 @@ Only `backend` is code: `unobase/db/`, the schema rules, passing the user to Pos
 ### Admin: routes, one admin per project
 
 There is **no central admin** for all projects, and no page in the framework. The admin feature gives a project's backend the routes; the pages are the project's own, managing only that project. See [admin.md](../features/admin.md).
+
+`projects/dashboard` has these pages, to copy, for one project and **its environments**. Each environment serves them itself, on its own backend, and the way from one to the other is a link: no backend answers another environment's pages, and no login opens two of them. Being an admin in staging gives nothing in production.
 
 ## Project structure
 

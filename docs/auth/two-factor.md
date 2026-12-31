@@ -98,7 +98,7 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 | `auth.two-factor.issuer` | Required with two-factor: the name shown in the authenticator app, e.g. the host of `frontend.url` |
 | `auth.two-factor.required-roles` | A list of roles that must use it. Not written: none |
 
-The demo has the second step on its login page and a "Two-factor authentication" section (the QR code drawn with the `qrcode` package). `projects/react` has Better Auth UI's. `projects/angular` has its own, to copy: in its settings page, and the login's second step.
+The demo has the second step on its login page and a "Two-factor authentication" section (the QR code drawn with the `qrcode` package). `projects/react` has Better Auth UI's. `projects/dashboard` has its own, to copy: in its account page, and the login's second step.
 
 ## Tests
 

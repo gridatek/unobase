@@ -1,0 +1,49 @@
+{
+  "name": "dashboard-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/dashboard/frontend/src",
+  "tags": ["project:dashboard", "type:frontend"],
+  "targets": {
+    "build": {
+      "dependsOn": ["^build", "dashboard-unobase:frontend-config"],
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/dashboard/frontend",
+        "browser": "projects/dashboard/frontend/src/main.ts",
+        "tsConfig": "projects/dashboard/frontend/tsconfig.app.json",
+        "assets": [{ "glob": "**/*", "input": "projects/dashboard/frontend/public" }],
+        "styles": ["projects/dashboard/frontend/src/styles.css"]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [{ "type": "initial", "maximumWarning": "1500kb", "maximumError": "2mb" }],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "dependsOn": ["^build", "dashboard-unobase:frontend-config"],
+      "continuous": true,
+      "readyWhen": { "signal": true },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 10700,
+        "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
+      },
+      "configurations": {
+        "production": { "buildTarget": "dashboard-frontend:build:production" },
+        "development": { "buildTarget": "dashboard-frontend:build:development" }
+      }
+    }
+  }
+}
