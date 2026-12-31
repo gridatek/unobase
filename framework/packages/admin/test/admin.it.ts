@@ -421,3 +421,176 @@ test('bulk retry leaves a job alone when another retry has already finished it',
   const [after] = await db.owner`SELECT status FROM ub.jobs WHERE id = ${job!.id}`;
   assert.equal(after!.status, 'done');
 });
+
+/** An admin who may read the tables, with the right that only SQL gives. */
+async function tableReader() {
+  const user = await signup();
+  await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'admin'), ub.grant_role(${user.id}::uuid, 'read_tables')`;
+  const read = (name: string, query: Record<string, string> = {}) =>
+    call(`/api/admin/tables/${encodeURIComponent(name)}?${new URLSearchParams(query)}`, {}, user.token);
+  /** The rows of a table, as this page shows them: a text for each column. */
+  const rows = async (name: string, query: Record<string, string> = {}) => {
+    const response = await read(name, query);
+    assert.equal(response.status, 200, `${name}: ${await response.clone().text()}`);
+    return (await response.json()) as { columns: { name: string; type: string; key: boolean }[]; rows: (string | null)[][]; next: string | null };
+  };
+  const refusal = async (name: string, query: Record<string, string> = {}) => {
+    const response = await read(name, query);
+    return [response.status, ((await response.json()) as { error: string }).error];
+  };
+  return { ...user, rows, refusal };
+}
+
+/** A table whose policy shows each user their own notes: two of Ada's, one of Bob's. */
+async function notes() {
+  const [ada, bob] = [await signup(), await signup()];
+  const table = `notes_${randomUUID().slice(0, 8)}`;
+  await db.owner.unsafe(`
+    CREATE TABLE public.${table} (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id uuid, note text);
+    ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY own_notes ON public.${table} USING (user_id = ub.user_id());
+    GRANT SELECT ON public.${table} TO ub_caller;
+    INSERT INTO public.${table} (user_id, note) VALUES ('${ada.id}', 'one'), ('${bob.id}', 'two'), ('${ada.id}', 'three')`);
+  return { ada, bob, table, name: `public.${table}` };
+}
+
+test("tables: for an admin with the read_tables role too; the project's, never the framework's", async () => {
+  const { name, table } = await notes();
+  const plain = await signup();
+  await db.owner`SELECT ub.grant_role(${plain.id}::uuid, 'read_tables')`;
+  const reader = await tableReader();
+  for (const path of ['/api/admin/tables', `/api/admin/tables/${name}`]) {
+    assert.equal((await call(path, {}, null)).status, 401, `${path}, not logged in`);
+    assert.equal((await call(path, {}, plain.token)).status, 403, `${path}, without the admin role`);
+    const refused = await call(path, {}, admin);
+    assert.deepEqual([refused.status, ((await refused.json()) as { message: string }).message], [403, 'This needs the read_tables role'], path);
+  }
+
+  await db.owner.unsafe(`CREATE TABLE public.open_${table} (id int PRIMARY KEY); INSERT INTO public.open_${table} VALUES (1), (2); ANALYZE public.open_${table}`);
+  const list = (await (await call('/api/admin/tables', {}, reader.token)).json()) as { name: string }[];
+  const names = list.map((found) => found.name);
+  assert.deepEqual(names, [...names].sort());
+  assert.deepEqual(list.find((found) => found.name === name), { name, rows: null, rowLevelSecurity: true });
+  assert.deepEqual(list.find((found) => found.name === `public.open_${table}`), { name: `public.open_${table}`, rows: 2, rowLevelSecurity: false });
+  assert.deepEqual(names.filter((found) => /^(ub|pg_catalog|information_schema)\.|flyway/.test(found)), []);
+  for (const hidden of ['ub.accounts', 'ub.users', 'pg_catalog.pg_authid', 'public.flyway_schema_history', 'nothing', 'public.x"; DROP TABLE y; --']) {
+    assert.deepEqual(await reader.refusal(hidden), [404, 'not_found'], hidden);
+  }
+});
+
+test("a table's rows: everyone's, then what its policies show to a user and to a visitor", async () => {
+  const { ada, name } = await notes();
+  const { rows, refusal } = await tableReader();
+  const all = await rows(name);
+  assert.deepEqual(all.columns, [
+    { name: 'id', type: 'bigint', key: true },
+    { name: 'user_id', type: 'uuid', key: false },
+    { name: 'note', type: 'text', key: false },
+  ]);
+  assert.deepEqual(all.rows.map(([, , note]) => note), ['three', 'two', 'one'], 'the last key first');
+  assert.equal(all.next, null);
+  assert.deepEqual((await rows(name, { as: ada.email.toUpperCase() })).rows, [['3', ada.id, 'three'], ['1', ada.id, 'one']]);
+  assert.deepEqual((await rows(name, { as: 'visitor' })).rows, []);
+  assert.deepEqual(await refusal(name, { as: 'nobody@example.com' }), [404, 'not_found']);
+});
+
+test('as a user: with the second step they have passed, and only the columns that requests may read', async () => {
+  const { ada, name, table } = await notes();
+  const { rows } = await tableReader();
+  await db.owner.unsafe(`
+    ALTER POLICY own_notes ON public.${table} USING (user_id = ub.user_id() AND ub.two_factor());
+    REVOKE SELECT ON public.${table} FROM ub_caller;
+    GRANT SELECT (id, note) ON public.${table} TO ub_caller`);
+  assert.deepEqual((await rows(name, { as: ada.email })).rows, []);
+  await db.owner`UPDATE ub.users SET two_factor_enabled = true WHERE id = ${ada.id}`;
+  const seen = await rows(name, { as: ada.email });
+  assert.deepEqual(seen.columns.map((column) => column.name), ['id', 'note']);
+  assert.deepEqual(seen.rows, [['3', 'three'], ['1', 'one']]);
+
+  await db.owner.unsafe(`REVOKE SELECT (id, note) ON public.${table} FROM ub_caller`);
+  assert.deepEqual(await rows(name, { as: ada.email }), { columns: [], rows: [], next: null });
+  assert.equal((await rows(name)).rows.length, 3, 'everyone\'s are still there');
+});
+
+test('a table, 100 rows at a time: by a key of two columns, one whose capitals count for nothing, each row once', async () => {
+  const table = `places_${randomUUID().slice(0, 8)}`;
+  await db.owner.unsafe(`
+    CREATE EXTENSION IF NOT EXISTS citext;
+    CREATE TABLE public.${table} (city citext, n int, PRIMARY KEY (city, n));
+    INSERT INTO public.${table}
+    SELECT CASE WHEN n % 2 = 0 THEN c ELSE upper(c) END, n FROM unnest(ARRAY['Oslo', 'Rome, "x"']) c, generate_series(1, 120) n`);
+  const { rows, refusal } = await tableReader();
+  const found: string[] = [];
+  const sizes: number[] = [];
+  let next: string | null = '';
+  while (next !== null) {
+    const page = await rows(`public.${table}`, next ? { after: next } : {});
+    found.push(...page.rows.map((row) => row.join(' ')));
+    sizes.push(page.rows.length);
+    next = page.next;
+  }
+  assert.deepEqual(sizes, [100, 100, 40]);
+  assert.equal(new Set(found).size, 240);
+  assert.deepEqual([found[0], found.at(-1)], ['Rome, "x" 120', 'OSLO 1']);
+  for (const after of ['nothing', '["Oslo"]', '["Oslo","a"]', '["Oslo",null]', '{"0":"Oslo"}']) {
+    assert.deepEqual(await refusal(`public.${table}`, { after }), [400, 'invalid_after'], after);
+  }
+});
+
+test('a table without a primary key, a name in capitals, and values as PostgreSQL writes them, cut when long', async () => {
+  const name = `public."Values ${randomUUID().slice(0, 8)}"`;
+  await db.owner.unsafe(`
+    CREATE TABLE ${name} (big bigint, price numeric, photo bytea, body text, doc jsonb, at timestamptz, none text, "Mine" int[]);
+    INSERT INTO ${name} VALUES (9223372036854775807, 0.10, '\\x0102', repeat('é', 1500), '{"a": 1}', '2026-12-31T10:00:00+02', NULL, '{1,2}')`);
+  const { rows } = await tableReader();
+  assert.deepEqual((await rows(name)).rows, [
+    ['9223372036854775807', '0.10', '2 bytes', `${'é'.repeat(1000)}…`, '{"a": 1}', '2026-12-31 08:00:00+00', null, '{1,2}'],
+  ]);
+  await db.owner.unsafe(`INSERT INTO ${name} (big) SELECT n FROM generate_series(1, 150) n`);
+  const some = await rows(name);
+  assert.deepEqual([some.rows.length, some.next, some.columns.some(({ key }) => key)], [100, null, false]);
+});
+
+test('the read_tables role comes from SQL only: an admin takes it away, and never gives it', async () => {
+  const user = await tableReader();
+  const change = async (granted: boolean) => {
+    const response = await call(`/api/admin/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify({ role: 'read_tables', granted }) });
+    return [response.status, await response.json()] as const;
+  };
+  assert.deepEqual(await change(false), [200, { roles: ['admin', 'user'] }]);
+  const [status, body] = await change(true);
+  assert.equal(status, 403);
+  assert.match((body as { message: string }).message, /SELECT ub\.grant_role/);
+  assert.equal((await call('/api/admin/tables', {}, user.token)).status, 403);
+});
+
+test("a request never reads past the policies: neither function gives it more than its user's rows", async () => {
+  const { ada, name } = await notes();
+  const [own] = await server.db.asUser(ada.id, (sql) => sql`SELECT ub.read_table(${name}, NULL, 100) AS found`);
+  assert.equal((own!.found as { rows: unknown[] }).rows.length, 2);
+  await assert.rejects(
+    server.db.asUser(ada.id, (sql) => sql`SELECT ub.read_table_past_policies(${name}, NULL, 100)`),
+    { code: '42501' },
+  );
+});
+
+test("the tables' owner isn't a superuser, as in production: everyone's rows, unless the policies hold the owner too", async () => {
+  const { ada, name } = await notes();
+  const { rows, refusal } = await tableReader();
+  const [{ me }] = await db.owner`SELECT current_user AS me` as unknown as [{ me: string }];
+  const owned = (by: string) =>
+    db.owner.unsafe(`
+      ALTER SCHEMA ub OWNER TO ${by};
+      ALTER TABLE ${name} OWNER TO ${by};
+      ALTER FUNCTION ub.read_table_past_policies(text, text[], int) OWNER TO ${by}`);
+  await db.owner.unsafe('CREATE ROLE plain_owner');
+  await owned('plain_owner');
+  try {
+    assert.equal((await rows(name)).rows.length, 3);
+    await db.owner.unsafe(`ALTER TABLE ${name} FORCE ROW LEVEL SECURITY`);
+    assert.deepEqual(await refusal(name), [409, 'conflict']);
+    assert.equal((await rows(name, { as: ada.email })).rows.length, 2);
+  } finally {
+    await owned(me);
+  }
+});

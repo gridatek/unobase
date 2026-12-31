@@ -1,9 +1,12 @@
 /**
  * The admin API (docs/features/admin.md): the framework's own state of this project (users and their roles, jobs and
- * emails, schedules, files), for the admin pages of an app. For a logged-in user with the `admin` role.
+ * emails, schedules, files), for the admin pages of an app. For a logged-in user with the `admin` role. And the rows of the
+ * project's own tables, for one who has the `read_tables` role too.
  */
 import { ApiError, type Db, type TransactionSql } from '@unobase/core';
-import { type Context, filePlace, hasRoleOrThrow, invalidBefore, LIST_LIMIT as LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
+import {
+  type Context, filePlace, hasRoleOrThrow, invalidBefore, LIST_LIMIT as LIMIT, older, READ_TABLES_ROLE, readFilePlace, type Router,
+} from '@unobase/core/internal';
 
 import manifest from '../package.json' with { type: 'json' };
 
@@ -110,6 +113,9 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
     if (tokenRoles) {
       throw new ApiError(409, 'conflict', "The roles are in the login server's tokens (auth.external.roles-claim): give them there");
     }
+    if (role === READ_TABLES_ROLE && granted) {
+      throw new ApiError(403, 'forbidden', `The ${role} role is given in SQL only: SELECT ub.grant_role(id, '${role}') FROM ub.users WHERE email = …`);
+    }
     const [user] = await change(async (sql) => {
       const [admin] = await sql<{ last: boolean }[]>`SELECT ub.is_last_admin(${id}) AS last`;
       if (admin!.last && role === ADMIN_ROLE && !granted) {
@@ -206,11 +212,79 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
       LIMIT ${LIMIT + 1}`);
     return c.json({ files: files.slice(0, LIMIT), older: older(files, ({ createdAt, id }) => filePlace({ createdAt, id })) });
   });
+
+  // The project's tables, about how many rows each has, and whether policies can hold back a part of them.
+  app.get('/api/admin/tables', async (c) => {
+    hasRoleOrThrow(c.state, READ_TABLES_ROLE);
+    return c.json(
+      await read(c, (sql) => sql`
+      SELECT name, estimated_rows::float8 AS rows, row_level_security AS "rowLevelSecurity" FROM ub.project_tables()`),
+    );
+  });
+
+  // The rows of one: everyone's, or those that a user (as: their address) or a visitor sees. The last key first, then the
+  // next ones (after: the answer's `next`).
+  app.get('/api/admin/tables/:name', async (c) => {
+    hasRoleOrThrow(c.state, READ_TABLES_ROLE);
+    const name = c.req.param('name');
+    const as = c.req.query('as')?.trim() ?? '';
+    const after = readKey(c.req.query('after'));
+    const work = (all: boolean) => async (sql: TransactionSql) => {
+      // Whatever a policy or a function of the project does.
+      await sql`SELECT set_config('transaction_read_only', 'on', true)`;
+      const [row] = await sql<{ found: TableRows }[]>`
+        SELECT ${all ? sql`ub.read_table_past_policies` : sql`ub.read_table`}(${name}, ${after}::text[], ${LIMIT + 1}) AS found`;
+      return row!.found;
+    };
+    const { columns, rows } = await (as ? asOneOfThem(c, as, work(false)) : read(c, work(true))).catch((e: { code?: string }) => {
+      if (after && e.code?.startsWith('22')) throw invalidAfter();
+      if (as || e.code !== '42501') throw e;
+      const message = "This table's policies hold its owner too (FORCE ROW LEVEL SECURITY): see it as one of the users";
+      throw new ApiError(409, 'conflict', message);
+    });
+    return c.json({
+      columns,
+      rows: rows.slice(0, LIMIT).map(([, values]) => values),
+      next: rows[0]?.[0] ? older(rows, ([key]) => JSON.stringify(key)) : null,
+    });
+  });
+
+  /** As this user, or a visitor, after a login: one who turned the second step on has passed it. */
+  const asOneOfThem = async <T>(c: Context, as: string, work: (sql: TransactionSql) => Promise<T>): Promise<T> => {
+    const options = { timeoutSeconds, signal: c.req.raw.signal, name: `GET ${c.req.path}` };
+    if (as === 'visitor') return db.asUser(null, work, options);
+    const [user] = await read(c, (sql) => sql<{ id: string; twoFactor: boolean }[]>`
+      SELECT id, coalesce(two_factor_enabled, false) AS "twoFactor" FROM ub.users WHERE email = ${as.toLowerCase()}`);
+    if (!user) throw ApiError.notFound(`No user has the address ${as}`);
+    // Those of a login server's tokens aren't known here: none, rather than those of ub.users, which don't count.
+    return db.asUser(user.id, work, { ...options, twoFactor: user.twoFactor, roles: tokenRoles ? [] : null });
+  };
 }
 
 /** A job waits again, as a new one. */
 const retryFields = (sql: TransactionSql) =>
   sql`status = 'pending', attempts = 0, run_at = now(), locked_until = NULL, finished_at = NULL`;
+
+/** What ub.read_table() answers: each row's key, if its table has one, then its values. */
+interface TableRows {
+  columns: { name: string; type: string; key: boolean }[];
+  rows: [key: string[] | null, values: (string | null)[]][];
+}
+
+const invalidAfter = () => ApiError.badRequest('invalid_after', "after must be an answer's next, as it is");
+
+/** The key of the last row already read, from a call's `after`; null without one: from the start. */
+function readKey(after: string | undefined): string[] | null {
+  if (!after) return null;
+  let key: unknown;
+  try {
+    key = JSON.parse(after);
+  } catch {
+    throw invalidAfter();
+  }
+  if (!Array.isArray(key) || !key.every((value) => typeof value === 'string')) throw invalidAfter();
+  return key;
+}
 
 /** For ILIKE: this text, anywhere. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;

@@ -4,7 +4,7 @@
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { callerState, type FoundSession, hashToken, requestState } from '@unobase/core/internal';
+import { callerState, type FoundSession, hashToken, READ_TABLES_ROLE, requestState } from '@unobase/core/internal';
 import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, User as AuthUser } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
@@ -158,6 +158,23 @@ function withRoles<T extends object>(user: T): { data: T } {
   return { data: { ...user, role: [...new Set(names)].sort().join(',') } };
 }
 
+const rolesOf = (user: object): string[] => (user as { role?: string | null }).role?.split(',') ?? [];
+
+/** Every row of the project: a right that no admin gives, to themselves first (docs/features/admin.md, "The tables"). */
+const givesTables = (user: object): boolean => rolesOf(user).includes(READ_TABLES_ROLE);
+const fromSqlOnly = () =>
+  refused(
+    'FORBIDDEN',
+    'YOU_ARE_NOT_ALLOWED_TO_CHANGE_USERS_ROLE',
+    `The ${READ_TABLES_ROLE} role is given in SQL only: SELECT ub.grant_role(id, '${READ_TABLES_ROLE}') FROM ub.users WHERE email = …`,
+  );
+
+/** The admin's endpoints that open someone's account, with Better Auth's own code to refuse them. */
+const TAKES_AN_ACCOUNT: Record<string, string> = {
+  '/admin/set-user-password': 'YOU_ARE_NOT_ALLOWED_TO_SET_USERS_PASSWORD',
+  '/admin/update-user': 'YOU_ARE_NOT_ALLOWED_TO_UPDATE_USERS',
+};
+
 export function authRules(
   db: Db,
   config: UnobaseConfig,
@@ -274,6 +291,12 @@ export function authRules(
     if (user!.last) throw refused('CONFLICT', 'LAST_ADMIN', 'This is the last admin: make someone else an admin first');
   };
 
+  const mayReadTables = async (userId: string): Promise<boolean> => {
+    const [user] = await db.sql<{ found: boolean }[]>`
+      SELECT ${READ_TABLES_ROLE} = ANY (string_to_array(role, ',')) AS found FROM ub.users WHERE id::text = ${userId}`;
+    return user?.found ?? false;
+  };
+
   /** Whether the user can still log in once this one is removed: an account at a provider now off opens nothing. */
   const keepsAWay = async (ctx: GenericEndpointContext, user: User, removed: string): Promise<boolean> => {
     const { passwordLogin, emailLogin, passkeys } = config.auth;
@@ -366,6 +389,7 @@ export function authRules(
         create: {
           before: async (user, ctx) => {
             if (ctx) signups.add(ctx);
+            if (givesTables(user)) throw fromSqlOnly();
             return withRoles(user);
           },
         },
@@ -383,6 +407,7 @@ export function authRules(
             // By an admin (/admin/set-role, /admin/update-user), who names the user.
             const { userId } = (ctx?.body ?? {}) as { userId?: string };
             if (userId && role !== undefined && !role?.split(',').includes('admin')) await keepAnAdmin(userId);
+            if (userId && givesTables(user) && !(await mayReadTables(userId))) throw fromSqlOnly();
             return withRoles(user);
           },
           after: async (user, ctx) => {
@@ -414,6 +439,11 @@ export function authRules(
           throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', `Confirm your email address before ${confirmedFor}`);
         }
         const input = ctx.body as Record<string, unknown> | undefined;
+        // With their password or their address, an admin would log in as someone who may read the tables.
+        const takes = TAKES_AN_ACCOUNT[ctx.path];
+        if (session && takes && !rolesOf(session.user).includes(READ_TABLES_ROLE) && (await mayReadTables(String(input?.['userId'])))) {
+          throw refused('FORBIDDEN', takes, `Only an admin with the ${READ_TABLES_ROLE} role changes the account of someone who has it`);
+        }
         const removed = input?.[REMOVED_WAYS[ctx.path] ?? ''];
         if (session && typeof removed === 'string' && !(await keepsAWay(ctx, session.user, removed))) {
           throw refused('BAD_REQUEST', 'FAILED_TO_UNLINK_LAST_ACCOUNT', "You can't remove your last way to log in");

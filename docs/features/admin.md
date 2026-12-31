@@ -31,7 +31,7 @@ With [two-factor required](../auth/two-factor.md#requiring-it) for admins, once 
 
 Two examples, to copy or to learn from:
 
-- **`projects/dashboard`:** every page, in Angular with [semantic components](https://www.semantic-components.com): the overview, the users and all that is done with them, the jobs and their schedules, the emails, the files (`frontend/src/app/admin/`). It is an app apart, for a project and [its environments](#one-dashboard-for-the-environments).
+- **`projects/dashboard`:** every page, in Angular with [semantic components](https://www.semantic-components.com): the overview, the users and all that is done with them, the jobs and their schedules, the emails, the files, and the rows of [your tables](#the-tables) (`frontend/src/app/admin/`). It is an app apart, for a project and [its environments](#one-dashboard-for-the-environments).
 - **`projects/react`:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s own page for the users, unchanged (`/admin/users`).
 
 The routes check each call. Your frontend only hides the pages from the others: read the roles in `getSession()`'s `user.roles`, and load the pages when `admin` is one of them.
@@ -108,6 +108,31 @@ if (sent.error) throw new Error(`${name} has an account, but the email could not
 
 The page is `/team` in `projects/blog` (Angular) and `projects/blog-react`, for authors and admins.
 
+## The tables
+
+The rows of your own tables, only to read: everyone's, or those that one of your users sees.
+
+**A right of its own:** the `read_tables` role, on top of `admin`. It opens every row of the project, so only SQL gives it:
+
+```sql
+SELECT ub.grant_role(id, 'read_tables') FROM ub.users WHERE email = 'me@example.com';
+```
+
+An admin can take it away, never give it, to themselves first. Without it, they can't set the password or the address of someone who has it either, which would let them log in as that user.
+
+```ts
+await client.get('/api/admin/tables');                                                    // their names
+await client.get('/api/admin/tables/public.orders');                                      // everyone's rows
+await client.get('/api/admin/tables/public.orders?as=ada@example.com');                   // those Ada sees
+await client.get('/api/admin/tables/public.orders?as=visitor');                           // those of someone not logged in
+```
+
+- **As a user, it is their request:** the table's [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way) choose the rows, and a column that requests may not read isn't there. If they turned [two-factor](../auth/two-factor.md) on, as once they passed it. With the roles in the login server's tokens ([external mode](../auth/external-auth.md#roles)), as without a role: they aren't known here.
+- **Everyone's rows** are read past the policies, by a SQL function that only the backend may call. A table with `FORCE ROW LEVEL SECURITY` holds back its owner too: a 409, see it as a user.
+- **100 rows at a time,** the last of the primary key first: the newest, when the key counts up. For the next ones, pass the answer's `next` as `after`. A table without a primary key has its first 100 rows only.
+- **Each value is text,** as PostgreSQL writes it: dates in UTC, a long text cut after 1000 characters, the size of binary data.
+- **Never the framework's tables** (`ub`): they hold passwords and tokens. What an admin needs of them has its own routes.
+
 ## The admin API
 
 Under `/api/admin/` (`framework/packages/admin/src/routes.ts`), JSON:
@@ -120,13 +145,14 @@ Under `/api/admin/` (`framework/packages/admin/src/routes.ts`), JSON:
 | `POST jobs/retry` | The same for all the failed ones, chosen as in the list (`kind`, `exclude`, `to`): after a mail server's outage, `?kind=send_email`. Answers how many, `{ retried }` |
 | `GET schedules` | The recurring jobs, their next and last run ([jobs.md](jobs.md)) |
 | `GET files` | `{ files, older }`: name, type, size, owner, uploaded; `owner` searches an address |
+| `GET tables`, `GET tables/{name}` | [Your tables](#the-tables), about how many rows each has, and `{ columns, rows, next }` for one. With the `read_tables` role too |
 | `GET users` | In external mode, where Better Auth's routes are off: the newest 100, or a `search`, with their roles |
-| `POST users/{id}/roles` | Gives or takes away one role, `{ role, granted }`, in every mode; answers those they have now. 409 for the last admin, and when the roles are in the login server's tokens |
+| `POST users/{id}/roles` | Gives or takes away one role, `{ role, granted }`, in every mode; answers those they have now. 403 to give `read_tables`; 409 for the last admin, and when the roles are in the login server's tokens |
 
 - **The jobs and the files come 100 at a time, the newest first:** for the next ones, pass the answer's `older` as `before`, as it is. `null`: these are the last.
 - **A slow query doesn't block the app:** it is stopped when the admin leaves the page, or after `backend.function-timeout-seconds` (a 504).
 - **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)).
-- **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
+- **Reads the framework's tables directly,** with the application's account: no SQL of its own, but for [your tables](#the-tables).
 - **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.
 
 ## Next steps
