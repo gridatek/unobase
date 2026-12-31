@@ -57,6 +57,8 @@ const EXTRAS: Partial<Record<Name, [string, string][]>> = {
     [join(dirOf('cli'), 'compose'), 'compose'],
     [join(dirOf('cli'), 'config.schema.json'), 'config.schema.json'],
     [join(dirOf('cli'), 'environment.schema.json'), 'environment.schema.json'],
+    // For unobase mcp, which gives them to the builder's AI assistant.
+    [join(ROOT, 'docs'), 'docs'],
   ],
   openapi: [[join(dirOf('openapi'), 'spec'), 'spec']],
   // The init generator's options (nx add @unobase/nx runs it); generators.json is written by stage(), pointing at dist/.

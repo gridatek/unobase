@@ -13,6 +13,7 @@ import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { backendConfig } from './backend-config.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
+import { mcp } from './mcp.ts';
 import { command as pmCommand, projectPackageManager, readPackage, unobaseCommand } from './package-manager.ts';
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
@@ -48,6 +49,8 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         storageUrl (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data: the database and the uploaded files
+  mcp [<folder>]        For your AI assistant, which starts it: Unobase's docs, and the local database, only to read
+                        (<folder>: the Unobase folder, when it starts in another one)
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
                         unobase/compose.yaml's (e.g. unobase compose logs postgres)
 
@@ -75,6 +78,7 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   'frontend-config': { options: ['env'] },
   down: {},
   'db-reset': {},
+  mcp: { arguments: true },
   flyway: { arguments: true },
   new: { options: ['env'], arguments: true },
 };
@@ -156,6 +160,10 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case 'db-reset':
       dbReset(project());
+      return 0;
+    case 'mcp':
+      if (rest.length > 1) throw new CliError('Usage: unobase mcp [<the Unobase folder>]');
+      await mcp(resolve(here, rest[0] ?? '.'));
       return 0;
     case 'config':
       process.stdout.write(configReport(project(), values.env, values.format));

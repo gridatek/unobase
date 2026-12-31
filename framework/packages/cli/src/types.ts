@@ -77,7 +77,6 @@ const nullableColumns = (code: string) => code.replace(/\\u0000": (.*?)(?=,"|\n)
 /** The project's tables, views, types and functions, not the framework's (`ub`) nor Flyway's history. */
 async function describe(project: Project): Promise<GeneratorMetadata> {
   const { introspect } = await import('@supabase/typegen');
-  const { connectionProblem } = await import('@unobase/core/internal');
   const { exposedFunctions } = await import('@unobase/rpc');
   // The migration account: it owns the tables, and a generator lists only what its account may see.
   const sql: Sql = await connect(project.env);
@@ -101,13 +100,17 @@ async function describe(project: Project): Promise<GeneratorMetadata> {
       rpcFunctions: undefined,
     };
   } catch (e) {
-    const problem = connectionProblem(e);
-    if (!problem) throw e;
-    const reason = problem === 'unreachable' ? 'nothing answers there' : (e as Error).message;
-    throw new CliError(
-      `The local database, at ${project.env['db.host']}:${project.env['db.port']}: ${reason}. unobase up starts and migrates it`,
-    );
+    throw await databaseError(project, e);
   } finally {
     await sql.end();
   }
+}
+
+/** The same error, or when there is no connection to the local database: how to start it. */
+export async function databaseError({ env }: Project, e: unknown): Promise<unknown> {
+  const { connectionProblem } = await import('@unobase/core/internal');
+  const problem = connectionProblem(e);
+  if (!problem) return e;
+  const reason = problem === 'unreachable' ? 'nothing answers there' : (e as Error).message;
+  return new CliError(`The local database, at ${env['db.host']}:${env['db.port']}: ${reason}. unobase up starts and migrates it`);
 }

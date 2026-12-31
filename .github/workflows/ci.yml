@@ -750,6 +750,22 @@ jobs:
           (cd unobase && npx unobase up)
           UB_DEV_MODE=true "$GITHUB_WORKSPACE/tools/start-backend.sh" .
 
+      - name: Its AI assistant reads the docs and the database (docs/get-started/cli.md, "Your AI assistant")
+        working-directory: ${{ runner.temp }}/my-app
+        run: |
+          set -euo pipefail
+          ask() { jq -nc --argjson id "$1" --arg name "$2" --argjson arguments "$3" '{jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: $name, arguments: $arguments}}'; }
+          {
+            echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+            echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+            ask 2 read_docs '{"page":"features/storage.md"}'
+            ask 3 run_sql '{"query":"SELECT count(*) AS users FROM ub.users"}'
+            sleep 10 # what is asked when the assistant leaves is not answered
+          } | npx unobase mcp unobase > answers.jsonl
+          jq -se 'length == 3 and all(.[]; .result.isError != true)' answers.jsonl
+          jq -se 'any(.[]; .id == 2 and (.result.content[0].text | startswith("# Storage")))' answers.jsonl
+          jq -se 'any(.[]; .id == 3 and (.result.content[0].text | endswith("[{\"users\":0}]")))' answers.jsonl
+
       - name: Sign up, log in, add a function, generate the API types
         working-directory: ${{ runner.temp }}/my-app
         run: |
