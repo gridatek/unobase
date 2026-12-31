@@ -133,18 +133,20 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
   }
 });
 
-test('background jobs: concurrency and retention, with their limits', () => {
-  assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, retentionDays: 7 });
-  assert.deepEqual(loadConfig({ ...REQUIRED, 'jobs.concurrency': '0', 'jobs.retention-days': '30' }).jobs, {
+test('background jobs: concurrency, time limit and retention, with their limits', () => {
+  assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, timeoutSeconds: 900, retentionDays: 7 });
+  assert.deepEqual(loadConfig({ ...REQUIRED, 'jobs.concurrency': '0', 'jobs.timeout-seconds': '3600', 'jobs.retention-days': '30' }).jobs, {
     concurrency: 0,
+    timeoutSeconds: 3600,
     retentionDays: 30,
   });
   assert.throws(
-    () => loadConfig({ ...REQUIRED, 'jobs.concurrency': '-1', 'jobs.retention-days': '0' }),
+    () => loadConfig({ ...REQUIRED, 'jobs.concurrency': '-1', 'jobs.timeout-seconds': '0', 'jobs.retention-days': '0' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'jobs.concurrency must be a number of jobs (0 to 100), got: -1',
+        'jobs.timeout-seconds must be a number of seconds (1 to 86400), got: 0',
         'jobs.retention-days must be a number of days (1 to 3650), got: 0',
       ]);
       return true;
@@ -343,6 +345,7 @@ test('every problem is listed at once: each value not given, named (the code has
         'auth.cookie-secure must be true or false, got: yes',
         'realtime.retention-hours is required',
         'jobs.concurrency is required',
+        'jobs.timeout-seconds is required',
         'jobs.retention-days is required',
         'storage.max-file-size-mb is required',
       ]);

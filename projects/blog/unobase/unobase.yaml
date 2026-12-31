@@ -70,4 +70,5 @@ realtime:
   retention-hours: 24          # saved messages kept for apps that come back
 jobs:
   concurrency: 2               # jobs run at once by each backend
+  timeout-seconds: 900         # a job that takes longer is stopped, and tried again
   retention-days: 7            # done and failed jobs kept

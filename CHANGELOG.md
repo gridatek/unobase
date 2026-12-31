@@ -34,6 +34,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - [`ub.texts()`](docs/features/translations.md#pages-from-a-template-engine) in Node gives the texts of a page or an email from the same files, for a backend that writes its pages with a template engine, and for your own emails. The page also shows how to keep [content in several languages](docs/features/translations.md#content-a-blog-in-several-languages), such as a blog.
 - With GET, `client.rpc` also rejects an object, and what JSON writes as `null` (`NaN`, an invalid `Date`): the function got a text such as `[object Object]`.
 - The jobs worker runs each standalone queue operation in one SQL statement, avoiding extra database round trips for storage settings.
+- **A job has a [time limit](docs/features/jobs.md#time-limit).** One that never ended kept its place until the backend restarted. Add `timeout-seconds: 900` under `jobs:` in `unobase.yaml`, and give `job.signal` to what your handlers call.
 
 ## 0.16.0 (2026-12-29)
 

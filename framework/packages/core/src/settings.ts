@@ -359,6 +359,11 @@ export const SETTINGS: readonly Setting[] = [
     minimum: 0,
     maximum: 100,
   }),
+  s('jobs.timeout-seconds', 'integer', 'How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free.', {
+    ...ALWAYS,
+    minimum: 1,
+    maximum: 86_400,
+  }),
   s('jobs.retention-days', 'integer', 'Done and failed jobs are deleted after this many days.', {
     ...ALWAYS,
     minimum: 1,

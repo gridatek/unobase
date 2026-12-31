@@ -25,6 +25,8 @@ export interface Job {
   /** This attempt, from 1. */
   readonly attempt: number;
   readonly maxAttempts: number;
+  /** Aborts at the attempt's time limit (`jobs.timeout-seconds`): give it to what the handler calls, `fetch(url, { signal: job.signal })`. */
+  readonly signal: AbortSignal;
 }
 
 /**
@@ -36,9 +38,14 @@ export type JobHandler = (job: Job) => Promise<void> | void;
 /** Thrown by a handler when another attempt can't work either: the job fails at once, with this message. */
 export class NoRetry extends Error {}
 
+/** Its attempt took longer than `jobs.timeout-seconds`. Why `job.signal` aborts. */
+class JobTimeout extends Error {}
+
 export interface JobWorkerOptions {
   /** `jobs.concurrency`: jobs run at the same time. 0: none, and no schedules. */
   concurrency: number;
+  /** `jobs.timeout-seconds`: how long an attempt may take. */
+  timeoutSeconds: number;
   /** `jobs.retention-days`. */
   retentionDays: number;
   /** How often to look for due jobs without a notification. Default 1 second. */
@@ -75,6 +82,7 @@ class LeaseLost extends Error {}
  * - runs a job with its code handler, or else its SQL handler `ub.job_<kind>(jsonb)` (the project's), as the job's identity;
  *   a SQL handler's changes are kept in one transaction with marking the job done;
  * - extends the lease of the jobs it runs, so only those of an instance that stopped are taken again;
+ * - stops an attempt at its time limit: it failed, and its place is free, even when its handler goes on;
  * - creates the jobs of due schedules every 5 seconds, deletes old finished jobs at start and every hour, and says in the
  *   log which kinds wait without a handler.
  */
@@ -82,6 +90,7 @@ export class JobWorker {
   readonly #db: Db;
   readonly #leaseConnection: Sql;
   readonly #concurrency: number;
+  readonly #timeoutSeconds: number;
   readonly #retentionDays: number;
   readonly #pollMs: number;
   readonly #scheduleMs: number;
@@ -104,6 +113,7 @@ export class JobWorker {
     this.#db = db;
     this.#leaseConnection = leases;
     this.#concurrency = options.concurrency;
+    this.#timeoutSeconds = options.timeoutSeconds;
     this.#retentionDays = options.retentionDays;
     this.#pollMs = options.pollMs ?? 1000;
     this.#scheduleMs = options.scheduleMs ?? 5000;
@@ -259,12 +269,13 @@ export class JobWorker {
   }
 
   async #run(row: JobRow): Promise<void> {
-    const job = this.#job(row);
+    const over = new AbortController();
+    const job = this.#job(row, over.signal);
     const handler = this.#handlers.get(job.kind);
     try {
       await traceJob(job, async () => {
-        if (!handler) return this.#runSql(job, row);
-        await runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job));
+        if (!handler) return this.#inTime(over, () => this.#runSql(job, row));
+        await this.#inTime(over, () => runAs({ pool: this.#db.sql, state: null, transaction: this.#as(job) }, () => handler(job)));
         const [done] = await this.#db.sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${row.claims}) AS ok`;
         if (!done?.ok) {
           throw new LeaseLost();
@@ -290,6 +301,20 @@ export class JobWorker {
     }
   }
 
+  /** The work, until its time limit: then `over` aborts, and the attempt fails, even when the work goes on. */
+  async #inTime(over: AbortController, work: () => Promise<void> | void): Promise<void> {
+    const seconds = this.#timeoutSeconds;
+    const timer = setTimeout(
+      () => over.abort(new JobTimeout(`Stopped after ${seconds} s, its time limit (jobs.timeout-seconds)`)),
+      seconds * 1000,
+    ).unref();
+    try {
+      await untilAborted(over.signal, work);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** A SQL handler: its changes and marking the job done, in one transaction as the job's identity. */
   async #runSql(job: Job, { payload, claims }: JobRow): Promise<void> {
     await this.#as(job)(async (sql) => {
@@ -304,12 +329,20 @@ export class JobWorker {
     });
   }
 
-  /** Transactions as the job's identity. */
-  #as({ runAs, userId }: Job): Db['transaction'] {
-    return (work) => (runAs === 'system' ? this.#db.asSystem(work) : this.#db.asUser(userId, work));
+  /** Transactions as the job's identity. At its time limit, those in progress are undone, and no other starts. */
+  #as({ runAs, userId, signal }: Job): Db['transaction'] {
+    return async (work) => {
+      // The signal stops their queries. One that waits for something else would keep its connection.
+      const inTime: typeof work = (sql) => untilAborted(signal, () => work(sql));
+      try {
+        return await (runAs === 'system' ? this.#db.asSystem(inTime, { signal }) : this.#db.asUser(userId, inTime, { signal }));
+      } catch (e) {
+        throw signal.aborted ? signal.reason : e;
+      }
+    };
   }
 
-  #job(row: JobRow): Job {
+  #job(row: JobRow, signal: AbortSignal): Job {
     return {
       id: row.id,
       kind: row.kind,
@@ -318,7 +351,21 @@ export class JobWorker {
       userId: row.user_id,
       attempt: row.attempts,
       maxAttempts: row.max_attempts,
+      signal,
     };
+  }
+}
+
+/** What the work gives, or the signal's reason as soon as it aborts, even when the work goes on. */
+async function untilAborted<T>(signal: AbortSignal, work: () => Promise<T> | T): Promise<T> {
+  signal.throwIfAborted();
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  const stop = () => reject(signal.reason);
+  signal.addEventListener('abort', stop);
+  try {
+    return await Promise.race([work(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', stop);
   }
 }
 

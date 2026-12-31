@@ -201,6 +201,8 @@ export interface UnobaseConfig {
   jobs: {
     /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
     concurrency: number;
+    /** `jobs.timeout-seconds`: how long an attempt may take, from 1 to 86400 seconds (docs/features/jobs.md). */
+    timeoutSeconds: number;
     /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
@@ -664,6 +666,7 @@ export function loadConfig(
     push,
     jobs: {
       concurrency: range('jobs.concurrency', undefined, 0, 100, 'a number of jobs'),
+      timeoutSeconds: range('jobs.timeout-seconds', undefined, 1, 86_400, 'a number of seconds'),
       retentionDays: range('jobs.retention-days', undefined, 1, 3650, 'a number of days'),
     },
     defaultLocale,

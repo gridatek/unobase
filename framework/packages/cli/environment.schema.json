@@ -1271,6 +1271,14 @@
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
+        "timeout-seconds": {
+          "description": "How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. Required.",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 86400 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
         "retention-days": {
           "description": "Done and failed jobs are deleted after this many days. Required.",
           "anyOf": [

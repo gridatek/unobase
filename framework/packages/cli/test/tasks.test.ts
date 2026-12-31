@@ -53,6 +53,7 @@ environments:
       retention-hours: 24
     jobs:
       concurrency: 2
+      timeout-seconds: 900
       retention-days: 7
   staging:
     frontend:
@@ -100,6 +101,7 @@ environments:
       '  frontend.url                      https://shop.com',
       '  jobs.concurrency                  2',
       '  jobs.retention-days               7',
+      '  jobs.timeout-seconds              900',
       '  realtime.retention-hours          24',
       '  storage.local.path                data/storage',
       '  storage.max-file-size-mb          10',
