@@ -94,6 +94,11 @@ BEGIN
     IF jsonb_typeof(template_values) IS DISTINCT FROM 'object' THEN
         RAISE EXCEPTION 'The values of an email template must be a JSON object' USING ERRCODE = '22023';
     END IF;
+    -- Keep every digit of ids and decimals before the worker parses the JSON. Other types stay as given for validation.
+    SELECT template_values || coalesce(jsonb_object_agg(key, value::text), '{}')
+    INTO template_values
+    FROM jsonb_each(template_values)
+    WHERE jsonb_typeof(value) = 'number';
     RETURN ub.enqueue_job('send_email', jsonb_strip_nulls(jsonb_build_object(
         'to', recipient, 'template', template, 'values', template_values, 'locale', locale)), max_attempts => 12);
 END

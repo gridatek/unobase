@@ -459,6 +459,21 @@ test("ub.send_template and ub.sendTemplate: the builder's own email, by its name
   assert.equal(await server.db.asSystem(() => server.sendTemplateToUser(guest, 'hello', { name: 'Guest' })), null);
 });
 
+test('SQL template values keep every digit of a bigint and a decimal through delivery', async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const to = address();
+  const reader = await newUser();
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.send_template(${to}, 'new-order', jsonb_build_object('order', 9007199254740993::bigint, 'customer', 'Ada'))`;
+    await sql`SELECT ub.send_template_to_user(${reader.id}, 'hello', jsonb_build_object('name', 123456789012345.678901::numeric))`;
+  });
+  const [order] = await inbox(to);
+  assert.equal(order!.Subject, 'Order 9007199254740993');
+  assert.equal(order!.Text.trim(), 'See order 9007199254740993 of Ada: https://admin.example.com/orders/9007199254740993');
+  assert.equal((await inbox(reader.email))[0]!.Subject, 'Hello 123456789012345.678901');
+});
+
 test('a wrong name or value: the same rule in Node, at once, and in SQL, by the job, whoever reads the email', async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
@@ -470,6 +485,7 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
     ['verification', {}, 'no "verification" in email.templates (new-order, late, hello, email-login)'],
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
+    ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['late', { order: 1, customer: 'Ada' }, 'late needs "days", a text or a number'],
     ['late', { order: 1, days: 2, customer: 'Ada\nBcc: eve@example.com' }, 'late needs "customer" on one line: it is in the subject'],
   ] as [string, Record<string, string | number>, string][]) {

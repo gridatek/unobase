@@ -133,6 +133,23 @@ for (const [name, app, url] of [
   });
 }
 
+test('direct backend calls keep the app of each call, even without an HTTP request', async () => {
+  const api = server.auth!.betterAuth.api;
+  const dashboard = address();
+  const shop = address();
+  const ask = async (email: string, headers?: Headers) => {
+    await api.signUpEmail({ headers, body: { email, password: PASSWORD, name: '' } });
+    await api.requestPasswordReset({ headers, body: { email } });
+  };
+  await Promise.all([ask(dashboard, new Headers({ 'Unobase-App': 'dashboard' })), ask(shop)]);
+  for (const [email, name, url] of [[dashboard, 'dashboard', DASHBOARD], [shop, 'web', SHOP]]) {
+    assert.deepEqual((await emailsTo(email)).map(({ app, page }) => [app, page]), [
+      [name, `${url}/`],
+      [name, `${url}/reset-password`],
+    ]);
+  }
+});
+
 test("a second signup with another password: the link of the first email opens the app's page that chooses one", async () => {
   const auth = await client('dashboard');
   const email = address();

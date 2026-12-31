@@ -2,6 +2,7 @@
  * The app a user asks from (docs/features/email.md, "A different email for each app"): it says its name in a header, which a
  * provider's login keeps until it comes back, or an email's link has it. What they ask for goes back to it.
  */
+import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context';
 import type { UnobaseConfig } from '@unobase/core';
 import { type Frontend, frontendNamed } from '@unobase/core/internal';
 import { addOAuthServerContext, getOAuthState } from 'better-auth/api';
@@ -25,8 +26,10 @@ export async function askingApp(
   request?: { headers?: Headers | undefined; url?: string | undefined } | null,
 ): Promise<Frontend> {
   const kept = (await getOAuthState())?.serverContext?.[APP_PARAMETER];
+  // Direct betterAuth.api calls can supply headers without a Request. The endpoint keeps them through the email callbacks.
+  const headers = tryGetCurrentAuthEndpointContext()?.headers ?? request?.headers;
   const name =
-    request?.headers?.get(APP_HEADER) ??
+    headers?.get(APP_HEADER) ??
     (typeof kept === 'string' ? kept : null) ??
     (request?.url ? new URL(request.url, config.backendUrl).searchParams.get(APP_PARAMETER) : null);
   return frontendNamed(config, name) ?? frontendNamed(config)!;
