@@ -72,6 +72,16 @@ A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USI
 - **`not_json`:** something else than the API answered, most often the frontend's own page: `backendUrl` is wrong, or the proxy doesn't forward `/api`.
 - **No answer at all** (no network, the backend is down) is `fetch`'s own error, a `TypeError`, not a `UnobaseError`.
 
+### Something went wrong: `requestId`
+
+A bug in the backend is an `internal_error`, without its cause. `requestId` is the number to look for in [the backend's log](backend.md#the-error-a-user-tells-you-about-requestid):
+
+```ts
+if (e instanceof UnobaseError && e.requestId) show(`Something went wrong. Tell us this number: ${e.requestId}`);
+```
+
+It is there only when the log says more than the message. An error that you wrote (`Out of stock`) has none.
+
 ### Too many calls: `retryAfter`
 
 Past [a function's limit](backend.md#how-many-calls-rate-limit), the error is a `too_many_requests`, with the seconds to wait:

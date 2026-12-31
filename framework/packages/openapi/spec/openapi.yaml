@@ -1341,6 +1341,9 @@ components:
           type: integer
           minimum: 1
           description: 'After `too_many_requests`: in how many seconds to try again'
+        requestId:
+          type: string
+          description: The request's number, when the backend's log says more of the error than this answer (a 500, a 504). Every answer has it in its `X-Request-Id` header
       required: [error, message]
       additionalProperties: false
 

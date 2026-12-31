@@ -276,7 +276,9 @@ test("a private file for others too: who the bucket's rule lets in, as the one w
     error.mock.resetCalls();
     const { id } = await upload(bucket);
     const answer = await bob.call('GET', `/api/storage/files/${id}`);
-    assert.deepEqual([answer.status, await answer.json()], [500, { error: 'internal_error', message: 'Internal error' }], bucket);
+    const { requestId, ...body } = (await answer.json()) as { requestId?: string };
+    assert.deepEqual([answer.status, body], [500, { error: 'internal_error', message: 'Internal error' }], bucket);
+    assert.ok(logged().includes(`(request ${requestId})`), bucket);
     assert.match(logged(), new RegExp(`"${bucket}"[^]*secret_salaries`), bucket);
   }
 });

@@ -173,7 +173,7 @@ A larger pool isn't faster by itself: most calls take a few milliseconds of a co
 | `POST /api/rpc/hello waited 10 s for a connection`, or `jobs waited…` | Every connection was held: look for the slow calls above. The first that waited is named, a call or background work |
 | `PostgreSQL at … has no connection left for this backend` | The database takes fewer than your backends ask for. The backend works with those it has: lower `db.pool-size`, or allow more |
 | `cannot reach PostgreSQL at …`, `… refused the connection` | The database is down, or its settings changed |
-| `POST /api/rpc/buy failed: PostgresError: …` | A bug, with its place in the SQL or the code, and its cause |
+| `POST /api/rpc/buy failed (request 6f1b2f3e9a04): PostgresError: …` | A bug, with its place in the SQL or the code, and its cause. The number is [the one the user saw](../get-started/backend.md#the-error-a-user-tells-you-about-requestid) |
 
 The first four are said once a minute at most, each with how many times it happened since. A line names the call without its query (`?…`), which may hold private values.
 

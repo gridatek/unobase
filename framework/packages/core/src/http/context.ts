@@ -18,6 +18,8 @@ export interface RequestState {
   tokenRoles: string[] | null;
   /** The id of the admin who is acting as the user (docs/features/admin.md), or null. */
   impersonatedBy: string | null;
+  /** The request's number, in its answer and in the log. None: not a request (a realtime message). */
+  requestId?: string;
 }
 
 /** What a response's body can be. */

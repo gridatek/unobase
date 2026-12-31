@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 
 import { getRequestListener } from '@hono/node-server';
-import { Body, Controller, Get, Header, HttpCode, Inject, Module, Post, type Type } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, type LoggerService, Module, Post, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { NodeAdapter } from '@nestjs/platform-node';
@@ -169,16 +169,49 @@ Controller()(OrdersController);
 class OrdersModule {}
 Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
 
-async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node', { controllers = [] as Type[], prefix = '' } = {}) {
+async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node', { controllers = [] as Type[], prefix = '', logger = undefined as LoggerService | undefined } = {}) {
   class AppModule {}
   Module({ imports: [UnobaseModule.forRoot(options), OrdersModule], controllers })(AppModule);
   const settings = { logger: false, abortOnError: false } as const;
   const app = platform === 'express'
     ? await NestFactory.create(AppModule, settings)
     : await NestFactory.create(AppModule, platform === 'node' ? new NodeAdapter() : new FastifyAdapter(), settings);
+  if (logger) app.useLogger(logger);
   if (prefix) app.setGlobalPrefix(prefix);
   await app.listen(0, '127.0.0.1');
   return { server: app.getHttpServer() as Server, close: () => app.close() };
+}
+
+for (const platform of ['node', 'express', 'fastify'] as const) {
+  test(`NestJS on ${platform}: the line Nest writes for a bug has the request's number, by the application's logger`, async () => {
+    let ub: Unobase;
+    class Shop {
+      constructor(unobase: Unobase) {
+        ub = unobase;
+      }
+      bug(body: { product: string }) {
+        throw new Error(`no price for ${body.product}`);
+      }
+    }
+    Inject(Unobase)(Shop, undefined, 0);
+    Post('shop/bug')(Shop.prototype, 'bug', Object.getOwnPropertyDescriptor(Shop.prototype, 'bug')!);
+    Body()(Shop.prototype, 'bug', 0);
+    Controller()(Shop);
+    const lines: string[] = [];
+    const logger = { log: () => {}, warn: () => {}, error: (e: unknown) => void lines.push(`${String(e)} (request ${ub.requestId()})`) };
+    const app = await startNest({ settings: database.env(), features: [] }, platform, { controllers: [Shop], logger });
+    try {
+      const response = await fetch(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}/shop/bug`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"product":"book"}',
+      });
+      assert.deepEqual([response.status, await response.json()], [500, { statusCode: 500, message: 'Internal server error' }]);
+      assert.deepEqual(lines, [`Error: no price for book (request ${response.headers.get('X-Request-Id')})`]);
+    } finally {
+      await app.close();
+    }
+  });
 }
 
 const apps: Record<string, (options: UnobaseOptions) => Promise<App>> = {

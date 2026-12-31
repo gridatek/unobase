@@ -1,7 +1,7 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
-import { browserLocale, canonicalLocale, logError, type Sql, warnSeldom } from '@unobase/core/internal';
+import { browserLocale, canonicalLocale, logError, ofRequest, type Sql, warnSeldom } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
@@ -114,7 +114,7 @@ export function createBetterAuth(
       level: 'error',
       log: (_level, message, ...more) => {
         const error = more.find((e) => e instanceof Error);
-        if (error) logError('auth', error);
+        if (error) logError(`auth${ofRequest()}`, error);
         else warnSeldom(`auth ${message}`, `auth: ${message}`);
       },
     },

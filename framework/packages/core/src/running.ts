@@ -20,6 +20,17 @@ export function runAs<T>(what: Running, work: () => T): T {
   return running.run(what, work);
 }
 
+/** The number of the request being answered, if any: a job, a script and a realtime message have none. */
+export function currentRequestId(): string | undefined {
+  return running.getStore()?.state?.requestId;
+}
+
+/** For a line in the log, which can be written anywhere: `(request 6f1b2f3e9a04)`, or nothing. */
+export function ofRequest(): string {
+  const id = currentRequestId();
+  return id === undefined ? '' : ` (request ${id})`;
+}
+
 /** What is running, or an error that says who asks (`ub.sendEmail()`): there is none in a script, or at startup. */
 export function whatRuns(asks: string, pool: Sql): Running {
   const now = running.getStore();

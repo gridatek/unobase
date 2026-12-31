@@ -94,12 +94,12 @@ test("a slow transaction of the project's own route is named too", async () => {
 
 test('a failed call: the log names it, with the error and where it comes from, and no more', async () => {
   const broken = await logged(async () => assert.equal((await call('/api/rpc/broken', {})).status, 500));
-  assert.equal(broken[0], 'Unobase: POST /api/rpc/broken failed: PostgresError: division by zero (22012)');
+  assert.match(broken[0]!, /^Unobase: POST \/api\/rpc\/broken failed \(request \w+\): PostgresError: division by zero \(22012\)$/);
   assert.ok(broken.some((line) => line.includes('SQL function "broken"')), broken.join('\n'));
   assert.ok(broken.length < 10 && !broken.some((line) => /severity|routine|node_modules/.test(line)), broken.join('\n'));
 
   const bug = await logged(async () => assert.equal((await call('/api/bug?key=secret')).status, 500));
-  assert.equal(bug[0], 'Unobase: GET /api/bug failed: Error: no price');
+  assert.match(bug[0]!, /^Unobase: GET \/api\/bug failed \(request \w+\): Error: no price$/);
   assert.ok(bug.some((line) => line.includes('under-load.it.ts')), bug.join('\n'));
   assert.equal(matching(bug, /Caused by: Error: the catalogue is empty/), 1);
 });

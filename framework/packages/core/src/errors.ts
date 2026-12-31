@@ -3,6 +3,7 @@ import { STATUS_CODES } from 'node:http';
 import { DOCS } from './docs.ts';
 import type { Context } from './http/context.ts';
 import { errorText, isBusy, saysUnavailable, unavailable } from './log.ts';
+import { currentRequestId, ofRequest } from './running.ts';
 
 /** An error returned to the client as `{"error": code, "message": message}`. */
 export class ApiError extends Error {
@@ -10,6 +11,8 @@ export class ApiError extends Error {
   readonly code: string;
   /** After how many seconds to try again, of {@link ApiError.tooManyRequests}. */
   retryAfter?: number;
+  /** The log has a line about it, with the request's number: the answer has the number too. */
+  logged = false;
 
   constructor(status: number, code: string, message: string) {
     super(message);
@@ -57,6 +60,8 @@ export interface ErrorBody {
   constraint?: string;
   /** Too many calls: after how many seconds to try again. */
   retryAfter?: number;
+  /** The request's number, when the log has a line about this error: the answer doesn't say why. */
+  requestId?: string;
 }
 
 /** What an unknown path answers, with a 404: the framework's, and the project app's through its adapter's handler. */
@@ -83,6 +88,8 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `57014` from PostgreSQL's own check (statement_timeout): 504 `timeout`, logged with its query
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
+ * Logged with the request's number, which the answer has in `requestId`.
+ *
  * A constraint's error (`23…`) has its name in `constraint`, when PostgreSQL gives one (not for not null). Never the
  * DETAIL: it may hold the whole row.
  */
@@ -102,8 +109,13 @@ export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) =
 export function errorJson(error: unknown, devMode: boolean, request: LoggedRequest, log: ErrorLog = CONSOLE): { status: number; body: ErrorBody } {
   const e = error instanceof Error ? error : new Error(String(error));
   const json = (status: number, code: string, message: string) => ({ status, body: { error: code, message } });
+  /** The answer to an error that the log says more of. */
+  const logged = (status: number, code: string, message: string): { status: number; body: ErrorBody } => {
+    const id = currentRequestId();
+    return { status, body: { error: code, message, ...(id !== undefined && { requestId: id }) } };
+  };
   if (e instanceof ApiError) {
-    const { status, body } = json(e.status, e.code, e.message);
+    const { status, body } = (e.logged ? logged : json)(e.status, e.code, e.message);
     return { status, body: e.retryAfter === undefined ? body : { ...body, retryAfter: e.retryAfter } };
   }
   const gone = unavailable(e);
@@ -137,10 +149,10 @@ export function errorJson(error: unknown, devMode: boolean, request: LoggedReque
   const { routine, query, expose, syscall } = e as { routine?: unknown; query?: unknown; expose?: unknown; syscall?: unknown };
   if (state === '57014' && routine === 'ProcessInterrupts') {
     log.warn(
-      `Unobase: ${requestName(request)}: a query took too long and was stopped: ${String(query)}\n` +
+      `Unobase: ${requestName(request)}${ofRequest()}: a query took too long and was stopped: ${String(query)}\n` +
         `  (backend.function-timeout-seconds, or its own statement_timeout): make it faster, or a background job (${DOCS}/features/jobs.md)`,
     );
-    return json(504, 'timeout', 'The query took too long: it was stopped, and changed nothing');
+    return logged(504, 'timeout', 'The query took too long: it was stopped, and changed nothing');
   }
   const status = httpStatus(e) ?? 500;
   const text = status === 413 ? 'The request body is too large' : (STATUS_CODES[status] ?? 'Error');
@@ -149,11 +161,11 @@ export function errorJson(error: unknown, devMode: boolean, request: LoggedReque
     const internal = typeof syscall === 'string' || expose === false;
     return json(status, CODES[status] ?? 'http_error', (internal && !devMode ? '' : e.message) || text);
   }
-  log.error(`Unobase: ${requestName(request)} failed`, e);
+  log.error(`Unobase: ${requestName(request)} failed${ofRequest()}`, e);
   // Dev mode shows the cause to help debugging; otherwise internals are never sent to the client.
-  if (status === 500) return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
+  if (status === 500) return logged(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
   const exposed = devMode || expose === true || 'getResponse' in e;
-  return json(status, CODES[status] ?? 'http_error', (exposed ? e.message : '') || text);
+  return logged(status, CODES[status] ?? 'http_error', (exposed ? e.message : '') || text);
 }
 
 /** Where errors are written. */

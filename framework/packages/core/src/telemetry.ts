@@ -172,6 +172,13 @@ export function hideAddress(request: Request): void {
   });
 }
 
+/** The request's number, on its span: from the number to its trace. */
+export function numberRequest(id: string): void {
+  if (!api) return;
+  const found = api;
+  quietly(() => requestInProgress(found).span?.setAttribute('unobase.request.id', id));
+}
+
 function hide(spans: Iterable<Span>, origin: string, pathname: string, search: string): void {
   const path = pathname.startsWith('/api/auth/') ? '/api/auth/*' : pathname;
   const target = path + (search && '?REDACTED');
