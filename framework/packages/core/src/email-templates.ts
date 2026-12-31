@@ -1,4 +1,4 @@
-import { parentLocale, type Translations } from './translations.ts';
+import { completeTranslations, parentLocale, type Translations } from './translations.ts';
 
 /** The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
 export const AUTH_EMAIL_VARIABLES = {
@@ -31,8 +31,9 @@ export type EmailTemplates = Partial<
 export const EMAIL_PLACEHOLDER = /\{\{\s*(t\.[\w-]+|\w+)\s*\}\}/g;
 
 const TEXT = /\{\{\s*t\.([\w-]+)\s*\}\}/g;
+const isShort = (value: string): boolean => [...value].length <= 998;
 const isSubject = (value: string): boolean =>
-  value.trim() !== '' && !/[\r\n]/.test(value) && [...value].length <= 998 && !value.includes('{{');
+  value.trim() !== '' && !/[\r\n]/.test(value) && isShort(value) && !value.includes('{{');
 
 /**
  * Check the templates before the worker takes its first job, and that each locale has their texts. Omitted parts keep the
@@ -45,6 +46,7 @@ export function readEmailTemplates(
 ): EmailTemplates {
   const templates: EmailTemplates = {};
   const locales = Object.keys(translations);
+  const complete = completeTranslations(translations);
   for (const [name, own] of Object.entries(AUTH_EMAIL_VARIABLES)) {
     const variables: readonly string[] = locales.length > 0 ? [...own, 'locale'] : own;
     /** `source`'s variables are known and its braces closed; `{{ t.… }}` only in a template. */
@@ -63,7 +65,7 @@ export function readEmailTemplates(
       problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
     }
     if (!subject && !text && !html) continue;
-    if (subject && !isSubject(subject.replace(TEXT, 'text'))) {
+    if (subject && !isSubject(subject.replace(TEXT, 'x'))) {
       problems.push(`${prefix}.subject must be a single line of 1 to 998 characters without template variables`);
     }
     if (text) check(`${prefix}.text`, text, true);
@@ -76,6 +78,8 @@ export function readEmailTemplates(
     if (used.size > 0) {
       if (!subject) problems.push(`${prefix}.subject is required with {{ t.… }}: the built-in one is in English`);
       if (!text) problems.push(`${prefix}.text is required with {{ t.… }}: the built-in one is in English`);
+      const long = locales.filter((locale) => !isShort(subject.replace(TEXT, (_, key: string) => complete[locale]![name]?.[key] ?? '')));
+      if (long.length > 0) problems.push(`${prefix}.subject has more than 998 characters with its texts in ${long.join(', ')}`);
     }
     for (const [key, field] of used) {
       const nowhere = locales.every((locale) => translations[locale]![name]?.[key] === undefined);

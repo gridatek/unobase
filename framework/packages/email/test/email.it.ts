@@ -308,7 +308,7 @@ test("an authentication email is in the user's locale: one template, a file of t
   assert.deepEqual([last.Subject, last.Text.trim()], ['Au revoir', 'Votre compte est supprimé']);
 
   // A login code: without an account, in the browser's first translated language; with one, as its other emails.
-  const code = (email: string) => post('email-otp/send-verification-otp', { email, type: 'sign-in' }, french);
+  const code = (email: string, headers = french) => post('email-otp/send-verification-otp', { email, type: 'sign-in' }, headers);
   const visitor = address();
   await code(visitor);
   const [first] = await inbox(visitor);
@@ -316,6 +316,12 @@ test("an authentication email is in the user's locale: one template, a file of t
   const otp = /^Votre code : (\d{6})/.exec(first!.Text)![1]!;
   const login = await post('sign-in/email-otp', { email: visitor, otp, locale: 'fr' });
   assert.equal(((await login.json()) as { user: { locale: string } }).user.locale, 'fr');
+  // A weight is from 0 to 1: a language with another one isn't asked for.
+  for (const weight of ['2', 'Infinity', '0x1', '1e0', '']) {
+    const other = address();
+    await code(other, { 'Accept-Language': `en;q=${weight}, fr;q=0.1` });
+    assert.equal((await inbox(other))[0]!.Subject, 'Votre code', weight);
+  }
   const { to: known } = await signUp();
   await code(known);
   assert.deepEqual((await inbox(known, 2)).map((mail) => mail.Subject).sort(), ['Confirm your address', 'Your code']);

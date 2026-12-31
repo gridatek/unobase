@@ -38,7 +38,8 @@ export function browserLocale(header: string | null | undefined, available: read
   const asked = (header ?? '')
     .split(',')
     .map((part) => {
-      const [tag, weight = '1'] = part.trim().split(/\s*;\s*q=/i);
+      // Its weight is from 0 to 1, with three decimals at most: another one, and the locale isn't asked for.
+      const [, tag, weight = '1'] = /^([a-z\d-]+)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i.exec(part.trim()) ?? [];
       return { locale: canonicalLocale(tag), weight: Number(weight) };
     })
     .filter(({ locale, weight }) => locale !== undefined && weight > 0)
@@ -89,6 +90,9 @@ export function translatedTexts(
 const isMap = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Texts by name, whose names may be those that every object has (`constructor`): one that isn't there is undefined. */
+const byName = <T>(...from: (Readonly<Record<string, T>> | undefined)[]): Record<string, T> => Object.assign(Object.create(null), ...from);
+
 /**
  * The files' content by locale, checked, with `default-locale`: only what is right is kept, the rest is a problem. Each
  * file has the same texts, as nothing says which ones a page uses.
@@ -102,7 +106,7 @@ export function readTranslations(files: Record<string, unknown>, defaultLocale: 
       problems.push(`${file}: a file is named like its locale, e.g. fr.json or fr-CA.json`);
       continue;
     }
-    translations[locale] = {};
+    translations[locale] = byName();
     if (!isMap(parts)) {
       problems.push(`${file} must be the texts of each email or page: { "verification": { "title": "…" } }`);
       continue;
@@ -112,7 +116,7 @@ export function readTranslations(files: Record<string, unknown>, defaultLocale: 
         problems.push(`${file}: ${part} must be its texts by name: { "title": "…" }`);
         continue;
       }
-      const kept: Record<string, string> = (translations[locale][part] = {});
+      const kept = (translations[locale][part] = byName<string>());
       for (const [name, text] of Object.entries(texts)) {
         if (name === 'locale') problems.push(`${file}: ${part}.locale must have another name: t.locale is the locale used`);
         else if (typeof text === 'string') kept[name] = text;
@@ -159,8 +163,8 @@ export function completeTranslations(translations: Translations): Translations {
     const own = translations[locale]!;
     const parent = parentLocale(locale, locales);
     if (!parent) return own;
-    const texts = { ...complete(parent) };
-    for (const [part, changed] of Object.entries(own)) texts[part] = { ...texts[part], ...changed };
+    const texts = byName(complete(parent));
+    for (const [part, changed] of Object.entries(own)) texts[part] = byName(texts[part], changed);
     return texts;
   };
   return Object.fromEntries(locales.map((locale) => [locale, complete(locale)]));
