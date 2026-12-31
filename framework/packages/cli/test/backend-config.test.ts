@@ -218,6 +218,47 @@ test("the builder's own emails, with the app that each opens, and those that an 
   });
 });
 
+test("the app that an email opens, from a variable: the backend checks it, once it has its value", () => {
+  const { folder, file } = shopWithDashboard('variablemail');
+  set(file, ['email', 'templates'], { order: { app: '${MAIL_APP:dashboard}', subject: 'Order', text: '{{ appUrl }}' } });
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'config.yaml');
+  assert.equal(parse(readFileSync(out, 'utf8')).email.templates.order.app, '${MAIL_APP:dashboard}');
+  for (const [env, app, wrong] of [
+    [{}, 'dashboard', []],
+    [{ MAIL_APP: 'web' }, 'web', []],
+    [{ MAIL_APP: 'dashbord' }, 'dashbord', ['email.templates.order.app must be one of the frontends (web, dashboard), got: dashbord']],
+  ] as const) {
+    const problems: string[] = [];
+    assert.equal(readEmailTemplates(fileSettings(out, env), problems).templates['order']!.app, app);
+    assert.deepEqual(problems.map((problem) => problem.replace('dashboard, web', 'web, dashboard')), wrong);
+  }
+});
+
+test('one server for the pages and the API: the app that an email opens is that one, so config.yaml says nothing', () => {
+  const folder = project('oneservermail');
+  const file = join(folder, 'unobase.yaml');
+  const run = (app: string) => {
+    set(file, ['email', 'templates'], { order: { app, subject: 'Order', text: '{{ appUrl }}' } });
+    return unobase(folder, ['backend-config']);
+  };
+  const [server] = Object.keys(parse(readFileSync(file, 'utf8')).apps);
+  const written = run(server!);
+  assert.equal(written.status, 0, written.stderr);
+  const { email, frontends } = parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8'));
+  assert.deepEqual([frontends, email.templates], [undefined, { order: { subject: 'Order', text: '{{ appUrl }}' } }]);
+  for (const [app, problem] of [
+    ['missing', new RegExp(`email\\.templates\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`)],
+    // The backend couldn't check its value.
+    ['${MAIL_APP:missing}', new RegExp(`email\\.templates\\.order\\.app: .*${server} is the only app`)],
+  ] as const) {
+    const refused = run(app);
+    assert.equal(refused.status, 1, app);
+    assert.match(refused.stderr, problem);
+  }
+});
+
 test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
   const { folder, file } = shopWithDashboard('constructormail');
   const own = { subject: 'Hi', text: 'Hello' };

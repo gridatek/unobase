@@ -74,7 +74,7 @@ const isLine = (value: string): boolean => value.trim() !== '' && !/[\r\n]/.test
  * queued defaults.
  *
  * @param apps where an app's own are: `frontends.<name>` in the backend's settings, `apps.<name>` in unobase.yaml's
- * @param frontends their names. None: one server for the pages and the API, the only app an email opens.
+ * @param frontends their names. None: one server for the pages and the API, which is the only app and has no name here.
  */
 export function readEmailTemplates(
   settings: Env,
@@ -172,8 +172,9 @@ export function readEmailTemplates(
     const template = read(email, email);
     if (!template) continue;
     const app = settings[`${email}.app`];
-    if (app && frontends.length > 0 && !frontends.includes(app)) {
-      problems.push(`${email}.app must be one of the frontends (${frontends.join(', ')}), got: ${app}`);
+    // In unobase.yaml, it may be a variable: the backend checks it, once it has its value.
+    if (app && !app.includes('${') && !frontends.includes(app)) {
+      problems.push(`${email}.app must be one of the frontends (${frontends.join(', ') || 'none'}), got: ${app}`);
     }
     /** The values of these parts of it, and of their texts in every locale. */
     const valuesOf = (source: string): string[] => {

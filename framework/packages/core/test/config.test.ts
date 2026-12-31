@@ -805,9 +805,10 @@ test("an email of the builder's opens the main app, or the one it names", () => 
   assert.deepEqual([app, values], ['dashboard', ['order']]);
   assert.equal(loadConfig({ ...REQUIRED, ...dashboard, ...order }).email.templates['order']!.app, undefined);
   assert.deepEqual(refused({ ...dashboard, ...named('shop') }), ['email.templates.order.app must be one of the frontends (web, dashboard), got: shop']);
-  // One server for the pages and the API: it is the only one.
+  // One server for the pages and the API: it has no name here, so none can be checked. unobase backend-config leaves it out.
   const { 'frontends.web.url': _web, 'main-frontend': _main, ...one } = REQUIRED as Record<string, string>;
-  assert.equal(loadConfig({ ...one, ...named('web') }).email.templates['order']!.app, 'web');
+  assert.equal(loadConfig({ ...one, ...order }).email.templates['order']!.app, undefined);
+  assert.throws(() => loadConfig({ ...one, ...named('web') }), /email\.templates\.order\.app must be one of the frontends \(none\), got: web/);
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {

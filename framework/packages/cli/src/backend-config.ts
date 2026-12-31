@@ -93,6 +93,12 @@ function ofBackend(variables: Record<string, string>, { server, pages, main }: R
     for (const name of pages) {
       for (const key of [`apps.${name}.url`, ...emailsOf(name)]) own[key.replace(/^apps/, 'frontends')] = variables[key] ?? '';
     }
+  } else {
+    // The backend doesn't know its app's name: an email that says it (checked above) opens the only one there is.
+    for (const key of Object.keys(own).filter((each) => /^email\.templates\.[^.]+\.app$/.test(each))) {
+      if (own[key]!.includes('${')) throw new CliError(`${key}: no variable here, ${server} is the only app: write its name, or leave it out`);
+      delete own[key];
+    }
   }
   const clients = pages.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
   if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');
