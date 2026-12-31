@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
-import { after, before, test } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
@@ -40,6 +40,24 @@ async function back(user: User, position: string, { channel = 'user', on = serve
     const joined = await Promise.race([socket.join(channel, position), socket.closed.then(() => null)]);
     // Closed while it was joining, as the backend found its database again: it comes back, as an app does.
     if (joined) return { socket, answer: joined.answer, missed: joined.before };
+  }
+}
+
+/**
+ * The same just after every connection to the database was cut: a login or a join that used one of them is tried again, as the
+ * client does, a few times at most. Not after another error: the backend's log tells those.
+ */
+async function backAfterTheCut(user: User, position: string, on: RunningServer, t: TestContext) {
+  const log = t.mock.method(console, 'error');
+  for (let tries = 1; ; tries++) {
+    const came = await back(user, position, { on }).catch((refused: Error) => refused);
+    const answer = came instanceof Error ? came.message : JSON.stringify(came.answer);
+    const another = log.mock.calls.some(({ arguments: [line] }) => String(line).includes('realtime socket:'));
+    if (!answer.includes('internal_error') || another || tries === 5) {
+      if (came instanceof Error) throw came;
+      return came;
+    }
+    await new Promise((r) => setTimeout(r, 200));
   }
 }
 
@@ -289,8 +307,8 @@ for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
       }
       port = Number(restored.env()['db.port']);
       for (const each of open) each.destroy();
-      const early = await back(alice, position, { on });
-      assert.equal(early.answer.resync, true);
+      const early = await backAfterTheCut(alice, position, on, t);
+      assert.equal(early.answer.resync, true, JSON.stringify(early.answer));
       await publish('early');
       await publish('early', { channel: 'room:quiet' });
       if (catchesUp) {
