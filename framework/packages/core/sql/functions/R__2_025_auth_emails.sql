@@ -23,7 +23,9 @@ $$;
 -- of is done already.
 -- details: the template's other values (code, passkeyName, providerName, codesLeft, newEmail); the hook gets the address in
 -- "to" too. "locale" is the user's, found by their address unless given (docs/features/translations.md). "app": in the emails
--- a user asks for, the frontend they ask from, by its name (docs/features/email.md); it may have its own template.
+-- a user asks for, the frontend they ask from, by its name (docs/features/email.md); it may have its own template. Always
+-- given, null for none: with a default, a call without it would match these functions' former version too, which a backend
+-- being replaced still calls.
 -- valid_for: how long the link or the code works.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
@@ -65,7 +67,7 @@ $$;
 
 -- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
 -- confirms the address, then goes to the frontend. Valid 24 hours. The text fits a new address too.
-CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text, app text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -82,7 +84,7 @@ $$;
 
 -- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page.
 -- Valid 1 hour.
-CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text, app text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -101,7 +103,7 @@ $$;
 -- /email-login page, which sends the same code. Valid 15 minutes, once. locale: for an address without an
 -- account, the browser's.
 CREATE OR REPLACE FUNCTION ub.send_email_login_email(
-    recipient text, link text, code text, locale text DEFAULT NULL, app text DEFAULT NULL)
+    recipient text, link text, code text, locale text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -195,7 +197,7 @@ $$;
 
 -- Sent instead of the verification email when someone signs up with the address of an account, and the backend requires
 -- confirmed addresses (docs/auth/authentication.md): the page doesn't say that it exists. link: the frontend's login page.
-CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text, app text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -227,7 +229,7 @@ $$;
 
 -- Sent to the user's address when they ask for another (docs/auth/account.md): the link allows it, then the new address gets
 -- a verification email. Valid 24 hours.
-CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text, new_email text, app text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text, new_email text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$

@@ -243,13 +243,16 @@ test("the builder's own emails and an app's: what is wrong is named", () => {
   refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.auth\.password-reset\.text: unknown variable "code"/);
 });
 
+/** A translation file with the texts of Unobase's own emails, where unobase.yaml has their templates. */
+const inAuth = (auth: object) => ({ email: { auth } });
+
 test('backend-config puts translations/ in config.yaml, a file per locale, a region on top of its language', () => {
   const folder = project('letters-fr');
   const text = (file: string, texts: object) => writeFileSync(join(folder, 'translations', file), JSON.stringify(texts));
   mkdirSync(join(folder, 'translations'));
-  text('en.json', { verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } });
-  text('fr.json', { verification: { subject: 'Confirmez', button: 'Oui' } });
-  text('fr-CA.json', { verification: { button: 'Certain' } });
+  text('en.json', inAuth({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }));
+  text('fr.json', inAuth({ verification: { subject: 'Confirmez', button: 'Oui' } }));
+  text('fr-CA.json', inAuth({ verification: { button: 'Certain' } }));
   writeFileSync(join(folder, 'translations', 'README.md'), 'For the translators');
   set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], {
     subject: '{{ t.subject }}',
@@ -261,9 +264,9 @@ test('backend-config puts translations/ in config.yaml, a file per locale, a reg
   const settings = fileSettings(join(folder, '..', 'config.yaml'), {});
   assert.equal(settings['default-locale'], 'en');
   assert.deepEqual(JSON.parse(settings['translations']!), {
-    en: { verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } },
-    fr: { verification: { subject: 'Confirmez', button: 'Oui' } },
-    'fr-CA': { verification: { button: 'Certain' } },
+    en: inAuth({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }),
+    fr: inAuth({ verification: { subject: 'Confirmez', button: 'Oui' } }),
+    'fr-CA': inAuth({ verification: { button: 'Certain' } }),
   });
 });
 
@@ -272,8 +275,9 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
   const file = join(folder, 'unobase.yaml');
   const translations = join(folder, 'translations');
   const template = { subject: '{{ t.subject }}', text: '{{ t.button }} {{ link }}' };
-  const en = { verification: { subject: 'Confirm', button: 'Yes' } };
-  const fr = { verification: { subject: 'Confirmez', button: 'Oui' } };
+  const french = { subject: 'Confirmez', button: 'Oui' };
+  const en = inAuth({ verification: { subject: 'Confirm', button: 'Yes' } });
+  const fr = inAuth({ verification: french });
   const refused = (problem: RegExp, files: Record<string, unknown>, verification: object = template, locale = 'en') => {
     rmSync(translations, { recursive: true, force: true });
     mkdirSync(translations);
@@ -290,15 +294,19 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
     assert.deepEqual(lines, [...new Set(lines)]);
     assert.ok((result.stderr.match(/verification\.button is missing/g) ?? []).length <= 1, result.stderr);
   };
-  refused(/translations\/fr\.json: verification\.button is missing/, { 'en.json': en, 'fr.json': { verification: { subject: 'Confirmez' } } });
+  refused(/translations\/fr\.json: email\.auth\.verification\.button is missing/, { 'en.json': en, 'fr.json': inAuth({ verification: { subject: 'Confirmez' } }) });
+  // Each kind of email has its place, as in unobase.yaml.
+  for (const email of ['Hi', { verification: french }, { auth: 'Hi' }]) {
+    refused(/translations\/fr\.json: email.* email\.auth \(Unobase's own\) or email\.templates \(yours\)/, { 'en.json': en, 'fr.json': { email } });
+  }
   // The backend's own pages: Unobase doesn't see which texts they use, so each file has them all.
   const home = { home: { title: 'Welcome' } };
   refused(/translations\/fr\.json: home\.title is missing/, { 'en.json': { ...en, ...home }, 'fr.json': fr });
   refused(/translations\/en\.json: home\.title is missing/, { 'en.json': en, 'fr.json': { ...fr, ...home } });
   refused(/translations\/en\.json: home\.locale .*another name/, { 'en.json': { ...en, home: { locale: 'Language' } }, 'fr.json': fr });
-  refused(/translations\/fr\.json: verification\.subject.*one line/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, subject: 'a\nb' } } });
-  refused(/translations\/fr\.json: verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: '{{ code }}' } } });
-  refused(/translations\/fr\.json: verification\.button must be a text/, { 'en.json': en, 'fr.json': { verification: { ...fr.verification, button: ['Oui'] } } });
+  refused(/translations\/fr\.json: email\.auth\.verification\.subject.*one line/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, subject: 'a\nb' } }) });
+  refused(/translations\/fr\.json: email\.auth\.verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, button: '{{ code }}' } }) });
+  refused(/translations\/fr\.json: email\.auth\.verification\.button must be a text/, { 'en.json': en, 'fr.json': inAuth({ verification: { ...french, button: ['Oui'] } }) });
   refused(/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
   refused(/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
   // The built-in text and subject are in English.
@@ -313,7 +321,7 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
     const missing = (text: string) => new RegExp(`translations/fr\\.json: ${RegExp.escape(text)} is missing`);
     refused(missing(`home.${name}`), { 'en.json': { ...en, home: { title: 'Hi', [name]: 'A' } }, 'fr.json': { ...fr, home: { title: 'Salut' } } });
     refused(missing(`${name}.title`), { 'en.json': { ...en, [name]: { title: 'A' } }, 'fr.json': fr });
-    refused(missing(`verification.${name}`), { 'en.json': en, 'fr.json': fr }, { ...template, text: `{{ t.${name} }}` });
+    refused(missing(`email.auth.verification.${name}`), { 'en.json': en, 'fr.json': fr }, { ...template, text: `{{ t.${name} }}` });
   }
 });
 
@@ -323,7 +331,7 @@ test("backend-config measures an email's subject with its texts in it, in each l
   const run = (subject: string, french: string) => {
     const texts = { 'en.json': { subject: 'Hi' }, 'fr.json': { subject: french }, 'fr-CA.json': {} };
     for (const [file, verification] of Object.entries(texts)) {
-      writeFileSync(join(folder, 'translations', file), JSON.stringify({ verification }));
+      writeFileSync(join(folder, 'translations', file), JSON.stringify(inAuth({ verification })));
     }
     set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], { subject, text: '{{ link }}' });
     return unobase(folder, ['backend-config']);

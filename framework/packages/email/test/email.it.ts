@@ -172,16 +172,16 @@ test('auth templates render in the worker, including SQL-only notifications and 
   const { user } = (await signup.json()) as { user: { id: string; email: string } };
   const link = 'https://example.com/account';
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
-    await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link}, NULL)`;
+    await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234', NULL, NULL)`;
     await sql`SELECT ub.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
     await sql`SELECT ub.send_provider_linked_email(${user.email}, ${link}, 'GitHub')`;
     await sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
-    await sql`SELECT ub.send_account_exists_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_account_exists_email(${user.email}, ${link}, NULL)`;
     await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
-    await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+    await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example', NULL)`;
     await sql`SELECT ub.send_account_deleted_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_email(${user.email}, 'Export', 'Ready')`;
   });
@@ -212,28 +212,30 @@ test('auth templates render in the worker, including SQL-only notifications and 
   t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)'));
   const other = address();
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link})`;
-    await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link})`;
+    await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link}, NULL)`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link}, NULL)`;
   });
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
 
 /** One template per email, and a file of texts per locale (translations/), as unobase backend-config gives them. */
+/** A translation file with the texts of Unobase's own emails, where unobase.yaml has their templates. */
+const inAuth = (auth: object) => ({ email: { auth } });
 const TRANSLATED = {
   'default-locale': 'en',
   translations: JSON.stringify({
-    en: {
+    en: inAuth({
       verification: { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
       'email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
       'account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
-    },
-    fr: {
+    }),
+    fr: inAuth({
       verification: { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
       'email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
       'account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
-    },
+    }),
     // Only what differs from fr.
-    'fr-CA': { verification: { button: 'Oui, certain' } },
+    'fr-CA': inAuth({ verification: { button: 'Oui, certain' } }),
   }),
   'email.auth.verification.subject': '{{ t.subject }}',
   'email.auth.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
@@ -368,13 +370,26 @@ const OWN = {
   'default-locale': 'en',
   translations: JSON.stringify({
     en: {
-      'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
-      late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
+      email: {
+        // One name, two emails: each has its texts.
+        auth: { 'email-login': { subject: 'Your code' } },
+        templates: {
+          'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
+          late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
+          'email-login': { subject: 'Ours' },
+        },
+      },
     },
     fr: {
-      'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
-      // More values than in English.
-      late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
+      email: {
+        auth: { 'email-login': { subject: 'Votre code' } },
+        templates: {
+          'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
+          // More values than in English.
+          late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
+          'email-login': { subject: 'Le nôtre' },
+        },
+      },
     },
   }),
   'email.templates.new-order.subject': '{{ t.subject }}',
@@ -385,9 +400,10 @@ const OWN = {
   'email.templates.hello.subject': 'Hello {{ name }}',
   'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}',
   // The name of one of Unobase's: another email.
-  'email.templates.email-login.subject': 'Ours',
+  'email.templates.email-login.subject': '{{ t.subject }}',
   'email.templates.email-login.text': 'For {{ name }}',
-  'email.auth.email-login.subject': 'Your code',
+  'email.auth.email-login.subject': '{{ t.subject }}',
+  'email.auth.email-login.text': 'Login code: {{ code }}',
   'email.auth.email-login.html': '<b>{{ code }}</b>',
   'frontends.dashboard.url': 'https://admin.example.com',
   'frontends.dashboard.email.auth.email-login.text': 'For the dashboard: {{ code }}',
@@ -435,7 +451,7 @@ test("ub.send_template and ub.sendTemplate: the builder's own email, by its name
     await server.sendTemplateToUser(user.id, 'email-login', { name: 'Ada' });
   });
   const received = await inbox(user.email, 4);
-  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Ada, votre commande', 'Commande 1042', 'Hello Ada', 'Ours']);
+  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Ada, votre commande', 'Commande 1042', 'Hello Ada', 'Le nôtre']);
   assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}`);
   // An address made up at signup: nobody reads it.
   const guest = randomUUID();
@@ -455,7 +471,7 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['late', { order: 1, customer: 'Ada' }, 'late needs "days", a text or a number'],
-    ['late', { order: 1, days: 2, customer: 'Ada\nBcc: eve@example.com' }, 'late: its subject must be one line of 1 to 998 characters'],
+    ['late', { order: 1, days: 2, customer: 'Ada\nBcc: eve@example.com' }, 'late needs "customer" on one line: it is in the subject'],
   ] as [string, Record<string, string | number>, string][]) {
     const said = (name: string) => ({ message: `ub.${name}(): ${problem} (https://github.com/gridatek/unobase/blob/main/docs/features/email.md)` });
     await assert.rejects(server.db.asSystem(() => server.sendTemplate(to, template, values)), said('sendTemplate'));
@@ -464,6 +480,9 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
     const [job] = await db.asSystem((tx) => tx<{ id: string }[]>`SELECT ub.send_template_to_user(${reader.id}, ${template}, ${tx.json(values)}) AS id`);
     assert.equal(await failure(job!.id), problem);
   }
+  // The subject as it is sent: known once it is written, whoever asked for it.
+  const asked = await server.db.asSystem(() => server.sendTemplateToUser(reader.id, 'hello', { name: 'a'.repeat(993) }));
+  assert.equal(await failure(String(asked)), 'hello: its subject must have 1 to 998 characters');
   await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(randomUUID(), 'hello', { name: 'Ada' })), /No such user/);
   await assert.rejects(server.db.asSystem(() => server.sendTemplate('not an address', 'hello', { name: 'Ada' })), /Invalid email address/);
   assert.equal((await queued(to)).length, 0);
@@ -472,13 +491,12 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
 test("an app's own version of an email changes only what it has", async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
-  for (const [app, text] of [['dashboard', 'For the dashboard: 001234'], ['web', /^Hello,\s+Your login code is 001234/], [null, /^Hello,/]] as const) {
+  for (const [app, text] of [['dashboard', 'For the dashboard: 001234'], ['web', 'Login code: 001234'], [null, 'Login code: 001234']] as const) {
     const to = address();
     await db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
     const [mail] = await inbox(to);
     assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', '<b>001234</b>']);
-    if (typeof text === 'string') assert.equal(mail!.Text.trim(), text);
-    else assert.match(mail!.Text, text);
+    assert.equal(mail!.Text.trim(), text);
   }
 });
 
@@ -501,7 +519,7 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
     await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
     await sql`SELECT ub.send_provider_linked_email(${to}, 'https://example.com', 'GitHub')`;
     await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
-    await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example')`;
+    await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example', NULL)`;
     await sql`SELECT ub.send_account_deleted_email(${to}, 'https://example.com')`;
     await sql`SELECT ub.send_password_changed_email(${user.email}, 'https://example.com')`;
   });
@@ -540,10 +558,10 @@ test("an email whose link or code no longer works isn't sent, nor tried again", 
   const link = 'https://example.com';
   const send = () =>
     db.asSystem(async (sql) => {
-      await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
-      await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
-      await sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${link})`;
-      await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+      await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234', NULL, NULL)`;
+      await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link}, NULL)`;
+      await sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${link}, NULL)`;
+      await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example', NULL)`;
       await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
     });
   await send();

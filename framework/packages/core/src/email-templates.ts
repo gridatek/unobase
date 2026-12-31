@@ -43,6 +43,8 @@ export interface OwnTemplate extends EmailTemplate {
   text: string;
   /** The values it is sent with: those of the template, and of its texts in every locale. */
   values: readonly string[];
+  /** Of them, those of the subject: one line each. */
+  subjectValues: readonly string[];
 }
 
 export interface ProjectEmails {
@@ -82,6 +84,7 @@ export function readEmailTemplates(
   /**
    * The template at `prefix`, with what `base` has and it doesn't. Undefined: it has nothing.
    *
+   * @param name its email: where `translations/` has its texts, an app's version of it too
    * @param variables those of one of Unobase's. Undefined: the builder's own, with any value.
    */
   const read = (prefix: string, name: string, variables?: readonly string[], base: EmailTemplate = {}): EmailTemplate | undefined => {
@@ -149,24 +152,27 @@ export function readEmailTemplates(
 
   const auth: Record<string, EmailTemplate> = {};
   for (const [name, variables] of Object.entries(AUTH_EMAIL_VARIABLES)) {
-    const template = read(`email.auth.${name}`, name, variables);
+    const template = read(`email.auth.${name}`, `email.auth.${name}`, variables);
     if (template) auth[name] = template;
   }
   const templates: Record<string, OwnTemplate> = {};
   for (const name of namesUnder(settings, 'email.templates')) {
-    const template = read(`email.templates.${name}`, name);
+    const email = `email.templates.${name}`;
+    const template = read(email, email);
     if (!template) continue;
+    /** The values of these parts of it, and of their texts in every locale. */
+    const valuesOf = (source: string): string[] => {
+      const texts = [...source.matchAll(TEXT)].flatMap(([, key]) => locales.map((locale) => complete[locale]![email]?.[key!] ?? ''));
+      const used = [source, ...texts].flatMap((each) => [...each.matchAll(EMAIL_PLACEHOLDER)].map(([, key]) => key!));
+      return [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
+    };
     const { subject = '', text = '', html = '' } = template;
-    const written = subject + text + html;
-    const texts = [...written.matchAll(TEXT)].flatMap(([, key]) => locales.map((locale) => complete[locale]![name]?.[key!] ?? ''));
-    const used = [written, ...texts].flatMap((source) => [...source.matchAll(EMAIL_PLACEHOLDER)].map(([, key]) => key!));
-    const values = [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
-    templates[name] = { ...template, subject, text, values };
+    templates[name] = { ...template, subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
   }
   const ofApps: Record<string, Record<string, EmailTemplate>> = {};
   for (const app of namesUnder(settings, apps)) {
     for (const name of ASKED_EMAILS) {
-      const template = read(`${apps}.${app}.email.auth.${name}`, name, AUTH_EMAIL_VARIABLES[name], auth[name]);
+      const template = read(`${apps}.${app}.email.auth.${name}`, `email.auth.${name}`, AUTH_EMAIL_VARIABLES[name], auth[name]);
       if (template) (ofApps[app] ??= {})[name] = template;
     }
   }
@@ -192,7 +198,11 @@ function escapeHtml(value: string): string {
 type Values = Readonly<Record<string, unknown>>;
 type OwnMessage = EmailTemplate & { subject: string; text: string };
 
-/** A template with its values and its texts in this locale. A value is never read as a template. */
+/**
+ * A template with its values and its texts in this locale. A value is never read as a template.
+ *
+ * @param name its email, by its key in unobase.yaml: `email.auth.verification`
+ */
 function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate, values: Values, locale: unknown): EmailTemplate {
   const written = writtenLocale(config, locale);
   const texts = config.translations[written]?.[name] ?? {};
@@ -218,13 +228,13 @@ export function writeAuthEmail(config: EmailTexts, name: string, values: Values,
   const { auth, apps } = config.email;
   const ofApp = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
   const from = Object.hasOwn(ofApp, name) ? ofApp : auth;
-  return Object.hasOwn(from, name) ? writeTemplate(config, name, from[name]!, values, locale) : {};
+  return Object.hasOwn(from, name) ? writeTemplate(config, `email.auth.${name}`, from[name]!, values, locale) : {};
 }
 
 /**
- * What is wrong with one of the builder's own emails (`ub.send_template()`) before it is written: its name, a value that is
- * missing, a subject on two lines. One rule for every locale, so whoever sends it is told the same whoever reads it:
- * `ub.sendTemplate()` asks before the job is there, and the job asks again, as SQL doesn't know the templates.
+ * The builder's own email of this name (`ub.send_template()`), if it can be written with these values, whoever reads it: an
+ * error names what is wrong. `ub.sendTemplate()` asks before the job is there; the job asks too, as SQL doesn't know the
+ * templates.
  */
 export function checkOwnEmail(config: EmailTexts, name: string, values: Values): OwnTemplate {
   const { templates } = config.email;
@@ -235,20 +245,18 @@ export function checkOwnEmail(config: EmailTexts, name: string, values: Values):
   for (const key of template.values) {
     const value = Object.hasOwn(values, key) ? values[key] : undefined;
     if (typeof value !== 'string' && !Number.isFinite(value)) throw new Error(`${name} needs "${key}", a text or a number`);
-  }
-  const locales = Object.keys(config.translations);
-  for (const locale of locales.length > 0 ? locales : [undefined]) {
-    // The address is checked by SQL: one line, never in the way of the others.
-    const { subject = '' } = writeTemplate(config, name, { subject: template.subject }, { ...values, to: 'to' }, locale);
-    // A value may have a line break, which could add a header.
-    if (subject.trim() === '' || /[\r\n]/.test(subject) || !isShort(subject)) {
-      throw new Error(`${name}: its subject must be one line of 1 to 998 characters`);
+    // A line break could add a header.
+    if (template.subjectValues.includes(key) && /[\r\n]/.test(String(value))) {
+      throw new Error(`${name} needs "${key}" on one line: it is in the subject`);
     }
   }
   return template;
 }
 
-/** The builder's own email of this name, to this address: the finished message. */
+/** It, to this address: the finished message. */
 export function writeOwnEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): OwnMessage {
-  return writeTemplate(config, name, checkOwnEmail(config, name, values), { ...values, to }, locale) as OwnMessage;
+  const template = checkOwnEmail(config, name, values);
+  const message = writeTemplate(config, `email.templates.${name}`, template, { ...values, to }, locale) as OwnMessage;
+  if (message.subject.trim() === '' || !isShort(message.subject)) throw new Error(`${name}: its subject must have 1 to 998 characters`);
+  return message;
 }

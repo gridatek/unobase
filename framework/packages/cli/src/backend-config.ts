@@ -69,8 +69,8 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   embedEmailHtml(project.unobase, variables);
   nameAppAddresses(variables);
   const problems: string[] = [];
-  const translations = readTranslations(translationFiles(project.unobase), variables['default-locale'] ?? '', problems);
-  readEmailTemplates(variables, problems, translations, 'apps');
+  const translations = translationFiles(project.unobase);
+  readEmailTemplates(variables, problems, readTranslations(translations, variables['default-locale'] ?? '', problems), 'apps');
   if (problems.length) throw new CliError(problems.join('\n  '));
   return write(project, ofBackend(variables, apps), translations, out, [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,

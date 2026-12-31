@@ -99,7 +99,7 @@ PERFORM ub.send_template_to_user(admin_id, 'new-order', jsonb_build_object('orde
 - **`subject` and `text` are required:** there is no built-in one, and every client can read a text.
 - **In several languages:** `{{ t.title }}`, from [`translations/`](translations.md#the-emails). `sendTemplate` takes the locale after the values, `'fr'`; without one, `default-locale`.
 - **Every value is needed,** in the template and in its texts of every language: whoever sends the email doesn't have to know who reads which. One that the template doesn't use is ignored.
-- **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, a subject on two lines: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again.
+- **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, or on two lines in the subject: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again.
 - Run `npx unobase backend-config` after a change, as for [the others](#apply-and-preview-changes).
 
 ### Changing a template in use
