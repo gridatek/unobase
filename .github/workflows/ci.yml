@@ -137,10 +137,10 @@ jobs:
       # Public files (profile pictures, docs/features/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
-      # CORS (tests/api/cors.spec.ts): in the S3 jobs the frontend's own origin, allowed by itself (frontend.url, another
-      # origin than backend.url); elsewhere another frontend, which this run lists in cors-origins.
+      # CORS (tests/api/cors.spec.ts): in the S3 jobs the frontend's own origin (another than the backend's);
+      # elsewhere another frontend's, which this run adds to the project's apps.
       E2E_CORS_ORIGIN: "${{ matrix.storage == 's3' && 'http://localhost:10100' || 'http://localhost:10199' }}"
-      E2E_CORS_ORIGINS: "${{ matrix.storage == 's3' && '' || '[http://localhost:10199]' }}"
+      E2E_CORS_APP: "${{ matrix.storage == 's3' && '' || '{ type: frontend, url: http://localhost:10199 }' }}"
       # Mailpit catches the emails the backend sends (docs/features/email.md); the tests read them through its API.
       E2E_MAILPIT_URL: http://localhost:10105
       # Keycloak, the demo's login provider (docs/auth/social-login.md); the tests create its users through its admin API.
@@ -171,8 +171,8 @@ jobs:
           npx nx build demo-frontend
           # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
           # Keycloak as the login provider ("Continue with Keycloak").
-          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend.url=$E2E_BACKEND_URL \
-            storage.public-url=$E2E_STORAGE_URL "cors-origins=$E2E_CORS_ORIGINS" \
+          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} apps.api.url=$E2E_BACKEND_URL \
+            storage.public-url=$E2E_STORAGE_URL apps.web.main=true "apps.other=$E2E_CORS_APP" \
             auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
@@ -555,6 +555,8 @@ jobs:
           # unobase init makes no folder: it writes in the one it runs in.
           mkdir -p projects/ci-app/unobase
           (cd projects/ci-app/unobase && npx unobase init)
+          # Its server is in backend/, which reads its config.yaml there.
+          node tools/set-local.ts projects/ci-app apps.web.config-dir=../backend
           # Hono with every feature, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
@@ -569,8 +571,8 @@ jobs:
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
-          # The next free ports (the example projects have the first ones): backend.port in its unobase-local.yaml.
-          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          # The next free ports (the example projects have the first ones): its app's port in its unobase-local.yaml.
+          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           echo "backend: $base"
           token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
@@ -605,10 +607,10 @@ jobs:
       - name: The same backend with only the rpc feature, on the same database
         run: |
           set -euo pipefail
-          # Its own port: backend.port a ${NAME} of the project's, the first backend's by default; the rest is the
+          # Its own port: a ${NAME} of the project's, the first backend's by default; the rest is the
           # project's configuration, from unobase.yaml, in the config.yaml backend-config writes (the backend reads it).
-          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
-          node tools/set-local.ts projects/ci-app "backend.port=\${CI_APP_BACKEND_PORT:$main}"
+          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
+          node tools/set-local.ts projects/ci-app "apps.web.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
           (cd projects/ci-app/unobase && npx unobase backend-config)
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
@@ -755,6 +757,8 @@ jobs:
           # unobase init wrote unobase/ only: the builder's package.json is theirs.
           jq -e '.name == "my-app" and (.workspaces == null)' package.json
           cp "$GITHUB_WORKSPACE/tools/builder-backend.ts" backend/src/main.ts
+          # The server is in backend/, which reads its config.yaml there.
+          node "$GITHUB_WORKSPACE/tools/set-local.ts" . apps.web.config-dir=../backend
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         working-directory: ${{ runner.temp }}/my-app
@@ -782,7 +786,7 @@ jobs:
         working-directory: ${{ runner.temp }}/my-app
         run: |
           set -euo pipefail
-          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
           curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | jq -e '.user.email == "first@example.com"'
@@ -806,7 +810,7 @@ jobs:
           "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" backend/src/main.ts --bundle --platform=node --format=esm --outfile="$folder/server/index.mjs" \
             --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
           cp backend/config.yaml "$folder/"
-          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           (cd "$folder" && UB_DEV_MODE=true nohup node server/index.mjs > "$RUNNER_TEMP/one-folder-backend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null $base/api/health && break; sleep 1; done
           curl -fsS $base/api/openapi.json | jq -e '.paths | has("/api/rpc/hello") and has("/api/storage/files") and has("/api/admin/overview")'

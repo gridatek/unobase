@@ -21,7 +21,7 @@ export interface AdminOptions {
   project: string;
   /** The roles come from the login server's tokens (`auth.external.roles-claim`), not from `ub.users.role`. */
   tokenRoles: boolean;
-  /** How long a query may run (`backend.function-timeout-seconds`). */
+  /** How long a query may run (`apps.<name>.function-timeout-seconds`). */
   timeoutSeconds: number;
 }
 

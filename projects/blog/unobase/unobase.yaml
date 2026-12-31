@@ -12,16 +12,15 @@ default-locale: en             # the whole app's, when a user has none (https://
 types:
   out: ../api/types.ts
 
-frontend:
-  url: https://blog.example.com                # replace the example.com addresses
-  # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json
-backend:
-  url: https://blog.example.com
-  port: ${PORT:3000}                # the platform's PORT, if it gives one
-  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
-  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
-  config-dir: ../../../dist/projects/blog   # the build's folder: unobase backend-config writes its config.yaml there
-  # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
+apps:
+  web:
+    type: fullstack                  # one server for the pages and the API
+    url: https://blog.example.com                # replace the example.com addresses
+    port: ${PORT:3000}                # the platform's PORT, if it gives one
+    max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+    function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
+    config-dir: ../../../dist/projects/blog   # the build's folder: unobase backend-config writes its config.yaml there
+    # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
 db:
   host: db.example.com
   port: 5432

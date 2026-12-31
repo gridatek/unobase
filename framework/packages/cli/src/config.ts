@@ -17,6 +17,7 @@ import {
   environmentPlace,
   environmentSettings,
   type ProjectFile,
+  readApps,
   readProjectFile,
 } from '@unobase/core/settings';
 import { parseDocument } from 'yaml';
@@ -52,6 +53,14 @@ export function readConfig(unobase: string): Config {
   } catch (e) {
     throw cliError(e);
   }
+}
+
+/** The project's apps, from an environment's settings; a CliError naming the file and what is wrong with them. */
+export function projectApps(settings: Record<string, string>, place: string): ReturnType<typeof readApps> {
+  const problems: string[] = [];
+  const apps = readApps(settings, problems);
+  if (problems.length > 0) throw new CliError(`${place}: ${problems.join('\n  ')}`);
+  return apps;
 }
 
 /**

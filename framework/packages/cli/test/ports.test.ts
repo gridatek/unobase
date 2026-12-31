@@ -55,11 +55,15 @@ test('ports in use: a port something listens on is found, on every address or on
   }
 });
 
-test("a project's ports: the frontend's, the backend's, the services'", () => {
+test("a project's ports: its apps', the services'", () => {
   assert.deepEqual(
     projectPorts({
-      'frontend.url': 'http://localhost:10300',
-      'backend.port': '10301',
+      'apps.web.url': 'http://localhost:10300',
+      'apps.dashboard.url': 'http://localhost:10308',
+      // Not run on this machine.
+      'apps.kiosk.url': 'https://kiosk.shop.com',
+      'apps.api.url': 'http://localhost:10300',
+      'apps.api.port': '10301',
       'db.port': '10302',
       'storage.s3.endpoint': 'http://localhost:10303',
       'services.s3-console': '10304',
@@ -69,7 +73,7 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
       'services.keycloak': '10307',
       'db.name': 'shop',
     }).sort(),
-    [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307],
+    [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308],
   );
 });
 
@@ -89,13 +93,13 @@ function repository() {
 test('init: every port written in local, from the first free block, or --base-port', () => {
   const { root, project } = repository();
   try {
-    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['backend.port'];
+    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['apps.web.port'];
     project('one', { inUse: BUSY_10200 });
     // Nothing else in the repository, 10100 free.
-    assert.equal(port('one'), '10101');
+    assert.equal(port('one'), '10100');
     const local = findProject(join(root, 'projects', 'one', 'unobase')).env;
     assert.deepEqual(
-      [local['frontend.url'], local['db.port'], local['email.smtp.port'], local['storage.s3.endpoint']],
+      [local['apps.web.url'], local['db.port'], local['email.smtp.port'], local['storage.s3.endpoint']],
       ['http://localhost:10100', '10102', '10106', 'http://localhost:10103'],
     );
     assert.deepEqual(
@@ -108,9 +112,9 @@ test('init: every port written in local, from the first free block, or --base-po
       ['10104', '10105', '10106', '10107'],
     );
     project('two', { inUse: BUSY_10200 });
-    assert.equal(port('two'), '10301', '10200 in use');
+    assert.equal(port('two'), '10300', '10200 in use');
     project('three', { basePort: '10900', inUse: FREE });
-    assert.equal(port('three'), '10901');
+    assert.equal(port('three'), '10900');
     assert.throws(() => project('four', { basePort: '10300', inUse: FREE }), /projects\/two has 10300/);
     assert.equal(repositoryPorts(join(root, 'projects')).get(10905), 'projects/three');
     // A project of its own: the first block free on this machine.

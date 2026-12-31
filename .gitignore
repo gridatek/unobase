@@ -60,3 +60,4 @@ projects/blog-react/build/
 
 # The example projects' config.json: written by unobase frontend-config (nx serve and nx build run it first)
 projects/*/frontend/public/config.json
+projects/*/dashboard/config.json

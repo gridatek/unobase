@@ -26,7 +26,7 @@ before(async () => {
     COMMENT ON FUNCTION fn.daily() IS E'@method get\\n@rate-limit 1/day';
     CREATE FUNCTION fn.changed() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.changed() IS E'@public\\n@rate-limit 1/day';`);
-  const env = { ...db.env(), 'backend.client-address-header': 'x-real-ip' };
+  const env = { ...db.env(), 'apps.api.client-address-header': 'x-real-ip' };
   const options = {
     env,
     features: [auth(), rpc()],
@@ -148,7 +148,7 @@ test('another period, another count: a limit that was changed doesn’t wait for
   const changed = (at: RunningServer) => ask('/api/rpc/changed', {}, {}, at);
   assert.deepEqual([(await changed(server)).status, (await changed(server)).status], [200, 429]);
   await db.owner.unsafe(`COMMENT ON FUNCTION fn.changed() IS E'@public\\n@rate-limit 1/second'`);
-  const fresh = await start({ env: { ...db.env(), 'backend.client-address-header': 'x-real-ip' }, features: [auth(), rpc()] });
+  const fresh = await start({ env: { ...db.env(), 'apps.api.client-address-header': 'x-real-ip' }, features: [auth(), rpc()] });
   try {
     assert.equal((await changed(fresh)).status, 200);
     await new Promise((resolve) => setTimeout(resolve, 1200));

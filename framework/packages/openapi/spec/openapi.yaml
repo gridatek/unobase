@@ -1336,7 +1336,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     AdminTimeout:
-      description: '`timeout`: a query took more than `backend.function-timeout-seconds`; it was stopped'
+      description: '`timeout`: a query took more than `apps.<name>.function-timeout-seconds`; it was stopped'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1346,12 +1346,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`payload_too_large`: the request body is over `backend.max-body-size-kb`'
+      description: '`payload_too_large`: the request body is over `apps.<name>.max-body-size-kb`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     FunctionTimeout:
-      description: '`timeout`: the function took more than `backend.function-timeout-seconds`; it was stopped, and changed nothing'
+      description: '`timeout`: the function took more than `apps.<name>.function-timeout-seconds`; it was stopped, and changed nothing'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

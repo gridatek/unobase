@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, frontendSettings, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { totp } from './totp.ts';
 
@@ -47,8 +47,8 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      'backend.port': String(port),
-      'backend.url': base,
+      'apps.api.port': String(port),
+      'apps.api.url': base,
       'auth.login-server': 'true',
       'auth.two-factor.enabled': 'true',
       'auth.two-factor.issuer': 'Accounts',
@@ -64,7 +64,7 @@ before(async () => {
       'auth.external.issuer': `${base}/api/auth`,
       'auth.external.audience': AUDIENCE,
       'auth.external.client-id': CLIENT,
-      'auth.external.other-client-ids': 'shop-admin',
+      ...frontendSettings('dashboard', 'https://admin.example.com', 'shop-admin'),
       'auth.external.scope': 'openid email profile offline_access',
     },
   });
@@ -395,7 +395,7 @@ describe('the login server', () => {
       });
       assert.equal(response.status, 400, logoutToken.slice(0, 20));
     }
-    // Over backend.max-body-size-kb: here, and at the login server's own endpoint.
+    // Over apps.<name>.max-body-size-kb: here, and at the login server's own endpoint.
     for (const url of [`http://localhost:${app.port}/api/auth/backchannel-logout`, `${base}/api/auth/oauth2/token`]) {
       const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ logout_token: 'x'.repeat(1024 * 1024) }) });
       assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [413, 'payload_too_large'], url);

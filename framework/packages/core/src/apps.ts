@@ -1,0 +1,101 @@
+/**
+ * A project's apps (docs/get-started/configuration.md, "The apps"): `apps.<name>` in unobase.yaml, as many as it has, its
+ * backend among them, each with a type. Read by the backend and by the CLI, from the settings by key.
+ */
+import type { Env } from './settings.ts';
+
+/** `fullstack`: one server for the pages and the API, on one address. */
+export const APP_TYPES = ['frontend', 'backend', 'fullstack'] as const;
+export type AppType = (typeof APP_TYPES)[number];
+
+/** An app's name, the builder's choice. */
+export const APP_NAME = /^[a-z][a-z0-9-]*$/;
+
+/** How the catalog writes the settings each app has: `apps.<name>.url`. */
+export const EACH_APP = 'apps.<name>';
+
+/** A setting's key in the catalog: `apps.web.url` is `apps.<name>.url`, the others are themselves. */
+export const catalogKey = (key: string): string => key.replace(/^apps\.[a-z][a-z0-9-]*(?=\.|$)/, EACH_APP);
+
+const PAGES: readonly AppType[] = ['frontend', 'fullstack'];
+const SERVERS: readonly AppType[] = ['backend', 'fullstack'];
+
+/** The settings that not every type of app has, with the types that do. */
+const ONLY_IN: Readonly<Record<string, readonly AppType[]>> = {
+  main: PAGES,
+  'auth-client-id': ['frontend'],
+  port: SERVERS,
+  'max-body-size-kb': SERVERS,
+  'function-timeout-seconds': SERVERS,
+  'client-address-header': SERVERS,
+};
+
+/** Whether an app of this type is the project's backend. */
+export const isServer = (type: string): boolean => (SERVERS as readonly string[]).includes(type);
+
+/** The apps' names, in the files' order. */
+export function appNames(settings: Env): string[] {
+  const names = Object.keys(settings).flatMap((key) => (settings[key] ? (/^apps\.([^.]+)\./.exec(key)?.[1] ?? []) : []));
+  return [...new Set(names)];
+}
+
+export interface Apps {
+  /** The project's backend: its app with type backend or fullstack. */
+  server: string;
+  /** The apps with pages: the frontends, or the fullstack app. In the files' order. */
+  pages: string[];
+  /** Of them, the one the links in emails go to: the only one, or the one with `main: true`. */
+  main: string;
+}
+
+/**
+ * The project's apps, from its settings; what is wrong with them goes to `problems` (then a name may be '').
+ *
+ * @param settings by key; an empty value counts as unset.
+ */
+export function readApps(settings: Env, problems: string[]): Apps {
+  const names = appNames(settings);
+  const typed = (types: readonly AppType[]) =>
+    names.filter((name) => (types as readonly string[]).includes(settings[`apps.${name}.type`] ?? ''));
+  const apps: Apps = { server: '', pages: typed(PAGES), main: '' };
+  if (names.length === 0) {
+    problems.push("apps is required: the project's frontend and its backend, or one app for both (type: fullstack)");
+    return apps;
+  }
+
+  const before = problems.length;
+  for (const name of names) {
+    const type = settings[`apps.${name}.type`] ?? '';
+    if (type === '') problems.push(`apps.${name}.type is required`);
+    else if (!(APP_TYPES as readonly string[]).includes(type)) {
+      problems.push(`apps.${name}.type must be one of ${APP_TYPES.join(', ')}, got: ${type}`);
+    } else {
+      for (const [key, types] of Object.entries(ONLY_IN)) {
+        if (settings[`apps.${name}.${key}`] && !types.includes(type as AppType)) {
+          problems.push(`apps.${name}.${key}: not for a ${type}`);
+        }
+      }
+    }
+  }
+  // Which app is which depends on the types.
+  if (problems.length > before) return apps;
+
+  const servers = typed(SERVERS);
+  const both = 'or one server for both (type: fullstack)';
+  if (servers.length === 0) problems.push(`apps: no backend: an app with type: backend, ${both}`);
+  if (servers.length > 1) problems.push(`apps: one backend for a project, there are several: ${servers.join(', ')}`);
+  apps.server = servers[0] ?? '';
+
+  if (apps.pages.length === 0) problems.push(`apps: no frontend: an app with type: frontend, ${both}`);
+  const main = apps.pages.filter((name) => settings[`apps.${name}.main`] === 'true');
+  for (const name of apps.pages) {
+    const value = settings[`apps.${name}.main`] || 'false';
+    if (value !== 'true' && value !== 'false') problems.push(`apps.${name}.main must be true or false, got: ${value}`);
+  }
+  if (problems.length === before && apps.pages.length > 1 && main.length === 0) {
+    problems.push(`apps: several frontends (${apps.pages.join(', ')}): main: true in the one where the links in emails go`);
+  }
+  if (main.length > 1) problems.push(`apps: main: true in one frontend only: ${main.join(', ')}`);
+  apps.main = main[0] ?? apps.pages[0] ?? '';
+  return apps;
+}

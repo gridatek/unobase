@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, frontendSettings, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { Browser } from './browser.ts';
 import { FakeOidcProvider, type FakeUser } from './fake-oidc.ts';
@@ -29,14 +29,14 @@ async function serve(settings: Record<string, string> = {}): Promise<{ server: R
   const server = await start({
     env: {
       ...db.env(),
-      'backend.port': String(port),
-      'backend.url': base,
+      'apps.api.port': String(port),
+      'apps.api.url': base,
       'auth.providers.oidc.issuer': provider.issuer,
       'auth.providers.oidc.client-id': provider.clientId,
       'auth.providers.oidc.client-secret': provider.clientSecret,
       'auth.providers.oidc.name': 'Test SSO',
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
-      'cors-origins': APP,
+      ...frontendSettings('dashboard', APP),
       ...settings,
     },
   });

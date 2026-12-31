@@ -44,7 +44,7 @@ async function run() {
   const proxy = await start(node().withCommand(['node', 'tools/rollout/proxy.ts']).withWaitStrategy(Wait.forHttp('/ready', 3000)));
   const url = `http://${proxy.getHost()}:${proxy.getMappedPort(3000)}`;
   const settings = {
-    ...db.env(), 'backend.url': url, 'frontend.url': url, 'db.host': 'postgres', 'db.port': '5432', 'db.location': '',
+    ...db.env(), 'apps.api.url': url, 'apps.web.url': url, 'db.host': 'postgres', 'db.port': '5432', 'db.location': '',
     'db.pool-size': '10', 'auth.cookie-secure': 'false', 'auth.rate-limit.enabled': 'true',
     'auth.rate-limit.login': '1', 'auth.rate-limit.signup': '10', 'auth.rate-limit.token': '10',
     'auth.rate-limit.authorize': '10', 'auth.rate-limit.userinfo': '60',

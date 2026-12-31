@@ -21,11 +21,11 @@ import {
 } from '@unobase/core/settings';
 
 import { isBackendKey } from './backend-config.ts';
-import { checkAddresses, cliError, composeSettings } from './config.ts';
+import { checkAddresses, cliError, composeSettings, projectApps } from './config.ts';
 import { checkName, checkPorts, createVolume, NoDockerError } from './docker.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { FLYWAY_IMAGE, flywayArchive, installFlyway, progressLine } from './flyway.ts';
-import { FRONTEND_KEYS } from './frontend-config.ts';
+import { isFrontendKey } from './frontend-config.ts';
 import { CliError, inFolder, localFile, type Project } from './project.ts';
 
 /** The framework's Compose file, part of this package: the services of every project (docs/contributing/development-and-testing.md). */
@@ -622,6 +622,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   // The file the environment is written in: unobase.yaml, or its own.
   const file = inFolder(project, project.config.sources[name] ?? project.config.file);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
+  const { server } = projectApps(variables, place);
   const missing = missingSettings(variables);
   if (missing.length > 0) throw new CliError(`${place}: ${missing.join(', ')} required, written or as \${NAME}`);
   if (name !== 'local') checkAddresses(variables, place);
@@ -632,7 +633,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   const provided = placeholders(project.config, name).map((variable) => ({
     ...variable,
     for: RUNS.filter(({ reads }) =>
-      Object.entries(settings).some(([key, value]) => reads(key) && new RegExp(`\\$\\{${variable.name}[:}]`).test(value)),
+      Object.entries(settings).some(([key, value]) => reads(key, server) && new RegExp(`\\$\\{${variable.name}[:}]`).test(value)),
     ).map((run) => run.name),
   }));
   if (format === 'json') {
@@ -657,10 +658,10 @@ export function configReport(project: Project, name = 'local', format = 'text'):
 }
 
 /** What runs with a deployment's variables, each with those of the settings it reads. */
-const RUNS: readonly { name: string; says: string; reads: (key: string) => boolean; environment: boolean }[] = [
+const RUNS: readonly { name: string; says: string; reads: (key: string, server: string) => boolean; environment: boolean }[] = [
   { name: 'backend', says: 'Its backend starts', reads: isBackendKey, environment: true },
   { name: 'migrate', says: 'unobase migrate runs', reads: (key) => MIGRATION_KEYS.includes(key), environment: true },
-  { name: 'frontend-config', says: 'unobase frontend-config runs', reads: (key) => FRONTEND_KEYS.includes(key), environment: false },
+  { name: 'frontend-config', says: 'unobase frontend-config runs', reads: isFrontendKey, environment: false },
 ];
 
 /** A database setting: the environment, else the project's local settings (unobase.yaml). */

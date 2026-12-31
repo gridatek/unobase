@@ -138,7 +138,7 @@ export function errorJson(error: unknown, devMode: boolean, request: LoggedReque
   if (state === '57014' && routine === 'ProcessInterrupts') {
     log.warn(
       `Unobase: ${requestName(request)}: a query took too long and was stopped: ${String(query)}\n` +
-        `  (backend.function-timeout-seconds, or its own statement_timeout): make it faster, or a background job (${DOCS}/features/jobs.md)`,
+        `  (apps.<name>.function-timeout-seconds, or its own statement_timeout): make it faster, or a background job (${DOCS}/features/jobs.md)`,
     );
     return json(504, 'timeout', 'The query took too long: it was stopped, and changed nothing');
   }

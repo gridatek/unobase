@@ -43,6 +43,7 @@ import { storage } from '@unobase/storage';
 import type { Db, Unobase, UnobaseOptions } from '@unobase/core';
 import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
+import { frontendSettings } from './settings.ts';
 import { openSocket } from './socket.ts';
 
 const ORIGIN = 'https://app.example.com';
@@ -107,12 +108,12 @@ export function frameworkTests(
     server = await serveApp({
       settings: {
         ...db.env(),
-        'backend.port': '0',
-        'backend.max-body-size-kb': '80',
-        'backend.function-timeout-seconds': '3',
+        'apps.api.port': '0',
+        'apps.api.max-body-size-kb': '80',
+        'apps.api.function-timeout-seconds': '3',
         'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
-        'cors-origins': ORIGIN,
+        ...frontendSettings('dashboard', ORIGIN),
       },
       features: [auth(), rpc(), storage(), realtime()],
       publicRoutes: ['/custom/open/:name', '/custom/who'],
@@ -234,7 +235,7 @@ export function frameworkTests(
     const numbers = Array.from({ length: 50 }, (_, i) => i);
     const answers = await Promise.all(numbers.map(async (n) => (await json(await echo(`{"a":[${n}]}`))).body.a[0]));
     assert.deepEqual(answers, numbers);
-    // Over backend.max-body-size-kb: only the framework's own limit counts.
+    // Over apps.<name>.max-body-size-kb: only the framework's own limit counts.
     for (const chunked of [false, true]) {
       const imported = await send('/custom/import', 'text', 200 * 1024, { chunked });
       assert.deepEqual(imported, { status: 200, body: { length: 200 * 1024 - 11 } }, `chunked: ${chunked}`);
@@ -249,7 +250,7 @@ export function frameworkTests(
     assert.equal((await echo('{"a":[1]}')).status, 200);
   });
 
-  test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, logins`, async () => {
+  test(`${framework}: a body over apps.<name>.max-body-size-kb is refused: SQL functions, logins`, async () => {
     const max = 80 * 1024;
     const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
     for (const chunked of [false, true]) {

@@ -10,7 +10,8 @@ name=${3:-$(basename "$project")-backend}
 log="${RUNNER_TEMP:-/tmp}/$name.log"
 # The commands run in the project's Unobase folder: its folder with unobase.yaml, whatever its name.
 unobase=$(dirname "$(ls "$project"/*/unobase.yaml "$project"/*/unobase.yml 2> /dev/null | head -n 1)")
-port=$(cd "$unobase" && npx unobase config --format json | jq -r '.settings["backend.port"]')
+# The app with a port: the backend, or the one server for the pages and the API.
+port=$(cd "$unobase" && npx unobase config --format json | jq -r '.settings | to_entries[] | select(.key | test("^apps\\.[^.]+\\.port$")) | .value')
 (cd "$unobase" && npx unobase backend-config)
 
 (cd "$project/$backend" && nohup node src/main.ts > "$log" 2>&1 &)

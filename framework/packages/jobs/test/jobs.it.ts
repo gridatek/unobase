@@ -424,7 +424,7 @@ test('jobs.concurrency=0: this instance runs nothing', async () => {
 test("the builder's handlers go to the feature: jobs({ handlers }), no backend.jobs to reach", async () => {
   const got: Job[] = [];
   const server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    env: { ...database.env(), 'apps.api.port': '0', 'jobs.concurrency': '1' },
     features: [jobs({ handlers: { feature_handler: (j) => void got.push(j) } })],
   });
   try {
@@ -449,7 +449,7 @@ test('jobs() refuses an option it does not know: ignored, the handlers would nev
 test("a handler gets ub too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {
   const got: { kind: string; same: boolean; port: number }[] = [];
   const server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    env: { ...database.env(), 'apps.api.port': '0', 'jobs.concurrency': '1' },
     features: [
       jobs({
         handlers: {

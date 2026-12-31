@@ -63,7 +63,7 @@ END
 $$;
 
 -- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
--- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours. The text fits a new address too.
+-- confirms the address, then goes to the frontend. Valid 24 hours. The text fits a new address too.
 CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -79,8 +79,8 @@ AS $$
         jsonb_build_object('locale', ub.user_locale(user_id)), '24 hours')
 $$;
 
--- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
--- (frontend.url). Valid 1 hour.
+-- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page.
+-- Valid 1 hour.
 CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -97,7 +97,7 @@ AS $$
 $$;
 
 -- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
--- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once. locale: for an address without an
+-- /email-login page, which sends the same code. Valid 15 minutes, once. locale: for an address without an
 -- account, the browser's.
 CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text, locale text DEFAULT NULL)
 RETURNS bigint
@@ -115,7 +115,7 @@ AS $$
 $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
--- one silently. link: the frontend (frontend.url), where the passkeys are listed and removed.
+-- one silently. link: the frontend, where the passkeys are listed and removed.
 CREATE OR REPLACE FUNCTION ub.send_passkey_added_email(recipient text, link text, passkey_name text)
 RETURNS bigint
 LANGUAGE sql
@@ -131,7 +131,7 @@ AS $$
 $$;
 
 -- Sent by the backend when a login provider is linked to an account (docs/auth/social-login.md), by a login or from the
--- settings. link: the frontend (frontend.url), where the ways to log in are listed and removed.
+-- settings. link: the frontend, where the ways to log in are listed and removed.
 CREATE OR REPLACE FUNCTION ub.send_provider_linked_email(recipient text, link text, provider_name text)
 RETURNS bigint
 LANGUAGE sql

@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
-import { TEST_SETTINGS } from '@unobase/testing/settings';
+import { frontendSettings, TEST_SETTINGS } from '@unobase/testing/settings';
 
 import { createUnobase } from '../../core/src/backend.ts';
 import { ConfigError, devModeWarning, loadConfig } from '../../core/src/config.ts';
@@ -58,8 +58,8 @@ test('every value from the settings: none in the code', () => {
 
 test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_DEV_MODE); empty counts as unset", () => {
   const config = loadConfig(
-    { ...REQUIRED, 'backend.port': '10101', 'db.port': '', UB_ENV: 'staging' },
-    { 'backend.port': '9999', 'db.port': '10102', 'db.location': '../db' },
+    { ...REQUIRED, 'apps.api.port': '10101', 'db.port': '', UB_ENV: 'staging' },
+    { 'apps.api.port': '9999', 'db.port': '10102', 'db.location': '../db' },
   );
   assert.equal(config.port, 10101);
   assert.equal(config.db.port, 10102);
@@ -222,29 +222,29 @@ test('email: security none with a login only on this machine: elsewhere it sends
   assert.equal(server('smtp.example.com', 'starttls').email.smtp.security, 'starttls');
 });
 
-test('backend.function-timeout-seconds: from 1 second to an hour', () => {
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': '3600' }).functionTimeoutSeconds, 3600);
+test('function-timeout-seconds: from 1 second to an hour', () => {
+  assert.equal(loadConfig({ ...REQUIRED, 'apps.api.function-timeout-seconds': '3600' }).functionTimeoutSeconds, 3600);
   for (const value of ['0', '3601', '1.5', '30s']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': value }),
-      new RegExp(`backend\\.function-timeout-seconds must be a number of seconds \\(1 to 3600\\), got: ${value}`),
+      () => loadConfig({ ...REQUIRED, 'apps.api.function-timeout-seconds': value }),
+      new RegExp(`apps\\.api\\.function-timeout-seconds must be a number of seconds \\(1 to 3600\\), got: ${value}`),
     );
   }
 });
 
-test('backend.max-body-size-kb: from 1 KB to 100 MB', () => {
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.max-body-size-kb': '102400' }).maxBodySizeKb, 102400);
+test('max-body-size-kb: from 1 KB to 100 MB', () => {
+  assert.equal(loadConfig({ ...REQUIRED, 'apps.api.max-body-size-kb': '102400' }).maxBodySizeKb, 102400);
   for (const value of ['0', '102401', '1.5', '1mb']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'backend.max-body-size-kb': value }),
-      new RegExp(`backend\\.max-body-size-kb must be a number of KB \\(1 to 102400\\), got: ${value}`),
+      () => loadConfig({ ...REQUIRED, 'apps.api.max-body-size-kb': value }),
+      new RegExp(`apps\\.api\\.max-body-size-kb must be a number of KB \\(1 to 102400\\), got: ${value}`),
     );
   }
 });
 
 test('storage: upload limits, and the public bucket', () => {
   const written = loadConfig(REQUIRED).storage;
-  assert.equal(written.publicUrl, REQUIRED['backend.url'] + '/api/storage/public');
+  assert.equal(written.publicUrl, REQUIRED['apps.api.url'] + '/api/storage/public');
   assert.equal(loadConfig({ ...REQUIRED, 'storage.public-url': 'https://cdn.example.com/files/' }).storage.publicUrl,
     'https://cdn.example.com/files');
   assert.throws(() => loadConfig({ ...REQUIRED, 'storage.public-url': 'not-a-url' }), /storage\.public-url/);
@@ -324,16 +324,12 @@ test('every problem is listed at once: each value not given, named (the code has
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'storage.type must be local or s3, got: ftp',
-        'frontend.url is required',
-        'backend.url is required',
+        "apps is required: the project's frontend and its backend, or one app for both (type: fullstack)",
         'auth.mode is required',
         'auth.password-login is required',
         'auth.secret is required',
         'auth.rate-limit.enabled is required',
         'db.ssl is required',
-        'backend.port is required',
-        'backend.max-body-size-kb is required',
-        'backend.function-timeout-seconds is required',
         'db.host is required',
         'db.port must be a port number, got: abc',
         'db.name is required',
@@ -386,15 +382,15 @@ test('s3 storage requires its bucket and keys', () => {
 
 test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
   for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
-    assert.equal(loadConfig({ ...REQUIRED, 'frontend.url': url }).appUrl, url);
+    assert.equal(loadConfig({ ...REQUIRED, 'apps.web.url': url }).appUrl, url);
   }
   for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'frontend.url': url }),
+      () => loadConfig({ ...REQUIRED, 'apps.web.url': url }),
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
-          `frontend.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
+          `apps.web.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
         ]);
         return true;
       },
@@ -411,7 +407,7 @@ test('login providers: on when their settings are set, all of them required; pas
   const appleKey = pem('ec');
   const config = loadConfig({
     ...REQUIRED,
-    'backend.url': 'https://api.example.com',
+    'apps.api.url': 'https://api.example.com',
     'auth.providers.google.client-id': 'g-id',
     'auth.providers.google.client-secret': 'g-secret',
     'auth.providers.microsoft.client-id': 'm-id',
@@ -447,14 +443,14 @@ test('login providers: on when their settings are set, all of them required; pas
     () =>
       loadConfig({
         ...REQUIRED,
-        'backend.url': 'https://api.example.com/',
+        'apps.api.url': 'https://api.example.com/',
         'auth.providers.github.client-id': 'id',
         'auth.providers.oidc.issuer': 'https://sso.example.com/',
       }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'backend.url must be an http(s) URL without a trailing slash, got: https://api.example.com/',
+        'apps.api.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: https://api.example.com/',
         'auth.providers.github.client-secret is required',
         'auth.providers.oidc.client-id is required',
         'auth.providers.oidc.client-secret is required',
@@ -515,13 +511,14 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
     rpName: 'App',
     origins: ['https://app.example.com'],
   });
-  // A parent domain: the passkeys work on its subdomains, so the CORS origins under it are accepted, the others not.
+  // A parent domain: the passkeys work on its subdomains, so the frontends under it are accepted, the others not.
   const parent = loadConfig({
     ...REQUIRED,
     'auth.passkeys.enabled': 'true',
     'auth.passkeys.rp-id': 'Example.com',
     'auth.passkeys.rp-name': 'Example',
-    'cors-origins': 'https://admin.example.com,https://other.dev,https://app.example.com',
+    ...frontendSettings('dashboard', 'https://admin.example.com'),
+    ...frontendSettings('other', 'https://other.dev'),
   }).auth.passkeys;
   assert.deepEqual(parent, {
     rpId: 'example.com',
@@ -534,7 +531,7 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
       (e: unknown) =>
         e instanceof ConfigError &&
         e.problems[0] ===
-          `auth.passkeys.rp-id must be the host of frontend.url or a parent domain of it, got: ${rpId}`,
+          `auth.passkeys.rp-id must be the host of apps.web.url or a parent domain of it, got: ${rpId}`,
     );
   }
 });
@@ -579,7 +576,10 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
     'auth.external.issuer': 'https://login.example.com/realms/company',
     'auth.external.audience': 'shop-api',
     'auth.external.client-id': 'shop',
-    'auth.external.other-client-ids': 'shop-admin, shop-kiosk',
+    // A frontend's own client at the login server, or the backend's, written again.
+    ...frontendSettings('dashboard', 'https://admin.example.com', 'shop-admin'),
+    ...frontendSettings('kiosk', 'https://kiosk.example.com', 'shop-kiosk'),
+    'apps.web.auth-client-id': 'shop',
     'auth.external.roles-claim': 'realm_access.roles',
     'auth.external.scope': 'openid email profile',
     'auth.passkeys.enabled': 'true',
@@ -698,14 +698,14 @@ test('auth.rate-limit: as written, whatever NODE_ENV; each endpoint a minute, wr
   }
 });
 
-test("backend.client-address-header: the header where the proxy in front puts the browser's address", () => {
+test("a backend's client-address-header: the header where the proxy in front puts the browser's address", () => {
   assert.equal(loadConfig(REQUIRED).clientAddressHeader, '');
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.client-address-header': 'CF-Connecting-IP' }).clientAddressHeader, 'cf-connecting-ip');
+  assert.equal(loadConfig({ ...REQUIRED, 'apps.api.client-address-header': 'CF-Connecting-IP' }).clientAddressHeader, 'cf-connecting-ip');
   assert.throws(
-    () => loadConfig({ ...REQUIRED, 'backend.client-address-header': 'x real ip' }),
+    () => loadConfig({ ...REQUIRED, 'apps.api.client-address-header': 'x real ip' }),
     (e: unknown) =>
       e instanceof ConfigError &&
-      e.problems.includes('backend.client-address-header must be a header name, e.g. x-real-ip, got: x real ip'),
+      e.problems.includes('apps.api.client-address-header must be a header name, e.g. x-real-ip, got: x real ip'),
   );
 });
 
@@ -760,23 +760,71 @@ test("createUnobase's publicRoutes: paths of the project's own routes, as they w
   }
 });
 
-test('frontend.url on another origin than backend.url may call the API (CORS): no cors-origins to write', () => {
-  const api = { ...REQUIRED, 'backend.url': 'https://api.example.com' };
-  assert.deepEqual(loadConfig({ ...api, 'frontend.url': 'https://app.example.com' }).cors.origins, [
-    'https://app.example.com',
+/** What loadConfig refuses, with these settings over a valid project's. */
+const refused = (settings: Record<string, string>, base: Record<string, string> = REQUIRED): readonly string[] => {
+  try {
+    loadConfig({ ...base, ...settings });
+  } catch (e) {
+    if (e instanceof ConfigError) return e.problems;
+    throw e;
+  }
+  return [];
+};
+
+test("a project's apps: one backend, or one server for both", () => {
+  const { port, url, pages } = ((config) => ({ port: config.port, url: config.backendUrl, pages: config.appUrl }))(
+    loadConfig({ ...REQUIRED, 'apps.api.url': 'https://api.example.com', 'apps.api.port': '4000' }),
+  );
+  assert.deepEqual({ port, url, pages }, { port: 4000, url: 'https://api.example.com', pages: 'https://app.example.com' });
+
+  // One server: its address written once.
+  const others = Object.fromEntries(Object.entries(REQUIRED).filter(([key]) => !key.startsWith('apps.')));
+  const blog = {
+    ...others,
+    'apps.blog.type': 'fullstack',
+    'apps.blog.url': 'https://blog.example.com',
+    'apps.blog.port': '3000',
+    'apps.blog.max-body-size-kb': '1024',
+    'apps.blog.function-timeout-seconds': '30',
+  };
+  const both = loadConfig(blog);
+  assert.deepEqual([both.appUrl, both.backendUrl, both.port, both.cors.origins], ['https://blog.example.com', 'https://blog.example.com', 3000, []]);
+  // And its dashboard, apart.
+  const more = loadConfig({ ...blog, 'apps.blog.main': 'true', ...frontendSettings('dashboard', 'https://admin.example.com') });
+  assert.deepEqual([more.appUrl, more.cors.origins], ['https://blog.example.com', ['https://admin.example.com']]);
+});
+
+test("a project's apps: what is missing or in the wrong app is named", () => {
+  const { 'apps.web.type': _type, 'apps.web.main': _main, 'apps.web.url': _url, ...api } = REQUIRED;
+  assert.deepEqual(refused({}, api), ['apps: no frontend: an app with type: frontend, or one server for both (type: fullstack)']);
+  const web = Object.fromEntries(Object.entries(REQUIRED).filter(([key]) => !key.startsWith('apps.api.')));
+  assert.deepEqual(refused({}, web), ['apps: no backend: an app with type: backend, or one server for both (type: fullstack)']);
+  assert.deepEqual(refused({ 'apps.old.type': 'backend', 'apps.old.url': 'https://old.example.com', 'apps.old.port': '1', 'apps.old.max-body-size-kb': '1', 'apps.old.function-timeout-seconds': '1' }), [
+    'apps: one backend for a project, there are several: api, old',
   ]);
-  // Its origin only (a path is no part of it), listed once, after cors-origins'.
-  assert.deepEqual(
-    loadConfig({ ...api, 'frontend.url': 'https://example.com/app', 'cors-origins': 'https://other.dev' }).cors.origins,
-    ['https://other.dev', 'https://example.com'],
-  );
-  assert.deepEqual(
-    loadConfig({ ...api, 'frontend.url': 'https://app.example.com', 'cors-origins': 'https://app.example.com' }).cors
-      .origins,
-    ['https://app.example.com'],
-  );
-  // The same origin (the platform routes the API paths to the backend): nothing to allow.
-  assert.deepEqual(loadConfig(REQUIRED).cors.origins, []);
+  // A type that isn't one: said alone, the rest depends on it.
+  assert.deepEqual(refused({ 'apps.web.type': 'website' }), ['apps.web.type must be one of frontend, backend, fullstack, got: website']);
+  assert.deepEqual(refused({ 'apps.wbe.url': 'https://app.example.com' }), ['apps.wbe.type is required']);
+  // What only a backend has, or only pages.
+  assert.deepEqual(refused({ 'apps.web.port': '3000', 'apps.api.main': 'false', 'apps.api.auth-client-id': 'x' }), [
+    'apps.web.port: not for a frontend',
+    'apps.api.main: not for a backend',
+    'apps.api.auth-client-id: not for a backend',
+  ]);
+  assert.deepEqual(refused({ 'apps.api.port': '', 'apps.dashboard.type': 'frontend' }), ['apps.dashboard.url is required', 'apps.api.port is required']);
+  assert.deepEqual(refused({ 'apps.web.auth-client-id': 'shop' }), ['apps.web.auth-client-id needs auth.mode: external']);
+});
+
+test('several frontends: main: true in the one where the links in emails go', () => {
+  const { 'apps.web.main': _main, ...unsaid } = REQUIRED;
+  assert.equal(loadConfig(unsaid).appUrl, 'https://app.example.com', 'one frontend: that one');
+  const two = { ...unsaid, ...frontendSettings('dashboard', 'https://admin.example.com') };
+  const choose = 'apps: several frontends (web, dashboard): main: true in the one where the links in emails go';
+  assert.deepEqual(refused({}, two), [choose]);
+  assert.deepEqual(refused({ 'apps.web.main': 'false' }, two), [choose]);
+  assert.deepEqual(refused({ 'apps.web.main': 'true', 'apps.dashboard.main': 'true' }, two), ['apps: main: true in one frontend only: web, dashboard']);
+  assert.deepEqual(refused({ 'apps.web.main': 'yes' }, two), ['apps.web.main must be true or false, got: yes']);
+  assert.equal(loadConfig({ ...two, 'apps.dashboard.main': 'true' }).appUrl, 'https://admin.example.com');
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {
