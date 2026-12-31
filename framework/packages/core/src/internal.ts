@@ -28,7 +28,7 @@ export { checkOptions } from './options.ts';
 export { observe, traceFunction, traceJob } from './telemetry.ts';
 export { requestState, runAs } from './running.ts';
 export { browserLocale, canonicalLocale, writtenLocale } from './translations.ts';
-export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';
+export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, viewsPastPolicies } from './migrations/check.ts';
 export { expectedDateTime } from './date-times.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
 export { clientAddress } from './address.ts';

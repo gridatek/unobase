@@ -197,7 +197,7 @@ export async function migrate(
     for (const warning of warnings) warn(warning);
   }
   // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
-  const { withoutFile, stillPublic, uncalled, unlocked, zoneless } = await checkMigrated(settings, project, environment);
+  const { withoutFile, stillPublic, uncalled, unlocked, past, zoneless } = await checkMigrated(settings, project, environment);
   for (const name of withoutFile) {
     const where = name.startsWith('fn.') ? 'still exposed at /api/rpc' : 'still in the database';
     warn(
@@ -213,6 +213,11 @@ export async function migrate(
   if (unlocked.length > 0) {
     warn(
       `${unlocked.join(', ')}: no row-level security: a function that forgets its WHERE answers everyone's rows: enable it in a migration, with a policy, FOR SELECT USING (true) for rows that everyone may read (${DOCS}/database/database-structure.md#policies-your-choice-and-the-recommended-way)`,
+    );
+  }
+  if (past.length > 0) {
+    warn(
+      `${past.join(', ')}: a view reads its tables past their policies: a function that forgets its WHERE answers everyone's rows: write it WITH (security_invoker = true), or security_invoker = false for rows that everyone may read (${DOCS}/database/database-structure.md#views)`,
     );
   }
   if (zoneless.length > 0) {
@@ -234,18 +239,19 @@ interface MigratedCheck {
   stillPublic: string[];
   uncalled: string[];
   unlocked: string[];
+  past: string[];
   zoneless: string[];
 }
 
 /**
  * The functions no SQL file creates anymore, those still open to visitors, those nothing calls as they are, the tables
- * without row-level security and the columns without a time zone, read with the migration account after Flyway's runs
+ * without row-level security, the views that read past it and the columns without a time zone, read with the migration account after Flyway's runs
  * (@unobase/core's functionsWithoutFile, stillPublicFunctions, uncalledFunctions, tablesWithoutRowSecurity,
- * columnsWithoutTimeZone). Loaded only here. A failed check warns: the
+ * viewsPastPolicies, columnsWithoutTimeZone). Loaded only here. A failed check warns: the
  * migration itself succeeded.
  */
 async function checkMigrated(settings: Record<string, string>, project: Project, environment: string): Promise<MigratedCheck> {
-  const { columnsWithoutTimeZone, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } = await import('@unobase/core/internal');
+  const { columnsWithoutTimeZone, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, viewsPastPolicies } = await import('@unobase/core/internal');
   const sql = await connect(settings);
   try {
     return {
@@ -253,11 +259,12 @@ async function checkMigrated(settings: Record<string, string>, project: Project,
       stillPublic: await stillPublicFunctions(sql, project.db, environment),
       uncalled: await uncalledFunctions(sql),
       unlocked: await tablesWithoutRowSecurity(sql),
+      past: await viewsPastPolicies(sql),
       zoneless: await columnsWithoutTimeZone(sql),
     };
   } catch (e) {
     warn(`the database's functions and tables were not checked: ${(e as Error).message}`);
-    return { withoutFile: [], stillPublic: [], uncalled: [], unlocked: [], zoneless: [] };
+    return { withoutFile: [], stillPublic: [], uncalled: [], unlocked: [], past: [], zoneless: [] };
   } finally {
     await sql.end();
   }

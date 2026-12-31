@@ -240,7 +240,7 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
-  test('migrate names the tables without row-level security, and the columns without a time zone, until a migration changes them', () => {
+  test('migrate names the tables without row-level security, the views that read past it, and the columns without a time zone, until a migration changes them', () => {
     const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
     const [said, ...others] = warnings();
     assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
@@ -250,12 +250,14 @@ describe('up, migrate and db-reset', () => {
       CREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);
       ALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN times timestamp[], ADD COLUMN day date;
       INSERT INTO public.tags (at, times) VALUES ('2026-12-30 09:00', '{2026-12-30 09:00}');
+      CREATE VIEW public.tag_days AS SELECT id, day FROM public.tags;
     `);
-    const [zone, ...more] = warnings();
+    const [view, zone, ...more] = warnings();
+    assert.match(view ?? '', /^unobase: warning: public\.tag_days \(public\.tags\): .*WITH \(security_invoker = true\).*security_invoker = false.*#views/);
     assert.match(zone ?? '', /^unobase: warning: public\.tags\.at, public\.tags\.times: timestamp forgets the time zone: .*timestamptz.*the time zone its values are in.*dates\.md/);
     assert.deepEqual(more, []);
     // As docs/database/dates.md says.
-    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\n");
+    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\nALTER VIEW public.tag_days SET (security_invoker = true);\n");
     assert.deepEqual(warnings(), []);
     const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-Atc'];
     const read = succeeds(shop, [...psql, "SELECT at = '2026-12-29T20:00Z' AND times = '{2026-12-29T20:00Z}' FROM public.tags WHERE at IS NOT NULL"]);
