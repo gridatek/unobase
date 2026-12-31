@@ -149,17 +149,31 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  protected async reply(): Promise<void> {
+  /** The message, with the file chosen: sent first, then claimed by the message (fn.reply). */
+  protected async reply(attachment: HTMLInputElement): Promise<void> {
     const ticket = this.ticket();
     if (!ticket) return;
     await this.run(async () => {
       const body = this.drafts()[ticket.id] ?? '';
-      await this.client.rpc('reply', { ticket_id: ticket.id, body });
+      const file = attachment.files?.[0];
+      const sent = file && (await this.client.storage.upload(file, { bucket: 'attachments' }));
+      await this.client.rpc('reply', { ticket_id: ticket.id, body, file_id: sent?.id, file_name: sent?.name });
+      if (attachment.files?.[0] === file) attachment.value = '';
       if (this.drafts()[ticket.id] === body) {
         const { [ticket.id]: sent, ...remaining } = this.drafts();
         this.drafts.set(remaining);
       }
       if (this.ticket()?.id === ticket.id) await this.loadMessages();
+    });
+  }
+
+  protected async download({ file_id, file_name }: Message): Promise<void> {
+    await this.run(async () => {
+      const link = document.createElement('a');
+      link.download = file_name ?? '';
+      link.href = URL.createObjectURL(await this.client.storage.download(file_id!));
+      link.click();
+      URL.revokeObjectURL(link.href);
     });
   }
 

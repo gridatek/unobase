@@ -155,7 +155,7 @@ export class StorageApi {
     return this.#client.request<StoredFiles>('GET', `/api/storage/files${query}`, undefined, { signal });
   }
 
-  /** Downloads one of my files (public or not). */
+  /** Downloads one of my files (public or not), or a private one that its bucket's `authorize` lets me read. */
   async download(id: string, options?: CallOptions): Promise<Blob> {
     return (await this.#client.send('GET', `/api/storage/files/${encodeURIComponent(id)}`, undefined, options)).blob();
   }

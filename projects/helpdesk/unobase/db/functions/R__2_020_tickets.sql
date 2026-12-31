@@ -14,7 +14,8 @@ CREATE OR REPLACE VIEW public.ticket_details WITH (security_invoker = true) AS
     FROM public.tickets t;
 
 CREATE OR REPLACE VIEW public.conversation WITH (security_invoker = true) AS
-    SELECT m.id, m.ticket_id, m.from_agent, m.user_id = ub.user_id() AS mine, m.body, m.created_at
+    SELECT m.id, m.ticket_id, m.from_agent, m.user_id = ub.user_id() AS mine, m.body, m.created_at,
+           m.file_id, m.file_name
     FROM public.messages m;
 
 COMMENT ON VIEW public.ticket_details IS 'The tickets, with their customer''s address.';
@@ -96,7 +97,7 @@ $$;
 COMMENT ON FUNCTION fn.ticket_messages(uuid) IS 'The messages of a ticket, oldest first.';
 
 -- Exposed at POST /api/rpc/reply
-CREATE OR REPLACE FUNCTION fn.reply(ticket_id uuid, body text)
+CREATE OR REPLACE FUNCTION fn.reply(ticket_id uuid, body text, file_id uuid DEFAULT NULL, file_name text DEFAULT NULL)
 RETURNS public.conversation
 LANGUAGE plpgsql
 AS $$
@@ -113,8 +114,13 @@ BEGIN
     IF ticket.status = 'closed' THEN
         RAISE EXCEPTION 'This ticket is closed' USING ERRCODE = 'P0001';
     END IF;
-    INSERT INTO public.messages (ticket_id, user_id, from_agent, body)
-    VALUES (ticket.id, ub.user_id(), ticket.user_id <> ub.user_id() AND ub.has_role('agent'), reply.body)
+    -- The caller's own upload: with someone else's, naming it here would be enough to read it.
+    IF reply.file_id IS NOT NULL AND NOT ub.claim_upload(reply.file_id, 'attachments') THEN
+        RAISE EXCEPTION 'Send the file again' USING ERRCODE = 'P0001';
+    END IF;
+    INSERT INTO public.messages (ticket_id, user_id, from_agent, body, file_id, file_name)
+    VALUES (ticket.id, ub.user_id(), ticket.user_id <> ub.user_id() AND ub.has_role('agent'), reply.body,
+            reply.file_id, reply.file_name)
     RETURNING id INTO message_id;
     UPDATE public.tickets t SET updated_at = now() WHERE t.id = ticket.id;
     SELECT * INTO written FROM public.conversation m WHERE m.id = message_id;
@@ -122,7 +128,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION fn.reply(uuid, text) IS 'Writes on a ticket: its open pages show the message at once.';
+COMMENT ON FUNCTION fn.reply(uuid, text, uuid, text) IS 'Writes on a ticket, with a file or not: its open pages show the message at once.';
 
 -- Exposed at POST /api/rpc/close_ticket
 CREATE OR REPLACE FUNCTION fn.close_ticket(ticket_id uuid)

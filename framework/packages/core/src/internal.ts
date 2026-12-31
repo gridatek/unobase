@@ -15,7 +15,7 @@ export { connectionProblem } from './connection.ts';
 export { DOCS, OWN_AUTHORITY } from './docs.ts';
 export { databaseFunctions } from './database-functions.ts';
 export { createDb, createDriverPool, createOwnConnection, type PoolDb, type Sql, TYPE_OPTIONS } from './db.ts';
-export { ApiError, errorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
+export { ApiError, errorBody, errorJson, isRefusal, NOT_FOUND_BODY } from './errors.ts';
 export { filePlace, invalidBefore, LIST_LIMIT, older, readFilePlace } from './lists.ts';
 export { CONNECTION_WAIT_SECONDS, logError, unavailable, warnSeldom } from './log.ts';
 export { FRAMEWORK_PATHS } from './public-routes.ts';

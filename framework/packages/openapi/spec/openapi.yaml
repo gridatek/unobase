@@ -692,7 +692,7 @@ paths:
     get:
       tags: [storage]
       operationId: downloadFile
-      summary: Download one of my files
+      summary: Download one of my files, or one its bucket lets me read
       responses:
         '200':
           description: |

@@ -15,13 +15,14 @@ import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
 import Fastify from 'fastify';
 
+import { buckets } from './buckets.ts';
 import { channels } from './channels.ts';
 
 const app = Fastify();
 await app.register(unobasePlugin, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
-  features: [auth(), rpc(), storage(), realtime(channels), jobs(), email(), openapi(), admin()],
+  features: [auth(), rpc(), storage({ buckets }), realtime(channels), jobs(), email(), openapi(), admin()],
 });
 // Unknown paths and the project's errors as the framework's JSON.
 app.setErrorHandler(unobaseErrorHandler(app.ub));

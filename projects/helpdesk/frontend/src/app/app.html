@@ -43,6 +43,9 @@
             <li data-testid="message" [class.mine]="message.mine" [class.agent]="message.from_agent">
               <span class="muted">{{ message.mine ? 'You' : message.from_agent ? 'Support' : 'Customer' }}</span>
               <span data-testid="message-body">{{ message.body }}</span>
+              @if (message.file_id) {
+                <button type="button" class="link" data-testid="message-file" (click)="download(message)">{{ message.file_name }}</button>
+              }
             </li>
           }
         </ul>
@@ -51,10 +54,14 @@
         }
 
         @if (current.status === 'open') {
-          <form (submit)="$event.preventDefault(); reply()">
+          <form (submit)="$event.preventDefault(); reply(attachment)">
             <label>
               Your message
               <textarea data-testid="reply-body" rows="3" [value]="drafts()[current.id] ?? ''" (input)="typed(current.id, value($event))"></textarea>
+            </label>
+            <label>
+              A file, up to 5 MB
+              <input #attachment type="file" data-testid="reply-file" />
             </label>
             <div class="row">
               <button type="submit" data-testid="send-reply">Send</button>

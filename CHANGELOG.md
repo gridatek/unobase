@@ -7,6 +7,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 **Run `unobase migrate` before starting the updated backend.** The new [storage](docs/features/storage.md) migration adds logical buckets, temporary uploads and thumbnail paths. Existing `storage()` calls keep working. Install `sharp` in backends that enable image processing.
 
 - Buckets can restrict uploads by role, type and size. Image buckets validate the bytes, apply orientation, strip metadata and save WebP images with an optional thumbnail.
+- **A private file can be [read by others too](docs/features/storage.md#private-files-for-others-too):** the `authorize` of its bucket says who, at each download, such as a ticket's customer and the agents. Without it, still only the user who uploaded it. Private files are now sent with `X-Content-Type-Options: nosniff` and a sandbox, as public ones.
 - Storage checks file availability for `HEAD` requests without opening a download stream. S3 uses `HeadObject`.
 - Files served by the backend can be read in parts (`Range`): audio and video can go to any moment, and a download that was cut goes on. With their `ETag`, a file the browser still has isn't sent again. An app on another origin can do the same with `fetch`.
 - **Links to private files that work without a login,** for a while: `ub.temporaryUrl(id, 3600)`, and `ub.temporary_url(id, 3600)` in SQL. For an invoice in an email, or a private photo in `<img src>` ([temporary links](docs/features/storage.md#temporary-links)).

@@ -12,7 +12,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 |---|---|---|
 | `projects/accounts` | The company's login server | `auth.login-server`, login and consent pages, the allowed apps |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, its own roles, RLS, a public product picture, an email job per order, a realtime message per status change, back-channel logout |
-| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, its own roles (agents), RLS, a realtime channel per ticket (new messages, who is there, typing) and one for the agents, `ub.user_email`, back-channel logout |
+| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, its own roles (agents), RLS, a realtime channel per ticket (new messages, who is there, typing) and one for the agents, private files in the messages, `ub.user_email`, back-channel logout |
 | `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; its own roles; no back-channel logout |
 | `projects/company-e2e` | Playwright through the four | CI job "company apps" |
 
