@@ -39,6 +39,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <header>
           <Link to="/">The blog</Link>
           {user?.roles.includes('author') && <Link to="/write">Write</Link>}
+          {user?.roles.includes('admin') && <Link to="/team">Team</Link>}
           {user ? (
             <>
               <span>Hello {user.name}</span>

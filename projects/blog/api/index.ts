@@ -1,4 +1,5 @@
 /** The backend: Hono with Unobase, for what is under /api. */
+import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import type { Unobase } from '@unobase/core';
 import { email } from '@unobase/email';
@@ -17,7 +18,7 @@ export async function startApi(config?: string) {
   const api = new Hono();
   const ub = (running.blog = await mountUnobase(api, {
     config,
-    features: [auth(), jobs(), email()], // the emails leave as jobs
+    features: [auth(), jobs(), email(), admin()], // the emails leave as jobs; admins make accounts
     publicRoutes: ['/api/posts', '/api/posts/:slug'], // to read; writing needs a login
   }));
   api.route('/api/posts', posts(ub));

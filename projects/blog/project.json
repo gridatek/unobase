@@ -5,7 +5,7 @@
   "prefix": "app",
   "sourceRoot": "projects/blog",
   "tags": ["project:blog"],
-  "implicitDependencies": ["auth", "client", "core", "email", "hono", "jobs", "blog-unobase"],
+  "implicitDependencies": ["admin", "auth", "client", "core", "email", "hono", "jobs", "blog-unobase"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",

@@ -64,6 +64,34 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 - **At `/api/auth/admin/*`, only where the admin feature is:** a backend without `admin()` answers 404 there.
 - **In external mode, the login server has the users:** ban them and set their passwords there. Their roles here are yours to give, with `/api/admin/users/{id}/roles`, unless `auth.external.roles-claim` takes them from the tokens.
 
+### Accounts for your team
+
+**Anyone may sign up, as a user; an admin makes the accounts of those who work on the app,** on another page and with another API. A signup never gives a role: one that asks for it is refused.
+
+```ts
+import { adminClient } from 'better-auth/client/plugins';
+import { defaultRoles } from 'better-auth/plugins/admin/access';
+
+// Your own roles, for the types. For Better Auth, an author is a user like any other.
+const authClient = createAuthClient({
+  ...client.authOptions,
+  plugins: [adminClient({ roles: { ...defaultRoles, author: defaultRoles.user } })],
+});
+
+// Better Auth answers its errors, it doesn't throw them. No account made (the address has one): no email.
+const made = await authClient.admin.createUser({ name, email, role: ['user', 'author'] });
+if (made.error) throw new Error(made.error.message);
+const sent = await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+if (sent.error) throw new Error(`${name} has an account, but the email could not be sent`);
+```
+
+- **They choose their password,** with the link of the "Reset your password" email, which confirms their address too. The admin never knows it. The link lasts an hour; later, they ask for another one with "Forgot your password?".
+- **The second call can fail after the account is made** (`auth.rate-limit.signup`, 5 a minute). They then ask for the email themselves.
+- **Also when nobody may sign up:** an admin isn't asked [your rule](../auth/authentication.md#who-may-sign-up).
+- **The first admin** is made in SQL, as [any admin](../auth/authentication.md#roles).
+
+The page is `/team` in `projects/blog` (Angular) and `projects/blog-react`, for authors and admins.
+
 ## The admin API
 
 Under `/api/admin/` (`framework/packages/admin/src/routes.ts`), JSON:
