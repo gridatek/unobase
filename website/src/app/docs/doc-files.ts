@@ -9,6 +9,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/auth/account.md': () => import('../../../../docs/auth/account.md'),
   'docs/auth/authentication.md': () => import('../../../../docs/auth/authentication.md'),
   'docs/auth/better-auth.md': () => import('../../../../docs/auth/better-auth.md'),
+  'docs/auth/existing-users.md': () => import('../../../../docs/auth/existing-users.md'),
   'docs/auth/external-auth.md': () => import('../../../../docs/auth/external-auth.md'),
   'docs/auth/login-server.md': () => import('../../../../docs/auth/login-server.md'),
   'docs/auth/passwordless.md': () => import('../../../../docs/auth/passwordless.md'),

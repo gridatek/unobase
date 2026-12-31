@@ -8,7 +8,7 @@ import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { named, withNames } from './names.ts';
-import { passwords } from './passwords.ts';
+import { passwords, type VerifyOldPassword } from './passwords.ts';
 import { OIDC_PROVIDER, socialProviders } from './providers.ts';
 import {
   type AuthEvents, authRules, isBanned, PASSWORD_LOCK, PASSWORD_LOGINS, type RequestSession,
@@ -65,6 +65,8 @@ const LOCALE = {
 export interface BetterAuthParts {
   /** The project's plugins (docs/auth/plugins.md). */
   plugins?: readonly BetterAuthPlugin[];
+  /** Checks the passwords of the users brought over (docs/auth/existing-users.md). */
+  verifyOldPassword?: VerifyOldPassword | undefined;
   /** Serve what an admin does with the users, `/admin/*`: where the admin feature is (docs/features/admin.md). */
   admin?: boolean;
 }
@@ -178,7 +180,7 @@ export function createBetterAuth(
       autoSignIn: !auth.requireVerifiedEmail,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      password: passwords,
+      password: passwords(db, parts.verifyOldPassword),
       ...rules.emailAndPassword,
     },
     emailVerification: rules.emailVerification,
