@@ -187,6 +187,6 @@ CREATE POLICY backend_reads ON public.projects FOR SELECT USING (NOT ub.is_authe
 
 ## Authentication emails
 
-Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `ub.auth_email` return no row for that kind.
+Move one email at a time to [templates in `unobase.yaml`](../features/email.md#built-in-emails). When the worker has the template, have `ub.auth_email` return no row for that kind.
 
 The routes of this page are tested: `framework/packages/core/test/sql-to-node.it.ts` (Hono) and `framework/packages/nestjs/test/native.it.ts` (the others).

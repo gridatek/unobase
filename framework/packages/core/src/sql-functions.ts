@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 
 import type { PoolDb, TransactionSql } from './db.ts';
 import { DOCS } from './docs.ts';
-import { checkOwnEmail, type EmailTexts } from './email-templates.ts';
+import { checkCustomEmail, type EmailTexts } from './email-templates.ts';
 
 /**
  * The functions of SQL's `ub`, by the same names: `ub.send_email()` is `ub.sendEmail()`. PostgreSQL checks the arguments,
@@ -32,7 +32,7 @@ export interface SqlFunctions {
   /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
   sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
   /**
-   * Sends one of your own emails, `email.templates.<name>` in unobase.yaml, once the change is saved: with these values, in
+   * Sends one of your own emails, `email.custom.<name>` in unobase.yaml, once the change is saved: with these values, in
    * this locale (none: `default-locale`). The job's id. (docs/features/email.md)
    */
   sendTemplate(recipient: string, template: string, values?: TemplateValues, locale?: string | null): Promise<number>;
@@ -126,7 +126,7 @@ export function sqlFunctions(db: PoolDb, emails: EmailTexts): SqlFunctions {
   /** A mistake is an error now; from SQL, which doesn't know the templates, it is the job's, by the same rule. */
   const checkTemplate = (name: string, template: string, values: TemplateValues) => {
     try {
-      checkOwnEmail(emails, template, values);
+      checkCustomEmail(emails, template, values);
     } catch (e) {
       throw new Error(`ub.${name}(): ${(e as Error).message} (${DOCS}/features/email.md)`);
     }

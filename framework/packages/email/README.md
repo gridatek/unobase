@@ -16,11 +16,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 ```
 
-Set [authentication email templates](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#authentication-email-templates) in `unobase.yaml`. Each field is optional. This adds HTML to the verification email while keeping the default subject and plain text.
+Change the [built-in emails](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#built-in-emails) in `unobase.yaml`. Each field is optional. This adds HTML to the verification email while keeping the default subject and plain text.
 
 ```yaml
 email:
-  auth:
+  built-in:
     verification:
       html: |
         <p>Welcome to Acme!</p>

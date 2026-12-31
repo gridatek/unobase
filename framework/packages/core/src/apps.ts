@@ -20,16 +20,16 @@ export const EACH_APP = 'apps.<name>';
 export const EACH_FRONTEND = 'frontends.<name>';
 
 /** How it writes the builder's own emails, whose names are theirs. */
-export const EACH_EMAIL = 'email.templates.<name>';
+export const EACH_CUSTOM_EMAIL = 'email.custom.<name>';
 
 /**
- * A setting's key in the catalog: `apps.web.url` is `apps.<name>.url`, `email.templates.new-order.text` is
- * `email.templates.<name>.text`, the others are themselves.
+ * A setting's key in the catalog: `apps.web.url` is `apps.<name>.url`, `email.custom.new-order.text` is
+ * `email.custom.<name>.text`, the others are themselves.
  */
 export const catalogKey = (key: string): string =>
   key
     .replace(/^(apps|frontends)\.[a-z][a-z0-9-]*(?=\.|$)/, '$1.<name>')
-    .replace(/^email\.templates\.[a-z][a-z0-9-]*(?=\.|$)/, EACH_EMAIL);
+    .replace(/^email\.custom\.[a-z][a-z0-9-]*(?=\.|$)/, EACH_CUSTOM_EMAIL);
 
 const PAGES: readonly AppType[] = ['frontend', 'fullstack'];
 const SERVERS: readonly AppType[] = ['backend', 'fullstack'];

@@ -60,7 +60,7 @@ auth:
     required-roles: [admin]
 email:                             # a real SMTP server: its variables
   from: ${DEMO_EMAIL_FROM}
-  auth:
+  built-in:
     verification:                  # its texts: translations/ (docs/features/translations.md)
       subject: "{{ t.subject }}"
       text: |

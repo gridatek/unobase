@@ -65,7 +65,7 @@ unobase/
     └── fr.json
 ```
 
-`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.auth.verification`:
+`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.built-in.verification`:
 
 ```html
 <!-- unobase/emails/verification.html -->
@@ -79,7 +79,7 @@ unobase/
 ```json
 {
   "email": {
-    "auth": {
+    "built-in": {
       "verification": {
         "subject": "Confirmez votre adresse",
         "intro": "Confirmez que {{ to }} est bien votre adresse.",
@@ -93,7 +93,7 @@ unobase/
 ```yaml
 # unobase/unobase.yaml
 email:
-  auth:
+  built-in:
     verification:
       subject: "{{ t.subject }}"
       text: "{{ t.intro }} {{ link }}"
@@ -101,20 +101,20 @@ email:
 ```
 
 - **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase backend-config` and restart the backend.
-- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#authentication-email-templates). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: email.auth.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
+- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.
-- **An email without a template** is Unobase's own, in English.
+- **A built-in email without a template** has its default text, in English.
 
 **In SQL,** [`ub.auth_email`](../auth/authentication.md#email-texts) gets the user's locale: `details ->> 'locale'`, null if your app never said.
 
-**Your own emails** work the same: [a template under a name of yours](email.md#your-own-emails) in `email.templates`, its texts there too in each file: `email.templates.project-ready`. `ub.sendTemplateToUser` (in SQL, `ub.send_template_to_user`) writes it in the user's locale:
+**Your custom emails** work the same: [a template under a name of yours](email.md#custom-emails) in `email.custom`, its texts there too in each file: `email.custom.project-ready`. `ub.sendTemplateToUser` (in SQL, `ub.send_template_to_user`) writes it in the user's locale:
 
 ```yaml
 email:
-  templates:
+  custom:
     project-ready:
       subject: '{{ t.subject }}'      # "{{ project }} is ready": a value may be in a text too
       text: '{{ t.body }}'
@@ -124,7 +124,7 @@ email:
 await ub.sendTemplateToUser(ownerId, 'project-ready', { project: 'Website' });
 ```
 
-For an email that another renderer writes, [`ub.texts('email.templates.project-ready', locale)`](#pages-from-a-template-engine) gives its texts in Node.
+For an email that another renderer writes, [`ub.texts('email.custom.project-ready', locale)`](#pages-from-a-template-engine) gives its texts in Node.
 
 ## Pages from a template engine
 

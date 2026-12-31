@@ -16,7 +16,7 @@ The backend's authentication runs on **[Better Auth](https://better-auth.com)**,
 - Where its tables are: in `ub`, created by the framework's migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables reference `ub.users (id)`.
 - The request flow: the session gives the user, the backend sets `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
 - The settings, in `unobase.yaml`: a plugin is on or off there, no code to write.
-- The emails, sent from SQL with your [templates](../features/email.md#authentication-email-templates).
+- The emails, sent from SQL with your [templates](../features/email.md#built-in-emails).
 
 **Rejected:** our own implementation on libraries (much more work and security risk); Better Auth as a separate service (a sidecar: only useful for a backend not in Node); Supabase's auth server (its own schema and sessions, a Go service).
 
@@ -83,7 +83,7 @@ In dev mode, the [API's documentation](../database/openapi.md#served-in-dev-mode
 
 ## Emails
 
-Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. [Custom templates](../features/email.md#authentication-email-templates) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
+Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. [Your templates of them](../features/email.md#built-in-emails) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
 
 ## Plugins
 

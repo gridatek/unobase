@@ -76,7 +76,7 @@ $$;
 COMMENT ON FUNCTION ub.send_email_to_user(uuid, text, text, text) IS
     'Sends an email to a user, by id (see ub.send_email).';
 
--- One of the project's own emails (email.templates.<name> in unobase.yaml), written by the backend when it sends it: with
+-- One of the project's own emails (email.custom.<name> in unobase.yaml), written by the backend when it sends it: with
 -- these values, in this locale (null: default-locale). SQL doesn't know the templates: a name that isn't one is the
 -- job's error. Returns the job's id.
 --   SELECT ub.send_template('ana@example.com', 'new-order', '{"order": 1042}');
@@ -105,7 +105,7 @@ END
 $$;
 
 COMMENT ON FUNCTION ub.send_template(text, text, jsonb, text) IS
-    'Sends one of the project''s own emails (email.templates in unobase.yaml), after the transaction commits.';
+    'Sends one of the project''s own emails (email.custom in unobase.yaml), after the transaction commits.';
 
 -- To a user, by id, in their locale (as ub.send_email_to_user finds their address).
 CREATE OR REPLACE FUNCTION ub.send_template_to_user(user_id uuid, template text, template_values jsonb DEFAULT '{}')

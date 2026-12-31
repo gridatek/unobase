@@ -124,7 +124,7 @@ test("without email(), the backend's log says that the accounts' emails wait", a
   assert.match(said[0]!, /a forgotten password.* wait until .*docs\/features\/email\.md/);
 });
 
-test('auth templates render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
+test('built-in emails with a template render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
   const server = await start({
     env: {
       ...database.env(),
@@ -132,31 +132,31 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.auth.verification.subject': 'Welcome',
-      'email.auth.verification.text': '{{to}}',
-      'email.auth.verification.html': '<a href="{{ link }}">Verify</a>',
-      'email.auth.password-reset.subject': 'Reset',
-      'email.auth.password-reset.text': '{{ link }}',
-      'email.auth.email-login.subject': 'Sign in',
-      'email.auth.email-login.text': '{{ code }} or {{ link }}',
-      'email.auth.passkey-added.subject': 'New passkey',
-      'email.auth.passkey-added.text': '{{ passkeyName }}',
-      'email.auth.provider-linked.subject': 'New login provider',
-      'email.auth.provider-linked.text': '{{ providerName }}',
-      'email.auth.two-factor-enabled.subject': 'Enabled',
-      'email.auth.two-factor-enabled.text': '{{ link }}',
-      'email.auth.two-factor-disabled.subject': 'Disabled',
-      'email.auth.two-factor-disabled.text': '{{ link }}',
-      'email.auth.recovery-code-used.subject': 'Recovery',
-      'email.auth.recovery-code-used.text': '{{ codesLeft }} left',
-      'email.auth.account-exists.subject': 'Exists',
-      'email.auth.account-exists.text': '{{ link }}',
-      'email.auth.password-changed.subject': 'Changed',
-      'email.auth.password-changed.text': '{{ link }}',
-      'email.auth.email-change.subject': 'New address',
-      'email.auth.email-change.text': '{{ to }} to {{ newEmail }}',
-      'email.auth.account-deleted.subject': 'Deleted',
-      'email.auth.account-deleted.text': '{{ link }}',
+      'email.built-in.verification.subject': 'Welcome',
+      'email.built-in.verification.text': '{{to}}',
+      'email.built-in.verification.html': '<a href="{{ link }}">Verify</a>',
+      'email.built-in.password-reset.subject': 'Reset',
+      'email.built-in.password-reset.text': '{{ link }}',
+      'email.built-in.email-login.subject': 'Sign in',
+      'email.built-in.email-login.text': '{{ code }} or {{ link }}',
+      'email.built-in.passkey-added.subject': 'New passkey',
+      'email.built-in.passkey-added.text': '{{ passkeyName }}',
+      'email.built-in.provider-linked.subject': 'New login provider',
+      'email.built-in.provider-linked.text': '{{ providerName }}',
+      'email.built-in.two-factor-enabled.subject': 'Enabled',
+      'email.built-in.two-factor-enabled.text': '{{ link }}',
+      'email.built-in.two-factor-disabled.subject': 'Disabled',
+      'email.built-in.two-factor-disabled.text': '{{ link }}',
+      'email.built-in.recovery-code-used.subject': 'Recovery',
+      'email.built-in.recovery-code-used.text': '{{ codesLeft }} left',
+      'email.built-in.account-exists.subject': 'Exists',
+      'email.built-in.account-exists.text': '{{ link }}',
+      'email.built-in.password-changed.subject': 'Changed',
+      'email.built-in.password-changed.text': '{{ link }}',
+      'email.built-in.email-change.subject': 'New address',
+      'email.built-in.email-change.text': '{{ to }} to {{ newEmail }}',
+      'email.built-in.account-deleted.subject': 'Deleted',
+      'email.built-in.account-deleted.text': '{{ link }}',
     },
     features: [auth(), jobs(), email()],
   });
@@ -219,31 +219,31 @@ test('auth templates render in the worker, including SQL-only notifications and 
 });
 
 /** One template per email, and a file of texts per locale (translations/), as unobase backend-config gives them. */
-/** A translation file with the texts of Unobase's own emails, where unobase.yaml has their templates. */
-const inAuth = (auth: object) => ({ email: { auth } });
+/** A translation file with the texts of built-in emails, where unobase.yaml has their templates. */
+const builtIn = (emails: object) => ({ email: { 'built-in': emails } });
 const TRANSLATED = {
   'default-locale': 'en',
   translations: JSON.stringify({
-    en: inAuth({
+    en: builtIn({
       verification: { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
       'email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
       'account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
     }),
-    fr: inAuth({
+    fr: builtIn({
       verification: { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
       'email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
       'account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
     }),
     // Only what differs from fr.
-    'fr-CA': inAuth({ verification: { button: 'Oui, certain' } }),
+    'fr-CA': builtIn({ verification: { button: 'Oui, certain' } }),
   }),
-  'email.auth.verification.subject': '{{ t.subject }}',
-  'email.auth.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
-  'email.auth.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
-  'email.auth.email-login.subject': '{{ t.subject }}',
-  'email.auth.email-login.text': '{{ t.code }}',
-  'email.auth.account-deleted.subject': '{{ t.subject }}',
-  'email.auth.account-deleted.text': '{{ t.intro }}',
+  'email.built-in.verification.subject': '{{ t.subject }}',
+  'email.built-in.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
+  'email.built-in.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
+  'email.built-in.email-login.subject': '{{ t.subject }}',
+  'email.built-in.email-login.text': '{{ t.code }}',
+  'email.built-in.account-deleted.subject': '{{ t.subject }}',
+  'email.built-in.account-deleted.text': '{{ t.intro }}',
 };
 
 test("an authentication email is in the user's locale: one template, a file of texts per locale", async (t) => {
@@ -336,8 +336,8 @@ test("a template changes only what it has, and only the backend's own emails: a 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.auth.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
-      'email.auth.two-factor-enabled.subject': 'Hello',
+      'email.built-in.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+      'email.built-in.two-factor-enabled.subject': 'Hello',
     },
     features: [auth(), jobs(), email()],
   });
@@ -372,8 +372,8 @@ const OWN = {
     en: {
       email: {
         // One name, two emails: each has its texts.
-        auth: { 'email-login': { subject: 'Your code' } },
-        templates: {
+        'built-in': { 'email-login': { subject: 'Your code' } },
+        custom: {
           'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
           late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
           'email-login': { subject: 'Ours' },
@@ -382,8 +382,8 @@ const OWN = {
     },
     fr: {
       email: {
-        auth: { 'email-login': { subject: 'Votre code' } },
-        templates: {
+        'built-in': { 'email-login': { subject: 'Votre code' } },
+        custom: {
           'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
           // More values than in English.
           late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
@@ -392,23 +392,23 @@ const OWN = {
       },
     },
   }),
-  'email.templates.new-order.subject': '{{ t.subject }}',
-  'email.templates.new-order.app': 'dashboard',
-  'email.templates.new-order.text': '{{ t.see }}: {{ appUrl }}/orders/{{ order }}',
-  'email.templates.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
-  'email.templates.late.subject': '{{ t.subject }}',
-  'email.templates.late.text': '{{ t.body }}',
-  'email.templates.hello.subject': 'Hello {{ name }}',
-  'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}: {{ appUrl }}/hello',
+  'email.custom.new-order.subject': '{{ t.subject }}',
+  'email.custom.new-order.app': 'dashboard',
+  'email.custom.new-order.text': '{{ t.see }}: {{ appUrl }}/orders/{{ order }}',
+  'email.custom.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
+  'email.custom.late.subject': '{{ t.subject }}',
+  'email.custom.late.text': '{{ t.body }}',
+  'email.custom.hello.subject': 'Hello {{ name }}',
+  'email.custom.hello.text': 'Hello {{ name }}, at {{ to }}: {{ appUrl }}/hello',
   // The name of one of Unobase's: another email.
-  'email.templates.email-login.subject': '{{ t.subject }}',
-  'email.templates.email-login.text': 'For {{ name }}',
-  'email.auth.email-login.subject': '{{ t.subject }}',
-  'email.auth.email-login.text': 'Login code: {{ code }}',
-  'email.auth.email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
-  'email.auth.passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
+  'email.custom.email-login.subject': '{{ t.subject }}',
+  'email.custom.email-login.text': 'For {{ name }}',
+  'email.built-in.email-login.subject': '{{ t.subject }}',
+  'email.built-in.email-login.text': 'Login code: {{ code }}',
+  'email.built-in.email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
+  'email.built-in.passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
   'frontends.dashboard.url': 'https://admin.example.com',
-  'frontends.dashboard.email.auth.email-login.text': 'For the dashboard: {{ code }}',
+  'frontends.dashboard.email.built-in.email-login.text': 'For the dashboard: {{ code }}',
 };
 /** The main app's address, in the tests' database settings. */
 const MAIN = 'http://localhost:10100';
@@ -486,8 +486,8 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   // English, the default: what only the French text needs is asked for too, as the sender doesn't know who reads which.
   const reader = await newUser();
   for (const [template, values, problem] of [
-    ['new-ordr', {}, 'no "new-ordr" in email.templates (new-order, late, hello, email-login)'],
-    ['verification', {}, 'no "verification" in email.templates (new-order, late, hello, email-login)'],
+    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login)'],
+    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login)'],
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
