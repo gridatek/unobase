@@ -37,6 +37,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/features/jobs.md': () => import('../../../../docs/features/jobs.md'),
   'docs/features/realtime.md': () => import('../../../../docs/features/realtime.md'),
   'docs/features/storage.md': () => import('../../../../docs/features/storage.md'),
+  'docs/features/translations.md': () => import('../../../../docs/features/translations.md'),
   'docs/get-started/backend.md': () => import('../../../../docs/get-started/backend.md'),
   'docs/get-started/cli.md': () => import('../../../../docs/get-started/cli.md'),
   'docs/get-started/client.md': () => import('../../../../docs/get-started/client.md'),

@@ -29,6 +29,8 @@ export interface SqlFunctions {
   sendEmail(recipient: string, subject: string, body: string, html?: string): Promise<number>;
   /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
   sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
+  /** A user's locale, as the app gave it, e.g. `fr`. Null: it never did. (docs/features/translations.md) */
+  userLocale(userId: string): Promise<string | null>;
   /** Adds a background job, which runs once the change is saved. Its id. (docs/features/jobs.md) */
   enqueueJob(kind: string, payload?: object, options?: JobOptions): Promise<number>;
   /** Sends to everyone in a channel, once the change is saved, and to who comes back later. (docs/features/realtime.md) */
@@ -83,6 +85,8 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
       asCaller('publicUrl', (sql) => sql`SELECT ub.public_url(${given(fileId)}) AS value`),
     thumbnailUrl: (fileId) =>
       asCaller('thumbnailUrl', (sql) => sql`SELECT ub.thumbnail_url(${given(fileId)}) AS value`),
+    userLocale: (userId) =>
+      asCaller('userLocale', (sql) => sql`SELECT ub.user_locale(${given(userId)}) AS value`),
     sendEmail: (recipient, subject, body, html) =>
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>

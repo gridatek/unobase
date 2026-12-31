@@ -2,7 +2,7 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { passkeyClient } from '@better-auth/passkey/client';
 import { createClient, type UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
-import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
+import { emailOTPClient, inferAdditionalFields, twoFactorClient } from 'better-auth/client/plugins';
 
 import type { Database, Tables } from '../../../shared/types';
 
@@ -60,7 +60,13 @@ export class Api {
   });
   readonly auth = createAuthClient({
     ...this.client.authOptions,
-    plugins: [twoFactorClient(), emailOTPClient(), passkeyClient()],
+    plugins: [
+      twoFactorClient(),
+      emailOTPClient(),
+      passkeyClient(),
+      // The language of the user's emails (docs/features/translations.md).
+      inferAdditionalFields({ user: { locale: { type: 'string', required: false } } }),
+    ],
   });
 }
 

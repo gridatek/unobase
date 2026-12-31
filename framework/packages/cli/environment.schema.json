@@ -6,6 +6,10 @@
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {
+    "default-locale": {
+      "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with a translations/ folder.",
+      "type": ["string", "number", "boolean"]
+    },
     "frontend": {
       "type": ["object", "null"],
       "additionalProperties": false,

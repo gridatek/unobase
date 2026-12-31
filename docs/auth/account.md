@@ -8,6 +8,7 @@ What a logged-in user changes on their own account. Your app has the page; the c
 
 ```ts
 await authClient.updateUser({ name: 'Ada Lovelace', image: 'https://…' });
+await authClient.updateUser({ locale: 'fr' }); // the language of their emails (docs/features/translations.md)
 
 await authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true });
 await authClient.changeEmail({ newEmail: 'ada@new.example', callbackURL: '/settings' });
@@ -52,4 +53,4 @@ user_id uuid REFERENCES ub.users (id) ON DELETE SET NULL
 
 ## The emails
 
-Each has a default text and [its template](../features/email.md#authentication-email-templates): `password-changed`, `email-change` and `account-deleted`.
+Each has a default text and [its template](../features/email.md#authentication-email-templates): `password-changed`, `email-change` and `account-deleted`, [in the user's language](../features/translations.md) if you translate it.

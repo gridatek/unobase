@@ -219,17 +219,17 @@ A path is a page of the frontend, on another origin than the backend too. A link
 - **Password reset:** the answer is the same whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it). On an address never confirmed, it removes the [login providers](social-login.md) linked before, as a [login by code](passwordless.md#rules) does: whoever linked them may be someone else.
 - **The links:** verification links last **24 hours**, reset links **1 hour** and work once. At most **one email of each kind a minute** per address, and **5 an hour** (with `auth.rate-limit.enabled`; a login by code starts the count again): past that, the same answer and no email. An email that couldn't leave before its link or code ends isn't sent.
 - **Robots:** the limits are per address, so someone can still use up your mail provider's quota with many addresses. Better Auth's [captcha plugin](plugins.md#what-changes-in-your-app) stops them.
-- [Customize the built-in emails](#email-texts) with your own wording, HTML or translations.
+- [Customize the built-in emails](#email-texts) with your own wording and HTML, [in each user's language](../features/translations.md).
 
 ### Email texts
 
-Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup.
+Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup. With a `translations/` folder, each user gets them [in their language](../features/translations.md).
 
 Projects that render in SQL can define `ub.auth_email(kind, link, details)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind. If the function fails or returns no body, the default text is sent, and the backend's log has a warning.
 
 The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `provider_linked`, `two_factor_enabled`, `two_factor_disabled`, `recovery_code_used`, `account_exists`, `password_changed`, `email_change` and `account_deleted`.
 
-`details` has the [templates' variables](../features/email.md#authentication-email-templates) as JSON: `to` for all kinds, `code` for `email_login`, `passkeyName` for `passkey_added`, `providerName` for `provider_linked`, `codesLeft` for `recovery_code_used` and `newEmail` for `email_change`.
+`details` has the [templates' variables](../features/email.md#authentication-email-templates) as JSON: `to` and `locale` ([the user's](../features/translations.md#the-users-locale), null if your app never said) for all kinds, `code` for `email_login`, `passkeyName` for `passkey_added`, `providerName` for `provider_linked`, `codesLeft` for `recovery_code_used` and `newEmail` for `email_change`.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
@@ -237,10 +237,10 @@ CREATE OR REPLACE FUNCTION ub.auth_email(kind text, link text, details jsonb)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
 AS $$
-    SELECT 'Bienvenue ! Confirmez votre adresse', 'Ouvrez ce lien : ' || link, NULL
+    SELECT 'Welcome to Acme', 'Open this link: ' || link, NULL
     WHERE kind = 'verification'
     UNION ALL
-    SELECT 'Votre code', 'Votre code est ' || (details ->> 'code'), NULL
+    SELECT 'Your code', 'Your code is ' || (details ->> 'code'), NULL
     WHERE kind = 'email_login'
 $$;
 ```

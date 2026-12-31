@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
+import { completeTranslations, readTranslations, type Translations } from './translations.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { isOrigin } from './cors.ts';
 import { DOCS } from './docs.ts';
@@ -192,6 +193,10 @@ export interface UnobaseConfig {
     /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
+  /** `default-locale` (docs/features/translations.md): the app's locale when a user has none, e.g. `en`. '': not written. */
+  defaultLocale: string;
+  /** The `translations/` folder's texts by locale, a region's completed with its language's. */
+  translations: Translations;
   email: {
     templates?: EmailTemplates;
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
@@ -590,7 +595,9 @@ export function loadConfig(
   if (smtpHost && smtpSecurity === 'none' && optional('email.smtp.username') && !LOOPBACK.includes(smtpHost)) {
     problems.push(`email.smtp.security none sends email.smtp.password unencrypted to ${smtpHost}: starttls or tls`);
   }
-  const templates = readEmailTemplates(optional, problems);
+  const defaultLocale = optional('default-locale');
+  const translations = readTranslations(JSON.parse(optional('translations') || '{}'), defaultLocale, problems);
+  const templates = readEmailTemplates(optional, problems, translations);
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
@@ -644,6 +651,8 @@ export function loadConfig(
       concurrency: range('jobs.concurrency', undefined, 0, 100, 'a number of jobs'),
       retentionDays: range('jobs.retention-days', undefined, 1, 3650, 'a number of days'),
     },
+    defaultLocale,
+    translations: completeTranslations(translations),
     email: {
       from: emailFrom,
       ...(Object.keys(templates).length > 0 && { templates }),

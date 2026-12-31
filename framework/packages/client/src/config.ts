@@ -5,6 +5,11 @@ export interface FrontendConfig {
   /** Where public files are read from (ClientOptions.storageUrl). Empty: from the backend. */
   storageUrl: string;
   /**
+   * The project's `default-locale` (docs/features/translations.md), e.g. `en`: for a user who has none, as in the emails.
+   * Empty: not written in unobase.yaml.
+   */
+  defaultLocale: string;
+  /**
    * External mode (docs/auth/external-auth.md): this frontend's client at the login server (ClientOptions.clientId), when
    * it isn't the backend's. Empty: the backend's.
    */
@@ -28,7 +33,7 @@ export async function loadConfig(
   const response = await fetchFn(base ? new URL(url, base).toString() : url, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
-    return { backendUrl: '', storageUrl: '', authClientId: '', devMode: false };
+    return { backendUrl: '', storageUrl: '', defaultLocale: '', authClientId: '', devMode: false };
   }
   if (!response.ok) {
     throw new Error(`Unobase client: ${url}: HTTP ${response.status}`);
@@ -36,11 +41,13 @@ export async function loadConfig(
   const body = (await response.json()) as {
     backendUrl?: unknown;
     storageUrl?: unknown;
+    defaultLocale?: unknown;
     authClientId?: unknown;
     devMode?: unknown;
   };
   const backendUrl = body.backendUrl ?? '';
   const storageUrl = body.storageUrl ?? '';
+  const defaultLocale = body.defaultLocale ?? '';
   const authClientId = body.authClientId ?? '';
   const devMode = body.devMode ?? false;
   if (typeof backendUrl !== 'string') {
@@ -49,11 +56,14 @@ export async function loadConfig(
   if (typeof storageUrl !== 'string') {
     throw new Error(`Unobase client: ${url}: storageUrl must be a string`);
   }
+  if (typeof defaultLocale !== 'string') {
+    throw new Error(`Unobase client: ${url}: defaultLocale must be a string`);
+  }
   if (typeof authClientId !== 'string') {
     throw new Error(`Unobase client: ${url}: authClientId must be a string`);
   }
   if (typeof devMode !== 'boolean') {
     throw new Error(`Unobase client: ${url}: devMode must be true or false`);
   }
-  return { backendUrl, storageUrl, authClientId, devMode };
+  return { backendUrl, storageUrl, defaultLocale, authClientId, devMode };
 }

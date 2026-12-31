@@ -6,6 +6,7 @@
 # https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md
 
 project: blog
+default-locale: en             # the whole app's, when a user has none (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md)
 
 # Where unobase types writes the project's TypeScript types (docs/database/types.md).
 types:

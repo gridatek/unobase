@@ -62,6 +62,7 @@ test("local: config.json in frontend.config-dir, from the Unobase folder; the fr
   assert.deepEqual(json(file), {
     backendUrl: backend,
     storageUrl: 'http://localhost:10303/shop-public',
+    defaultLocale: 'en',
     authClientId: '',
     devMode: false,
   });
@@ -74,6 +75,7 @@ test("another environment: its own values, its ${…} from the variables (named 
   const file = join(folder, 'unobase.yaml');
   set(file, ['frontend', 'config-dir'], '../dist/production');
   set(file, ['backend', 'url'], '${API_URL}');
+  set(file, ['default-locale'], 'fr');
   const missing = unobase(folder, ['frontend-config', '--env', 'production']);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /API_URL/);
@@ -85,6 +87,7 @@ test("another environment: its own values, its ${…} from the variables (named 
   assert.deepEqual(json(config), {
     backendUrl: 'https://api.helpdesk.com',
     storageUrl: '',
+    defaultLocale: 'fr',
     authClientId: '',
     devMode: false,
   });

@@ -2,13 +2,15 @@
 
 > Status: built: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](../auth/authentication.md#email-verification-and-password-reset)).
 
-See also: [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
+See also: [translations.md](translations.md) · [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
 
 ## Authentication email templates
 
 Edit `email.templates` in `unobase/unobase.yaml`. Keep `jobs()` and `email()` in the worker’s features. The settings work across Hono, Express, Fastify, NestJS and standalone workers.
 
-To add HTML while keeping the built-in subject and plain text, set just `html-file`. The [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase/emails) uses this approach.
+**In several languages:** one template, and a file of texts per locale ([translations.md](translations.md#the-emails)), as the [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase) does.
+
+To add HTML while keeping the built-in subject and plain text, set just `html-file`.
 
 ```yaml
 # unobase/unobase.yaml
@@ -86,7 +88,7 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - Both return the job's id and refuse invalid input (`22023`): an address that isn't one, a subject with a line break, no body, an unknown user.
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error. An authentication email whose link or code has ended meanwhile (15 minutes for a login code) isn't sent: `Not sent: its link or code no longer works`.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
-- For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code.
+- For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code, with [texts in the user's language](translations.md#the-emails).
 - **From Node,** the same functions, with the same arguments ([below](#sending-from-node)). The job kind `send_email` is the framework's: don't register a handler for it.
 
 ### Sending from Node

@@ -160,6 +160,8 @@ projects/
     │   ├── unobase.yaml        (the project, the app's settings)
     │   ├── unobase-local.yaml  (what differs on this machine)
     │   ├── db/            (SQL: migrations with their policies, functions, seeds)
+    │   ├── emails/        (optional: the emails' HTML)
+    │   ├── translations/  (optional: their texts, one file per locale)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     └── backend/       (the app every request goes through — Node with @unobase/core and the features)
