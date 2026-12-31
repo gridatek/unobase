@@ -3,7 +3,7 @@
  * (docs/get-started/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the features, the framework
  * adapters), @unobase/cli and the Nx plugin (@unobase/nx). The backend's source package.json files point at the
  * TypeScript, which Node runs in this repository but not from node_modules: those packages get the compiled JavaScript,
- * and core the framework's SQL, openapi the framework's spec. The client's
+ * and core the framework's SQL, openapi the framework's spec, in its code. The client's
  * package.json is the published one already.
  *
  *   node tools/stage-packages.ts          # dist-packages/<package>
@@ -12,7 +12,7 @@
  *       # another version than the package.json files' (a test version, by the release run by hand): every package's
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -60,7 +60,6 @@ const EXTRAS: Partial<Record<Name, [string, string][]>> = {
     // For unobase mcp, which gives them to the builder's AI assistant.
     [join(ROOT, 'docs'), 'docs'],
   ],
-  openapi: [[join(dirOf('openapi'), 'spec'), 'spec']],
   // The init generator's options (nx add @unobase/nx runs it); generators.json is written by stage(), pointing at dist/.
   nx: [[join(dirOf('nx'), 'generators'), 'generators']],
 };
@@ -148,6 +147,12 @@ function stageClient(): string {
   return target;
 }
 
+/** openapi's spec.js, with the text of the files that its source reads: a builder's build takes the code in, not the files. */
+function writeSpec(from: string, to: string): void {
+  const files = Object.fromEntries(readdirSync(from).map((file) => [file, readFileSync(join(from, file), 'utf8')]));
+  writeFileSync(to, `const FILES = ${JSON.stringify(files, null, 2)};\nexport function specFile(name) {\n  return FILES[name];\n}\n`);
+}
+
 function stage(name: Name): string {
   if (name === 'client') return stageClient();
   const dir = dirOf(name);
@@ -158,6 +163,7 @@ function stage(name: Name): string {
     cpSync(from, join(target, to), { recursive: true });
   }
   cpSync(join(dir, 'README.md'), join(target, 'README.md'));
+  if (name === 'openapi') writeSpec(join(dir, 'spec'), join(target, 'dist', 'spec.js'));
   const { private: _p, devDependencies: _d, exports, bin: _b, ...rest } = manifests[name]!;
   // Each entry point, from its source (./src/settings.ts) to what is built from it (./dist/settings.js).
   const built = (source: string) => {
