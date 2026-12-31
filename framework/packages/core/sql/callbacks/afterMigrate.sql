@@ -5,6 +5,7 @@
 --   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
 --      requests (ub_caller).
 --   3. The audit log (docs/database/audit-log.md): the application reads it and deletes old entries, its trigger alone writes.
+--      The trigger is ours to put on a table: on one of their own, anybody could write what they want.
 --   4. Fails if a table exists in fn: fn holds only the API's functions.
 DO $$
 DECLARE
@@ -58,6 +59,7 @@ BEGIN
 
     EXECUTE format('REVOKE ALL ON ub.audit_log FROM %I', '${ub:app_user}');
     EXECUTE format('GRANT SELECT, DELETE ON ub.audit_log TO %I', '${ub:app_user}');
+    EXECUTE format('REVOKE ALL ON FUNCTION ub.audit_change() FROM PUBLIC, ub_caller, %I', '${ub:app_user}');
 
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO fn_tables
     FROM pg_class c
