@@ -9,6 +9,7 @@ import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, U
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
+import { APP_HEADER, appNamed, type AskingApp, askingApp, linkFor } from './asking-app.ts';
 import { providerList } from './providers.ts';
 
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
@@ -182,9 +183,10 @@ export function authRules(
   context: () => Promise<AuthContext>,
   sessionOf: (headers: Headers) => Promise<RequestSession | null>,
 ) {
-  const app = config.appUrl;
-  /** A path is a page of the frontend, not of the backend that serves these endpoints. */
-  const page = (value: string) => (/^\/(?![/\\])/.test(value) ? app + value : value);
+  /** The main frontend: the notices' links. */
+  const main = config.appUrl;
+  /** A path is a page of the app that asks, not of the backend that serves these endpoints. */
+  const page = (app: AskingApp, value: string) => (/^\/(?![/\\])/.test(value) ? app.url + value : value);
 
   /** Whether to send this email now, and counts it, per kind and address. The count an hour is one of the rate limits. */
   const maySend = (key: string): Promise<boolean> =>
@@ -229,9 +231,9 @@ export function authRules(
   };
   const forgetPasswordTries = (account: string) => db.sql`DELETE FROM ub.rate_limits WHERE key = ${passwordTries(account)}`;
 
-  const sendVerification = async (user: User, url: string): Promise<void> => {
+  const sendVerification = async (user: User, url: string, app: AskingApp): Promise<void> => {
     if (await maySend(`verification:${user.email}`)) {
-      await db.sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${url})`;
+      await db.sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${linkFor(config, app, url)}, ${app.name})`;
     }
   };
 
@@ -241,9 +243,10 @@ export function authRules(
    * neither password is known to be the owner's, so none is kept, and the link lets them choose ({@link confirmed}).
    */
   const signedUpAgain = async (user: User, request: Request | undefined): Promise<void> => {
+    const app = askingApp(config, request);
     if (user.emailVerified) {
       if (await maySend(`account-exists:${user.email}`)) {
-        await db.sql`SELECT ub.send_account_exists_email(${user.email}, ${`${app}/login`})`;
+        await db.sql`SELECT ub.send_account_exists_email(${user.email}, ${`${app.url}/login`}, ${app.name})`;
       }
       return;
     }
@@ -258,15 +261,15 @@ export function authRules(
         ON CONFLICT (provider_id, account_id) DO UPDATE SET password = NULL, updated_at = now()`;
     }
     const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, { userId: user.id });
-    const back = page(typeof body.callbackURL === 'string' ? body.callbackURL : '/');
-    await sendVerification(user, `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(back)}`);
+    const back = page(app, typeof body.callbackURL === 'string' ? body.callbackURL : '/');
+    await sendVerification(user, `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(back)}`, app);
   };
 
   /**
    * The link of a verification email is opened, before the address counts as confirmed. After signups with several
    * passwords ({@link signedUpAgain}), it goes to the page that chooses one, which confirms the address (onPasswordReset).
    */
-  const confirmed = async (user: User): Promise<void> => {
+  const confirmed = async (user: User, request: Request | undefined): Promise<void> => {
     const { internalAdapter } = await context();
     const credential = await internalAdapter.findCredentialAccount(user.id);
     if (!credential || credential.password) return;
@@ -276,7 +279,7 @@ export function authRules(
       value: user.id,
       expiresAt: new Date(Date.now() + RESET_PASSWORD_SECONDS * 1000),
     });
-    throw new APIError('FOUND', undefined, { location: `${page(RESET_PAGE)}?token=${token}` });
+    throw new APIError('FOUND', undefined, { location: `${page(askingApp(config, request), RESET_PAGE)}?token=${token}` });
   };
 
   /** The project's rule, if it has one (docs/auth/authentication.md, "Who may sign up"). Null: no address was given. */
@@ -321,14 +324,14 @@ export function authRules(
     const [user] = await db.sql<{ email: string }[]>`SELECT email FROM ub.users WHERE id = ${userId}`;
     if (!user) return;
     await forgetPasswordTries(user.email);
-    await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${app})`;
+    await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${main})`;
   };
 
   return {
     emailAndPassword: {
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: async ({ user, url }, request) => {
         if (await maySend(`reset:${user.email}`)) {
-          await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url})`;
+          await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url}, ${askingApp(config, request).name})`;
         }
       },
       onPasswordReset: async ({ user }, request) => {
@@ -349,7 +352,7 @@ export function authRules(
       // Refused for its address: another link, the first may be too old. A provider's login has no page to ask for it.
       sendOnSignIn: true,
       expiresIn: VERIFY_EMAIL_SECONDS,
-      sendVerificationEmail: ({ user, url }) => sendVerification(user, url),
+      sendVerificationEmail: ({ user, url }, request) => sendVerification(user, url, askingApp(config, request)),
       beforeEmailVerification: confirmed,
     },
     user: {
@@ -365,10 +368,11 @@ export function authRules(
         // Never confirmed (a typo at signup, a login provider that gave none): changed at once, then confirmed.
         updateEmailWithoutVerification: true,
         // From a confirmed address, that one allows it first; then the new one confirms it (sendVerificationEmail).
-        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }, request) => {
           // Counted per new address: one with a typo doesn't hold back the right one.
           if (await maySend(`change-email:${user.email}:${newEmail}`)) {
-            await db.sql`SELECT ub.send_email_change_email(${user.email}, ${url}, ${newEmail})`;
+            const app = askingApp(config, request);
+            await db.sql`SELECT ub.send_email_change_email(${user.email}, ${linkFor(config, app, url)}, ${newEmail}, ${app.name})`;
           }
         },
       },
@@ -381,7 +385,7 @@ export function authRules(
           after: async ({ userId, providerId }, ctx) => {
             if (providerId === 'credential' || !ctx || signups.has(ctx)) return;
             const name = providerList(config.auth.providers).find(({ id }) => id === providerId)?.name ?? providerId;
-            await db.sql`SELECT ub.send_provider_linked_email(u.email, ${app}, ${name}) FROM ub.users u WHERE u.id = ${userId}`;
+            await db.sql`SELECT ub.send_provider_linked_email(u.email, ${main}, ${name}) FROM ub.users u WHERE u.id = ${userId}`;
           },
         },
       },
@@ -398,7 +402,7 @@ export function authRules(
           before: (user) => keepAnAdmin(user.id),
           after: async (user) => {
             const { locale = null } = user as { locale?: string | null };
-            await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app}, ${locale})`;
+            await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${main}, ${locale})`;
           },
         },
         update: {
@@ -413,10 +417,10 @@ export function authRules(
           after: async (user, ctx) => {
             const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;
             if (ctx?.path === '/two-factor/verify-totp' && on) {
-              await db.sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${app})`;
+              await db.sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${main})`;
             }
             if (ctx?.path === '/two-factor/disable' && !on) {
-              await db.sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${app})`;
+              await db.sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${main})`;
             }
           },
         },
@@ -424,6 +428,9 @@ export function authRules(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const named = ctx.headers?.get(APP_HEADER);
+        const app = appNamed(config, named);
+        if (!app) throw refused('BAD_REQUEST', 'UNKNOWN_APP', `"${named}" is not a frontend of the project (apps in unobase.yaml)`);
         // Not only for the rules below: without a database, Better Auth's endpoints but this one answer "not logged in".
         const session = ctx.headers && ctx.path !== '/get-session' ? await sessionOf(ctx.headers) : null;
         // The mobile app's new session belongs to this server-side call alone. Better Auth's session middleware reuses it.
@@ -479,7 +486,7 @@ export function authRules(
         const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
         const pages = PAGE_FIELDS.filter((name) => typeof body[name] === 'string');
         if (pages.length === 0) return;
-        for (const name of pages) body[name] = page(body[name] as string);
+        for (const name of pages) body[name] = page(app, body[name] as string);
         return { context: { body } };
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -522,12 +529,12 @@ export function authRules(
         }
         if (ctx.path === '/two-factor/verify-backup-code' && user) {
           const left = await backupCodesLeft(ctx, user.id);
-          await db.sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${app}, ${left})`;
+          await db.sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${main}, ${left})`;
         }
         if (ctx.path === '/passkey/verify-registration') {
           const passkey = returned as unknown as { userId: string; name?: string };
           await db.sql`
-            SELECT ub.send_passkey_added_email(u.email, ${app}, ${passkey.name ?? 'Passkey'})
+            SELECT ub.send_passkey_added_email(u.email, ${main}, ${passkey.name ?? 'Passkey'})
             FROM ub.users u WHERE u.id = ${passkey.userId}`;
         }
         if (ctx.path === '/change-password' && user) await passwordChanged(user.id);

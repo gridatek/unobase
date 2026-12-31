@@ -106,14 +106,21 @@ email:
 
 **In SQL,** [`ub.auth_email`](../auth/authentication.md#email-texts) gets the user's locale: `details ->> 'locale'`, null if your app never said.
 
-**Your own emails** take finished texts. In Node, from the same files, under a name of yours:
+**Your own emails** work the same: [a template under a name of yours](email.md#your-own-emails), its texts under that name in each file. `ub.sendTemplateToUser` (in SQL, `ub.send_template_to_user`) writes it in the user's locale:
 
-```ts
-const t = ub.texts('project-ready', await ub.userLocale(ownerId), { project: 'Website' });
-await ub.sendEmailToUser(ownerId, t.subject, t.body);
+```yaml
+email:
+  templates:
+    project-ready:
+      subject: '{{ t.subject }}'      # "{{ project }} is ready": a value may be in a text too
+      text: '{{ t.body }}'
 ```
 
-SQL doesn't read the files: choose the text with `CASE ub.user_locale(owner_id) WHEN 'fr' THEN … ELSE … END`, or enqueue a [job](jobs.md) that Node handles.
+```ts
+await ub.sendTemplateToUser(ownerId, 'project-ready', { project: 'Website' });
+```
+
+For a text that another renderer needs, [`ub.texts()`](#pages-from-a-template-engine) reads the same files in Node.
 
 ## Pages from a template engine
 

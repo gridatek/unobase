@@ -385,15 +385,15 @@ test('s3 storage requires its bucket and keys', () => {
 
 test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
   for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
-    assert.equal(loadConfig({ ...REQUIRED, frontends: url }).appUrl, url);
+    assert.equal(loadConfig({ ...REQUIRED, 'frontends.web.url': url }).appUrl, url);
   }
   for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, frontends: url }),
+      () => loadConfig({ ...REQUIRED, 'frontends.web.url': url }),
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
-          `frontends must be http(s) URLs without a trailing slash, e.g. https://app.example.com, got: ${url} (each frontend's url in unobase.yaml)`,
+          `frontends.web.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url} (apps.web.url in unobase.yaml)`,
         ]);
         return true;
       },
@@ -520,7 +520,9 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
     'auth.passkeys.enabled': 'true',
     'auth.passkeys.rp-id': 'Example.com',
     'auth.passkeys.rp-name': 'Example',
-    frontends: 'https://app.example.com,https://admin.example.com,https://other.dev',
+    'frontends.web.url': 'https://app.example.com',
+    'frontends.dashboard.url': 'https://admin.example.com',
+    'frontends.kiosk.url': 'https://other.dev',
   }).auth.passkeys;
   assert.deepEqual(parent, {
     rpId: 'example.com',
@@ -770,14 +772,17 @@ const refused = (settings: Record<string, string>): readonly string[] => {
   return [];
 };
 
-test('its own settings and its frontends: the links in emails go to the first', () => {
-  const apart = loadConfig({ ...REQUIRED, url: 'https://api.example.com', port: '4000', frontends: 'https://app.example.com, https://admin.example.com' });
+test('its own settings and its frontends, by name: the first is the main one', () => {
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const apart = loadConfig({ ...REQUIRED, url: 'https://api.example.com', port: '4000', ...dashboard });
+  assert.deepEqual(apart.frontends, { web: 'https://app.example.com', dashboard: 'https://admin.example.com' });
   assert.deepEqual([apart.backendUrl, apart.port, apart.appUrl], ['https://api.example.com', 4000, 'https://app.example.com']);
   // One server for the pages and the API: no other frontend, its own address.
-  const { frontends: _frontends, ...one } = REQUIRED;
+  const { 'frontends.web.url': _web, ...one } = REQUIRED;
   const both = loadConfig(one);
+  assert.deepEqual(both.frontends, {});
   assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
-  // The app's name is unobase.yaml's only.
+  assert.deepEqual(refused({ 'frontends.dashboard.email.templates.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
 });
 

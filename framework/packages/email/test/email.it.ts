@@ -364,13 +364,109 @@ test("a template changes only what it has, and only the backend's own emails: a 
   );
 });
 
+/** The builder's own email, in two languages, and what a dashboard has for itself. */
+const OWN = {
+  'default-locale': 'en',
+  translations: JSON.stringify({
+    en: { 'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' } },
+    fr: { 'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' } },
+  }),
+  'email.templates.new-order.subject': '{{ t.subject }}',
+  'email.templates.new-order.text': '{{ t.see }}: https://admin.example.com/orders/{{ order }}',
+  'email.templates.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
+  'email.templates.hello.subject': 'Hello {{ name }}',
+  'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}',
+  'email.templates.email-login.subject': 'Your code',
+  'email.templates.email-login.html': '<b>{{ code }}</b>',
+  'frontends.dashboard.url': 'https://admin.example.com',
+  'frontends.dashboard.email.templates.email-login.text': 'For the dashboard: {{ code }}',
+};
+const withOwnEmails = () =>
+  start({
+    env: {
+      ...database.env(),
+      'email.from': FROM,
+      'email.smtp.host': mailpit.getHost(),
+      'email.smtp.port': String(mailpit.getMappedPort(1025)),
+      'email.smtp.security': 'none',
+      ...OWN,
+    },
+    features: [auth(), jobs(), email()],
+  });
+
+test("ub.send_template and ub.sendTemplate: the builder's own email, by its name, its values and its locale", async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const [sql, node, french] = [address(), address(), address()];
+  const order = { order: 1042, customer: '<Ada>' };
+  await db.asSystem((tx) => tx`SELECT ub.send_template(${sql}, 'new-order', ${tx.json(order)})`);
+  await server.db.asSystem(async () => {
+    assert.equal(typeof (await server.sendTemplate(node, 'new-order', order)), 'number');
+    await server.sendTemplate(french, 'new-order', order, 'fr-CA');
+  });
+  for (const to of [sql, node]) {
+    const [mail] = await inbox(to);
+    assert.deepEqual(
+      [mail!.Subject, mail!.Text.trim(), mail!.HTML.trim()],
+      ['Order 1042', 'See order 1042 of <Ada>: https://admin.example.com/orders/1042', '<p lang="en">See order 1042 of &lt;Ada&gt;</p>'],
+    );
+  }
+  const [mail] = await inbox(french);
+  assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Commande 1042', '<p lang="fr">Voir la commande 1042 de &lt;Ada&gt;</p>']);
+
+  // To a user, in their locale, from a request too: the job runs as whoever asks.
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
+  await db.asUser((await newUser()).id, (tx) => tx`SELECT ub.send_template_to_user(${user.id}, 'new-order', ${tx.json(order)})`);
+  await server.db.asSystem(() => server.sendTemplateToUser(user.id, 'hello', { name: 'Ada' }));
+  const received = await inbox(user.email, 2);
+  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Commande 1042', 'Hello Ada']);
+  assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}`);
+  // An address made up at signup: nobody reads it.
+  const guest = randomUUID();
+  await database.owner`INSERT INTO ub.users (id, name, email, email_verified) VALUES (${guest}, '', ${`${guest}@guest.placeholder.invalid`}, false)`;
+  assert.equal(await server.db.asSystem(() => server.sendTemplateToUser(guest, 'hello', { name: 'Guest' })), null);
+});
+
+test("a template that isn't there, a value that is missing: said at once in Node, by the job in SQL", async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const to = address();
+  const send = (...args: Parameters<typeof server.sendTemplate>) => server.db.asSystem(() => server.sendTemplate(...args));
+  await assert.rejects(send(to, 'new-ordr'), /ub\.sendTemplate\(\): no "new-ordr" in email\.templates \(new-order, hello\)/);
+  await assert.rejects(send(to, 'new-order', { order: 1 }), /ub\.sendTemplate\(\): new-order needs "customer"/);
+  await assert.rejects(send(to, 'verification', {}), /verification is one of Unobase's own emails/);
+  await assert.rejects(send(to, 'hello', { name: 'Ada\nBcc: eve@example.com' }), /hello: its subject must be one line/);
+  await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(randomUUID(), 'hello', { name: 'Ada' })), /No such user/);
+  await assert.rejects(send('not an address', 'hello', { name: 'Ada' }), /Invalid email address/);
+  assert.equal((await queued(to)).length, 0);
+  // SQL doesn't know the templates: the job says it, and tries again, as another backend may have it.
+  for (const [template, problem] of [['new-ordr', /no "new-ordr"/], ['new-order', /needs "order"/], ['verification', /Unobase's own/]] as const) {
+    const [job] = await db.asSystem((tx) => tx<{ id: string }[]>`SELECT ub.send_template(${to}, ${template}) AS id`);
+    assert.match(await failure(job!.id), problem);
+  }
+});
+
+test("an app's own version of an email changes only what it has", async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  for (const [app, text] of [['dashboard', 'For the dashboard: 001234'], ['web', /^Hello,\s+Your login code is 001234/], [null, /^Hello,/]] as const) {
+    const to = address();
+    await db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+    const [mail] = await inbox(to);
+    assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', '<b>001234</b>']);
+    if (typeof text === 'string') assert.equal(mail!.Text.trim(), text);
+    else assert.match(mail!.Text, text);
+  }
+});
+
 const queued = async (to: string) =>
   (await database.owner`SELECT id, payload FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`) as unknown as {
     id: string;
     payload: { subject: string; text: string; validUntil?: string };
   }[];
 
-test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address, the locale", async (t) => {
+test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address, the locale, the app that asked", async (t) => {
   await database.owner`
     CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT kind, CAST(details AS text), NULL::text $$`;
@@ -379,7 +475,7 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
   const user = await newUser();
   await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234')`;
+    await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, 'dashboard')`;
     await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
     await sql`SELECT ub.send_provider_linked_email(${to}, 'https://example.com', 'GitHub')`;
     await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
@@ -389,11 +485,11 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
   });
   assert.equal(JSON.parse((await queued(user.email))[0]!.payload.text).locale, 'fr');
   assert.deepEqual(Object.fromEntries((await queued(to)).map(({ payload }) => [payload.subject, JSON.parse(payload.text)])), {
-    email_login: { to, code: '001234', locale: null },
+    email_login: { to, code: '001234', locale: null, app: 'dashboard' },
     passkey_added: { to, passkeyName: 'My phone', locale: null },
     provider_linked: { to, providerName: 'GitHub', locale: null },
     recovery_code_used: { to, codesLeft: 3, locale: null },
-    email_change: { to, newEmail: 'ada@new.example', locale: null },
+    email_change: { to, newEmail: 'ada@new.example', locale: null, app: null },
     account_deleted: { to, locale: null },
   });
 });

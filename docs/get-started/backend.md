@@ -67,16 +67,18 @@ url: http://localhost:10101
 port: 10101
 max-body-size-kb: 1024
 function-timeout-seconds: 30
-frontends:                       # who may call it; the first: the links in emails
-  - http://localhost:10100
-  - http://localhost:10108
+frontends:                       # who may call it; the first is the main one
+  web:
+    url: http://localhost:10100
+  dashboard:
+    url: http://localhost:10108
 db:
   host: localhost
   port: 10102
 # … the rest as in unobase.yaml
 ```
 
-It is the file of one app: its settings are at the top, without `apps` nor its name, then the addresses of the [frontends](configuration.md#the-apps), the one with `main: true` first. One server for the pages and the API has no `frontends`: its own address.
+It is the file of one app: its settings are at the top, without `apps` nor its name, then the [frontends](configuration.md#the-apps) by their name, the one with `main: true` first: their addresses, and [their own emails](../features/email.md#a-different-email-for-each-app). One server for the pages and the API has no `frontends`: its own address.
 
 Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
@@ -357,6 +359,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
 | `ub.user_locale(id)` | `ub.userLocale(id)` ([translations](../features/translations.md#the-users-locale)) |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
+| `ub.send_template(…)`, `ub.send_template_to_user(…)` | `ub.sendTemplate(…)`, `ub.sendTemplateToUser(…)` ([your templates](../features/email.md#your-own-emails)) |
 | `ub.send_push(…)` | `ub.sendPush(…)` ([push notifications](../features/push.md#sending)) |
 | `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |

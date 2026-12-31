@@ -98,12 +98,13 @@ test("the frontends' addresses, the main one first, and their own clients at the
     ['max-body-size-kb', 1024],
     ['function-timeout-seconds', 30],
     ['client-address-header', 'x-real-ip'],
-    ['frontends', ['https://app.example.com', '${ADMIN_URL:https://admin.example.com}']],
+    ['frontends', { web: { url: 'https://app.example.com' }, dashboard: { url: '${ADMIN_URL:https://admin.example.com}' } }],
   ]);
+  assert.deepEqual(Object.keys(config.frontends), ['web', 'dashboard']);
   // The backend's own client isn't another.
   assert.deepEqual(config.auth.external['other-client-ids'], ['kiosk-admin']);
   // The backend reads it as written.
-  assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['frontends'], 'https://app.example.com,https://team.example.com');
+  assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['frontends.dashboard.url'], 'https://team.example.com');
 
   set(file, ['auth'], { mode: 'default' });
   const refused = unobase(folder, ['backend-config']);
@@ -169,6 +170,75 @@ test('backend-config refuses missing, conflicting or out-of-project HTML before 
     assert.match(result.stderr, /email.templates.verification/);
     assert.match(result.stderr, problem);
   }
+});
+
+/** A shop and its dashboard, on one backend. */
+function shopWithDashboard(name: string): { folder: string; file: string } {
+  const folder = project(name);
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['apps'], {
+    dashboard: { type: 'frontend', url: '${ADMIN_URL:https://admin.example.com}' },
+    web: { type: 'frontend', main: true, url: 'https://app.example.com' },
+    api: { type: 'backend', url: 'https://api.example.com', port: 3000, 'max-body-size-kb': 1024, 'function-timeout-seconds': 30, 'config-dir': '..' },
+  });
+  set(join(folder, 'unobase-local.yaml'), ['apps'], {});
+  mkdirSync(join(folder, 'emails'));
+  return { folder, file };
+}
+
+test("the builder's own emails, with an app's address, and those that an app has for itself", () => {
+  const { folder, file } = shopWithDashboard('ownmail');
+  writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ apps.dashboard.url }}/orders/{{ order }}">Order {{ order }}</a>\n');
+  writeFileSync(join(folder, 'emails', 'admin-reset.html'), '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n');
+  set(file, ['email', 'templates'], {
+    'password-reset': { subject: 'Your password' },
+    'new-order': { subject: 'Order {{ order }} at {{apps.web.url}}', text: 'See it: {{ apps.dashboard.url }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
+  });
+  set(file, ['apps', 'dashboard', 'email'], { templates: { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'config.yaml');
+  const { frontends, email } = parse(readFileSync(out, 'utf8'));
+  // Each app's address in its place, its variable for the backend to fill in.
+  assert.deepEqual(email.templates, {
+    'password-reset': { subject: 'Your password' },
+    'new-order': {
+      subject: 'Order {{ order }} at https://app.example.com',
+      text: 'See it: ${ADMIN_URL:https://admin.example.com}/orders/{{ order }}',
+      html: '<a href="${ADMIN_URL:https://admin.example.com}/orders/{{ order }}">Order {{ order }}</a>\n',
+    },
+  });
+  assert.deepEqual(frontends, {
+    web: { url: 'https://app.example.com' },
+    dashboard: {
+      url: '${ADMIN_URL:https://admin.example.com}',
+      email: { templates: { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
+    },
+  });
+  assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['email.templates.new-order.text'], 'See it: https://team.example.com/orders/{{ order }}');
+});
+
+test("the builder's own emails and an app's: what is wrong is named", () => {
+  const { folder, file } = shopWithDashboard('wrongmail');
+  const own = { subject: 'Order', text: 'Order {{ order }}' };
+  const refused = (templates: object, dashboard: object, problem: RegExp) => {
+    set(file, ['email', 'templates'], templates);
+    set(file, ['apps', 'dashboard', 'email'], { templates: dashboard });
+    const { status, stderr } = unobase(folder, ['backend-config']);
+    assert.equal(status, 1, String(problem));
+    assert.match(stderr, problem);
+  };
+  // No built-in one to complete it: a name with a typo is seen too.
+  refused({ 'password-rest': { subject: 'Hi' } }, {}, /email\.templates\.password-rest\.text is required: .*password-reset/);
+  refused({ 'new-order': { ...own, text: 'At {{ apps.dashbord.url }}' } }, {}, /email\.templates\.new-order\.text: no app "dashbord" .*dashboard, web, api/);
+  refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.templates\.new-order\.text: invalid email template/);
+  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: subject, text, html, html-file\)/);
+  refused({ NewOrder: own }, {}, /email\.templates\.NewOrder: .*lowercase letters, digits and dashes/);
+  // A notice is the same for every app; the builder's own emails say their app themselves.
+  for (const name of ['password-changed', 'new-order']) {
+    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.templates\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.templates: verification, password-reset, email-login, account-exists, email-change\\)`));
+  }
+  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.templates\.password-reset\.text: unknown variable "code"/);
 });
 
 test('backend-config puts translations/ in config.yaml, a file per locale, a region on top of its language', () => {

@@ -36,7 +36,8 @@ async function serve(settings: Record<string, string> = {}): Promise<{ server: R
       'auth.providers.oidc.client-secret': provider.clientSecret,
       'auth.providers.oidc.name': 'Test SSO',
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
-      frontends: `http://localhost:10100,${APP}`,
+      'frontends.web.url': 'http://localhost:10100',
+      'frontends.dashboard.url': APP,
       ...settings,
     },
   });

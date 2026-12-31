@@ -322,7 +322,7 @@ test("GET's errors: kept by no shared cache for a user, apart by session, as its
   // Not the other methods, which no cache keeps.
   assert.deepEqual(await headers('box', { method: 'POST' }), [400, null, null]);
   // Next to the one of cross-origin requests.
-  const cors = await start({ env: { ...db.env(), frontends: 'http://localhost:10100,https://other.example.com' } });
+  const cors = await start({ env: { ...db.env(), 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': 'https://other.example.com' } });
   try {
     assert.deepEqual(await headers('search', {}, cors), [200, 'private', `Origin, ${vary}`]);
     assert.deepEqual(await headers('order_of?id=5', {}, cors), [404, 'private', `Origin, ${vary}`]);

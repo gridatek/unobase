@@ -114,6 +114,7 @@ const { data: session } = await authClient.getSession(); // session.user, or nul
 await authClient.signOut();
 ```
 
+- **A project with several frontends:** `createClient({ backendUrl, app: 'dashboard' })`, the app's name in `unobase.yaml`. The links in the emails its users ask for open it, with [its own emails](../features/email.md#a-different-email-for-each-app).
 - It answers `{ data, error }` instead of throwing: `error.code`, `error.message`.
 - **A plugin per way to log in** that your backend has on: `emailOTPClient` and `passkeyClient` ([passwordless.md](../auth/passwordless.md)), `twoFactorClient` ([two-factor.md](../auth/two-factor.md)), `oauthProviderClient` ([login-server.md](../auth/login-server.md#the-login-page)), and [your backend's own](../auth/plugins.md).
 - **The user's roles** are in `session.user.roles`; Better Auth doesn't know their type: `session.user as User`, with `User` from `@unobase/client`.

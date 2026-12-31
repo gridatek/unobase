@@ -3,6 +3,8 @@
  * backend among them, each with a type. The CLI reads them, and writes each app its own file: the backend's
  * (config.yaml) has its settings without `apps` nor a name ({@link BACKEND_SETTINGS}, settings.ts).
  */
+import { isAuthEmail } from './email-templates.ts';
+import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 
 /** `fullstack`: one server for the pages and the API, on one address. */
@@ -15,8 +17,20 @@ export const APP_NAME = /^[a-z][a-z0-9-]*$/;
 /** How the catalog writes the settings each app has: `apps.<name>.url`. */
 export const EACH_APP = 'apps.<name>';
 
-/** A setting's key in the catalog: `apps.web.url` is `apps.<name>.url`, the others are themselves. */
-export const catalogKey = (key: string): string => key.replace(/^apps\.[a-z][a-z0-9-]*(?=\.|$)/, EACH_APP);
+/** The same in the backend's file, of each frontend. */
+export const EACH_FRONTEND = 'frontends.<name>';
+
+/** How it writes the builder's own emails, whose names are theirs. */
+export const EACH_EMAIL = 'email.templates.<name>';
+
+/**
+ * A setting's key in the catalog: `apps.web.url` is `apps.<name>.url`, `email.templates.new-order.text` is
+ * `email.templates.<name>.text`, the others are themselves.
+ */
+export const catalogKey = (key: string): string =>
+  key
+    .replace(/^(apps|frontends)\.[a-z][a-z0-9-]*(?=\.|$)/, '$1.<name>')
+    .replace(/^email\.templates\.([a-z][a-z0-9-]*)(?=\.|$)/, (own, name: string) => (isAuthEmail(name) ? own : EACH_EMAIL));
 
 const PAGES: readonly AppType[] = ['frontend', 'fullstack'];
 const SERVERS: readonly AppType[] = ['backend', 'fullstack'];
@@ -34,12 +48,6 @@ const ONLY_IN: Readonly<Record<string, readonly AppType[]>> = {
 /** Whether an app of this type is the project's backend. */
 export const isServer = (type: string): boolean => (SERVERS as readonly string[]).includes(type);
 
-/** The apps' names, in the files' order. */
-export function appNames(settings: Env): string[] {
-  const names = Object.keys(settings).flatMap((key) => (settings[key] ? (/^apps\.([^.]+)\./.exec(key)?.[1] ?? []) : []));
-  return [...new Set(names)];
-}
-
 export interface Apps {
   /** The project's backend: its app with type backend or fullstack. */
   server: string;
@@ -55,7 +63,7 @@ export interface Apps {
  * @param settings by key; an empty value counts as unset.
  */
 export function readApps(settings: Env, problems: string[]): Apps {
-  const names = appNames(settings);
+  const names = namesUnder(settings, 'apps');
   const typed = (types: readonly AppType[]) =>
     names.filter((name) => (types as readonly string[]).includes(settings[`apps.${name}.type`] ?? ''));
   const apps: Apps = { server: '', pages: typed(PAGES), main: '' };
@@ -75,6 +83,10 @@ export function readApps(settings: Env, problems: string[]): Apps {
         if (settings[`apps.${name}.${key}`] && !types.includes(type as AppType)) {
           problems.push(`apps.${name}.${key}: not for a ${type}`);
         }
+      }
+      if (!PAGES.includes(type as AppType)) {
+        const emails = Object.keys(settings).filter((key) => settings[key] && key.startsWith(`apps.${name}.email.`));
+        problems.push(...emails.map((key) => `${key}: not for a ${type}`));
       }
       if (type === 'frontend' && settings[`apps.${name}.auth-client-id`] && settings['auth.mode'] === 'default') {
         problems.push(`apps.${name}.auth-client-id needs auth.mode: external`);

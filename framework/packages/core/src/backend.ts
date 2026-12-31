@@ -259,7 +259,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   const unwatch = watchConnections(config);
   const backend: FeatureContext = {
     ...currentUserFunctions(db.sql),
-    ...sqlFunctions(db),
+    ...sqlFunctions(db, config),
     config,
     db,
     texts: (name, locale, values) => translatedTexts(config, name, locale, values),

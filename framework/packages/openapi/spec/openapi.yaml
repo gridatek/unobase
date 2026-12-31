@@ -1751,7 +1751,7 @@ components:
         lastError: { type: [string, 'null'] }
         email:
           type: [object, 'null']
-          description: "An email's recipient and subject (kind send_email). A job's payload isn't given: it may be large, or private"
+          description: "An email's recipient and subject (kind send_email); of `ub.send_template`, the template's name. A job's payload isn't given: it may be large, or private"
           properties:
             to: { type: string }
             subject: { type: string }

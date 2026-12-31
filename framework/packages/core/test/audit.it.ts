@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 
 import { type Database, startDatabase } from '@unobase/testing';
+import { TEST_SETTINGS } from '@unobase/testing/settings';
+import { loadConfig } from '../src/config.ts';
 
 import { type Db, dbFor } from '../src/db.ts';
 import { type RowChange, sqlFunctions } from '../src/sql-functions.ts';
@@ -37,7 +39,7 @@ beforeEach(async () => {
 
 const audit = (args: string) => database.owner.unsafe(`SELECT ub.audit_changes(${args})`);
 /** As a function of the project reads it: in a request, whoever is calling. */
-const history = (table: string, key: object) => db.asUser(bob, () => sqlFunctions(db as never).rowHistory(table, key));
+const history = (table: string, key: object) => db.asUser(bob, () => sqlFunctions(db as never, loadConfig(TEST_SETTINGS)).rowHistory(table, key));
 const told = (changes: RowChange[]) =>
   changes.map(({ change, userId, oldValues, newValues }) => ({ change, userId, oldValues, newValues }));
 

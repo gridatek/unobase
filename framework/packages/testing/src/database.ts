@@ -133,7 +133,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       'db.app-password': APP_PASSWORD,
       'db.location': projectDb,
       url: 'http://localhost:10100',
-      frontends: 'http://localhost:10100',
+      'frontends.web.url': 'http://localhost:10100',
       'auth.secret': 'unobase-integration-tests-secret-0123456789',
     }),
     copyDb: () => {

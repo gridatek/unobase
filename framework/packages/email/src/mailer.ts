@@ -1,11 +1,12 @@
 import nodemailer from 'nodemailer';
 
 import type { UnobaseConfig } from '@unobase/core';
+import type { EmailTexts } from '@unobase/core/internal';
 import { type JobHandler, NoRetry } from '@unobase/jobs';
 
-import { type EmailTexts, renderAuthEmail } from './templates.ts';
+import { renderAuthEmail, renderOwnEmail } from './templates.ts';
 
-/** The job kind of an email (docs/features/email.md): enqueued by `ub.send_email()` in SQL, sent by the backend. */
+/** The job kind of an email (docs/features/email.md): enqueued by `ub.send_email()` or `ub.send_template()` in SQL, sent by the backend. */
 export const SEND_EMAIL = 'send_email';
 
 /** One email, as `ub.send_email()` puts it in the job's payload. */
@@ -77,8 +78,9 @@ export function createMailer(
 /** The `send_email` job handler: reads the payload `ub.send_email()` wrote, and sends it, unless its link or code is over. */
 export function sendEmailHandler(mailer: Mailer, texts?: EmailTexts): JobHandler {
   return async (job) => {
-    const message = emailMessage(job.payload);
-    const { auth, validUntil } = job.payload as { auth?: unknown; validUntil?: string };
+    const { auth, validUntil, template } = (job.payload ?? {}) as { auth?: unknown; validUntil?: string; template?: unknown };
+    // A name or a value that is missing is tried again: during a deployment, the next backend may have it.
+    const message = emailMessage(texts && typeof template === 'string' ? renderOwnEmail(job.payload, texts) : job.payload);
     if (validUntil && Date.parse(validUntil) < Date.now()) {
       throw new NoRetry('Not sent: its link or code no longer works');
     }

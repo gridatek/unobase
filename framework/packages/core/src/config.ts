@@ -2,7 +2,8 @@ import { createPrivateKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
+import { type ProjectEmails, readEmailTemplates } from './email-templates.ts';
+import { namesUnder } from './names.ts';
 import { completeTranslations, readTranslations, type Translations } from './translations.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { DOCS } from './docs.ts';
@@ -95,10 +96,13 @@ export interface UnobaseConfig {
   /** `function-timeout-seconds`: how long a SQL function called at `/api/rpc` may run, from 1 to 3600 seconds. */
   functionTimeoutSeconds: number;
   /**
-   * The first of `frontends`, e.g. `https://app.example.com`: the pages logins and the links in emails go to (`/login`,
-   * `/reset-password`, docs/auth/authentication.md). Without `frontends`, one server for both: `url`.
+   * The main frontend's address, e.g. `https://app.example.com`: the pages logins and the links in emails go to (`/login`,
+   * `/reset-password`, docs/auth/authentication.md), but for another app's users. Without `frontends`, one server for
+   * both: `url`.
    */
   appUrl: string;
+  /** The frontends' addresses by their name, the main one first. Empty: one server for the pages and the API. */
+  frontends: Readonly<Record<string, string>>;
   /**
    * `url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
    * docs/auth/social-login.md) and the links in emails open: the frontend's when it forwards `/api`.
@@ -204,7 +208,9 @@ export interface UnobaseConfig {
     retentionDays: number;
   };
   email: {
-    templates?: EmailTemplates;
+    templates?: ProjectEmails['templates'];
+    /** What an app has for itself (`frontends.<name>.email.templates`), by its name. */
+    apps?: ProjectEmails['apps'];
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
     from: string;
     /** `email.smtp.*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
@@ -306,6 +312,8 @@ export function loadConfig(
   options: { auth?: boolean } = {},
 ): UnobaseConfig {
   const problems: string[] = [];
+  /** For what has the builder's names in it: `settings` over `defaults`, an empty one counts as unset. */
+  const all: Env = { ...defaults, ...Object.fromEntries(Object.entries(settings).filter(([, value]) => value)) };
 
   const get = (name: string, fallback?: string): string => {
     const value = settings[name] || defaults[name] || fallback;
@@ -395,8 +403,10 @@ export function loadConfig(
     return '';
   };
   const backendUrl = address(get('url'), 'url must be an http(s) URL');
-  // Not written: one server for the pages and the API.
-  const pages = optional('frontends') === '' ? [backendUrl] : list('frontends').map((page) => address(page, 'frontends must be http(s) URLs'));
+  const names = namesUnder(all, 'frontends');
+  const byName = Object.fromEntries(names.map((name) => [name, address(get(`frontends.${name}.url`), `frontends.${name}.url must be an http(s) URL`)]));
+  // None: one server for the pages and the API.
+  const pages = names.length === 0 ? [backendUrl] : Object.values(byName);
   const appUrl = pages[0] ?? '';
 
   const storageUrl = optional('storage.public-url').replace(/\/+$/, '');
@@ -593,7 +603,7 @@ export function loadConfig(
   }
   const defaultLocale = optional('default-locale');
   const translations = readTranslations(JSON.parse(optional('translations') || '{}'), defaultLocale, problems);
-  const templates = readEmailTemplates(optional, problems, translations);
+  const { templates, apps } = readEmailTemplates(all, problems, translations);
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
@@ -609,6 +619,7 @@ export function loadConfig(
       'a number of seconds',
     ),
     appUrl,
+    frontends: byName,
     backendUrl,
     clientAddressHeader,
     db: {
@@ -653,6 +664,7 @@ export function loadConfig(
     email: {
       from: emailFrom,
       ...(Object.keys(templates).length > 0 && { templates }),
+      ...(Object.keys(apps).length > 0 && { apps }),
       smtp: {
         host: smtpHost,
         port: smtpHost ? int('email.smtp.port') : 0, // no server: not used
