@@ -262,6 +262,12 @@ export function authRules(
     throw new APIError('FOUND', undefined, { location: `${page(RESET_PAGE)}?token=${token}` });
   };
 
+  /** The project's rule, if it has one (docs/auth/authentication.md, "Who may sign up"). Null: no address was given. */
+  const maySignUp = async (email: string | null): Promise<boolean> => {
+    const [answer] = await db.sql<{ allowed: boolean }[]>`SELECT ub.signup_allowed(${email}) AS allowed`;
+    return answer!.allowed;
+  };
+
   /** Without an admin, nobody could give the role but from SQL. */
   const keepAnAdmin = async (userId: string): Promise<void> => {
     const [user] = await db.sql<{ last: boolean }[]>`SELECT ub.is_last_admin(${userId}) AS last`;
@@ -324,6 +330,13 @@ export function authRules(
       beforeEmailVerification: confirmed,
     },
     user: {
+      validateUserInfo: async ({ user, source: { action, method } }) => {
+        if (action !== 'create-user' || method === 'admin') return undefined;
+        // A guest, or a provider that gives no address: theirs is made up. One typed in a form isn't, whatever it looks like.
+        const madeUp = method === 'anonymous' || (method !== 'email-password' && user.email?.endsWith('.placeholder.invalid'));
+        const [error, errorDescription] = SIGNUP_NOT_ALLOWED;
+        return (await maySignUp(madeUp ? null : (user.email ?? null))) ? undefined : { error, errorDescription };
+      },
       changeEmail: {
         enabled: true,
         // Never confirmed (a typo at signup, a login provider that gave none): changed at once, then confirmed.
@@ -405,6 +418,10 @@ export function authRules(
         if (session && typeof removed === 'string' && !(await keepsAWay(ctx, session.user, removed))) {
           throw refused('BAD_REQUEST', 'FAILED_TO_UNLINK_LAST_ACCOUNT', "You can't remove your last way to log in");
         }
+        // Before Better Auth looks for the account: the answer doesn't tell whether there is one, so it can say why.
+        if (ctx.path === '/sign-up/email' && typeof input?.['email'] === 'string' && !(await maySignUp(input['email'].toLowerCase()))) {
+          throw refused('FORBIDDEN', ...SIGNUP_NOT_ALLOWED);
+        }
         const account = config.auth.rateLimit.enabled && (await passwordLogin(ctx));
         if (account && !(await mayTryPassword(account))) {
           const message = 'Too many wrong passwords. Try again in 15 minutes, or reset your password.';
@@ -421,7 +438,10 @@ export function authRules(
             throw refused('BAD_REQUEST', 'OTP_TYPE_NOT_SUPPORTED', 'Codes by email are for logging in');
           }
           // A new code replaces the previous one: none is made that isn't sent.
-          if (!(await maySend(`email-login:${input['email'].toLowerCase()}`))) return ctx.json({ success: true });
+          const email = input['email'].toLowerCase();
+          if (!(await maySend(`email-login:${email}`))) return ctx.json({ success: true });
+          // As for an unknown address when a code makes no account (auth.email-login.signup: false).
+          if (!(await ctx.context.internalAdapter.findUserByEmail(email)) && !(await maySignUp(email))) return ctx.json({ success: true });
         }
         // Better Auth's own default, which better-auth.ts raises for the rest.
         if (ctx.path === '/admin/list-users') return { context: { query: { limit: 100, ...ctx.query } } };
@@ -496,6 +516,8 @@ export function authRules(
 
 const refused = (status: ConstructorParameters<typeof APIError>[0], code: string, message: string): APIError =>
   new APIError(status, { code, message });
+
+const SIGNUP_NOT_ALLOWED = ['SIGNUP_NOT_ALLOWED', "This address can't sign up here"] as const;
 
 const passwordTries = (account: string): string => `password-tries:${hashToken(account.toLowerCase())}`;
 

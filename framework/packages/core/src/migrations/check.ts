@@ -389,6 +389,7 @@ export async function columnsWithoutTimeZone(sql: Sql): Promise<string[]> {
 /** The project's hooks, in ub, with the arguments the framework calls each with (docs/database/migrations.md, "The framework's SQL"). */
 const HOOK_ARGUMENTS: Readonly<Record<string, string>> = {
   auth_email: 'kind text, link text, details jsonb',
+  may_sign_up: 'email text',
 };
 /** Those of a SQL job handler, ub.job_<kind>. */
 const JOB_ARGUMENTS = 'payload jsonb';

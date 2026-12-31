@@ -29,6 +29,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | Emails | One of each kind a minute per address, 5 an hour; a user is told of a new password, a new passkey, a login provider linked, two-factor on or off, a recovery code used, an account deleted |
 | Wrong passwords | 10 in a row lock the account's login by password for 15 minutes, the `username` and `phoneNumber` plugins' too ([authentication.md](authentication.md#endpoints-and-sessions)) |
 | Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
+| A new account | Your [`ub.may_sign_up()`](authentication.md#who-may-sign-up) says who may have one (`SIGNUP_NOT_ALLOWED`) |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
 | A role | A lowercase word (`INVALID_ROLE`) |
 | An admin's actions | Served where the [admin feature](../features/admin.md#the-users) is; the user is told by email of a new password or a deleted account. The last admin stays one (`LAST_ADMIN`); a list of users that can't be read is an error, not an empty list |
