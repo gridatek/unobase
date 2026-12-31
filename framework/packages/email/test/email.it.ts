@@ -393,21 +393,25 @@ const OWN = {
     },
   }),
   'email.templates.new-order.subject': '{{ t.subject }}',
-  'email.templates.new-order.text': '{{ t.see }}: https://admin.example.com/orders/{{ order }}',
+  'email.templates.new-order.app': 'dashboard',
+  'email.templates.new-order.text': '{{ t.see }}: {{ appUrl }}/orders/{{ order }}',
   'email.templates.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
   'email.templates.late.subject': '{{ t.subject }}',
   'email.templates.late.text': '{{ t.body }}',
   'email.templates.hello.subject': 'Hello {{ name }}',
-  'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}',
+  'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}: {{ appUrl }}/hello',
   // The name of one of Unobase's: another email.
   'email.templates.email-login.subject': '{{ t.subject }}',
   'email.templates.email-login.text': 'For {{ name }}',
   'email.auth.email-login.subject': '{{ t.subject }}',
   'email.auth.email-login.text': 'Login code: {{ code }}',
-  'email.auth.email-login.html': '<b>{{ code }}</b>',
+  'email.auth.email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
+  'email.auth.passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
   'frontends.dashboard.url': 'https://admin.example.com',
   'frontends.dashboard.email.auth.email-login.text': 'For the dashboard: {{ code }}',
 };
+/** The main app's address, in the tests' database settings. */
+const MAIN = 'http://localhost:10100';
 const withOwnEmails = () =>
   start({
     env: {
@@ -446,13 +450,14 @@ test("ub.send_template and ub.sendTemplate: the builder's own email, by its name
   await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
   await db.asUser((await newUser()).id, (tx) => tx`SELECT ub.send_template_to_user(${user.id}, 'new-order', ${tx.json(order)})`);
   await server.db.asSystem(async () => {
-    await server.sendTemplateToUser(user.id, 'hello', { name: 'Ada' });
+    // Unobase gives the app's address, as the recipient's: never the sender's.
+    await server.sendTemplateToUser(user.id, 'hello', { name: 'Ada', appUrl: 'https://elsewhere.example.com' });
     await server.sendTemplateToUser(user.id, 'late', { order: 7, days: 2, customer: 'Ada' });
     await server.sendTemplateToUser(user.id, 'email-login', { name: 'Ada' });
   });
   const received = await inbox(user.email, 4);
   assert.deepEqual(received.map((one) => one.Subject).sort(), ['Ada, votre commande', 'Commande 1042', 'Hello Ada', 'Le nôtre']);
-  assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}`);
+  assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}: ${MAIN}/hello`);
   // An address made up at signup: nobody reads it.
   const guest = randomUUID();
   await database.owner`INSERT INTO ub.users (id, name, email, email_verified) VALUES (${guest}, '', ${`${guest}@guest.placeholder.invalid`}, false)`;
@@ -504,16 +509,24 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   assert.equal((await queued(to)).length, 0);
 });
 
-test("an app's own version of an email changes only what it has", async (t) => {
+test("an app's own version of an email changes only what it has, and {{ appUrl }} is the app that asked, or the main one", async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
-  for (const [app, text] of [['dashboard', 'For the dashboard: 001234'], ['web', 'Login code: 001234'], [null, 'Login code: 001234']] as const) {
+  for (const [app, text, url] of [
+    ['dashboard', 'For the dashboard: 001234', 'https://admin.example.com'],
+    ['web', 'Login code: 001234', MAIN],
+    [null, 'Login code: 001234', MAIN],
+  ] as const) {
     const to = address();
     await db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
     const [mail] = await inbox(to);
-    assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', '<b>001234</b>']);
+    assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', `<a href="${url}">001234</a>`]);
     assert.equal(mail!.Text.trim(), text);
   }
+  // A notice is every app's.
+  const to = address();
+  await db.asSystem((tx) => tx`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`);
+  assert.equal((await inbox(to))[0]!.Text.trim(), `My phone: ${MAIN}/account`);
 });
 
 const queued = async (to: string) =>

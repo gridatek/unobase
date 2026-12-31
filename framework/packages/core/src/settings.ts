@@ -27,7 +27,7 @@ import { parse } from 'yaml';
 
 import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { ASKED_EMAILS, AUTH_EMAIL_VARIABLES, type AuthEmail } from './email-templates.ts';
+import { ASKED_EMAILS, AUTH_EMAIL_VARIABLES, type AuthEmail, GIVEN } from './email-templates.ts';
 import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
@@ -136,7 +136,7 @@ const S3 = { required: is('storage.type', 's3') };
 /** One of Unobase's emails, for every app (`email`) or for one. */
 function authEmail(section: string, name: AuthEmail): Setting[] {
   const prefix = `${section}.auth.${name}`;
-  const fields = AUTH_EMAIL_VARIABLES[name].map((v) => `{{ ${v} }}`).join(', ');
+  const fields = [...new Set([...AUTH_EMAIL_VARIABLES[name], ...GIVEN])].map((v) => `{{ ${v} }}`).join(', ');
   return [
     s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
     s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
@@ -343,7 +343,8 @@ export const SETTINGS: readonly Setting[] = [
   }),
 
   ...(Object.keys(AUTH_EMAIL_VARIABLES) as AuthEmail[]).flatMap((name) => authEmail('email', name)),
-  s(`${EACH_EMAIL}.subject`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}."),
+  s(`${EACH_EMAIL}.app`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
+  s(`${EACH_EMAIL}.subject`, 'string', "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}."),
   s(`${EACH_EMAIL}.text`, 'string', "Your own email's plain text."),
   s(`${EACH_EMAIL}.html`, 'string', "Your own email's HTML, written here."),
   s(`${EACH_EMAIL}.html-file`, 'string', "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml."),

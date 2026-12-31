@@ -62,7 +62,7 @@ email:                             # a real SMTP server: its variables
       text: |
         You are invited to join {{ organization }}:
 
-        {{ apps.web.url }}/auth/accept-invitation?invitationId={{ id }}
+        {{ appUrl }}/auth/accept-invitation?invitationId={{ id }}
   smtp:
     host: ${REACT_SMTP_HOST}
     port: ${REACT_SMTP_PORT:587}
