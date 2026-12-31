@@ -211,7 +211,7 @@ COMMENT ON FUNCTION fn.send_contact_form(text, text) IS E'Writes to us.\n@public
 ```
 
 - **For each user**, wherever they are logged in; for a visitor, for each address (an IPv6 connection, which has many, counts as one). Behind a proxy, set [`backend.client-address-header`](../auth/login-server.md#limits-per-address): without it, all your visitors share one count.
-- **A number per `second`, `minute`, `hour` or `day`.** The time starts at the first call. All the instances of your backend share the counts, in `ub.call_counts`.
+- **A number per `second`, `minute`, `hour` or `day`.** The time starts at the first call. Another period starts another count: nobody waits for the end of a limit you changed. All the instances of your backend share the counts, in `ub.call_counts`.
 - **Past it, the function doesn't run:** `429 too_many_requests`, and `retryAfter`, the seconds to wait ([client.md](client.md#too-many-calls-retryafter)). A call that failed counts too.
 - **A limit that isn't written so** (`5 per minute`, two of them) isn't ignored: the function isn't exposed, and the backend's log says why.
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
@@ -225,7 +225,7 @@ app.post('/api/contact', async (c) => {
 });
 ```
 
-Two routes with the same name share the count. Call it outside `ub.db.transaction`: it counts on a connection of its own.
+Two routes with the same name and period share the count. For two limits, call it twice: 5 a minute, then 100 a day. Call it outside `ub.db.transaction`: it counts on a connection of its own.
 
 The logins and signups have [their own limits](../auth/login-server.md#limits-per-address), in `unobase.yaml`. No limit stops an attack from many addresses at once: that is the work of what is in front of your backend (Cloudflare, your host).
 

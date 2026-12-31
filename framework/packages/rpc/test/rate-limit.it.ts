@@ -23,12 +23,14 @@ before(async () => {
     CREATE FUNCTION fn.free() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
     COMMENT ON FUNCTION fn.free() IS '@public';
     CREATE FUNCTION fn.daily() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
-    COMMENT ON FUNCTION fn.daily() IS E'@method get\\n@rate-limit 1/day';`);
+    COMMENT ON FUNCTION fn.daily() IS E'@method get\\n@rate-limit 1/day';
+    CREATE FUNCTION fn.changed() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.changed() IS E'@public\\n@rate-limit 1/day';`);
   const env = { ...db.env(), 'backend.client-address-header': 'x-real-ip' };
   const options = {
     env,
     features: [auth(), rpc()],
-    publicRoutes: ['/api/search'],
+    publicRoutes: ['/api/search', '/api/two-limits'],
   };
   [server, second] = await Promise.all(
     [1, 2].map(() =>
@@ -38,6 +40,11 @@ before(async () => {
           app.get('/api/search', async (c) => {
             await ub.rateLimitOrThrow('search', 2, 'hour');
             return c.json({ found: 0 });
+          });
+          app.get('/api/two-limits', async (c) => {
+            await ub.rateLimitOrThrow('two', 2, 'minute');
+            await ub.rateLimitOrThrow('two', 3, 'day');
+            return c.json({ done: true });
           });
         },
       }),
@@ -117,6 +124,55 @@ test('a logged-in user is counted wherever they are, apart from the others at th
 test('many at once, on two instances: never one more than the limit', async () => {
   const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => contact({}, 'hello', i % 2 ? server : second)));
   assert.deepEqual([200, 429].map((status) => answers.filter((answer) => answer === status).length), [3, 37]);
+});
+
+test('many at once: each one refused is told when the period ends, the first time and after it has passed', async () => {
+  // Each call is in progress while the first one is counted: none of them sees its count when it starts.
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$;
+    CREATE TRIGGER slow BEFORE INSERT ON ub.call_counts FOR EACH ROW EXECUTE FUNCTION public.slow();`);
+  try {
+    for (const when of ['the first time', 'after it has passed']) {
+      const answers = await Promise.all(Array.from({ length: 8 }, (_, i) => ask('/api/rpc/contact', {}, { message: 'hello' }, i % 2 ? server : second)));
+      const waits = answers.filter(({ status }) => status === 429).map(({ body }) => body.retryAfter!);
+      assert.equal(waits.length, 5, when);
+      assert.ok(waits.every((wait) => wait >= 55 && wait <= 60), `${when}: ${waits.join(', ')}`);
+      await db.owner`UPDATE ub.call_counts SET resets_at = now()`;
+    }
+  } finally {
+    await db.owner.unsafe('DROP TRIGGER slow ON ub.call_counts; DROP FUNCTION public.slow()');
+  }
+});
+
+test('another period, another count: a limit that was changed doesn’t wait for the old one; two limits for one name', async () => {
+  const changed = (at: RunningServer) => ask('/api/rpc/changed', {}, {}, at);
+  assert.deepEqual([(await changed(server)).status, (await changed(server)).status], [200, 429]);
+  await db.owner.unsafe(`COMMENT ON FUNCTION fn.changed() IS E'@public\\n@rate-limit 1/second'`);
+  const fresh = await start({ env: { ...db.env(), 'backend.client-address-header': 'x-real-ip' }, features: [auth(), rpc()] });
+  try {
+    assert.equal((await changed(fresh)).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal((await changed(fresh)).status, 200);
+  } finally {
+    await fresh.close();
+  }
+
+  const twice = async () => (await ask('/api/two-limits')).body.message ?? 'done';
+  assert.deepEqual([await twice(), await twice()], ['done', 'done']);
+  assert.match(await twice(), /try again in \d+ seconds/);
+  await db.owner`UPDATE ub.call_counts SET resets_at = now() WHERE resets_at < now() + interval '1 hour'`;
+  assert.deepEqual([await twice(), await twice()], ['done', 'Too many calls: try again in 24 hours']);
+});
+
+test('an IPv4 address written as an IPv6 one is the same visitor, however it is written', async () => {
+  const same = ['203.0.113.9', '::ffff:203.0.113.9', '::ffff:cb00:7109', '0:0:0:0:0:FFFF:203.0.113.9', '0000:0000:0000:0000:0000:ffff:cb00:7109'];
+  for (const first of same) {
+    await db.owner`DELETE FROM ub.call_counts`;
+    for (let i = 0; i < 3; i++) assert.equal(await contact({ from: first }), 200);
+    for (const other of same) assert.equal(await contact({ from: other }), 429, `${first}, then ${other}`);
+    // Another visitor, in the same IPv6 /64.
+    assert.equal(await contact({ from: '::ffff:cb00:710a' }), 200, first);
+  }
 });
 
 test('the counts that are over are deleted', async () => {
