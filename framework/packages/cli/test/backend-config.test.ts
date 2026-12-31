@@ -368,17 +368,21 @@ test("backend-config measures an email's subject with its texts in it, in each l
 test("a subject of the builder's own email: its values aren't measured before they are known, in it or in its texts", () => {
   const folder = project('longvalues');
   mkdirSync(join(folder, 'translations'));
-  const run = (subject: string, french: string) => {
-    for (const [locale, text] of [['en', 'Hi'], ['fr', french]] as const) {
+  const run = (subject: string, french: string, english = 'Hi') => {
+    for (const [locale, text] of [['en', english], ['fr', french]] as const) {
       writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { templates: { order: { subject: text } } } }));
     }
     set(join(folder, 'unobase.yaml'), ['email', 'templates'], { order: { subject, text: 'Hello' } });
     return unobase(folder, ['backend-config']);
   };
   const fits = 'é'.repeat(992);
-  // 998 characters with an empty value, more as the placeholder is written.
-  for (const [subject, french] of [['Acme: {{ t.subject }}{{ customer }}', fits], ['Acme: {{ t.subject }}', `${fits}{{ customer }}`]] as const) {
-    const written = run(subject, french);
+  // 998 characters with an empty value, more as the placeholder is written; in the last one, the texts are only a value.
+  for (const [subject, french, english] of [
+    ['Acme: {{ t.subject }}{{ customer }}', fits],
+    ['Acme: {{ t.subject }}', `${fits}{{ customer }}`],
+    [`${'a'.repeat(998)}{{ t.subject }}`, '{{ customer }}', '{{ customer }}'],
+  ] as const) {
+    const written = run(subject, french, english);
     assert.equal(written.status, 0, written.stderr);
   }
   const long = run('Acme: {{ t.subject }}{{ customer }}', `${fits}é`);

@@ -97,12 +97,10 @@ export function readEmailTemplates(
       });
       if (!source.trim() || literal.includes('{{')) problems.push(`${where}: invalid email template`);
     };
-    /**
-     * A subject is one line. The builder's own may have values in it, checked once they are known: until then, only what is
-     * too long without them.
-     */
+    /** A subject is one line. The builder's own may have values in it, checked once they are known. */
+    const oneLine = (value: string) => isLine(own ? value.replace(EMAIL_PLACEHOLDER, 'x') : value);
+    /** Its length: until the values are known, only what is too long without them. */
     const fits = (value: string) => isShort(own ? value.replace(EMAIL_PLACEHOLDER, '') : value);
-    const oneLine = (value: string) => isLine(own ? value.replace(EMAIL_PLACEHOLDER, 'x') : value) && fits(value);
 
     const subject = settings[`${prefix}.subject`] || '';
     const text = settings[`${prefix}.text`] || '';
@@ -111,7 +109,8 @@ export function readEmailTemplates(
       problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
     }
     if (!subject && !text && !html) return undefined;
-    if (subject && !oneLine(subject.replace(TEXT, 'x'))) {
+    // Its texts are measured below, in each locale: here, what is around them.
+    if (subject && !(oneLine(subject.replace(TEXT, 'x')) && fits(subject.replace(TEXT, '')))) {
       problems.push(`${prefix}.subject must be a single line of 1 to 998 characters${own ? '' : ' without template variables'}`);
     }
     if (text) check(`${prefix}.text`, text, true);
@@ -143,7 +142,7 @@ export function readEmailTemplates(
         if (value === undefined) {
           // In another file, or its language's: readTranslations() told it.
           if (nowhere && !parentLocale(locale, locales)) problems.push(`${where} is missing (${prefix}.${field})`);
-        } else if (field === 'subject' && !oneLine(value)) {
+        } else if (field === 'subject' && !(oneLine(value) && fits(value))) {
           problems.push(`${where} must be one line of 1 to 998 characters${own ? '' : ', without variables'}: it is in the subject`);
         } else {
           check(where, value, false);

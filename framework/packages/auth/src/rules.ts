@@ -35,13 +35,14 @@ const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 const PAGE_FIELDS = ['callbackURL', 'redirectTo', 'errorCallbackURL', 'newUserCallbackURL'];
 /** The frontend's page that asks for a new password, with `?token=`. */
 const RESET_PAGE = '/reset-password';
-/** The page when the request names none. */
-const DEFAULT_PAGES: Record<string, readonly [field: string, page: string]> = {
-  '/sign-up/email': ['callbackURL', '/'],
-  '/sign-in/social': ['callbackURL', '/'],
-  '/send-verification-email': ['callbackURL', '/'],
-  '/change-email': ['callbackURL', '/'],
-  '/request-password-reset': ['redirectTo', RESET_PAGE],
+/** The pages when the request names none: the asking app's, as those it names. */
+const DEFAULT_PAGES: Record<string, Readonly<Record<string, string>>> = {
+  '/sign-up/email': { callbackURL: '/' },
+  '/sign-in/social': { callbackURL: '/', errorCallbackURL: '/login' },
+  '/link-social': { callbackURL: '/', errorCallbackURL: '/login' },
+  '/send-verification-email': { callbackURL: '/' },
+  '/change-email': { callbackURL: '/' },
+  '/request-password-reset': { redirectTo: RESET_PAGE },
 };
 /**
  * What needs a confirmed address: it stays when the owner of the address takes the account back from whoever opened it with
@@ -481,8 +482,7 @@ export function authRules(
         }
         // Better Auth's own default, which better-auth.ts raises for the rest.
         if (ctx.path === '/admin/list-users') return { context: { query: { limit: 100, ...ctx.query } } };
-        const [field, given] = DEFAULT_PAGES[ctx.path] ?? [];
-        const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
+        const body: Record<string, unknown> = { ...DEFAULT_PAGES[ctx.path], ...input };
         const pages = PAGE_FIELDS.filter((name) => typeof body[name] === 'string');
         if (pages.length === 0) return;
         for (const name of pages) body[name] = pageOf(app, body[name] as string);

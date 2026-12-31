@@ -219,6 +219,27 @@ describe('login providers', () => {
     });
   });
 
+  test("an app that names no page: its own login page for the errors, its first page for the rest", async () => {
+    const url = { web: APP, dashboard: 'https://admin.example.com' };
+    await withSettings({ 'frontends.dashboard.url': url.dashboard }, async (open) => {
+      for (const app of ['dashboard', 'web'] as const) {
+        const cancelled = new URL(await open().loginWith(provider, null, '/projects', app));
+        assert.deepEqual([`${cancelled.origin}${cancelled.pathname}`, cancelled.searchParams.get('error')], [`${url[app]}/login`, 'access_denied']);
+
+        // From the settings, a provider to link to the account.
+        const { email, browser } = await member(open());
+        const linking = async (user: FakeUser | null) => {
+          const started = await browser.post('/api/auth/link-social', { provider: 'oidc' }, { 'Unobase-App': app });
+          assert.equal(started.status, 200);
+          return new URL(await browser.throughProvider(provider, user, (await started.json()).url));
+        };
+        const refused = await linking(null);
+        assert.deepEqual([`${refused.origin}${refused.pathname}`, refused.searchParams.get('error')], [`${url[app]}/login`, 'access_denied']);
+        assert.equal((await linking(person({ email }))).href, `${url[app]}/`);
+      }
+    });
+  });
+
   test('no email from the provider: refused', async () => {
     const back = await loginWith(newBrowser(), person({ email: undefined }));
     assert.equal(back.origin + back.pathname, `${APP}/login`);

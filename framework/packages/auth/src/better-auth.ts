@@ -107,7 +107,8 @@ export function createBetterAuth(
       // Apple sends the user back with a POST from its own page.
       ...(providers.apple ? ['https://appleid.apple.com'] : []),
     ],
-    // Errors of a provider login without an errorCallbackURL: the frontend's login page, ?error=<code>.
+    // Errors of a provider's login that isn't known (any more), so neither is its app: the main one's login page,
+    // ?error=<code>. The others go to the asking app's (rules.ts).
     // Those that aren't Better Auth's (no database, a bug): thrown, and answered as the backend's others.
     onAPIError: { errorURL: `${config.appUrl}/login`, throw: true },
     telemetry: { enabled: false },

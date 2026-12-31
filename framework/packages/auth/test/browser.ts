@@ -62,12 +62,12 @@ export class Browser {
 
   /**
    * A login with the test provider, as a page starts it (Better Auth's signIn.social), of the app of this name. Answers
-   * where it comes back.
+   * where it comes back. No page for its errors, as an app may forget: the app's login page.
    */
   async loginWith(provider: FakeOidcProvider, user: FakeUser | null, page = '/', app?: string): Promise<string> {
     const started = await this.post(
       '/api/auth/sign-in/social',
-      { provider: 'oidc', callbackURL: page, errorCallbackURL: '/login' },
+      { provider: 'oidc', callbackURL: page },
       app === undefined ? {} : { 'Unobase-App': app },
     );
     if (started.status !== 200) throw new Error(`login: ${started.status} ${await started.text()}`);
