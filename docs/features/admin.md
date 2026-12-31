@@ -78,12 +78,15 @@ const authClient = createAuthClient({
   plugins: [adminClient({ roles: { ...defaultRoles, author: defaultRoles.user } })],
 });
 
-await authClient.admin.createUser({ name, email, role: ['user', 'author'] });
-await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+// Better Auth answers its errors, it doesn't throw them. No account made (the address has one): no email.
+const made = await authClient.admin.createUser({ name, email, role: ['user', 'author'] });
+if (made.error) throw new Error(made.error.message);
+const sent = await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+if (sent.error) throw new Error(`${name} has an account, but the email could not be sent`);
 ```
 
 - **They choose their password,** with the link of the "Reset your password" email, which confirms their address too. The admin never knows it. The link lasts an hour; later, they ask for another one with "Forgot your password?".
-- **Check both answers:** the second call can fail after the account is made (`auth.rate-limit.signup`, 5 a minute). They then ask for the email themselves.
+- **The second call can fail after the account is made** (`auth.rate-limit.signup`, 5 a minute). They then ask for the email themselves.
 - **Also when nobody may sign up:** an admin isn't asked [your rule](../auth/authentication.md#who-may-sign-up).
 - **The first admin** is made in SQL, as [any admin](../auth/authentication.md#roles).
 
