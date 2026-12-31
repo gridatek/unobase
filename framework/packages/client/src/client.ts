@@ -1,6 +1,7 @@
 import { toError, UnobaseError } from './errors.js';
 import { type ExternalLogin, ExternalSession } from './external.js';
 import { callHandlers, type Channel, Connection, type Realtime, type WebSocketFactory } from './realtime.js';
+import { PushApi } from './push.js';
 import { StorageApi } from './storage.js';
 
 /** The user of a session: what Better Auth's `getSession()` answers here, with their roles. */
@@ -213,6 +214,7 @@ export type RequestBody = object | FormData | Blob | undefined;
 
 export class UnobaseClient<D = AnyDatabase> {
   readonly storage: StorageApi;
+  readonly push: PushApi;
   readonly backendUrl: string;
   readonly storageUrl: string;
   readonly mode: AuthMode;
@@ -249,6 +251,7 @@ export class UnobaseClient<D = AnyDatabase> {
           })
         : null;
     this.storage = new StorageApi(this);
+    this.push = new PushApi(this);
     const WebSocketImpl = options.WebSocket ?? (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
     this.#connection = new Connection({
       createSocket: () => {

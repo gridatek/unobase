@@ -177,7 +177,7 @@ Every package of Unobase is **released together, with one version**: the client 
 |---|---|
 | `@unobase/client` | Its own `package.json`, as it is: the compiled JavaScript and types (`tsconfig.lib.json`), and its sources ([client.md](client.md)) |
 | `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (its `sql/` folder, as in this repository: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
-| `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `admin` | The compiled JavaScript and types |
+| `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `push`, `admin` | The compiled JavaScript and types |
 | `@unobase/hono`, `express`, `fastify`, `nestjs` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`types`) |

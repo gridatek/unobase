@@ -187,16 +187,23 @@ export interface UnobaseConfig {
     /** `realtime.retention-hours`: how long saved messages are kept for apps that come back (docs/features/realtime.md). */
     retentionHours: number;
   };
+  /** `default-locale` (docs/features/translations.md): the app's locale when a user has none, e.g. `en`. '': not written. */
+  defaultLocale: string;
+  /** The `translations/` folder's texts by locale, a region's completed with its language's. */
+  translations: Translations;
+  /** `push.*`: the keys of the push notifications (docs/features/push.md). Null when off. */
+  push: {
+    publicKey: string;
+    privateKey: string;
+    /** `mailto:` or `https:`, given to the push services. */
+    contact: string;
+  } | null;
   jobs: {
     /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
     concurrency: number;
     /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
-  /** `default-locale` (docs/features/translations.md): the app's locale when a user has none, e.g. `en`. '': not written. */
-  defaultLocale: string;
-  /** The `translations/` folder's texts by locale, a region's completed with its language's. */
-  translations: Translations;
   email: {
     templates?: EmailTemplates;
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
@@ -480,6 +487,13 @@ export function loadConfig(
     );
   }
 
+  const push = optional('push.public-key')
+    ? { publicKey: get('push.public-key'), privateKey: get('push.private-key'), contact: get('push.contact') }
+    : null;
+  if (push?.contact && !/^(mailto:[^@\s]+@[^@\s]+|https:\/\/\S+)$/.test(push.contact)) {
+    problems.push(`push.contact must be mailto: and an address, or https: and a page, got: ${push.contact}`);
+  }
+
   let passkeys: Passkeys | null = null;
   if (!external && flag('auth.passkeys.enabled') && APP_URL.test(appUrl)) {
     const appHost = new URL(appUrl).hostname;
@@ -647,6 +661,7 @@ export function loadConfig(
     realtime: {
       retentionHours: hours('realtime.retention-hours'),
     },
+    push,
     jobs: {
       concurrency: range('jobs.concurrency', undefined, 0, 100, 'a number of jobs'),
       retentionDays: range('jobs.retention-days', undefined, 1, 3650, 'a number of days'),

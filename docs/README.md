@@ -39,6 +39,7 @@ Unobase is the PostgreSQL-first backend framework for Node.js. Follow the [quick
 - [Storage](features/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
 - [Realtime](features/realtime.md) — channels: what the backend and the apps send, who is there, over one connection
 - [Background jobs](features/jobs.md) — enqueued from SQL with the change, handlers in SQL or code, retries, cron schedules, run by every instance; PostgreSQL only
+- [Push notifications](features/push.md) — to the users' browsers and phones, from SQL or code, as background jobs
 - [Email](features/email.md) — from SQL or code, as background jobs, over SMTP; Mailpit catches them locally
 - [Translations](features/translations.md) — the user's locale, the emails in it, and content in several languages, such as a blog
 - [Admin](features/admin.md) — the routes for admin pages of your own: users and roles, jobs, emails, files of a project
