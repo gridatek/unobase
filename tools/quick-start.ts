@@ -7,7 +7,7 @@
  *   node tools/quick-start.ts <a new folder>      # Docker running; npm_config_registry: where the packages are
  *
  * A code block whose first line is a file's path, in a comment, is that file, or the lines to change in a YAML file that
- * is there already; a bash block, commands, one per line. The projects' data is deleted at the end; their folders stay,
+ * is there already (its `apps`, all of them); a bash block, commands, one per line. The projects' data is deleted at the end; their folders stay,
  * my-app and apart, with the logs.
  */
 import assert from 'node:assert/strict';
@@ -67,11 +67,11 @@ function reset(): void {
   if (existsSync(join(project, 'unobase', 'unobase.yaml'))) spawnSync('npx unobase db-reset', { cwd: join(project, 'unobase'), shell, stdio: 'ignore' });
 }
 
-/** The lines of a YAML block, in the file, key by key, as a builder changes them. */
+/** The lines of a YAML block, in the file, key by key, as a builder changes them; `apps`: these in place of those there. */
 function change(file: string, lines: string): void {
   const doc = parseDocument(readFileSync(file, 'utf8'));
   const merge = (value: unknown, path: string[]): void => {
-    if (typeof value !== 'object' || value === null) return doc.setIn(path, value);
+    if (typeof value !== 'object' || value === null || path[0] === 'apps') return doc.setIn(path, value);
     for (const [key, child] of Object.entries(value)) merge(child, [...path, key]);
   };
   merge(parse(lines), []);
@@ -99,19 +99,9 @@ function follow(file: string, from: string, to?: string): void {
     }
     for (const line of code!.split('\n')) {
       const command = line.replace(/\s+#.*$/, '').trim();
-      if (command.includes('unobase frontend-config')) uncommentConfigDir();
       if (command) type(command);
     }
   }
-}
-
-/** The one change the pages ask for in a file, in words. */
-function uncommentConfigDir(): void {
-  const file = join(project, 'unobase', 'unobase.yaml');
-  const text = readFileSync(file, 'utf8');
-  const changed = text.replace('  # config-dir: ../frontend/public ', '  config-dir: ../frontend/public ');
-  assert.notEqual(changed, text, 'unobase.yaml: no "# config-dir: ../frontend/public" to uncomment');
-  writeFileSync(file, changed);
 }
 
 /** The page shows `text`, in a browser that has never opened it; `before`: what its user does first. */

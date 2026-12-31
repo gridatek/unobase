@@ -5,8 +5,10 @@
  * key (`unobase-local.yaml`: this machine). By topic in lowercase:
  *
  *     project: shop
- *     frontend:
- *       url: https://shop.example.com
+ *     apps:
+ *       web:
+ *         type: fullstack
+ *         url: https://shop.example.com
  *     db:
  *       host: db.example.com
  *       app-password: ${SHOP_DB_APP_PASSWORD}
@@ -22,10 +24,12 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { APP_NAME, APP_TYPES, appNames, catalogKey, EACH_APP, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
 import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
 import { oauthProviders } from './login-providers.ts';
 
+export { catalogKey, readApps } from './apps.ts';
 export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
 export { readTranslations } from './translations.ts';
@@ -54,7 +58,7 @@ export class ConfigError extends Error {
 }
 
 export interface Setting {
-  /** Its key in unobase.yaml, e.g. `storage.s3.bucket`. */
+  /** Its key in unobase.yaml, e.g. `storage.s3.bucket`; `apps.<name>.url` for one that each app has ({@link namedSettings}). */
   key: string;
   /** `list`: a YAML list in the file. */
   type: 'string' | 'boolean' | 'integer' | 'list';
@@ -103,12 +107,14 @@ const is = (key: string, value: string): Condition => ({
 const written = (key: string): Condition => ({ when: `${key} is written`, test: (read) => read(key) !== '' });
 
 const ALWAYS = { required: true } as const;
-/** The sizes a body limit can have, in KB: `backend.max-body-size-kb`, and a function's or a route's own. */
+/** Required in the app that is the project's backend. */
+const SERVER = { required: { when: 'its type is backend or fullstack', test: (read: Read) => isServer(read(`${EACH_APP}.type`)) } };
+/** The sizes a body limit can have, in KB: a backend's `max-body-size-kb`, and a function's or a route's own. */
 export const BODY_SIZE_KB = { minimum: 1, maximum: 102_400 };
 export const isBodySizeKb = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= BODY_SIZE_KB.minimum && (value as number) <= BODY_SIZE_KB.maximum;
 
-/** How long `backend.function-timeout-seconds` can be. */
+/** How long a backend's `function-timeout-seconds` can be. */
 export const FUNCTION_TIMEOUT_SECONDS = { minimum: 1, maximum: 3600 };
 
 /** A limit a minute per address (auth.rate-limit): written when the limits are on. */
@@ -126,61 +132,61 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with a translations/ folder.",
   ),
-  s('frontend.url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
   s(
-    'frontend.config-dir',
+    'apps.<name>.type',
     'string',
-    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
+    "What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names (docs/get-started/configuration.md).",
+    { ...ALWAYS, values: APP_TYPES },
   ),
   s(
-    'frontend.auth-client-id',
+    'apps.<name>.url',
     'string',
-    "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
-  ),
-  s(
-    'backend.url',
-    'string',
-    "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api.",
+    "Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api.",
     ALWAYS,
   ),
   s(
-    'backend.port',
-    'integer',
-    "The port the backend listens on, on its machine or in its container (backend.url is its public address).",
-    { ...ALWAYS, ...PORT },
+    'apps.<name>.main',
+    'boolean',
+    'With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to.',
   ),
   s(
-    'backend.max-body-size-kb',
-    'integer',
-    "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb.",
-    { ...ALWAYS, ...BODY_SIZE_KB },
-  ),
-  s(
-    'backend.function-timeout-seconds',
-    'integer',
-    'How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job.',
-    { ...ALWAYS, ...FUNCTION_TIMEOUT_SECONDS },
-  ),
-  s(
-    'backend.client-address-header',
+    'apps.<name>.config-dir',
     'string',
-    "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
+    "Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder.",
   ),
   s(
-    'backend.config-dir',
+    'apps.<name>.auth-client-id',
     'string',
-    "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+    "External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users.",
+  ),
+  s(
+    'apps.<name>.port',
+    'integer',
+    "The backend's: the port it listens on, on its machine or in its container (url is its public address).",
+    { ...SERVER, ...PORT },
+  ),
+  s(
+    'apps.<name>.max-body-size-kb',
+    'integer',
+    "The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb.",
+    { ...SERVER, ...BODY_SIZE_KB },
+  ),
+  s(
+    'apps.<name>.function-timeout-seconds',
+    'integer',
+    "The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job.",
+    { ...SERVER, ...FUNCTION_TIMEOUT_SECONDS },
+  ),
+  s(
+    'apps.<name>.client-address-header',
+    'string',
+    "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
   ),
   s(
     'migrate.runner',
     'string',
     "How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it.",
     { values: ['docker', 'download'] },
-  ),
-  s(
-    'cors-origins',
-    'list',
-    'Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already.',
   ),
 
   s('db.host', 'string', "The database server's host.", ALWAYS),
@@ -235,7 +241,7 @@ export const SETTINGS: readonly Setting[] = [
     required: on('auth.email-login.enabled'),
   }),
   s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/auth/passwordless.md). Not written: off.'),
-  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: frontend.url's host or a parent domain.", {
+  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: the host of the frontend's url or a parent domain.", {
     required: on('auth.passkeys.enabled'),
   }),
   s('auth.passkeys.rp-name', 'string', "The app's name devices show.", { required: on('auth.passkeys.enabled') }),
@@ -252,11 +258,6 @@ export const SETTINGS: readonly Setting[] = [
   s('auth.external.issuer', 'string', "The login server's issuer, where its discovery document is.", EXTERNAL_MODE),
   s('auth.external.audience', 'string', 'The tokens must be made for this API.', EXTERNAL_MODE),
   s('auth.external.client-id', 'string', "The frontend's public client at the login server.", EXTERNAL_MODE),
-  s(
-    'auth.external.other-client-ids',
-    'list',
-    "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
-  ),
   s(
     'auth.external.roles-claim',
     'string',
@@ -370,7 +371,7 @@ export const SETTINGS: readonly Setting[] = [
   s('push.contact', 'string', 'Where the push services can reach you about them, e.g. mailto:admin@example.com.', PUSH),
 
   // This machine's services (Docker Compose), local only: their ports. The backend's own are its settings above
-  // (backend.port, db.port, storage.s3.endpoint).
+  // (its app's port, db.port, storage.s3.endpoint).
   ...(
     [
       ['s3-console', "RustFS's console (S3), on this machine."],
@@ -396,15 +397,35 @@ export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 export function codeSettingsProblems(settings: Record<string, unknown>): string[] {
   return Object.keys(settings).flatMap((key) => {
     // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
-    if (KEYS.has(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
+    if (KEYS.has(catalogKey(key)) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
     return [`settings: ${key}: unknown setting`];
   });
 }
 
+/** The catalog for these settings: an app's (`apps.<name>.url`) once for each app they name, by its key. */
+export function namedSettings(variables: Env): Setting[] {
+  const each = SETTINGS.filter(isEachApp);
+  const named = appNames(variables).flatMap((name) => {
+    const own = (key: string) => key.replace(EACH_APP, `apps.${name}`);
+    return each.map((setting): Setting => {
+      const { required } = setting;
+      return {
+        ...setting,
+        key: own(setting.key),
+        ...(typeof required === 'object' && { required: { ...required, test: (read: Read) => required.test((key) => read(own(key))) } }),
+      };
+    });
+  });
+  const first = SETTINGS.findIndex(isEachApp);
+  return [...SETTINGS.slice(0, first), ...named, ...SETTINGS.slice(first).filter((setting) => !isEachApp(setting))];
+}
+
+const isEachApp = (setting: Setting): boolean => setting.key.startsWith(`${EACH_APP}.`);
+
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
 export function missingSettings(variables: Record<string, string>): string[] {
   const read: Read = (key) => variables[key] ?? '';
-  return SETTINGS.filter(
+  return namedSettings(variables).filter(
     (setting) =>
       !setting.local &&
       (setting.required === true || (setting.required !== undefined && setting.required.test(read))) &&
@@ -560,7 +581,7 @@ export function checkProjectFile(
     }
     const block = empty(value) ? {} : value;
     if (!isMap(block)) {
-      say('must be a map of settings (frontend, db, auth…)');
+      say('must be a map of settings (apps, db, auth…)');
       return;
     }
     for (const problem of flatten(block).problems) say(problem, true);
@@ -622,8 +643,9 @@ function flatten(block: Record<string, unknown>): {
   const cleared: string[] = [];
   const problems: string[] = [];
   const walk = (value: unknown, path: string) => {
-    if (KEYS.has(path)) {
-      const setting = SETTINGS.find((s) => s.key === path)!;
+    const known = catalogKey(path);
+    if (KEYS.has(known)) {
+      const setting = SETTINGS.find((s) => s.key === known)!;
       if (empty(value)) {
         cleared.push(path);
         return;
@@ -645,18 +667,22 @@ function flatten(block: Record<string, unknown>): {
       }
       return;
     }
-    if (path === '' || SECTIONS.has(path)) {
+    if (path === '' || SECTIONS.has(known)) {
       if (empty(value)) return;
       if (!isMap(value)) {
-        problems.push(`${path}: a section (${sectionKeys(path).join(', ')}), not a value`);
+        problems.push(`${path}: a section (${sectionKeys(known).join(', ')}), not a value`);
         return;
       }
       for (const [key, child] of Object.entries(value)) walk(child, path === '' ? key : `${path}.${key}`);
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
+    if (parent === 'apps') {
+      problems.push(`${path}: an app's name has lowercase letters, digits and dashes`);
+      return;
+    }
     problems.push(
-      `${path}: unknown setting (${parent === '' ? 'the sections' : parent}: ${sectionKeys(parent).join(', ')})`,
+      `${path}: unknown setting (${parent === '' ? 'the sections' : parent}: ${sectionKeys(catalogKey(parent)).join(', ')})`,
     );
   };
   walk(block, '');
@@ -760,7 +786,7 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   } catch (e) {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
-  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (frontend, db, auth…)`]);
+  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (apps, db, auth…)`]);
   const { translations, ...settings } = data;
   const { variables, problems } = flatten(settings);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
@@ -898,13 +924,20 @@ export function environmentSchema(): Record<string, unknown> {
 
 /** An environment's block in the schema: every setting, the local services' only in local. */
 function blockSchema(local: boolean): Record<string, unknown> {
-  const block: Record<string, unknown> = { type: ['object', 'null'], additionalProperties: false, properties: {} };
+  const section = (): Record<string, unknown> => ({ type: ['object', 'null'], additionalProperties: false, properties: {} });
+  const block = section();
   for (const setting of SETTINGS.filter((s) => local || !s.local)) {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {
+      // An app: the same settings, whatever its name.
+      if (part === '<name>') {
+        node['propertyNames'] = { pattern: APP_NAME.source };
+        node = (node['additionalProperties'] ||= section()) as Record<string, unknown>;
+        continue;
+      }
       const properties = node['properties'] as Record<string, Record<string, unknown>>;
-      properties[part] ??= { type: ['object', 'null'], additionalProperties: false, properties: {} };
+      properties[part] ??= section();
       node = properties[part]!;
     }
     (node['properties'] as Record<string, unknown>)[parts.at(-1)!] = settingSchema(setting);

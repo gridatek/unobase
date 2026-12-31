@@ -211,7 +211,7 @@ const server: Plugin = {
 
 export default defineConfig(({ command }) => ({
   plugins: [server, tailwindcss(), reactRouter()],
-  server: { port: 10100 }, // frontend.url, in unobase/unobase-local.yaml
+  server: { port: 10100 }, // apps.web.port, in unobase/unobase-local.yaml
   resolve: { tsconfigPaths: true },
   environments: {
     ssr: {
@@ -222,19 +222,10 @@ export default defineConfig(({ command }) => ({
 }));
 ```
 
-**The settings:** change these lines, and add the ones that aren't there.
-
-```yaml
-# unobase/unobase-local.yaml
-backend:
-  port: 10100              # one server: the port of the page
-  config-dir: ..           # this machine's config.yaml: in my-app/
-```
+**The settings:** `unobase init` wrote them for this app, one server for the pages and the API. Add where the types go, and what stays out of Git:
 
 ```yaml
 # unobase/unobase.yaml
-backend:
-  config-dir: ../build     # a deployment's: in the build
 types:
   out: ../api/types.ts     # the types of your database, for the API and the pages
 ```

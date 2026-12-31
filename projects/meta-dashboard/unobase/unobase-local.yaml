@@ -3,11 +3,12 @@
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
-frontend:
-  url: http://localhost:11100 # the frontend
-backend:
-  url: http://localhost:11101 # the backend: the frontend calls it directly (no proxy)
-  port: 11101
+apps:
+  web:
+    url: http://localhost:11100 # the frontend
+  api:
+    url: http://localhost:11101 # the backend: the frontend calls it directly (no proxy)
+    port: 11101
 db:
   host: localhost
   port: 11102

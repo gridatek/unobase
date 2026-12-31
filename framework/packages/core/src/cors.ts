@@ -2,8 +2,8 @@ import { errorBody } from './errors.ts';
 import type { Handler } from './http/router.ts';
 
 /**
- * Cross-origin requests from the allowed origins (config.cors.origins: `cors-origins`', and `frontend.url`'s when it
- * differs from `backend.url`'s; docs/deploy/README.md), with these rules:
+ * Cross-origin requests from the allowed origins (config.cors.origins: the frontends' that aren't the backend's own;
+ * docs/deploy/README.md), with these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;
  * - a preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered here, before the login check: 204 with the
@@ -18,16 +18,6 @@ const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
 const CORS_HEADERS =
   'Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response';
 const CORS_MAX_AGE = '3600';
-
-/** `scheme://host[:port]`, as a browser sends it in `Origin`: no path, no trailing slash, no default port. */
-export function isOrigin(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
-  } catch {
-    return false;
-  }
-}
 
 export function cors(origins: readonly string[]): Handler {
   const allowed = new Set(origins);

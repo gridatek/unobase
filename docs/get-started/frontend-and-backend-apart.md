@@ -47,6 +47,34 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 ```
 
+In the settings, two [apps](configuration.md#the-apps) in place of the one `unobase init` wrote:
+
+```yaml
+# unobase/unobase.yaml
+apps:
+  web:
+    type: frontend
+    url: https://my-app.example.com       # yours
+    config-dir: ../frontend/public        # where unobase frontend-config writes its config.json
+  api:
+    type: backend
+    url: https://my-app.example.com       # the same: the frontend's host forwards /api
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend                # where unobase backend-config writes its config.yaml
+```
+
+```yaml
+# unobase/unobase-local.yaml
+apps:
+  web:
+    url: http://localhost:10100
+  api:
+    url: http://localhost:10100           # the same: the frontend's dev server forwards /api
+    port: 10101
+```
+
 Dev mode, for your machine only, and what stays out of Git:
 
 ```ini
@@ -87,13 +115,13 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   server: {
-    port: 10100, // frontend.url, in unobase/unobase-local.yaml
-    proxy: { '/api': { target: 'http://localhost:10101', ws: true } }, // backend.port
+    port: 10100, // apps.web.url, in unobase/unobase-local.yaml
+    proxy: { '/api': { target: 'http://localhost:10101', ws: true } }, // apps.api.port
   },
 });
 ```
 
-In `unobase/unobase.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
+The backend's address, written for the frontend in its `config-dir`:
 
 ```bash
 cd ../unobase

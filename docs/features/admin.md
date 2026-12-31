@@ -36,7 +36,7 @@ Two examples, to copy or to learn from:
 
 The routes check each call. Your frontend only hides the pages from the others: read the roles in `getSession()`'s `user.roles`, and load the pages when `admin` is one of them.
 
-**An admin at another address** (`admin.example.com`): a second frontend, on the same backend. Add its origin to `cors-origins` ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)), and in external mode its return address at the login server: on a Unobase one, `ub.register_client`'s `redirect_uris` and `post_logout_redirect_uris`.
+**An admin at another address** (`admin.example.com`): a second frontend, on the same backend. It is one more [app](../get-started/configuration.md#the-apps) in `unobase.yaml`, with its `config.json`, and in external mode its return address at the login server: on a Unobase one, `ub.register_client`'s `redirect_uris` and `post_logout_redirect_uris`.
 
 ### One dashboard for the environments
 
@@ -159,7 +159,7 @@ Under `/api/admin/` (`framework/packages/admin/src/routes.ts`), JSON:
 | `POST users/{id}/roles` | Gives or takes away one role, `{ role, granted }`, in every mode; answers those they have now. 403 to give `read_tables`; 409 for the last admin, and when the roles are in the login server's tokens |
 
 - **The jobs and the files come 100 at a time, the newest first:** for the next ones, pass the answer's `older` as `before`, as it is. `null`: these are the last.
-- **A slow query doesn't block the app:** it is stopped when the admin leaves the page, or after `backend.function-timeout-seconds` (a 504).
+- **A slow query doesn't block the app:** it is stopped when the admin leaves the page, or after the backend's `function-timeout-seconds` (a 504).
 - **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)).
 - **Reads the framework's tables directly,** with the application's account: no SQL of its own, but for [your tables](#the-tables).
 - **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.

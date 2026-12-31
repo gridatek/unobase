@@ -138,7 +138,7 @@ export interface UnobaseOptions {
    */
   config?: string;
   /**
-   * Settings given in code, by key as unobase.yaml writes them (`{ 'backend.port': '0' }`), over the file's; without a
+   * Settings given in code, by key as unobase.yaml writes them (`{ 'apps.api.port': '0' }`), over the file's; without a
    * file, all of them (tests). A key that isn't a setting is refused.
    */
   settings?: Env;
@@ -484,7 +484,7 @@ function log(message: string): void {
 /**
  * The backend's config.yaml when createUnobase names none: one folder above the script that started the process
  * (`backend/src/main.ts`, or a build's `backend/dist/main.js`), where `unobase backend-config` writes it
- * (`backend.config-dir: ../backend`). Without a script (a REPL): the working directory's.
+ * (its `config-dir: ../backend`). Without a script (a REPL): the working directory's.
  */
 function defaultConfigFile(): string {
   const main = process.argv[1];

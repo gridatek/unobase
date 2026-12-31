@@ -25,7 +25,7 @@ export type BodyInit = ConstructorParameters<typeof Response>[0];
 /** What response headers can be given as. */
 export type HeadersInit = ConstructorParameters<typeof Headers>[0];
 
-/** The request's body is larger than allowed: `backend.max-body-size-kb`, or the limit of a function or of files. */
+/** The request's body is larger than allowed: `apps.<name>.max-body-size-kb`, or the limit of a function or of files. */
 export class BodyTooLargeError extends ApiError {
   constructor(maxBytes: number) {
     super(413, 'payload_too_large', `The request body is too large (at most ${Math.floor(maxBytes / 1024)} KB)`);
@@ -44,7 +44,7 @@ export class RequestReader {
   readonly sent: string | undefined;
   /** The route's parameters (`:id`), set by the router. */
   params: Record<string, string> = {};
-  /** The largest body read, in bytes (`backend.max-body-size-kb`). */
+  /** The largest body read, in bytes (`apps.<name>.max-body-size-kb`). */
   readonly maxBytes: number;
   #bytes: Promise<Uint8Array> | undefined;
 

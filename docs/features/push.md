@@ -58,7 +58,7 @@ Add your icon there (`icon: '/icon.png'`), or sentences of your own for a `url` 
 - **`check`**: an address of your backend. A push service keeps a notification for a phone that is off, up to four weeks. Meanwhile the user may have logged out, or lent the computer to someone else: the backend answers 404 then, and the notification's words must not be shown. No answer: the same.
 - **`tag`**: this notification's own. If it comes twice (the push service took it, and its answer was lost), the browser shows it once.
 
-If your app has another address than your backend, it is in [`cors-origins`](../get-started/configuration.md#every-setting) or it is `frontend.url`, as for the rest of the app.
+If your app has another address than your backend, it is one of your [apps](../get-started/configuration.md#the-apps), as for the rest of the app.
 
 **4. The app.** The user says yes once per device, from a click:
 

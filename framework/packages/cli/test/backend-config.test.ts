@@ -1,6 +1,6 @@
 /**
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, one environment's settings as written
- * (`${…}` kept: the backend fills them in at startup, no secret in the file), in `backend.config-dir` (from the
+ * (`${…}` kept: the backend fills them in at startup, no secret in the file), in the backend's `config-dir` (from the
  * Unobase folder). The backend reads it (`createUnobase()`, one folder above its main script): never unobase.yaml.
  */
 import assert from 'node:assert/strict';
@@ -36,21 +36,22 @@ function project(name: string): string {
   return folder;
 }
 
-test("local: config.yaml in backend.config-dir, the environment's settings, as unobase.yaml writes them", () => {
+test("local: config.yaml in the backend's config-dir, the environment's settings, as unobase.yaml writes them", () => {
   const folder = project('shop');
   const local = join(folder, 'unobase-local.yaml');
   const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
-  doc.deleteIn(['backend', 'config-dir']);
+  doc.deleteIn(['apps', 'web', 'config-dir']);
   writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
+  set(local, ['apps', 'web', 'config-dir'], '');
   const none = unobase(folder, ['backend-config']);
   assert.equal(none.status, 1);
-  assert.match(none.stderr, /backend\.config-dir/);
+  assert.match(none.stderr, /apps\.web\.config-dir is not set for local/);
   assert.match(none.stderr, /unobase-local\.yaml/);
 
-  set(local, ['backend', 'config-dir'], '../backend');
-  set(local, ['frontend', 'config-dir'], '../frontend/public');
-  set(local, ['frontend', 'auth-client-id'], 'shop-web');
-  set(local, ['cors-origins'], ['https://other.example.com', 'https://more.example.com']);
+  set(local, ['apps', 'web', 'config-dir'], '../backend');
+  set(local, ['apps', 'web', 'main'], true);
+  set(local, ['apps', 'dashboard'], { type: 'frontend', url: 'http://localhost:10108', 'config-dir': '../dashboard/public', 'auth-client-id': 'shop-admin' });
+  set(local, ['storage', 'allowed-types'], ['image/*', 'application/pdf']);
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   assert.match(written.stdout, /config\.yaml/);
@@ -59,17 +60,13 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   const config = parse(text);
   const ports = parse(readFileSync(local, 'utf8'));
   // As the files say, merged: unobase-local.yaml's over unobase.yaml's; numbers and lists as such.
-  assert.equal(config.backend.port, ports.backend.port);
+  assert.deepEqual(config.apps.web, { type: 'fullstack', url: ports.apps.web.url, main: true, port: ports.apps.web.port, 'max-body-size-kb': 1024, 'function-timeout-seconds': 30 });
   assert.equal(config.db.port, ports.db.port);
   assert.equal(config.db.name, 'shop');
-  assert.equal(config.backend.url, ports.backend.url);
-  assert.deepEqual(config['cors-origins'], ['https://other.example.com', 'https://more.example.com']);
-  // The CLI's own keys aren't the backend's; the storage folder stays the Unobase folder's.
-  assert.equal(config.backend['config-dir'], undefined);
-  assert.equal(config.frontend['config-dir'], undefined);
-  // The frontend's own (config.json's): not the backend's.
-  assert.equal(config.frontend['auth-client-id'], undefined);
-  assert.equal(config.frontend.url, ports.frontend.url);
+  assert.deepEqual(config.storage['allowed-types'], ['image/*', 'application/pdf']);
+  // The other apps too: whose pages may call it, and whose logouts at the login server are its users'. Where the CLI
+  // writes their files isn't the backend's; the storage folder stays the Unobase folder's.
+  assert.deepEqual(config.apps.dashboard, { type: 'frontend', url: 'http://localhost:10108', 'auth-client-id': 'shop-admin' });
   assert.equal(config.storage.local.path, '../unobase/data/storage');
   assert.equal(config.services, undefined);
   assert.equal(config.project, undefined);
@@ -83,7 +80,7 @@ test('local uploads never inherit the production bucket URL from unobase.yaml', 
   const config = () => {
     const written = unobase(folder, ['backend-config']);
     assert.equal(written.status, 0, written.stderr);
-    return parse(readFileSync(join(folder, '..', 'backend', 'config.yaml'), 'utf8')).storage;
+    return parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8')).storage;
   };
   const local = config();
   assert.equal(local['public-url'] ?? '', '');
@@ -107,7 +104,7 @@ test('backend-config embeds HTML from the Unobase folder and keeps multiline tex
   set(file, ['email', 'templates', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
-  const out = join(folder, '..', 'backend', 'config.yaml');
+  const out = join(folder, '..', 'config.yaml');
   const config = parse(readFileSync(out, 'utf8'));
   assert.deepEqual(config.email.templates.verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
   assert.equal(config.email.templates['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
@@ -150,7 +147,7 @@ test('backend-config puts translations/ in config.yaml, a file per locale, a reg
   });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
-  const settings = fileSettings(join(folder, '..', 'backend', 'config.yaml'), {});
+  const settings = fileSettings(join(folder, '..', 'config.yaml'), {});
   assert.equal(settings['default-locale'], 'en');
   assert.deepEqual(JSON.parse(settings['translations']!), {
     en: { verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } },
@@ -231,10 +228,10 @@ test("backend-config measures an email's subject with its texts in it, in each l
 
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {
   const folder = project('helpdesk');
-  for (const key of ['frontend', 'backend']) set(join(folder, 'unobase.yaml'), [key, 'url'], 'https://helpdesk.test');
+  set(join(folder, 'unobase.yaml'), ['apps', 'web', 'url'], 'https://helpdesk.test');
   set(join(folder, 'unobase.yaml'), ['db', 'host'], 'db.helpdesk.test');
   set(join(folder, 'unobase.yaml'), ['storage', 'public-url'], 'https://files.helpdesk.test');
-  set(join(folder, 'unobase.yaml'), ['backend', 'config-dir'], '../deploy');
+  set(join(folder, 'unobase.yaml'), ['apps', 'web', 'config-dir'], '../deploy');
   const written = unobase(folder, ['backend-config', '--env', 'production']);
   assert.equal(written.status, 0, written.stderr);
   const text = readFileSync(join(dir, 'helpdesk', 'deploy', 'config.yaml'), 'utf8');
@@ -249,11 +246,10 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
 test('backend-config preserves mixed-case booleans and refuses typos', () => {
   const folder = project('flags');
   const local = join(folder, 'unobase-local.yaml');
-  set(local, ['backend', 'config-dir'], '../backend');
   set(local, ['storage', 's3', 'path-style'], 'True');
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
-  const out = join(folder, '../backend/config.yaml');
+  const out = join(folder, '../config.yaml');
   assert.equal(fileSettings(out, {})['storage.s3.path-style'], 'true');
   set(local, ['storage', 's3', 'path-style'], 'typo');
   const refused = unobase(folder, ['backend-config']);

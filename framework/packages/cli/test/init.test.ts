@@ -87,7 +87,10 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // Its configuration: the name; local has its ports, the next free ones, written one by one.
   const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
   assert.equal(config['project'], 'shop');
-  assert.deepEqual(config['backend'], { url: 'https://shop.example.com', port: '${PORT:3000}', 'max-body-size-kb': '1024', 'function-timeout-seconds': '30', 'config-dir': '../backend' });
+  // One server for the pages and the API, as the quick start's (README.md).
+  assert.deepEqual(config['apps'], {
+    web: { type: 'fullstack', url: 'https://shop.example.com', port: '${PORT:3000}', 'max-body-size-kb': '1024', 'function-timeout-seconds': '30', 'config-dir': '../build' },
+  });
   assert.match(
     read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
@@ -99,11 +102,9 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   const project = findProject(join(root, 'projects/shop/unobase'));
   const env = project.env;
   assert.deepEqual(
-    [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url']],
-    ['10201', '10202', '10206', 'http://localhost:10200'],
+    [env['apps.web.port'], env['apps.web.config-dir'], env['db.port'], env['email.smtp.port'], env['apps.web.url']],
+    ['10200', '..', '10202', '10206', 'http://localhost:10200'],
   );
-  // The frontend's origin is allowed by itself (frontend.url): no cors-origins written.
-  assert.equal(env['cors-origins'], undefined);
   // No limits per address on this machine (its browsers share one); on everywhere else (unobase.yaml), each written.
   assert.equal(env['auth.rate-limit.enabled'], 'false');
   assert.deepEqual(
@@ -116,8 +117,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // unobase.yaml: the app, every environment's settings; unobase-local.yaml: what differs on this machine. staging and
   // production run with unobase.yaml alone, their secrets from the deployment.
   assert.deepEqual(project.config.sources, { local: 'unobase-local.yaml' });
-  assert.equal((project.config.settings['frontend'] as { url: string }).url, 'https://shop.example.com');
-  assert.throws(() => configReport(project, 'production'), /frontend\.url: https:\/\/shop\.example\.com/);
+  assert.throws(() => configReport(project, 'production'), /apps\.web\.url: https:\/\/shop\.example\.com/);
   const ready: typeof project = JSON.parse(JSON.stringify(project).replaceAll('.example.com', '.shop.test'));
   assert.match(
     configReport(ready, 'production'),

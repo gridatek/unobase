@@ -44,7 +44,7 @@
           ],
           "assets": [
             { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
-            { "glob": "config.json", "input": "projects/shop/frontend/public" }
+            { "glob": "config.json", "input": "projects/shop/dashboard" }
           ]
         },
         "helpdesk": {
@@ -58,7 +58,7 @@
           ],
           "assets": [
             { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
-            { "glob": "config.json", "input": "projects/helpdesk/frontend/public" }
+            { "glob": "config.json", "input": "projects/helpdesk/dashboard" }
           ]
         }
       }

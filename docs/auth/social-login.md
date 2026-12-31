@@ -53,9 +53,9 @@ A provider is on when its settings are set; the backend refuses to start when so
 | `auth.providers.oidc.issuer`, `client-id`, `client-secret`, `name` | `name`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login, and resetting or changing a password answer 404); needs a provider, or [email login](passwordless.md) |
 | `auth.require-verified-email` | `true`: for the providers too, [no session before the address is confirmed](#an-address-not-confirmed) |
-| `backend.url` | The API's public URL: `frontend.url`'s when the frontend forwards `/api` to the backend |
+| The backend's `url` | The API's public URL: the frontend's when it forwards `/api` to the backend |
 
-Each provider's redirect address is `backend.url` + `/api/auth/callback/<id>` (e.g. `https://api.example.com/api/auth/callback/google`), registered once in its console.
+Each provider's redirect address is the backend's `url` + `/api/auth/callback/<id>` (e.g. `https://api.example.com/api/auth/callback/google`), registered once in its console.
 
 ## The login flow
 
@@ -75,12 +75,12 @@ browser                                    backend                              
    │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
    │                                        │  checks the ID token, finds or creates the user,
    │                                        │  opens a session
-   │ ◀── 302 <frontend.url>/projects ─────────── │  (session cookie)
+   │ ◀── 302 <the frontend>/projects ─────────── │  (session cookie)
 ```
 
 - **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
 - **Checked:** state (single use, 10 minutes, the time a user has at the provider), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
-- **Back to the frontend:** a path (`/projects`) is a page of `frontend.url`; an address must be the app's (`frontend.url`, `cors-origins`), or the login is refused (no open redirect).
+- **Back to the frontend:** a path (`/projects`) is a page of the frontend (with several, the [`main`](../get-started/configuration.md#the-apps) one); an address must be one of your frontends', or the login is refused (no open redirect).
 - **Errors** come back to `errorCallbackURL` (default `/login`) as `?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` and `unable_to_link_account` ([Linking](#linking-accounts)), `email_not_found`, `email_not_verified` ([below](#an-address-not-confirmed)), `state_mismatch` (too long, or another browser), `BANNED_USER`, `SIGNUP_NOT_ALLOWED` ([your rule](authentication.md#who-may-sign-up)), and Better Auth's others (`invalid_code`, …).
 
 ### Without cookies: a mobile app
@@ -91,7 +91,7 @@ A client that keeps a token instead of the cookie makes a random `state`, keeps 
 GET /api/auth/providers/google/login?redirect=/projects&state=Zk3…
 ```
 
-The login ends at `frontend.url/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
+The login ends at `<the frontend>/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
 
 ```ts
 import { oneTimeTokenClient } from 'better-auth/client/plugins';

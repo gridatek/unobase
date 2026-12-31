@@ -359,9 +359,9 @@ describe('up, migrate and db-reset', () => {
     const folder = deployed('deployed');
     const read = (...path: string[]) => readFileSync(join(folder, '..', ...path), 'utf8');
     succeeds(folder, ['backend-config']);
-    const local = read('backend', 'config.yaml');
+    const local = read('config.yaml');
     succeeds(folder, ['backend-config', '--env', 'production']);
-    const production = read('backend', 'config.yaml');
+    const production = read('build', 'config.yaml');
     assert.match(local, /url: http:\/\/localhost:/);
     assert.match(production, new RegExp(`url: https://${DEPLOYED}\\.unobase\\.test`));
     // The owner isn't bound by row-level security: the backend never needs its password, here neither.
@@ -371,7 +371,8 @@ describe('up, migrate and db-reset', () => {
     assert.equal(list('Its backend starts'), `PORT (default 3000), ${NAME}_DB_APP_PASSWORD, ${NAME}_AUTH_SECRET`);
     assert.equal(list('unobase migrate runs'), `${NAME}_DB_APP_PASSWORD, ${NAME}_DB_MIGRATION_PASSWORD`);
 
-    edit(folder, 'unobase.yaml', (text) => text.replace('# config-dir: ../frontend/public', 'config-dir: ../frontend/public'));
+    // Its pages elsewhere: a frontend, and the backend of one more address.
+    edit(folder, 'unobase.yaml', (text) => text.replace('type: fullstack', 'type: backend').replace('apps:\n', `apps:\n  site: { type: frontend, url: https://www.${DEPLOYED}.unobase.test, config-dir: ../frontend/public }\n`));
     for (const [environment, url] of [['local', /^http:\/\/localhost:/], ['production', /^https:/]] as const) {
       succeeds(folder, ['frontend-config', '--env', environment]);
       assert.match(JSON.parse(read('frontend', 'public', 'config.json')).backendUrl, url);
@@ -382,7 +383,7 @@ describe('up, migrate and db-reset', () => {
     const folder = project('examples', DEPLOYED);
     for (const command of ['config', 'backend-config']) {
       const said = refusal(folder, [command, '--env', 'production']);
-      for (const key of ['frontend.url', 'backend.url', 'db.host']) assert.match(said, new RegExp(`${key}: \\S*example\\.com`), command);
+      for (const key of ['apps.web.url', 'db.host']) assert.match(said, new RegExp(`${key}: \\S*example\\.com`), command);
       succeeds(folder, [command]);
     }
     assert.match(refusal(folder, ['migrate'], production()), /db\.host: db\.example\.com/);

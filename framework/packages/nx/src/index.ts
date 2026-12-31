@@ -26,7 +26,7 @@ export interface UnobaseNxOptions {
   /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
   typesCheckTargetName?: string;
-  /** Only when the project or an environment has frontend.config-dir: where unobase frontend-config writes config.json. */
+  /** Only when a frontend has a config-dir, in the project or an environment: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
 }
 
@@ -39,10 +39,10 @@ const TARGETS = {
   migrate: ['unobase migrate', "Applies the framework's SQL, then unobase/db/, to the database"],
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
-  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
+  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), the settings it reads"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
-  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in frontend.config-dir"],
+  frontendConfig: ['unobase frontend-config', "Writes each frontend's config.json in its app's config-dir"],
 } as const;
 
 type TargetKey = keyof typeof TARGETS;
@@ -68,12 +68,14 @@ function settings(file: string): Record<string, unknown> {
   return parse(readFileSync(file, 'utf8'), { schema: 'failsafe' }) ?? {};
 }
 
-function hasConfigDir(block: unknown): boolean {
-  if (!block || typeof block !== 'object') return false;
-  const data = block as Record<string, unknown>;
-  const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
-  const dir = data['frontend.config-dir'] ?? frontend?.['config-dir'];
-  return typeof dir === 'string' && dir !== '';
+/** The apps' settings in a block, by key (`apps.web.type`), written nested or with dots. */
+function appSettings(block: unknown, path = ''): [string, string][] {
+  if (typeof block === 'string') return block === '' ? [] : [[path, block]];
+  if (!block || typeof block !== 'object' || Array.isArray(block)) return [];
+  return Object.entries(block)
+    .map(([key, value]): [string, unknown] => [path === '' ? key : `${path}.${key}`, value])
+    .filter(([key]) => /^apps(\.|$)/.test(key))
+    .flatMap(([key, value]) => appSettings(value, key));
 }
 
 /** The Nx project of one unobase.yaml (`file`, from the workspace's root). */
@@ -95,11 +97,10 @@ export function unobaseProject(
   }
   // The target can also be run with --env, even if local has no frontend.
   const folder = dirname(path);
-  if (
-    hasConfigDir(data) ||
-    Object.values(data['environments'] ?? {}).some(hasConfigDir) ||
-    readdirSync(folder).some((name) => /^unobase-[a-z][a-z0-9-]*\.ya?ml$/.test(name) && hasConfigDir(settings(join(folder, name))))
-  ) {
+  const files = readdirSync(folder).filter((name) => /^unobase-[a-z][a-z0-9-]*\.ya?ml$/.test(name));
+  const written = [data, ...Object.values(data['environments'] ?? {}), ...files.map((name) => settings(join(folder, name)))].flatMap((block) => appSettings(block));
+  const frontends = new Set(written.filter(([key, value]) => key.endsWith('.type') && value === 'frontend').map(([key]) => key.replace(/type$/, 'config-dir')));
+  if (written.some(([key]) => frontends.has(key))) {
     keys.push('frontendConfig');
   }
   const targets: Record<string, TargetConfiguration> = {};

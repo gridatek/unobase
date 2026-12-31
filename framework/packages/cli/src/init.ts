@@ -220,16 +220,16 @@ function appYaml(p: NewProject, schema: string): string {
 project: ${p.name}
 default-locale: en             # the whole app's, when a user has none (${DOCS}/features/translations.md)
 
-frontend:
-  url: ${url}                # replace the example.com addresses
-  # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json
-backend:
-  url: ${url}
-  port: \${PORT:3000}                # the platform's PORT, if it gives one
-  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
-  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
-  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads
-  # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
+# Your apps, their names yours (${DOCS}/get-started/configuration.md)
+apps:
+  web:
+    type: fullstack                # one server for the pages and the API; apart: a frontend and a backend, two apps
+    url: ${url}   # replace the example.com addresses
+    port: \${PORT:3000}             # the platform's PORT, if it gives one
+    max-body-size-kb: 1024         # the largest request body, 1 MB; files: storage.max-file-size-mb
+    function-timeout-seconds: 30   # how long a query may run, in /api/rpc and your routes; longer work: a background job
+    config-dir: ../build           # your build's folder: unobase backend-config writes the server's config.yaml there
+    # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
 db:
   host: db.example.com
   port: 5432
@@ -294,11 +294,11 @@ function localYaml(p: NewProject, schema: string, downloads: boolean): string {
 # projects never share one).
 # ${DOCS}/get-started/configuration.md
 
-frontend:
-  url: http://localhost:${port(p, 0)}        # your frontend
-backend:
-  url: http://localhost:${port(p, 0)}    # the same: the frontend forwards /api
-  port: ${port(p, 1)}
+apps:
+  web:
+    url: http://localhost:${port(p, 0)}
+    port: ${port(p, 0)}
+    config-dir: ..                          # this machine's config.yaml goes next to unobase/
 db:
   host: localhost
   port: ${port(p, 2)}

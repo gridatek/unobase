@@ -42,10 +42,10 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml in backend.config-dir: an environment's settings (default
-                        local), \${…} as written
+                        Write the backend's config.yaml in its app's config-dir: an environment's settings
+                        (default local), \${…} as written
   frontend-config [--env <name>]
-                        Write the frontend's config.json in frontend.config-dir: an environment's backendUrl,
+                        Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data: the database and the uploaded files
@@ -177,8 +177,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'frontend-config': {
-      const file = frontendConfig(project(), values.env);
-      console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      for (const file of frontendConfig(project(), values.env)) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
       return 0;
     }
     case 'init': {

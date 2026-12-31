@@ -196,13 +196,13 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
   - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also give the token in the **`set-auth-token` header**, for clients that send **`Authorization: Bearer <token>`** (mobile and others). It is signed, as the cookie is. The `token` in the JSON answers, here and in `get-session` or `list-sessions`, isn't: it names the session, for `revoke-session`, and gets a 401, so a script in the page can't take the session away. The session lasts 30 days after its last use, and so does the cookie.
   - **`rememberMe: false`** at the login: the session ends with the browser, and after a day at most. That is in Better Auth's cookies: with a Bearer token, it lasts as the others.
-- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
+- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not one of your [apps](../get-started/configuration.md#the-apps)' gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 
-Both are emails with a link: it opens the backend, which checks it and goes on to a page of your **frontend** (`frontend.url`).
+Both are emails with a link: it opens the backend, which checks it and goes on to a page of your **frontend** (with several, the one with [`main: true`](../get-started/configuration.md#the-apps)).
 
 ```ts
 // The address is confirmed, then the browser is at /welcome (default: /)

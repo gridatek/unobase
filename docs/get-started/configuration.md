@@ -8,14 +8,15 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: the frontend's (`frontend.url`), the backend's, the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
+**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: your apps', the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
 
 ```yaml
 # unobase-local.yaml
-frontend:
-  url: http://localhost:10100       # the frontend
-backend:
-  port: 10101
+apps:
+  web:
+    url: http://localhost:10100       # the frontend
+  api:
+    port: 10101                       # the backend
 db:
   port: 10102
 email:
@@ -45,7 +46,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files. Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createUnobase({ settings: { 'backend.port': '0' } })`, tests).
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createUnobase({ settings: { 'apps.api.port': '0' } })`, tests).
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
 **`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.
@@ -63,13 +64,14 @@ unobase/
 project: shop
 default-locale: en
 
-frontend:
-  url: https://shop.company.com
-backend:
-  url: https://shop.company.com
-  port: ${PORT:3000}              # a default, in the file: the platform's PORT, else 3000
-  max-body-size-kb: 1024
-  function-timeout-seconds: 30
+apps:                             # your apps: next section
+  web:
+    type: fullstack
+    url: https://shop.company.com
+    port: ${PORT:3000}            # a default, in the file: the platform's PORT, else 3000
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../build
 db:
   host: db.company.com
   port: 5432
@@ -93,11 +95,11 @@ auth:
 ```yaml
 # yaml-language-server: $schema=../node_modules/@unobase/cli/environment.schema.json
 # unobase-local.yaml: on top of unobase.yaml
-frontend:
-  url: http://localhost:10300
-backend:
-  url: http://localhost:10300
-  port: 10301
+apps:
+  web:
+    url: http://localhost:10300
+    port: 10300
+    config-dir: ..
 db:
   host: localhost
   port: 10302
@@ -107,7 +109,7 @@ db:
 auth:
   external:
     issuer: http://localhost:10201/api/auth
-    audience: http://localhost:10301
+    audience: http://localhost:10300
 # … Mailpit, RustFS, services
 ```
 
@@ -121,13 +123,52 @@ auth:
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `types` | `unobase types`: `out`, a file or a list of files ([types.md](../database/types.md)); the flag `--out` wins |
-| `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
+| `apps`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
 - **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, check the paths written from it (`config-dir`, `types`, `storage.local.path`).
+
+### The apps
+
+`apps` lists the apps of your project: what your users open, the backend, a dashboard for your admins. You choose their names, and each has a `type`:
+
+| `type` | What it is |
+|---|---|
+| `fullstack` | One server for the pages and the API, as in the [quick start](../../README.md). `unobase init` writes this one |
+| `backend` | The API's server, [apart](frontend-and-backend-apart.md) from the frontends |
+| `frontend` | An app that calls the API: a website, a game, a dashboard |
+
+One backend for a project, `backend` or `fullstack`, and as many frontends as you like:
+
+```yaml
+# unobase.yaml
+apps:
+  web:
+    type: frontend
+    url: https://shop.com
+    main: true                          # the links in emails go here
+    config-dir: ../frontend/public
+  dashboard:
+    type: frontend
+    url: https://admin.shop.com
+    config-dir: ../dashboard/public
+  api:
+    type: backend
+    url: https://api.shop.com
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend
+```
+
+- **A new app is a few lines here:** the backend allows its address by itself ([CORS](../deploy/README.md#b-the-api-on-its-own-origin)), and `unobase frontend-config` writes its `config.json` in its `config-dir`, with the others'. What its users may do is not decided here: your [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way) and the [roles](../features/admin.md) say it, whatever the app they use.
+- **`main: true`** with several frontends, in one of them: the pages that logins and the links in emails go to (`/login`, `/reset-password`) are its own. A link you write yourself may go to another: `redirectTo: 'https://admin.shop.com/reset-password'`.
+- **`url`** is what the browser shows. When the frontend's host forwards `/api`, the backend has the same one.
+- **A phone app** has no address: nothing to list for it. It is given its backend's ([how](frontend-and-backend-apart.md#the-frontend)).
+- **On this machine,** `unobase-local.yaml` has the addresses and the ports, app by app, under the same names.
 
 ### Environments
 
@@ -137,10 +178,9 @@ auth:
 # unobase/unobase-staging.yaml
 db:
   host: staging-db.example.com
-frontend:
-  url: https://staging.example.com
-backend:
-  url: https://staging.example.com
+apps:
+  web:
+    url: https://staging.example.com
 ```
 
 The CLI defaults to `local`, which uses `unobase-local.yaml` for local ports, Docker services and Mailpit. From the `unobase/` folder, check the merged settings and see which environment variables the deployment needs.
@@ -207,17 +247,16 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | Key | Required | What |
 |---|---|---|
 | `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with a translations/ folder. |
-| `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
-| `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
-| `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
-| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. |
-| `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
-| `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
-| `backend.function-timeout-seconds` | Yes | How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
-| `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
-| `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
+| `apps.<name>.type` | Yes | What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names ([configuration.md](../get-started/configuration.md)). One of: `frontend`, `backend`, `fullstack`. |
+| `apps.<name>.url` | Yes | Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. |
+| `apps.<name>.main` |  | With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to. |
+| `apps.<name>.config-dir` |  | Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder. |
+| `apps.<name>.auth-client-id` |  | External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users. |
+| `apps.<name>.port` | When its type is backend or fullstack | The backend's: the port it listens on, on its machine or in its container (url is its public address). From 0 to 65535. |
+| `apps.<name>.max-body-size-kb` | When its type is backend or fullstack | The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
+| `apps.<name>.function-timeout-seconds` | When its type is backend or fullstack | The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
+| `apps.<name>.client-address-header` |  | The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
-| `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already. A list. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
 | `db.name` | Yes | The database. |
@@ -241,7 +280,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.email-login.enabled` |  | Login with a code sent by email ([passwordless.md](../auth/passwordless.md)). Not written: off. |
 | `auth.email-login.signup` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
 | `auth.passkeys.enabled` |  | Passkeys ([passwordless.md](../auth/passwordless.md)). Not written: off. |
-| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: frontend.url's host or a parent domain. |
+| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: the host of the frontend's url or a parent domain. |
 | `auth.passkeys.rp-name` | When auth.passkeys.enabled is true | The app's name devices show. |
 | `auth.two-factor.enabled` |  | Two-factor authentication ([two-factor.md](../auth/two-factor.md)). Not written: off. |
 | `auth.two-factor.issuer` | When auth.two-factor.enabled is true | The name authenticator apps show. |
@@ -250,7 +289,6 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.external.issuer` | When auth.mode is external | The login server's issuer, where its discovery document is. |
 | `auth.external.audience` | When auth.mode is external | The tokens must be made for this API. |
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
-| `auth.external.other-client-ids` |  | This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too. A list. |
 | `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role. |
 | `auth.external.scope` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
 | `auth.providers.<provider>.client-id` |  | Login with a provider ([social-login.md](../auth/social-login.md) lists them, e.g. google): the OAuth client's id. |

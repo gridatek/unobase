@@ -49,15 +49,15 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 | `verification` | the backend, then the page asked for (`callbackURL`) | — |
 | `password-reset` | the backend, then `/reset-password` | — |
 | `email-login` | `/email-login` | `{{ code }}` including leading zeros |
-| `passkey-added` | `frontend.url` | `{{ passkeyName }}` |
-| `provider-linked` | `frontend.url` | `{{ providerName }}` |
-| `two-factor-enabled` | `frontend.url` | — |
-| `two-factor-disabled` | `frontend.url` | — |
-| `recovery-code-used` | `frontend.url` | `{{ codesLeft }}` |
+| `passkey-added` | The frontend | `{{ passkeyName }}` |
+| `provider-linked` | The frontend | `{{ providerName }}` |
+| `two-factor-enabled` | The frontend | — |
+| `two-factor-disabled` | The frontend | — |
+| `recovery-code-used` | The frontend | `{{ codesLeft }}` |
 | `account-exists` | `/login` | — |
-| `password-changed` | `frontend.url` | — |
+| `password-changed` | The frontend | — |
 | `email-change` | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
-| `account-deleted` | `frontend.url` | — |
+| `account-deleted` | The frontend | — |
 
 ### Apply and preview changes
 

@@ -84,7 +84,7 @@ await authClient.passkey.deletePasskey({ id });
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of `frontend.url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `frontend.url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
+A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of the frontend's `url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: your frontends' on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
@@ -95,7 +95,7 @@ A passkey's challenge is kept in a cookie between the two calls: use [cookie mod
 | Setting | |
 |---|---|
 | `auth.passkeys.enabled` | `true`: on, as in the demo. Not written: off |
-| `auth.passkeys.rp-id` | Required with passkeys: the host of `frontend.url`, or a parent domain |
+| `auth.passkeys.rp-id` | Required with passkeys: the host of the frontend's `url`, or a parent domain |
 | `auth.passkeys.rp-name` | Required with passkeys: the app's name the device shows |
 
 ## The demo

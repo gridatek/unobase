@@ -18,7 +18,7 @@ export interface RpcFunction {
   methods?: readonly RpcMethod[];
   /** Visitors may call it, without a login (`@public` in its comment). Not given: it needs one. */
   public?: boolean;
-  /** The largest body it takes (`@max-body-size-kb` in its comment). Not given: `backend.max-body-size-kb`. */
+  /** The largest body it takes (`@max-body-size-kb` in its comment). Not given: `apps.<name>.max-body-size-kb`. */
   maxBodySizeKb?: number;
   /** How many calls a user or a visitor may make (`@rate-limit` in its comment). Not given: any number. */
   rateLimit?: RateLimit;
@@ -128,14 +128,14 @@ export function bodySizeOf(comment: string | null): { maxBodySizeKb?: number; pr
   if (lines.length === 0) return {};
   const size = Number(/^@max-body-size-kb[ \t]+(\d+)[ \t]*$/.exec(lines[0]!)?.[1]);
   if (lines.length > 1) {
-    return { problem: `@max-body-size-kb is written ${lines.length} times: keep one; until then, the function keeps backend.max-body-size-kb` };
+    return { problem: `@max-body-size-kb is written ${lines.length} times: keep one; until then, the function keeps apps.<name>.max-body-size-kb` };
   }
   if (isBodySizeKb(size)) return { maxBodySizeKb: size };
   const { minimum, maximum } = BODY_SIZE_KB;
   return {
     problem:
       `"${lines[0]}" is not the hint: write @max-body-size-kb and a number of KB ` +
-      `(${minimum} to ${maximum}), alone on one line; the function keeps backend.max-body-size-kb`,
+      `(${minimum} to ${maximum}), alone on one line; the function keeps apps.<name>.max-body-size-kb`,
   };
 }
 

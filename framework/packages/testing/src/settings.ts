@@ -3,11 +3,15 @@
  * (docs/get-started/configuration.md), so each test starts from these and changes what it checks.
  */
 export const TEST_SETTINGS: Readonly<Record<string, string>> = {
-  'frontend.url': 'https://app.example.com',
-  'backend.url': 'https://app.example.com',
-  'backend.port': '3000',
-  'backend.max-body-size-kb': '1024',
-  'backend.function-timeout-seconds': '30',
+  'apps.web.type': 'frontend',
+  // Said here: a test that adds a frontend has several.
+  'apps.web.main': 'true',
+  'apps.web.url': 'https://app.example.com',
+  'apps.api.type': 'backend',
+  'apps.api.url': 'https://app.example.com',
+  'apps.api.port': '3000',
+  'apps.api.max-body-size-kb': '1024',
+  'apps.api.function-timeout-seconds': '30',
   'db.host': 'localhost',
   'db.port': '5432',
   'db.name': 'demo',
@@ -28,3 +32,10 @@ export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   'jobs.concurrency': '2',
   'jobs.retention-days': '7',
 };
+
+/** Another frontend of the test's project, next to `web`: its dashboard, for one. */
+export const frontendSettings = (name: string, url: string, clientId = ''): Record<string, string> => ({
+  [`apps.${name}.type`]: 'frontend',
+  [`apps.${name}.url`]: url,
+  ...(clientId && { [`apps.${name}.auth-client-id`]: clientId }),
+});

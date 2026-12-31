@@ -125,15 +125,15 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
     pool,
     env: () => ({
       ...TEST_SETTINGS,
-      'backend.port': '0',
+      'apps.api.port': '0',
       'db.host': container.getHost(),
       'db.port': String(container.getPort()),
       'db.name': container.getDatabase(),
       'db.app-user': APP_USER,
       'db.app-password': APP_PASSWORD,
       'db.location': projectDb,
-      'frontend.url': 'http://localhost:10100',
-      'backend.url': 'http://localhost:10100',
+      'apps.web.url': 'http://localhost:10100',
+      'apps.api.url': 'http://localhost:10100',
       'auth.secret': 'unobase-integration-tests-secret-0123456789',
     }),
     copyDb: () => {

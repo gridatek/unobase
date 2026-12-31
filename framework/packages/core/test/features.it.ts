@@ -23,7 +23,7 @@ before(async () => {
   // No auth feature: no secret needed.
   const { 'auth.secret': _secret, ...env } = db.env();
   rpcOnly = await start({
-    env: { ...env, 'backend.port': '0' },
+    env: { ...env, 'apps.api.port': '0' },
     features: [rpc()],
     configure: (app, ub) => {
       app.get('/api/ping', (c) => c.json('pong'));
@@ -31,7 +31,7 @@ before(async () => {
     },
   });
   withAuth = await start({
-    env: { ...db.env(), 'backend.port': '0' },
+    env: { ...db.env(), 'apps.api.port': '0' },
     features: [auth(), rpc()],
     configure: (app) => {
       app.get('/api/ping', (c) => c.json('pong'));
@@ -138,7 +138,7 @@ test('publicRoutes: each must be a route of the project, never one of the framew
 test('publicRoutes without auth: nobody can log in, so no route closes another', async () => {
   const { 'auth.secret': _secret, ...env } = db.env();
   const server = await start({
-    env: { ...env, 'backend.port': '0' },
+    env: { ...env, 'apps.api.port': '0' },
     features: [rpc()],
     publicRoutes: ['/api/items'],
     configure: (app) => {

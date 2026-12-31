@@ -1,6 +1,6 @@
 /**
  * The limits per address (docs/auth/login-server.md, "Limits per address"): the login server's endpoints, and the backend's
- * own logins and signups, as settings, counted per browser address, the connection's or, behind a proxy, the header it names (backend.client-address-header).
+ * own logins and signups, as settings, counted per browser address, the connection's or, behind a proxy, the header it names (apps.api.client-address-header).
  * And the lock of a password login, counted per email. On a real server and PostgreSQL migrated by Flyway with the
  * demo's db/ folder. Needs Docker.
  */
@@ -32,8 +32,8 @@ async function loginServer(settings: Record<string, string>): Promise<RunningSer
   return start({
     env: {
       ...db.env(),
-      'backend.port': String(port),
-      'backend.url': `http://localhost:${port}`,
+      'apps.api.port': String(port),
+      'apps.api.url': `http://localhost:${port}`,
       'auth.login-server': 'true',
       'auth.rate-limit.enabled': 'true',
       'auth.rate-limit.login': '2',
@@ -50,7 +50,7 @@ before(async () => {
   db = await startDatabase();
   direct = await loginServer({});
   proxied = await loginServer({
-    'backend.client-address-header': 'X-Real-IP',
+    'apps.api.client-address-header': 'X-Real-IP',
     'auth.email-login.enabled': 'true',
     'auth.email-login.signup': 'false',
   });
@@ -84,12 +84,12 @@ test("each endpoint's limit is a setting: auth.rate-limit.authorize, auth.rate-l
   assert.equal(await token(), 429);
 });
 
-test('behind a proxy without backend.client-address-header: said once in the log, with what to write', async (t) => {
+test('behind a proxy without apps.api.client-address-header: said once in the log, with what to write', async (t) => {
   const lines: string[] = [];
   t.mock.method(console, 'log', (line: string) => void lines.push(line));
   const server = await loginServer({});
-  const known = await loginServer({ 'backend.client-address-header': 'X-Real-IP' });
-  const said = () => lines.filter((line) => line.includes('backend.client-address-header'));
+  const known = await loginServer({ 'apps.api.client-address-header': 'X-Real-IP' });
+  const said = () => lines.filter((line) => line.includes('client-address-header'));
   try {
     await authorize(server);
     await authorize(known, { 'X-Forwarded-For': '203.0.113.7', 'X-Real-IP': '203.0.113.7' });
@@ -103,7 +103,7 @@ test('behind a proxy without backend.client-address-header: said once in the log
   }
 });
 
-test("without backend.client-address-header: the connection's address, whatever the browser sends", async () => {
+test("without apps.api.client-address-header: the connection's address, whatever the browser sends", async () => {
   // Over the limit (the test above): a made-up X-Forwarded-For doesn't open a new count.
   assert.equal(await authorize(direct, { 'X-Forwarded-For': '203.0.113.7' }), 429);
   assert.equal(await authorize(direct, { 'X-Unobase-Client-Address': '203.0.113.8' }), 429);
@@ -282,7 +282,7 @@ test("Better Auth's own cleaning of ub.rate_limits leaves a lock its 15 minutes,
 });
 
 test('the right password of an address not confirmed yet is no wrong password', async () => {
-  const strict = await loginServer({ 'backend.client-address-header': 'X-Real-IP', 'auth.require-verified-email': 'true' });
+  const strict = await loginServer({ 'apps.api.client-address-header': 'X-Real-IP', 'auth.require-verified-email': 'true' });
   try {
     const email = await signUp(strict);
     for (let i = 0; i < 12; i++) assert.equal(await logInStatus(email, PASSWORD, strict), 403);

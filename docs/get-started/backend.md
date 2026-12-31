@@ -49,17 +49,20 @@ The nearest `package.json` needs `"type": "module"` (`npm pkg set type=module`):
 
 ### Its settings: `config.yaml`
 
-The backend never reads `unobase.yaml`: pointed at it, it stops and says to run `unobase backend-config`. The CLI reads `unobase.yaml` and writes the backend its own file, in the folder `backend.config-dir` names (`unobase init` writes `../backend`):
+The backend never reads `unobase.yaml`: pointed at it, it stops and says to run `unobase backend-config`. The CLI reads `unobase.yaml` and writes the backend its own file, in its [app](configuration.md#the-apps)'s `config-dir`:
 
 ```yaml
-backend:
-  config-dir: ../backend
+# unobase/unobase.yaml
+apps:
+  api:
+    type: backend
+    config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
-- **Settings in code:** `mountUnobase(app, { settings: { 'backend.port': '8080' } })`, by key as in `unobase.yaml`, over the file's. A key that isn't a setting is refused.
+- **Settings in code:** `mountUnobase(app, { settings: { 'apps.api.port': '8080' } })`, by key as in `unobase.yaml`, over the file's. A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ### Its types, checked
@@ -191,7 +194,7 @@ COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@meth
 
 ### A limit of its own: `@max-body-size-kb`
 
-`backend.max-body-size-kb` is the general limit. One function that needs more, an import for example, says so in its comment, on a line of its own, and the others (the logins, open to everyone) keep the setting's:
+The backend's `max-body-size-kb` is the general limit. One function that needs more, an import for example, says so in its comment, on a line of its own, and the others (the logins, open to everyone) keep the setting's:
 
 ```sql
 COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size-kb 10240';
@@ -210,7 +213,7 @@ A function that costs something, or that a stranger could call all day (a contac
 COMMENT ON FUNCTION fn.send_contact_form(text, text) IS E'Writes to us.\n@public\n@rate-limit 5/minute';
 ```
 
-- **For each user**, wherever they are logged in; for a visitor, for each address (an IPv6 connection, which has many, counts as one). Behind a proxy, set [`backend.client-address-header`](../auth/login-server.md#limits-per-address): without it, all your visitors share one count.
+- **For each user**, wherever they are logged in; for a visitor, for each address (an IPv6 connection, which has many, counts as one). Behind a proxy, set [`client-address-header`](../auth/login-server.md#limits-per-address): without it, all your visitors share one count.
 - **A number per `second`, `minute`, `hour` or `day`.** The time starts at the first call. Another period starts another count: nobody waits for the end of a limit you changed. All the instances of your backend share the counts, in `ub.call_counts`.
 - **Past it, the function doesn't run:** `429 too_many_requests`, and `retryAfter`, the seconds to wait ([client.md](client.md#too-many-calls-retryafter)). A call that failed counts too.
 - **A limit that isn't written so** (`5 per minute`, two of them) isn't ignored: the function isn't exposed, and the backend's log says why.
@@ -250,7 +253,7 @@ PostgreSQL reads the arguments' values, and writes the result. An argument takes
 
 ### How long a function may run
 
-At most `backend.function-timeout-seconds` (30 in a new project): past it, PostgreSQL stops the function, which changed nothing, and the call answers `504 timeout`. The backend's log names the function, and those that take more than 2 seconds. Slow calls hold the connections of `db.pool-size`: when none is free for 10 seconds, the others answer `503 unavailable` ([under load](../deploy/README.md#under-load)).
+At most the backend's `function-timeout-seconds` (30 in a new project): past it, PostgreSQL stops the function, which changed nothing, and the call answers `504 timeout`. The backend's log names the function, and those that take more than 2 seconds. Slow calls hold the connections of `db.pool-size`: when none is free for 10 seconds, the others answer `503 unavailable` ([under load](../deploy/README.md#under-load)).
 
 - **When the caller leaves** (a closed tab, an aborted `fetch`), the function is stopped too.
 - **Longer work** is a [background job](../features/jobs.md), which has no such limit.
@@ -266,7 +269,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 
 - **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions, your `publicRoutes` and your [public channels](../features/realtime.md#public-channels) are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
 - **Exposed functions** are read from the catalog when the backend starts, which lists them in its log. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` or `db-reset` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
-- **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework. Your own routes have [your framework's limit](#request-handling). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
+- **Request bodies:** at most the backend's `max-body-size-kb`, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework. Your own routes have [your framework's limit](#request-handling). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)). In NestJS, your app's unknown paths keep Nest's 404.
 
@@ -563,9 +566,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts the CORS headers on its response, and lets the framework route it, while `ub` knows who is calling.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers, but for one of a path of yours (`app.use('/webhook', express.raw(…))`); in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
-- **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: ub.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
+- **Body limits.** Configure your framework's limit for application routes separately from the backend's `max-body-size-kb`. For example, use `express.json({ limit: ub.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
 - **One route with a larger body:** raise your framework's limit for it. In Hono, there is none unless you add one. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
-- **CORS:** the origins of `cors-origins` are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
+- **CORS:** your [apps](configuration.md#the-apps)' addresses are allowed on your routes too, with nothing to add. Your framework's own `cors()` may stay for a part of them: each header is sent once, Unobase's for an origin it allows.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, realtime), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 

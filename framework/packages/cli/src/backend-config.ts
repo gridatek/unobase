@@ -1,6 +1,6 @@
 /**
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads (`createUnobase()` finds
- * it one folder above its main script; `config` names another), written in `backend.config-dir`, from the Unobase folder.
+ * it one folder above its main script; `config` names another), written in its app's `config-dir`, from the Unobase folder.
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
@@ -11,48 +11,49 @@ import { stringify } from 'yaml';
 
 import {
   booleanSetting,
+  catalogKey,
   environmentPlace,
   environmentSettings,
+  namedSettings,
   readEmailTemplates,
   readTranslations,
   resolvePlaceholders,
-  SETTINGS,
 } from '@unobase/core/settings';
 
-import { checkAddresses, cliError } from './config.ts';
+import { checkAddresses, cliError, projectApps } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /**
- * Not the backend's: where the CLI writes the apps' files, what only the frontend's config.json has, and the migrations'
- * account, the tables' owner, whom row-level security doesn't bind.
+ * Not the backend's: where the CLI writes the apps' files, and the migrations' account, the tables' owner, whom row-level
+ * security doesn't bind.
  */
 const CLI_KEYS = new Set([
-  'frontend.config-dir',
-  'frontend.auth-client-id',
-  'backend.config-dir',
+  'apps.<name>.config-dir',
   'migrate.runner',
   'db.migration-user',
   'db.migration-password',
 ]);
 
 /** Whether the backend's file has this setting. */
-export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(key);
+export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(catalogKey(key));
 
 /** Writes config.yaml, with the environment's settings; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
   if (name !== 'local') checkAddresses(variables, place);
-  const written = variables['backend.config-dir'];
+  const { server } = projectApps(variables, place);
+  const key = `apps.${server}.config-dir`;
+  const written = variables[key];
   if (!written) {
     throw new CliError(
-      `backend.config-dir is not set for ${name}: where the backend's config.yaml goes, from the Unobase folder. ` +
-        `In ${place}:\n  backend:\n    config-dir: ../backend`,
+      `${key} is not set for ${name}: where the backend's config.yaml goes, from the Unobase folder. ` +
+        `In ${place}:\n  apps:\n    ${server}:\n      config-dir: ../backend`,
     );
   }
   const dir = resolvePlaceholders(written, env);
   if (dir.missing.length > 0) {
-    throw new CliError(`backend.config-dir: \${${dir.missing[0]}} is not set (${place})`);
+    throw new CliError(`${key}: \${${dir.missing[0]}} is not set (${place})`);
   }
   const out = resolve(project.unobase, dir.value, 'config.yaml');
   const comment =
@@ -130,9 +131,9 @@ function write(project: Project, variables: Record<string, string>, out: string,
   if (problems.length) throw new CliError(problems.join('\n  '));
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
   const tree: Record<string, unknown> = {};
-  for (const setting of SETTINGS) {
+  for (const setting of namedSettings(variables)) {
     const value = variables[setting.key];
-    if (value === undefined || setting.local || CLI_KEYS.has(setting.key)) continue;
+    if (value === undefined || setting.local || !isBackendKey(setting.key)) continue;
     let parent = tree;
     const parts = setting.key.split('.');
     for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
