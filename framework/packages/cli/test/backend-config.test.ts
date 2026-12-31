@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { parse, parseDocument } from 'yaml';
 
-import { fileSettings } from '@unobase/core/settings';
+import { fileSettings, readEmailTemplates } from '@unobase/core/settings';
 
 const main = resolve(import.meta.dirname, '../src/main.ts');
 const dir = mkdtempSync(join(tmpdir(), 'backend-config-'));
@@ -218,6 +218,24 @@ test("the builder's own emails, with an app's address, and those that an app has
   assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['email.templates.new-order.text'], 'See it: https://team.example.com/orders/{{ order }}');
 });
 
+test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
+  const { folder, file } = shopWithDashboard('constructormail');
+  const own = { subject: 'Hi', text: 'Hello' };
+  const reset = { 'password-reset': { subject: 'Your password' } };
+  set(file, ['email', 'templates'], { constructor: own });
+  set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', email: { auth: reset } });
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'config.yaml');
+  const { frontends, email } = parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(email.templates, { constructor: own });
+  assert.deepEqual(Object.entries(frontends).find(([name]) => name === 'constructor'), ['constructor', { url: 'https://build.example.com', email: { auth: reset } }]);
+  // As the backend reads it.
+  const problems: string[] = [];
+  const { apps, templates } = readEmailTemplates(fileSettings(out, {}), problems);
+  assert.deepEqual([problems, Object.keys(templates), Object.entries(apps)], [[], ['constructor'], [['constructor', reset]]]);
+});
+
 test("the builder's own emails and an app's: what is wrong is named", () => {
   const { folder, file } = shopWithDashboard('wrongmail');
   const own = { subject: 'Order', text: 'Order {{ order }}' };
@@ -235,6 +253,8 @@ test("the builder's own emails and an app's: what is wrong is named", () => {
   refused({ 'new-order': { ...own, text: 'At {{ apps.dashbord.url }}' } }, {}, /email\.templates\.new-order\.text: no app "dashbord" .*dashboard, web, api/);
   refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.templates\.new-order\.text: invalid email template/);
   refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: subject, text, html, html-file\)/);
+  // Too long whatever its values are.
+  refused({ 'new-order': { ...own, subject: `${'a'.repeat(999)}{{ order }}` } }, {}, /email\.templates\.new-order\.subject must be a single line of 1 to 998 characters/);
   refused({ NewOrder: own }, {}, /email\.templates\.NewOrder: .*lowercase letters, digits and dashes/);
   // A notice is the same for every app; the builder's own emails say their app themselves.
   for (const name of ['password-changed', 'new-order']) {
@@ -343,6 +363,27 @@ test("backend-config measures an email's subject with its texts in it, in each l
     const fits = run(subject, french);
     assert.equal(fits.status, 0, fits.stderr);
   }
+});
+
+test("a subject of the builder's own email: its values aren't measured before they are known, in it or in its texts", () => {
+  const folder = project('longvalues');
+  mkdirSync(join(folder, 'translations'));
+  const run = (subject: string, french: string) => {
+    for (const [locale, text] of [['en', 'Hi'], ['fr', french]] as const) {
+      writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { templates: { order: { subject: text } } } }));
+    }
+    set(join(folder, 'unobase.yaml'), ['email', 'templates'], { order: { subject, text: 'Hello' } });
+    return unobase(folder, ['backend-config']);
+  };
+  const fits = 'é'.repeat(992);
+  // 998 characters with an empty value, more as the placeholder is written.
+  for (const [subject, french] of [['Acme: {{ t.subject }}{{ customer }}', fits], ['Acme: {{ t.subject }}', `${fits}{{ customer }}`]] as const) {
+    const written = run(subject, french);
+    assert.equal(written.status, 0, written.stderr);
+  }
+  const long = run('Acme: {{ t.subject }}{{ customer }}', `${fits}é`);
+  assert.equal(long.status, 1, long.stdout);
+  assert.match(long.stderr, /email\.templates\.order\.subject .*998 characters.* fr$/m);
 });
 
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {

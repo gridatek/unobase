@@ -199,6 +199,26 @@ describe('login providers', () => {
     assert.deepEqual((await emailsTo(someone.email!)).map((e) => e.subject), ['Confirm your email address']);
   });
 
+  test('started by an app that says its name: the login comes back to it, and so does the link of its email', async () => {
+    const url = { web: 'https://shop.example.com', dashboard: 'https://admin.example.com' };
+    const settings = { 'frontends.web.url': url.web, 'frontends.dashboard.url': url.dashboard, 'auth.require-verified-email': 'true' };
+    await withSettings(settings, async (open) => {
+      for (const app of ['dashboard', 'web'] as const) {
+        const someone = person({ email_verified: false });
+        // The account it makes, then a login to one that isn't confirmed: each sends a link.
+        for (const sent of [1, 2]) {
+          assert.equal(await open().loginWith(provider, someone, '/projects', app), `${url[app]}/login?error=email_not_verified`);
+          const emails = await db.owner<{ payload: { auth: { link: string; app: string } } }[]>`
+            SELECT payload FROM ub.jobs WHERE payload ->> 'to' = ${someone.email!} ORDER BY id`;
+          assert.equal(emails.length, sent);
+          const { auth } = emails.at(-1)!.payload;
+          assert.deepEqual([auth.app, new URL(auth.link).searchParams.get('callbackURL')], [app, `${url[app]}/projects`]);
+          await db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'`;
+        }
+      }
+    });
+  });
+
   test('no email from the provider: refused', async () => {
     const back = await loginWith(newBrowser(), person({ email: undefined }));
     assert.equal(back.origin + back.pathname, `${APP}/login`);

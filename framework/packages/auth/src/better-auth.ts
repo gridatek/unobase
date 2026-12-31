@@ -206,7 +206,7 @@ export function createBetterAuth(
               resendStrategy: 'rotate',
               disableSignUp: !auth.emailLoginSignup,
               sendVerificationOTP: async ({ email, otp }, ctx) => {
-                const app = askingApp(config, { headers: ctx?.headers });
+                const app = await askingApp(config, { headers: ctx?.headers });
                 const link = `${app.url}/email-login?${new URLSearchParams({ email, code: otp })}`;
                 // Without an account, the app had nowhere to say the locale: the browser's.
                 const locale = browserLocale(ctx?.headers?.get('accept-language'), Object.keys(config.translations));

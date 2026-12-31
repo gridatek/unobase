@@ -91,7 +91,7 @@ A client that keeps a token instead of the cookie makes a random `state`, keeps 
 GET /api/auth/providers/google/login?redirect=/projects&state=Zk3…
 ```
 
-The login ends at `<the frontend>/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
+The login ends at `<the frontend>/projects?login_code=…&state=Zk3…` (with several frontends, the [`main`](../get-started/configuration.md#the-apps) one): a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
 
 ```ts
 import { oneTimeTokenClient } from 'better-auth/client/plugins';

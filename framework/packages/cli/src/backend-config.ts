@@ -177,7 +177,11 @@ function write(project: Project, variables: Record<string, string>, translations
     if (value === undefined || setting.local) continue;
     let parent = tree;
     const parts = setting.key.split('.');
-    for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
+    for (const part of parts.slice(0, -1)) {
+      // Its own: an app or an email may be called `constructor`.
+      if (!Object.hasOwn(parent, part)) parent[part] = {};
+      parent = parent[part] as Record<string, unknown>;
+    }
     parent[parts.at(-1)!] = typed(setting.key, setting.type, value, out, project.unobase);
   }
   if (Object.keys(translations).length > 0) tree['translations'] = translations;

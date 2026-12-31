@@ -9,7 +9,7 @@ import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, U
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
-import { APP_HEADER, askingApp, linkFor } from './asking-app.ts';
+import { APP_HEADER, askingApp, keepApp, linkFor, pageOf } from './asking-app.ts';
 import { providerList } from './providers.ts';
 
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
@@ -185,8 +185,6 @@ export function authRules(
 ) {
   /** The main frontend: the notices' links. */
   const main = config.appUrl;
-  /** A path is a page of the app that asks, not of the backend that serves these endpoints. */
-  const page = (app: Frontend, value: string) => (/^\/(?![/\\])/.test(value) ? app.url + value : value);
 
   /** Whether to send this email now, and counts it, per kind and address. The count an hour is one of the rate limits. */
   const maySend = (key: string): Promise<boolean> =>
@@ -243,7 +241,7 @@ export function authRules(
    * neither password is known to be the owner's, so none is kept, and the link lets them choose ({@link confirmed}).
    */
   const signedUpAgain = async (user: User, request: Request | undefined): Promise<void> => {
-    const app = askingApp(config, request);
+    const app = await askingApp(config, request);
     if (user.emailVerified) {
       if (await maySend(`account-exists:${user.email}`)) {
         await db.sql`SELECT ub.send_account_exists_email(${user.email}, ${`${app.url}/login`}, ${app.name})`;
@@ -261,7 +259,7 @@ export function authRules(
         ON CONFLICT (provider_id, account_id) DO UPDATE SET password = NULL, updated_at = now()`;
     }
     const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, { userId: user.id });
-    const back = page(app, typeof body.callbackURL === 'string' ? body.callbackURL : '/');
+    const back = pageOf(app, typeof body.callbackURL === 'string' ? body.callbackURL : '/');
     await sendVerification(user, `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(back)}`, app);
   };
 
@@ -279,7 +277,7 @@ export function authRules(
       value: user.id,
       expiresAt: new Date(Date.now() + RESET_PASSWORD_SECONDS * 1000),
     });
-    throw new APIError('FOUND', undefined, { location: `${page(askingApp(config, request), RESET_PAGE)}?token=${token}` });
+    throw new APIError('FOUND', undefined, { location: `${pageOf(await askingApp(config, request), RESET_PAGE)}?token=${token}` });
   };
 
   /** The project's rule, if it has one (docs/auth/authentication.md, "Who may sign up"). Null: no address was given. */
@@ -331,7 +329,7 @@ export function authRules(
     emailAndPassword: {
       sendResetPassword: async ({ user, url }, request) => {
         if (await maySend(`reset:${user.email}`)) {
-          await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url}, ${askingApp(config, request).name})`;
+          await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url}, ${(await askingApp(config, request)).name})`;
         }
       },
       onPasswordReset: async ({ user }, request) => {
@@ -352,7 +350,7 @@ export function authRules(
       // Refused for its address: another link, the first may be too old. A provider's login has no page to ask for it.
       sendOnSignIn: true,
       expiresIn: VERIFY_EMAIL_SECONDS,
-      sendVerificationEmail: ({ user, url }, request) => sendVerification(user, url, askingApp(config, request)),
+      sendVerificationEmail: async ({ user, url }, request) => sendVerification(user, url, await askingApp(config, request)),
       beforeEmailVerification: confirmed,
     },
     user: {
@@ -371,7 +369,7 @@ export function authRules(
         sendChangeEmailConfirmation: async ({ user, newEmail, url }, request) => {
           // Counted per new address: one with a typo doesn't hold back the right one.
           if (await maySend(`change-email:${user.email}:${newEmail}`)) {
-            const app = askingApp(config, request);
+            const app = await askingApp(config, request);
             await db.sql`SELECT ub.send_email_change_email(${user.email}, ${linkFor(config, app, url)}, ${newEmail}, ${app.name})`;
           }
         },
@@ -431,6 +429,7 @@ export function authRules(
         const named = ctx.headers?.get(APP_HEADER);
         const app = frontendNamed(config, named);
         if (!app) throw refused('BAD_REQUEST', 'UNKNOWN_APP', `"${named}" is not a frontend of the project (apps in unobase.yaml)`);
+        if (ctx.path === '/sign-in/social') await keepApp(app);
         // Not only for the rules below: without a database, Better Auth's endpoints but this one answer "not logged in".
         const session = ctx.headers && ctx.path !== '/get-session' ? await sessionOf(ctx.headers) : null;
         // The mobile app's new session belongs to this server-side call alone. Better Auth's session middleware reuses it.
@@ -486,7 +485,7 @@ export function authRules(
         const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
         const pages = PAGE_FIELDS.filter((name) => typeof body[name] === 'string');
         if (pages.length === 0) return;
-        for (const name of pages) body[name] = page(app, body[name] as string);
+        for (const name of pages) body[name] = pageOf(app, body[name] as string);
         return { context: { body } };
       }),
       after: createAuthMiddleware(async (ctx) => {

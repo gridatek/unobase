@@ -85,7 +85,16 @@ for (const [name, app, url] of [
     assert.equal((await auth.signUp.email({ email, password: PASSWORD, name: '' })).error, null);
     const verification = await last(email);
     assert.deepEqual([verification.subject, verification.page, verification.app], ['Confirm your email address', `${url}/`, named]);
-    assert.equal(await open(verification), `${url}/`);
+
+    // A login before it is confirmed sends another link: to the page it names, or to the app's first one.
+    for (const [callbackURL, page] of [['/projects', '/projects'], [undefined, '/']]) {
+      await aMinuteLater(db);
+      assert.equal((await auth.signIn.email({ email, password: PASSWORD, callbackURL })).error!.code, 'EMAIL_NOT_VERIFIED');
+      const resent = await last(email);
+      assert.deepEqual([resent.subject, resent.page, resent.app], ['Confirm your email address', `${url}${page}`, named]);
+    }
+    assert.equal((await emailsTo(email)).length, 3);
+    assert.equal(await open(await last(email)), `${url}/`);
 
     // Their address again: they have an account.
     assert.equal((await auth.signUp.email({ email, password: PASSWORD, name: '' })).error, null);
@@ -149,4 +158,7 @@ test("a name that isn't a frontend's is refused, and nothing is sent", async () 
   assert.equal((await (await client('web', alone)).signUp.email({ email, password: PASSWORD, name: '' })).error, null);
   const { page, app } = await last(email);
   assert.deepEqual([page, app], [`${SHOP}/`, undefined]);
+  await aMinuteLater(db);
+  assert.equal((await (await client('web', alone)).signIn.email({ email, password: PASSWORD })).error!.code, 'EMAIL_NOT_VERIFIED');
+  assert.deepEqual((await emailsTo(email)).map((sent) => sent.page), [`${SHOP}/`, `${SHOP}/`]);
 });

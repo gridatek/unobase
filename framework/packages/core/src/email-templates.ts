@@ -60,8 +60,7 @@ const EMAIL_PLACEHOLDER = /\{\{\s*(t\.[\w-]+|\w+)\s*\}\}/g;
 
 const TEXT = /\{\{\s*t\.([\w-]+)\s*\}\}/g;
 const isShort = (value: string): boolean => [...value].length <= 998;
-const isSubject = (value: string): boolean =>
-  value.trim() !== '' && !/[\r\n]/.test(value) && isShort(value) && !value.includes('{{');
+const isLine = (value: string): boolean => value.trim() !== '' && !/[\r\n]/.test(value) && !value.includes('{{');
 
 /**
  * Check the templates before the worker takes its first job, and that each locale has their texts. Omitted parts keep the
@@ -98,8 +97,12 @@ export function readEmailTemplates(
       });
       if (!source.trim() || literal.includes('{{')) problems.push(`${where}: invalid email template`);
     };
-    /** A subject is one line. The builder's own may have values in it, checked once they are known. */
-    const oneLine = (value: string) => isSubject(own ? value.replace(EMAIL_PLACEHOLDER, 'x') : value);
+    /**
+     * A subject is one line. The builder's own may have values in it, checked once they are known: until then, only what is
+     * too long without them.
+     */
+    const fits = (value: string) => isShort(own ? value.replace(EMAIL_PLACEHOLDER, '') : value);
+    const oneLine = (value: string) => isLine(own ? value.replace(EMAIL_PLACEHOLDER, 'x') : value) && fits(value);
 
     const subject = settings[`${prefix}.subject`] || '';
     const text = settings[`${prefix}.text`] || '';
@@ -128,7 +131,7 @@ export function readEmailTemplates(
       }
     }
     if (used.size > 0) {
-      const long = locales.filter((locale) => !isShort(subject.replace(TEXT, (_, key: string) => complete[locale]![name]?.[key] ?? '')));
+      const long = locales.filter((locale) => !fits(subject.replace(TEXT, (_, key: string) => complete[locale]![name]?.[key] ?? '')));
       if (long.length > 0) problems.push(`${prefix}.subject has more than 998 characters with its texts in ${long.join(', ')}`);
     }
     for (const [key, field] of used) {
@@ -171,10 +174,12 @@ export function readEmailTemplates(
   }
   const ofApps: Record<string, Record<string, EmailTemplate>> = {};
   for (const app of namesUnder(settings, apps)) {
+    const own: Record<string, EmailTemplate> = {};
     for (const name of ASKED_EMAILS) {
       const template = read(`${apps}.${app}.email.auth.${name}`, `email.auth.${name}`, AUTH_EMAIL_VARIABLES[name], auth[name]);
-      if (template) (ofApps[app] ??= {})[name] = template;
+      if (template) own[name] = template;
     }
+    if (Object.keys(own).length > 0) ofApps[app] = own;
   }
   return { auth, apps: ofApps, templates };
 }

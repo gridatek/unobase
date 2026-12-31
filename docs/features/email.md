@@ -99,7 +99,7 @@ PERFORM ub.send_template_to_user(admin_id, 'new-order', jsonb_build_object('orde
 - **`subject` and `text` are required:** there is no built-in one, and every client can read a text.
 - **In several languages:** `{{ t.title }}`, from [`translations/`](translations.md#the-emails). `sendTemplate` takes the locale after the values, `'fr'`; without one, `default-locale`.
 - **Every value is needed,** in the template and in its texts of every language: whoever sends the email doesn't have to know who reads which. One that the template doesn't use is ignored.
-- **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, or on two lines in the subject: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again.
+- **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, or on two lines in the subject: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again. A subject of more than 998 characters with its values fails there in both.
 - Run `npx unobase backend-config` after a change, as for [the others](#apply-and-preview-changes).
 
 ### Changing a template in use
@@ -134,7 +134,7 @@ apps:
           html-file: emails/admin/password-reset.html
 ```
 
-- **What a user asks for** is the app's: the emails with a * in [the list](#authentication-email-templates). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works.
+- **What a user asks for** is the app's: the emails with a * in [the list](#authentication-email-templates). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
 - **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.
 - **Nothing is guessed.** An app that gives no name is the `main` one. A name that isn't a frontend's is refused: `400 UNKNOWN_APP`.
 - **Without `@unobase/client`,** send the header `Unobase-App: dashboard` to `/api/auth/*`.
