@@ -35,7 +35,7 @@ const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 const REFRESH_AGAIN_SECONDS = 30;
 
 /**
- * The browser's address, as the backend found it (`apps.<name>.client-address-header`, else the connection's), on each
+ * The browser's address, as the backend found it (`client-address-header`, else the connection's), on each
  * request handed to Better Auth, its limits counted per its value. Set by the backend only: the browser's own is replaced.
  */
 export const CLIENT_ADDRESS_HEADER = 'x-unobase-client-address';

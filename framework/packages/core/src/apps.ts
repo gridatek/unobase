@@ -1,6 +1,7 @@
 /**
  * A project's apps (docs/get-started/configuration.md, "The apps"): `apps.<name>` in unobase.yaml, as many as it has, its
- * backend among them, each with a type. Read by the backend and by the CLI, from the settings by key.
+ * backend among them, each with a type. The CLI reads them, and writes each app its own file: the backend's
+ * (config.yaml) has its settings without `apps` nor a name ({@link BACKEND_SETTINGS}, settings.ts).
  */
 import type { Env } from './settings.ts';
 
@@ -74,6 +75,9 @@ export function readApps(settings: Env, problems: string[]): Apps {
         if (settings[`apps.${name}.${key}`] && !types.includes(type as AppType)) {
           problems.push(`apps.${name}.${key}: not for a ${type}`);
         }
+      }
+      if (type === 'frontend' && settings[`apps.${name}.auth-client-id`] && settings['auth.mode'] === 'default') {
+        problems.push(`apps.${name}.auth-client-id needs auth.mode: external`);
       }
     }
   }

@@ -138,7 +138,7 @@ export interface UnobaseOptions {
    */
   config?: string;
   /**
-   * Settings given in code, by key as unobase.yaml writes them (`{ 'apps.api.port': '0' }`), over the file's; without a
+   * Settings given in code, by key as config.yaml has them (`{ port: '0' }`), over the file's; without a
    * file, all of them (tests). A key that isn't a setting is refused.
    */
   settings?: Env;
@@ -223,7 +223,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       ]);
     }
   }
-  // By key, as unobase.yaml writes them: a typo is refused, not ignored.
+  // By key, as config.yaml has them: a typo is refused, not ignored.
   const named = codeSettingsProblems(options.settings ?? {});
   if (named.length > 0) throw new ConfigError(named);
   const config = loadConfig(

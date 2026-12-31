@@ -157,7 +157,7 @@ test('users: search, and give and take away a role', async () => {
   });
   assert.equal(missing.status, 404);
   assert.equal((await call('/api/admin/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
-  // Over apps.<name>.max-body-size-kb.
+  // Over max-body-size-kb.
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
 });
 
@@ -390,8 +390,8 @@ test('what an admin left stops: the others go on', async () => {
   });
 });
 
-test('at most apps.<name>.function-timeout-seconds, then a 504', async () => {
-  const hasty = await start({ env: { ...db.env(), 'jobs.concurrency': '0', 'apps.api.function-timeout-seconds': '1' } });
+test('at most function-timeout-seconds, then a 504', async () => {
+  const hasty = await start({ env: { ...db.env(), 'jobs.concurrency': '0', 'function-timeout-seconds': '1' } });
   try {
     await whileLocked('ub.files', async () => {
       for (const path of ['overview', 'files']) assert.equal((await call(`/api/admin/${path}`, {}, admin, hasty)).status, 504, path);

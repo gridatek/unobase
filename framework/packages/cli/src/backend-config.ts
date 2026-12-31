@@ -2,7 +2,8 @@
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads (`createUnobase()` finds
  * it one folder above its main script; `config` names another), written in its app's `config-dir`, from the Unobase folder.
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
- * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
+ * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables. The file is one app's: its
+ * settings are at the top, without `apps` nor its name, then the addresses of the frontends.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -10,11 +11,11 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { stringify } from 'yaml';
 
 import {
+  BACKEND_SETTINGS,
   booleanSetting,
   catalogKey,
   environmentPlace,
   environmentSettings,
-  namedSettings,
   readEmailTemplates,
   readTranslations,
   resolvePlaceholders,
@@ -24,17 +25,19 @@ import { checkAddresses, cliError, projectApps } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /**
- * Not the backend's: where the CLI writes the apps' files, and the migrations' account, the tables' owner, whom row-level
- * security doesn't bind.
+ * Not the backend's: what only the CLI reads of the apps (which is the backend, which frontend comes first, where it
+ * writes their files), and the migrations' account, the tables' owner, whom row-level security doesn't bind.
  */
 const CLI_KEYS = new Set([
+  'apps.<name>.type',
+  'apps.<name>.main',
   'apps.<name>.config-dir',
   'migrate.runner',
   'db.migration-user',
   'db.migration-password',
 ]);
 
-/** Whether the backend's file has this setting. */
+/** Whether the backend's file has this setting of unobase.yaml's. */
 export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(catalogKey(key));
 
 /** Writes config.yaml, with the environment's settings; returns its path. */
@@ -42,7 +45,8 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
   if (name !== 'local') checkAddresses(variables, place);
-  const { server } = projectApps(variables, place);
+  const apps = projectApps(variables, place);
+  const { server } = apps;
   const key = `apps.${server}.config-dir`;
   const written = variables[key];
   if (!written) {
@@ -60,11 +64,27 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
     name === 'local'
       ? '# ${…} come from the variables the backend starts with.'
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
-  return write(project, variables, out, [
+  return write(project, ofBackend(variables, apps), out, [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
     "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
   ]);
+}
+
+/** The backend's settings, by its own file's keys: its app's at the top, and what it needs of the frontends. */
+function ofBackend(variables: Record<string, string>, { server, pages, main }: ReturnType<typeof projectApps>): Record<string, string> {
+  const own: Record<string, string> = {};
+  for (const [key, value] of Object.entries(variables)) {
+    if (!isBackendKey(key)) continue;
+    if (!key.startsWith('apps.')) own[key] = value;
+    else if (key.startsWith(`apps.${server}.`)) own[key.slice(`apps.${server}.`.length)] = value;
+  }
+  const ofPages = (key: string) => [main, ...pages.filter((name) => name !== main)].flatMap((name) => variables[`apps.${name}.${key}`] ?? []);
+  // One server for the pages and the API: its own address, written already.
+  if (pages.some((name) => name !== server)) own['frontends'] = ofPages('url').join(',');
+  const clients = ofPages('auth-client-id').filter((id) => id !== variables['auth.external.client-id']);
+  if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');
+  return own;
 }
 
 /** The environment's settings, by key, as the files write them (${…} kept). */
@@ -121,7 +141,7 @@ function translationFiles(folder: string): Record<string, unknown> {
   );
 }
 
-/** Writes these settings as a config.yaml, under this header. */
+/** Writes the backend's settings as a config.yaml, under this header. */
 function write(project: Project, variables: Record<string, string>, out: string, header: string[]): string {
   embedEmailHtml(project.unobase, variables);
   const problems: string[] = [];
@@ -129,11 +149,11 @@ function write(project: Project, variables: Record<string, string>, out: string,
   const translations = readTranslations(files, variables['default-locale'] ?? '', problems);
   readEmailTemplates((key) => variables[key] ?? '', problems, translations);
   if (problems.length) throw new CliError(problems.join('\n  '));
-  // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
+  // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services left out.
   const tree: Record<string, unknown> = {};
-  for (const setting of namedSettings(variables)) {
+  for (const setting of BACKEND_SETTINGS) {
     const value = variables[setting.key];
-    if (value === undefined || setting.local || !isBackendKey(setting.key)) continue;
+    if (value === undefined || setting.local) continue;
     let parent = tree;
     const parts = setting.key.split('.');
     for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
@@ -148,6 +168,8 @@ function write(project: Project, variables: Record<string, string>, out: string,
 
 /** A value as the file shows it: numbers, true or false, lists; a `${…}` as written. */
 function typed(key: string, type: string, value: string, out: string, unobase: string): unknown {
+  // A comma in a ${NAME:a,b} isn't between two values.
+  if (type === 'list') return value.split(/,(?![^{}]*\})/);
   if (value.includes('${')) return value;
   // The storage folder counts from the file's folder: the same folder unobase.yaml's means.
   if (key === 'storage.local.path' && !isAbsolute(value)) {
@@ -159,6 +181,5 @@ function typed(key: string, type: string, value: string, out: string, unobase: s
     if (flag === undefined) throw new CliError(`${key} must be true or false, got: ${value}`);
     return flag;
   }
-  if (type === 'list') return value.split(',');
   return value;
 }

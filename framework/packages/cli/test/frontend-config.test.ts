@@ -122,6 +122,7 @@ test("authClientId: empty, the backend's client (GET /api/auth/config); a fronte
 test('several frontends: each its own config.json, the one without a config-dir left out', () => {
   const folder = project('market');
   const file = join(folder, 'unobase.yaml');
+  set(file, ['auth', 'mode'], 'external');
   set(file, ['apps', 'web', 'main'], true);
   set(file, ['apps', 'web', 'config-dir'], '../web');
   set(file, ['apps', 'dashboard'], { type: 'frontend', url: 'https://admin.market.com', 'config-dir': '../dashboard/public', 'auth-client-id': 'market-admin' });

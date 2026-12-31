@@ -506,12 +506,11 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
     );
     // The backend never reads unobase.yaml: the CLI writes it a config.yaml.
     const settings = (env: Record<string, string>) => environmentSettings(readProjectFile(file), env['UB_ENV'] || 'local', env);
-    const local = loadConfig({}, settings({}));
-    assert.equal(local.environment, 'local');
-    assert.equal(local.port, 10301);
-    assert.equal(local.db.port, 10302);
-    assert.equal(local.db.name, 'shop');
-    assert.ok(local.auth.twoFactor);
+    const local = settings({});
+    assert.equal(local['apps.shop.port'], '10301');
+    assert.equal(local['db.port'], '10302');
+    assert.equal(local['db.name'], 'shop');
+    assert.equal(local['auth.two-factor.enabled'], 'true');
 
     const env = {
       UB_ENV: 'staging',
@@ -519,17 +518,16 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       SHOP_AUTH_SECRET: 'a-staging-secret-of-at-least-32-characters',
       UB_SERVER_PORT: '9100',
     };
-    const deployed = loadConfig(runtimeVariables(env), settings(env));
-    assert.equal(deployed.environment, 'staging');
-    assert.notEqual(deployed.port, 9100, "a setting's variable is not read");
+    const deployed = settings(env);
+    assert.equal(deployed['apps.shop.port'], '9000', "a setting's variable is not read");
     assert.deepEqual(runtimeVariables({ ...env, UB_DEV_MODE: 'true', UB_DB_HOST: 'x' }), {
       UB_ENV: 'staging',
       UB_DEV_MODE: 'true',
     });
-    assert.equal(deployed.db.host, 'db.example.com');
-    assert.equal(deployed.storage.local.path, volume);
-    assert.equal(deployed.db.password, 'secret');
-    assert.equal(deployed.auth.twoFactor, null, "local's settings are local's only");
+    assert.equal(deployed['db.host'], 'db.example.com');
+    assert.equal(deployed['storage.local.path'], volume.replaceAll('\\', '/'));
+    assert.equal(deployed['db.app-password'], 'secret');
+    assert.equal(deployed['auth.two-factor.enabled'], undefined, "local's settings are local's only");
     assert.deepEqual(
       problems(() => settings({ UB_ENV: 'staging' })),
       [
@@ -608,14 +606,11 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     writeFileSync(
       file,
       [
-        'apps:',
-        '  web:',
-        '    url: https://shop.example.com',
-        '  api:',
-        '    url: https://api.shop.example.com',
-        '    port: ${PORT:3000}',
-        '  dashboard:',
-        '    url: https://admin.shop.example.com',
+        'url: https://api.shop.example.com',
+        'port: ${PORT:3000}',
+        'frontends:',
+        '  - ${SHOP_URL:https://shop.example.com}',
+        '  - https://admin.shop.example.com',
         'auth:',
         '  secret: ${SHOP_AUTH_SECRET}',
         'storage:',
@@ -625,10 +620,9 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
       ].join('\n'),
     );
     const variables = fileSettings(file, { SHOP_AUTH_SECRET: 'a-secret' });
-    assert.equal(variables['apps.web.url'], 'https://shop.example.com');
-    assert.equal(variables['apps.api.url'], 'https://api.shop.example.com');
-    assert.equal(variables['apps.dashboard.url'], 'https://admin.shop.example.com');
-    assert.equal(variables['apps.api.port'], '3000');
+    assert.equal(variables['url'], 'https://api.shop.example.com');
+    assert.equal(variables['port'], '3000');
+    assert.equal(variables['frontends'], 'https://shop.example.com,https://admin.shop.example.com');
     assert.equal(variables['auth.secret'], 'a-secret');
     // A relative folder counts from the file's folder: the one unobase.yaml's means.
     assert.equal(variables['storage.local.path'], join(dir, 'unobase', 'data', 'storage'));
@@ -636,10 +630,12 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.equal(variables['db.location'], undefined);
     // A missing variable is named; unobase.yaml's own keys aren't settings here.
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
-    writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    db:\n      port: 1\n');
+    // Nor its apps: the backend is one of them, its settings at the top, whatever its name.
+    const own = `url, port, max-body-size-kb, function-timeout-seconds, client-address-header, frontends, ${SECTIONS.replace('apps, ', '')}`;
+    writeFileSync(file, 'project: shop\napps:\n  api:\n    port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
-      `${file}: project: unknown setting (the sections: ${SECTIONS})`,
-      `${file}: environments: unknown setting (the sections: ${SECTIONS})`,
+      `${file}: project: unknown setting (the settings: ${own})`,
+      `${file}: apps: unknown setting (the settings: ${own})`,
     ]);
     // unobase.yaml (or .yml), the project's: refused, with what to do.
     for (const name of ['unobase.yaml', 'unobase.yml']) {
@@ -652,8 +648,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
       rmSync(project);
     }
     // Read as config.yml too.
-    writeFileSync(join(dir, 'backend', 'config.yml'), 'apps:\n  api:\n    port: 9000\n');
-    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['apps.api.port'], '9000');
+    writeFileSync(join(dir, 'backend', 'config.yml'), 'port: 9000\n');
+    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['port'], '9000');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

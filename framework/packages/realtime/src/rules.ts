@@ -113,7 +113,7 @@ export class ChannelRules {
         runAsCaller(db, caller, { timeoutSeconds: seconds, name }, async () => work(this.#backend)),
         // One that never ends would stop the connection's next messages, and the checks of every other one.
         wait(seconds * 1000, undefined, { signal: answered.signal }).then(() => {
-          throw new Error(`${name} didn't answer in ${seconds} s (apps.<name>.function-timeout-seconds)`);
+          throw new Error(`${name} didn't answer in ${seconds} s (function-timeout-seconds)`);
         }),
       ]);
     } finally {

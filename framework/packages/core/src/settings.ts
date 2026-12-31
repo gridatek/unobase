@@ -17,7 +17,8 @@
  * and what the platform gives. Everywhere, in the files, in the code and in messages, a setting is its key
  * (`storage.s3.bucket`); of the environment, only `UB_ENV` and `UB_DEV_MODE` are read.
  *
- * The catalog below lists every setting: the backend reads them, the editor schema and the docs come from it.
+ * The catalog below lists every setting: the editor schema and the docs come from it. The backend's own file,
+ * config.yaml, has the same keys but its app's, at the top ({@link BACKEND_SETTINGS}).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -87,6 +88,11 @@ const s = (key: string, type: Setting['type'], description: string, more: Partia
 });
 
 const PORT = { minimum: 0, maximum: 65535 };
+
+/** A setting that each app has. */
+function isEachApp(setting: Setting): boolean {
+  return setting.key.startsWith(`${EACH_APP}.`);
+}
 
 /** A setting's value as written, by key ('' when it isn't). */
 export type Read = (key: string) => string;
@@ -390,14 +396,41 @@ export const SETTINGS: readonly Setting[] = [
  */
 export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 
+/** Of an app's settings, those that its backend reads. */
+const BACKEND_KEYS = ['url', 'port', 'max-body-size-kb', 'function-timeout-seconds', 'client-address-header'];
+
 /**
- * Settings given in the code (`createUnobase`'s `settings`): by key, as unobase.yaml writes them, with `UB_ENV` and
+ * The backend's settings, its config.yaml's (docs/get-started/backend.md): the file of one app, so its own are at the top,
+ * without `apps` nor its name; of the other apps, what it needs. The rest is unobase.yaml's.
+ */
+export const BACKEND_SETTINGS: readonly Setting[] = [
+  ...BACKEND_KEYS.map((key): Setting => {
+    const { required, ...setting } = SETTINGS.find((each) => each.key === `${EACH_APP}.${key}`)!;
+    return { ...setting, key, ...(required && { required: true }) };
+  }),
+  s('frontends', 'list', 'The addresses whose pages may call it, the first the one where the links in emails go. Not written: its own, one server for the pages and the API.'),
+  ...SETTINGS.filter((setting) => !isEachApp(setting)).flatMap((setting) =>
+    setting.key === 'auth.external.client-id'
+      ? [setting, s('auth.external.other-client-ids', 'list', "The frontends' own clients at the login server: a back-channel logout of theirs counts too.")]
+      : [setting],
+  ),
+];
+
+/** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
+export function withProjectKey(problem: string): string {
+  const key = /^[a-z-]+(?= )/.exec(problem)?.[0] ?? '';
+  if (key === 'frontends') return `${problem} (each frontend's url in ${CONFIG_FILE})`;
+  return BACKEND_KEYS.includes(key) ? `${problem} (${EACH_APP}.${key} in ${CONFIG_FILE})` : problem;
+}
+
+/**
+ * Settings given in the code (`createUnobase`'s `settings`): by key, as config.yaml has them, with `UB_ENV` and
  * `UB_DEV_MODE`. A problem for each key that isn't a setting.
  */
 export function codeSettingsProblems(settings: Record<string, unknown>): string[] {
   return Object.keys(settings).flatMap((key) => {
     // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
-    if (KEYS.has(catalogKey(key)) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
+    if (BACKEND.find(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
     return [`settings: ${key}: unknown setting`];
   });
 }
@@ -419,8 +452,6 @@ export function namedSettings(variables: Env): Setting[] {
   const first = SETTINGS.findIndex(isEachApp);
   return [...SETTINGS.slice(0, first), ...named, ...SETTINGS.slice(first).filter((setting) => !isEachApp(setting))];
 }
-
-const isEachApp = (setting: Setting): boolean => setting.key.startsWith(`${EACH_APP}.`);
 
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
 export function missingSettings(variables: Record<string, string>): string[] {
@@ -620,21 +651,40 @@ export function checkProjectFile(
   };
 }
 
-const KEYS = new Set(SETTINGS.map((setting) => setting.key));
-const SECTIONS = new Set(
-  SETTINGS.flatMap((setting) =>
-    setting.key
-      .split('.')
-      .slice(0, -1)
-      .map((_, i, parts) => parts.slice(0, i + 1).join('.')),
-  ),
-);
+/** The settings a file may have, by path. */
+interface Catalog {
+  find(path: string): Setting | undefined;
+  isSection(path: string): boolean;
+  /** The keys right under a section ('' for the top). */
+  under(section: string): string[];
+  /** What the top's keys are, in a message. */
+  top: string;
+}
+
+function catalogOf(settings: readonly Setting[], top: string, keyOf = (path: string) => path): Catalog {
+  const byKey = new Map(settings.map((setting) => [setting.key, setting]));
+  const sections = new Set(settings.flatMap(({ key }) => key.split('.').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('.'))));
+  return {
+    find: (path) => byKey.get(keyOf(path)),
+    isSection: (path) => sections.has(keyOf(path)),
+    under: (section) => {
+      const prefix = section === '' ? '' : `${keyOf(section)}.`;
+      return [...new Set(settings.filter(({ key }) => key.startsWith(prefix)).map(({ key }) => key.slice(prefix.length).split('.')[0]!))];
+    },
+    top,
+  };
+}
+
+/** unobase.yaml's: an app's settings, whatever its name. */
+const PROJECT = catalogOf(SETTINGS, 'the sections', catalogKey);
+/** config.yaml's. */
+const BACKEND = catalogOf(BACKEND_SETTINGS, 'the settings');
 
 /**
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
  * shape, a problem (relative to the block). A key written empty is `cleared`: unset, even if unobase.yaml sets it.
  */
-function flatten(block: Record<string, unknown>): {
+function flatten(block: Record<string, unknown>, catalog = PROJECT): {
   variables: Record<string, string>;
   cleared: string[];
   problems: string[];
@@ -643,9 +693,8 @@ function flatten(block: Record<string, unknown>): {
   const cleared: string[] = [];
   const problems: string[] = [];
   const walk = (value: unknown, path: string) => {
-    const known = catalogKey(path);
-    if (KEYS.has(known)) {
-      const setting = SETTINGS.find((s) => s.key === known)!;
+    const setting = catalog.find(path);
+    if (setting) {
       if (empty(value)) {
         cleared.push(path);
         return;
@@ -667,36 +716,26 @@ function flatten(block: Record<string, unknown>): {
       }
       return;
     }
-    if (path === '' || SECTIONS.has(known)) {
+    if (path === '' || catalog.isSection(path)) {
       if (empty(value)) return;
       if (!isMap(value)) {
-        problems.push(`${path}: a section (${sectionKeys(known).join(', ')}), not a value`);
+        problems.push(`${path}: a section (${catalog.under(path).join(', ')}), not a value`);
         return;
       }
       for (const [key, child] of Object.entries(value)) walk(child, path === '' ? key : `${path}.${key}`);
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
-    if (parent === 'apps') {
+    if (parent === 'apps' && catalog === PROJECT) {
       problems.push(`${path}: an app's name has lowercase letters, digits and dashes`);
       return;
     }
     problems.push(
-      `${path}: unknown setting (${parent === '' ? 'the sections' : parent}: ${sectionKeys(catalogKey(parent)).join(', ')})`,
+      `${path}: unknown setting (${parent === '' ? catalog.top : parent}: ${catalog.under(parent).join(', ')})`,
     );
   };
   walk(block, '');
   return { variables, cleared, problems };
-}
-
-/** The keys right under a section ('' for the top). */
-function sectionKeys(section: string): string[] {
-  const prefix = section === '' ? '' : `${section}.`;
-  const keys = new Set<string>();
-  for (const setting of SETTINGS) {
-    if (setting.key.startsWith(prefix)) keys.add(setting.key.slice(prefix.length).split('.')[0]!);
-  }
-  return [...keys];
 }
 
 /** `${NAME}` or `${NAME:default}`. */
@@ -775,8 +814,8 @@ const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
 /**
- * config.yaml's settings: checked as an environment's block, `${…}` taken from `env`, a relative storage folder from
- * the file's folder. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
+ * config.yaml's settings ({@link BACKEND_SETTINGS}): checked as an environment's block, `${…}` taken from `env`, a
+ * relative storage folder from the file's folder. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
  * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
  */
 function configFileSettings(path: string, env: Env): Record<string, string> {
@@ -786,9 +825,9 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   } catch (e) {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
-  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (apps, db, auth…)`]);
+  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (url, port, db, auth…)`]);
   const { translations, ...settings } = data;
-  const { variables, problems } = flatten(settings);
+  const { variables, problems } = flatten(settings, BACKEND);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];
   for (const [variable, value] of Object.entries(variables)) {

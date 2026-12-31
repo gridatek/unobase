@@ -51,9 +51,9 @@ before(async () => {
     'auth.providers.oidc.name': 'Test SSO',
   };
   server = await start({
-    env: { ...env, 'apps.api.port': String(port), 'apps.api.url': base, 'apps.web.url': base, 'auth.cookie-secure': 'false' },
+    env: { ...env, port: String(port), url: base, frontends: base, 'auth.cookie-secure': 'false' },
   });
-  https = await start({ env: { ...env, 'apps.api.url': PUBLIC, 'apps.web.url': PUBLIC } });
+  https = await start({ env: { ...env, url: PUBLIC, frontends: PUBLIC } });
 });
 
 after(async () => {
