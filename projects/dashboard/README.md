@@ -21,6 +21,13 @@ local, staging and production. An Angular app on [the admin's routes](../../docs
     production.
   - **Which one it is** stays at the top of every page, in red where it is `careful`. An address missing from the list is in
     red too, with its own name.
+- **A project whose users log in elsewhere** ([external mode](../../docs/auth/external-auth.md)): `external = true` in the same
+  file. The [shop](../shop) and the [helpdesk](../helpdesk) have this dashboard too, with `environments.shop.ts` and
+  `environments.helpdesk.ts` in its place ([below](#the-dashboards-of-the-shop-and-the-helpdesk)).
+  - **No login page of its own:** it opens the company's, and comes back logged in, at once for who is logged in there
+    already.
+  - **The users** are those who logged in once, each with a switch that makes them an admin of this project. Their
+    passwords and bans are at the company's login, and so is one's own account: no page for it here.
 - **Its pages** (`frontend/src/app/admin/`), for the `admin` role: on this machine, log in as `admin@dashboard.localhost`,
   password `correct-horse-battery`.
   - **Overview:** the counts, the version of Unobase and the last migration. It opens the jobs that failed and the emails not
@@ -63,3 +70,16 @@ Its browser tests, with both running:
 ```bash
 E2E_MAILPIT_URL=http://localhost:10705 npx nx run dashboard-e2e:e2e
 ```
+
+## The dashboards of the shop and the helpdesk
+
+With [`accounts`](../accounts) and the project's own backend running:
+
+```bash
+npx nx serve dashboard-frontend --configuration=shop      # http://localhost:10308
+npx nx serve dashboard-frontend --configuration=helpdesk  # http://localhost:10408
+```
+
+Log in as `admin@accounts.localhost`, password `correct-horse-battery`: an admin of both, by their local seeds. What each project
+needed for it: this address in its `cors-origins`, and in its app's addresses on accounts (`ub.register_client`). Their tests are
+in [`company-e2e`](../company-e2e) (`tests/dashboards.spec.ts`).

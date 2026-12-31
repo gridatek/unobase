@@ -380,6 +380,18 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      - name: Build and serve the dashboards of the shop and the helpdesk (projects/dashboard, with each one's settings)
+        run: |
+          for p in shop:3 helpdesk:4; do
+            name=${p%%:*}; n=${p##*:}
+            npx nx build dashboard-frontend --configuration=$name
+            (BACKEND_URL=http://localhost:10${n}01 \
+              nohup node tools/serve-frontend.ts dist/projects/dashboard/$name/browser 10${n}08 > "$RUNNER_TEMP/$name-dashboard-frontend.log" 2>&1 &)
+          done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10408/ && break; sleep 1; done
+        env:
+          NX_DAEMON: 'false'
+
       - name: The generated TypeScript types match the databases' tables, types and functions
         run: npx nx run-many -t types-check -p shop-frontend,helpdesk-frontend,partner-frontend
         env:
@@ -388,7 +400,7 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Log in, order, each app's own roles, live status, tickets and their channels, back-channel logout across apps, the consent page, the partner's admin
+      - name: Log in, order, each app's own roles, live status, tickets and their channels, back-channel logout across apps, the consent page, the partner's admin, the dashboards
         run: npx nx run company-e2e:e2e
         env:
           CI: 'true'

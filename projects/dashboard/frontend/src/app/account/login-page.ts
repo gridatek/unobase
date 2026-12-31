@@ -17,7 +17,7 @@ import {
 } from '@semantic-components/ui';
 
 import { authClient, refusal } from '../clients';
-import { environment } from '../environments';
+import { environment } from '../environment';
 import { PasswordField } from '../layout/password-field';
 import { Problem } from '../layout/problem';
 import { Session } from '../session';

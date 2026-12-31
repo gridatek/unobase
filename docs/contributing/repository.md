@@ -54,7 +54,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **TypeScript:** builds and typechecks every project, its tests too.
 - **Backend:** every project's unit tests, and integration tests (the migration checksums, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
-- **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout.
+- **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout, the dashboards of the shop and the helpdesk.
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
 - **Dashboard:** `projects/dashboard`, the same way: its environments, its pages, the login and the user's own account.
 - **Game:** `projects/game`, the same way: its players and its visitors in several browsers, and players who cheat.

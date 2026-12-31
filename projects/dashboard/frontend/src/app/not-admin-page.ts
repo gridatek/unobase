@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 
-import { environment } from './environments';
+import { environment } from './environment';
 import { Session } from './session';
 
 /** Logged in, without the role: each environment has its own admins. */
