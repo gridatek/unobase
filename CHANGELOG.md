@@ -21,6 +21,7 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 - **An upload goes on after a cut.** Over 8 MB, `client.storage.upload()` sends the file [in parts](docs/features/storage.md#large-files), and says how far it is with `onProgress`. The protocol is tus's: Uppy and the iOS and Android clients work too.
 - Demo downloads files through the authenticated client, including when the API runs on a separate origin.
 - New command `unobase mcp`, for your AI assistant (Claude Code, Cursor…): it reads Unobase's docs, of the version you installed, and your local database, also as one of your users. It only reads, and none of Unobase's passwords, tokens and keys ([how](docs/get-started/cli.md#your-ai-assistant)).
+- `admin()` also works in an app [built into one folder](docs/deploy/README.md#one-folder-the-pages-and-the-api-together): it read its version from a file that isn't there, and the server didn't start.
 - In both blogs, an admin makes the accounts of the team at `/team`, authors and other admins, who choose their password from an email ([how](docs/features/admin.md#accounts-for-your-team)).
 - Demo replaces an avatar in one database transaction. Shop supports ordered galleries owned by the application, including when the uploader leaves.
 - Backends that use [OpenTelemetry](docs/deploy/opentelemetry.md) see their SQL functions and their jobs in it: how long each takes, which fail and why, how many jobs wait. Nothing to set in Unobase, and nothing changes without it.

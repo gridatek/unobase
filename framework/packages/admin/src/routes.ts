@@ -2,19 +2,15 @@
  * The admin API (docs/features/admin.md): the framework's own state of this project (users and their roles, jobs and
  * emails, schedules, files), for the admin pages of an app. For a logged-in user with the `admin` role.
  */
-import { readFileSync } from 'node:fs';
-
 import { ApiError, type Db, type TransactionSql } from '@unobase/core';
 import { type Context, filePlace, hasRoleOrThrow, invalidBefore, LIST_LIMIT as LIMIT, older, readFilePlace, type Router } from '@unobase/core/internal';
+
+import manifest from '../package.json' with { type: 'json' };
 
 /** The role the admin API needs (docs/features/admin.md). */
 const ADMIN_ROLE = 'admin';
 
 const JOB_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
-
-/** The framework's version, from its package.json (the npm package, or framework/packages/admin here). */
-const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string })
-  .version;
 
 export interface AdminOptions {
   db: Db;
@@ -70,7 +66,8 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
       Object.fromEntries(JOB_STATUSES.map((s) => [s, byStatus?.[s] ?? 0]));
     return c.json({
       project,
-      framework: { version: VERSION, migration: row!.framework_migration },
+      // Imported, not read: an app built into one folder has it inside, and no such file.
+      framework: { version: manifest.version, migration: row!.framework_migration },
       projectMigration: row!.project_migration,
       users: { total: row!.users, lastSevenDays: row!.new_users },
       jobs: counts(row!.jobs),
