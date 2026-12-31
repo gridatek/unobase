@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
 import { after, before, test } from 'node:test';
+import { setImmediate, setTimeout as sleep } from 'node:timers/promises';
 
 import { allFeatures, type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
@@ -35,11 +36,13 @@ const createProject = (user: User, name: string, on = server) => rpc(user, 'crea
 
 /** A new connection of the user, back in a channel from a position: what it had missed, and the answer. */
 async function back(user: User, position: string, { channel = 'user', on = server } = {}) {
-  for (;;) {
+  for (let tries = 1; ; tries++) {
     const socket = await connect(user, [], on);
-    const joined = await Promise.race([socket.join(channel, position), socket.closed.then(() => null)]);
+    const joined = await Promise.race([socket.join(channel, position), socket.closed]);
+    if ('answer' in joined) return { socket, answer: joined.answer, missed: joined.before };
     // Closed while it was joining, as the backend found its database again: it comes back, as an app does.
-    if (joined) return { socket, answer: joined.answer, missed: joined.before };
+    assert.equal(joined.reason, 'Come back from the last position');
+    assert.ok(tries < 5, 'closed 5 times');
   }
 }
 
@@ -219,7 +222,9 @@ for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
   test(`the database restored to an earlier moment while the backend runs, ${what}: apps come back, and none misses what is new`, { timeout: 60_000 }, async (t) => {
     const restored = await startDatabase();
     // What the backend is connected to: this database, then the restored one, in its place.
-    const open = new Set<Socket>();
+    const open = new Map<Socket, Socket>();
+    /** Those PostgreSQL has let in. */
+    const ready = new WeakSet<Socket>();
     let port = Number(database.env()['db.port']);
     /** Whether the connection that listens to the database is still to come back: it tries again, at most every 20 seconds. */
     let listenerAway = false;
@@ -235,12 +240,26 @@ for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
         }
       });
       const other = connectTcp(port, database.env()['db.host']!);
-      for (const [from, to] of [[socket, other], [other, socket]] as const) {
-        open.add(from);
-        from.pipe(to).on('error', () => {});
-        from.on('error', () => {}).on('close', () => (open.delete(from), to.destroy()));
-      }
+      open.set(socket, other);
+      socket.pipe(other).pipe(socket);
+      socket.on('error', () => {}).on('close', () => (open.delete(socket), other.destroy()));
+      other.on('error', () => {}).on('close', () => socket.end().resume());
+      other.on('data', (said) => void (said.includes('Z\0\0\0\x05') && ready.add(socket))); // ReadyForQuery
     });
+    /**
+     * The restored database takes the place: every connection ends, and the backend has closed them too, so what it asks next goes
+     * on new ones. None is cut while it opens: after failed attempts, postgres.js refuses every call for a moment, and a login or a
+     * join would fail.
+     */
+    const restore = async () => {
+      while ([...open.keys()].some((socket) => !ready.has(socket))) await sleep(5);
+      port = Number(restored.env()['db.port']);
+      const closed = [...open.keys()].map((socket) => new Promise((resolve) => socket.once('close', resolve)));
+      for (const other of open.values()) other.destroy();
+      await Promise.all(closed);
+      await setImmediate();
+    };
+    const errors = t.mock.method(console, 'error');
     await once(place.listen(0), 'listening');
     let on: RunningServer | undefined;
     try {
@@ -287,10 +306,9 @@ for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
         assert.equal(polled.event, 'polled');
         position = polled.position;
       }
-      port = Number(restored.env()['db.port']);
-      for (const each of open) each.destroy();
+      await restore();
       const early = await back(alice, position, { on });
-      assert.equal(early.answer.resync, true);
+      assert.equal(early.answer.resync, true, JSON.stringify(early.answer));
       await publish('early');
       await publish('early', { channel: 'room:quiet' });
       if (catchesUp) {
@@ -309,6 +327,7 @@ for (const { what, catchesUp, quietJoin, pollBeforeRestore } of [
       assert.equal(again.answer.resync, true);
       await publish('new');
       assert.deepEqual([await nextEvent(early.socket), await nextEvent(again.socket)], ['new', 'new']);
+      assert.deepEqual(errors.mock.calls.map(({ arguments: [line] }) => line), [], 'a lost connection is only a warning');
     } finally {
       await on?.close();
       place.close();

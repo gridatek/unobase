@@ -62,7 +62,7 @@ const sockets: RealtimeSocket[] = [];
 export async function connect(user: User, channels: string[], on: RunningServer): Promise<Joined> {
   const opened = await openSocket(on.port, { token: user.token });
   sockets.push(opened);
-  assert.deepEqual([opened.ready.type, opened.ready.user.id], ['ready', user.id]);
+  assert.deepEqual([opened.ready.type, opened.ready.user?.id], ['ready', user.id], JSON.stringify(opened.ready));
   const socket = Object.assign(opened, { key: opened.ready.connection as string, members: [] as any[] });
   for (const channel of channels) {
     const { answer } = await socket.join(channel);
