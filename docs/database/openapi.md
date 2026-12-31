@@ -27,7 +27,6 @@ The API comes from places that are not route code, so the document comes from th
 ## The fixed spec: `framework/packages/openapi/spec/openapi.yaml`
 
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
-- The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
 - **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer, and `Error` takes no other, but a SQL function's own `ERRCODE`; your own routes may have theirs, and a [plugin](../auth/plugins.md) that refuses a call has its own. Realtime's messages (`GET /api/realtime/socket`, a WebSocket, which OpenAPI doesn't describe) are there as JSON Schemas: `RealtimeClientMessage`, `RealtimeServerMessage` and `RealtimeErrorCode`.
 - **Checked against a running backend,** in the integration tests:
   - Its routes and their methods, both ways, in default mode, in external mode and as a login server; a body too large, refused by every operation that takes one (`framework/packages/openapi/test/openapi.it.ts`).
@@ -75,7 +74,7 @@ becomes:
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS public.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so), of one column too.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
-- **How the backend gets the files:** the openapi feature reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
+- **How the backend gets the files:** here, the openapi feature reads its `spec/` folder (`framework/packages/openapi/spec`). Its npm package has their text in its code, so an app [built into one folder](../deploy/README.md#one-folder-the-pages-and-the-api-together) has them too.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409), `PayloadTooLarge` (413) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema

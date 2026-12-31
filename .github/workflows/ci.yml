@@ -783,6 +783,23 @@ jobs:
           (cd unobase && npx unobase types --out ../types.ts)
           grep -q '^      hello: {' types.ts
 
+      # Every feature, from the packages as published: one that reads a file of its package has none here.
+      - name: The same backend built into one file, alone in a folder without node_modules (docs/deploy/README.md, "One folder"), in dev mode
+        working-directory: ${{ runner.temp }}/my-app
+        run: |
+          set -euo pipefail
+          pkill -f 'node src/main.ts'
+          folder="$RUNNER_TEMP/one-folder"
+          # `require`, for the libraries that are CommonJS: Angular's build adds the same line.
+          "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" backend/src/main.ts --bundle --platform=node --format=esm --outfile="$folder/server/index.mjs" \
+            --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+          cp backend/config.yaml "$folder/"
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          (cd "$folder" && UB_DEV_MODE=true nohup node server/index.mjs > "$RUNNER_TEMP/one-folder-backend.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null $base/api/health && break; sleep 1; done
+          curl -fsS $base/api/openapi.json | jq -e '.paths | has("/api/rpc/hello") and has("/api/storage/files") and has("/api/admin/overview")'
+          curl -fsS $base/api/docs | grep '<title>Unobase API</title>'
+
       - name: Show the logs
         if: failure()
         working-directory: ${{ runner.temp }}/my-app

@@ -1,16 +1,9 @@
-import { readFileSync } from 'node:fs';
-
 import type { Db, FeatureContext } from '@unobase/core';
 import { NO_SESSIONS } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
-/** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
-const SPEC_DIR = new URL('../spec/', import.meta.url);
-
-function specFile(name: string): string {
-  return readFileSync(new URL(name, SPEC_DIR), 'utf8');
-}
+import { specFile } from './spec.ts';
 
 interface Document {
   paths?: Record<string, unknown>;
