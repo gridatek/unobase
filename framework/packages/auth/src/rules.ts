@@ -441,7 +441,7 @@ export function authRules(
           const email = input['email'].toLowerCase();
           if (!(await maySend(`email-login:${email}`))) return ctx.json({ success: true });
           // As for an unknown address when a code makes no account (auth.email-login.signup: false).
-          if (!(await maySignUp(email)) && !(await ctx.context.internalAdapter.findUserByEmail(email))) return ctx.json({ success: true });
+          if (!(await ctx.context.internalAdapter.findUserByEmail(email)) && !(await maySignUp(email))) return ctx.json({ success: true });
         }
         // Better Auth's own default, which better-auth.ts raises for the rest.
         if (ctx.path === '/admin/list-users') return { context: { query: { limit: 100, ...ctx.query } } };
