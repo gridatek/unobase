@@ -25,6 +25,7 @@ export { sendResponse } from './http/node.ts';
 export { inTurn } from './in-turn.ts';
 export { type RouteInfo, Router } from './http/router.ts';
 export { checkOptions } from './options.ts';
+export { observe, traceFunction, traceJob } from './telemetry.ts';
 export { requestState, runAs } from './running.ts';
 export { browserLocale, canonicalLocale, writtenLocale } from './translations.ts';
 export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';

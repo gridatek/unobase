@@ -109,6 +109,7 @@ export class Router {
         called = true;
         await run(index + 1);
       };
+      if (entry.method !== null) c.route = entry.path;
       try {
         c.req.params = params!;
         const response = await entry.handler(c, next);

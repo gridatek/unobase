@@ -18,6 +18,7 @@ import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type Texts, translatedTexts } from './translations.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
+import { describeRequest, loadOpenTelemetry, recordingErrors } from './telemetry.ts';
 import { callerState, type Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -205,6 +206,7 @@ export function createUnobase(options: UnobaseOptions = {}): Promise<Unobase> {
 /** Adapters supply a lazy route list so startup sees every application route. */
 export async function createRuntime(options: UnobaseOptions, projectRoutes: () => RouteInfo[]): Promise<Unobase> {
   checkOptions('createUnobase', options, OPTIONS);
+  await loadOpenTelemetry();
   const features = options.features ?? [];
   checkFeatures(features);
   checkPublicRoutes(options.publicRoutes);
@@ -331,7 +333,8 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
     const run = <T>(work: () => T): T => runAsCaller(db, c.state, limits, work);
     // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).
-    const response = await run(() => backend.app.dispatch(c, onError));
+    const response = await run(() => backend.app.dispatch(c, recordingErrors(onError)));
+    if (response) describeRequest(c);
     return response ? { response } : { response: null, run, headers: c.headers };
   };
 

@@ -45,6 +45,7 @@ export function rpcRoutes(
     if (!fn) {
       throw ApiError.notFound(`Function not found: ${name}`);
     }
+    c.route = `/api/rpc/${name}`; // an exposed function's, not a name anyone sent
     if (loginRequired && !fn.public && !c.get('user')) {
       throw ApiError.unauthorized();
     }

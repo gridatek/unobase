@@ -1,5 +1,5 @@
 import { ApiError, type TransactionSql } from '@unobase/core';
-import { databaseFunctions, type PoolDb } from '@unobase/core/internal';
+import { databaseFunctions, type PoolDb, traceFunction } from '@unobase/core/internal';
 
 import { argumentProblem, bodyFor, isVoid, querySql, readingSql, type RpcArg, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
@@ -41,7 +41,9 @@ export async function callFunction(transaction: Transaction, fn: RpcFunction, { 
   }
   try {
     // The arguments ($1) are in the SQL only when some are passed: PostgreSQL refuses a parameter it doesn't use.
-    const rows = await transaction((sql) => sql.unsafe(querySql(fn, names), names.size > 0 ? [body] : []).values());
+    const rows = await traceFunction(`fn.${fn.name}`, () =>
+      transaction((sql) => sql.unsafe(querySql(fn, names), names.size > 0 ? [body] : []).values()),
+    );
     return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
   } catch (error) {
     const e = error as DatabaseError;

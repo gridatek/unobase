@@ -118,6 +118,8 @@ features: [
 - **A former attempt changes nothing:** an instance thought to be gone, which finishes a job that was taken or run again since, can't mark it done or failed. A SQL handler's changes are then undone.
 - A job no instance can handle (no code handler, no SQL function) **waits**: during a rolling deploy, the new instances take the new kinds. After a minute, an instance without a handler says it in its log, once per kind: `Unobase: jobs of kind send_welcom wait: this instance has no handler for them`.
 
+To be told when jobs fail or pile up: [OpenTelemetry](../deploy/opentelemetry.md#three-alerts-to-start-with).
+
 An app's admins see the queue, and run the failed jobs again, one or all, by the [admin's routes](admin.md#the-admin-api). In SQL (as the owner or application account):
 
 ```sql

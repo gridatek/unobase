@@ -204,6 +204,8 @@ export class Context implements RequestState {
   readonly headers = new Headers();
   /** The response, once a route answered: middleware may change its headers after `next()`. */
   res: Response | undefined;
+  /** The route that answers, as its pattern: `/api/storage/files/:id`. */
+  route: string | undefined;
 
   constructor(request: Request, maxBodyBytes: number, remoteAddress?: string, sent?: string) {
     this.req = new RequestReader(request, maxBodyBytes, sent);
