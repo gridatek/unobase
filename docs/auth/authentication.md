@@ -158,6 +158,7 @@ CREATE POLICY own_projects ON public.projects
 | **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](../database/migrations.md#accounts-and-credentials)) | Bypassed |
 | **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the role below | — |
 | **`ub_caller`** | Whoever makes a request: a visitor or a logged-in user | Applies |
+| **`ub_reader`** | Your AI assistant, on your machine only ([`unobase mcp`](../get-started/cli.md#your-ai-assistant)): reads your tables, and the framework's without its secrets. No login has this role elsewhere | Applies |
 
 ### Rules
 

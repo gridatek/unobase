@@ -9,7 +9,7 @@ See also: [migrations.md](../database/migrations.md) · [backend-oracle-cloud.md
 | Need | Why |
 |---|---|
 | **PostgreSQL 19** | The version Unobase is tested on (the framework's `compose.yaml`). An older one may work, but nothing checks it: `unobase migrate` warns. **Choose 19 when you create the database**: hosts often propose an older one first (Neon: 18) |
-| **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the role requests run as (`ub_caller`) and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
+| **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the role requests run as (`ub_caller`), the one an AI assistant reads with on your machine (`ub_reader`) and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
 | **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime and jobs ([realtime.md](../features/realtime.md), [jobs.md](../features/jobs.md)). On Neon: the host **without** `-pooler` (its page shows the other one first: turn "Connection pooling" off) |
 | **Enough connections** | Up to twice `db.pool-size` and three for each backend, and twice that while a deployment replaces it ([how many](README.md#under-load)). A small plan may take 25 in all |
 | **The old names of the time zones**, if your tables keep a time zone | Chrome and Node still give some of them (`Asia/Calcutta`, `Europe/Kiev`). `SELECT now() AT TIME ZONE 'Asia/Calcutta'` must answer: if it says `not recognized`, the database's machine needs Debian's `tzdata-legacy` package. Locally, `unobase up` has them |

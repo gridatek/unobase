@@ -200,7 +200,7 @@ database
 - Exposes **only** the functions of `fn` at `/api/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
 - Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
 - **Only to tables the migration account owns**, as every table a migration creates. In a database shared with another app, give that app an account of its own: requests (the role `ub_caller`) and the backend's account get no rights on its tables. If both apps use the same account, they can read and change its tables too, its users' included (visitors reach none of them directly: only your functions and your backend's code do).
-- **A table of another account gets no rights:** one a migration gives away (`ALTER TABLE … OWNER TO …`), or one created by hand with another account. Grant them yourself, in that migration or with that account: `GRANT SELECT, INSERT, UPDATE, DELETE ON … TO ub_caller` (the backend's account has its rights too), and `USAGE` on the sequence of a `serial` column.
+- **A table of another account gets no rights:** one a migration gives away (`ALTER TABLE … OWNER TO …`), or one created by hand with another account. Grant them yourself, in that migration or with that account: `GRANT SELECT, INSERT, UPDATE, DELETE ON … TO ub_caller` (the backend's account has its rights too), `GRANT SELECT ON … TO ub_reader` for [your AI assistant](../get-started/cli.md#your-ai-assistant), and `USAGE` on the sequence of a `serial` column.
 - **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)).
 
 ### What the developer writes

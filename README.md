@@ -318,7 +318,7 @@ Your app is a Node.js server and your database is PostgreSQL, so they run wherev
 
 - [Your first table](docs/get-started/first-table.md): after the quick start
 - [Frontend and backend apart](docs/get-started/frontend-and-backend-apart.md): for a phone app, a game or a frontend you already have
-- [CLI](docs/get-started/cli.md): `init`, `up`, `migrate`, new SQL files, `types`, Nx and Turborepo
+- [CLI](docs/get-started/cli.md): `init`, `up`, `migrate`, new SQL files, `types`, your AI assistant, Nx and Turborepo
 - [Your backend](docs/get-started/backend.md): the packages in Hono, Express, Fastify or NestJS
 - [Configuration](docs/get-started/configuration.md): `unobase.yaml`, environments, secrets, ports
 - [Authentication](docs/auth/authentication.md), [Storage](docs/features/storage.md), [Realtime](docs/features/realtime.md), [Background jobs](docs/features/jobs.md), [Email](docs/features/email.md), [OpenAPI](docs/database/openapi.md), [Admin](docs/features/admin.md)

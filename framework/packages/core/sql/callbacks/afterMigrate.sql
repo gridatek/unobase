@@ -6,7 +6,8 @@
 --      requests (ub_caller).
 --   3. The audit log (docs/database/audit-log.md): the application reads it and deletes old entries, its trigger alone writes.
 --      The trigger is ours to put on a table: on one of their own, anybody could write what they want.
---   4. Fails if a table exists in fn: fn holds only the API's functions.
+--   4. ub_reader (unobase mcp, docs/get-started/cli.md): reads the project's tables, and the framework's without its secrets.
+--   5. Fails if a table exists in fn: fn holds only the API's functions.
 DO $$
 DECLARE
     me oid := (SELECT oid FROM pg_roles WHERE rolname = current_user);
@@ -23,7 +24,7 @@ BEGIN
                OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = me))
         ORDER BY n.nspname
     LOOP
-        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_caller, %I', schema_name, '${ub:app_user}');
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_caller, ub_reader, %I', schema_name, '${ub:app_user}');
     END LOOP;
 
     -- Tables, views and sequences. The framework's (ub): the application itself only, never requests (realtime and
@@ -41,9 +42,10 @@ BEGIN
     LOOP
         EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${ub:app_user}');
         IF relation.framework THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller', relation.name);
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller, ub_reader', relation.name);
         ELSE
             EXECUTE format('GRANT %s ON %s TO ub_caller', relation.rights, relation.name);
+            EXECUTE format('GRANT SELECT ON %s TO ub_reader', relation.name);
         END IF;
     END LOOP;
 
@@ -60,6 +62,11 @@ BEGIN
     EXECUTE format('REVOKE ALL ON ub.audit_log FROM %I', '${ub:app_user}');
     EXECUTE format('GRANT SELECT, DELETE ON ub.audit_log TO %I', '${ub:app_user}');
     EXECUTE format('REVOKE ALL ON FUNCTION ub.audit_change() FROM PUBLIC, ub_caller, %I', '${ub:app_user}');
+
+    -- No password, token or key. Of the jobs, not what they were given: an email's has its link or its code.
+    GRANT SELECT ON ub.users, ub.files, ub.events, ub.presence, ub.schedules, ub.audit_log TO ub_reader;
+    GRANT SELECT (id, kind, run_as, user_id, status, attempts, max_attempts, run_at, last_error, created_at, finished_at)
+        ON ub.jobs TO ub_reader;
 
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO fn_tables
     FROM pg_class c

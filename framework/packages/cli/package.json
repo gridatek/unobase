@@ -12,12 +12,14 @@
     "unobase": "./src/main.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "*",
     "@supabase/typegen": "*",
     "@unobase/core": "*",
     "@unobase/rpc": "*",
     "package-manager-detector": "*",
     "postgres": "*",
     "prettier": "*",
-    "yaml": "*"
+    "yaml": "*",
+    "zod": "*"
   }
 }

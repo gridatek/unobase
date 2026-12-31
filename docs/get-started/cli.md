@@ -57,6 +57,7 @@ Tested as builders get it by [unobase-tests](https://github.com/gridatek/unobase
 | `unobase frontend-config [--env <name>]` | Writes the frontend's `config.json` ([client.md](client.md#runtime-configuration-configjson)) in `frontend.config-dir`, from the Unobase folder, with one environment's values (default `local`): `backendUrl` from `backend.url`, `storageUrl` from `storage.public-url`, `authClientId` from `frontend.auth-client-id` (external mode, a frontend with its own client at the login server; empty: the backend's, from `GET /api/auth/config`); `devMode` from `UB_DEV_MODE` (where it runs), never a secret. Another environment's `${…}` come from the variables: only these values'. As for the backend, always the same file |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes this machine's data**: the database and storage volumes, and the uploaded files of `storage.type: local` (those in the Unobase folder's `data/`; elsewhere, it says where they are). `unobase up` starts again, empty |
+| `unobase mcp [<folder>]` | For your AI assistant, which starts it: it reads Unobase's docs and your local database ([below](#your-ai-assistant)) |
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs postgres`, `unobase compose ps`, `unobase compose --profile keycloak up -d`. **SQL of your own** on the local database: `unobase compose exec postgres psql`, or with `-c "SELECT …"` |
 
 - **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](../contributing/development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own.
@@ -153,6 +154,34 @@ Each command creates a file with the next number ([database-structure.md](../dat
 | `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`). Never `--env production`: seeds don't run there ([database-structure.md](../database/database-structure.md#seeds--development-and-test-data-repeatable-never-in-production)) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.
+
+## Your AI assistant
+
+**`unobase mcp` lets your AI assistant (Claude Code, Cursor…) read Unobase's docs and your local database.** The assistant starts it: you only name it, in `.mcp.json` in your project folder, the one above `unobase/`. Commit the file, and your whole team has it:
+
+```json
+{
+  "mcpServers": {
+    "unobase": {
+      "command": "npx",
+      "args": ["--no", "unobase", "mcp", "unobase"]
+    }
+  }
+}
+```
+
+The last word is your Unobase folder, from there; `--no` keeps npx from downloading anything when `@unobase/cli` isn't installed yet. Claude Code reads this file, and asks you once before it starts the command; Cursor reads the same lines in `.cursor/mcp.json`. Any other assistant that speaks the [Model Context Protocol](https://modelcontextprotocol.io) needs the same command, in a file of its own.
+
+| Tool | What it answers |
+|---|---|
+| `read_docs` | A page of these docs, of the version you installed: the assistant doesn't guess, nor read a newer version's |
+| `run_sql` | The rows of one SQL query on your local database: at most 100, in 10 seconds. With `user`, a user's email, it runs as a request of theirs: `ub.user_id()` is theirs, and your policies apply. That is how it finds out why somebody's list is empty |
+
+- **It only reads.** The query runs in a read-only transaction, always rolled back, as an account of its own, `ub_mcp`, made on your machine at the first query. To change the database, the assistant writes a file in `unobase/db`, you see it in Git, and you apply it: `unobase migrate` follows `UB_ENV`, so the assistant is told to leave it to you.
+- **No secret of Unobase's:** PostgreSQL refuses it the sessions, passwords, tokens and keys. Of the framework's tables, it reads `ub.users`, `files`, `events`, `presence`, `schedules`, `audit_log`, and `jobs` without their payload, where an email has its link or its code. Your own tables it reads whole, so a secret you keep there too.
+- **`user` is not the whole request:** it has the user's id, and their roles in `ub.users`. It doesn't have what comes with a login: two-factor (`ub.two_factor()`), an admin acting as the user, or the roles in another provider's token ([external auth](../auth/external-auth.md)). What such a check answers there says nothing about the real request.
+- **Only this machine's database**, the one in `unobase-local.yaml`, whatever `UB_ENV` says: never staging's nor production's.
+- **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine; think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking you before it uses `run_sql` or runs a command.
 
 ## The commands' own settings
 

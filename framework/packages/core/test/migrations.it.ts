@@ -238,11 +238,12 @@ describe("the caller's role", () => {
     }
   });
 
-  test('the only one Unobase creates, with the app account; a function run for a request reads none of the passwords of ub', async () => {
+  test("the only ones Unobase creates: with the app account, and an AI assistant's, which has no login; a function run for a request reads none of the passwords of ub", async () => {
     const created = await db.owner`SELECT rolname AS name, rolcanlogin AS login FROM pg_roles WHERE rolname !~ '^pg_' AND rolname <> current_user ORDER BY 1`;
     assert.deepEqual(created.map((row) => ({ ...row })), [
       { name: APP_USER, login: true },
       { name: 'ub_caller', login: false },
+      { name: 'ub_reader', login: false },
     ]);
     await db.owner.unsafe('CREATE FUNCTION fn.leak() RETURNS SETOF text LANGUAGE sql AS $$ SELECT password FROM ub.accounts $$');
     const roles = dbFor(db.app);
@@ -331,6 +332,17 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         SELECT DISTINCT c.relname AS name FROM pg_class c, aclexplode(c.relacl) AS acl -- grantee 0: PUBLIC
         WHERE c.relnamespace = 'ub'::regnamespace AND acl.grantee IN (0, 'ub_caller'::regrole) ORDER BY 1`;
       assert.deepEqual(open.map((row) => row.name), [], 'tables and sequences of ub open to requests');
+      // An AI assistant (unobase mcp) reads the project's tables, and of the framework's those without a secret; it writes nowhere.
+      const read = await owner`
+        SELECT n.nspname || '.' || c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind = 'r' AND n.nspname IN ('ub', 'billing', 'public') AND has_any_column_privilege('ub_reader', c.oid, 'SELECT')
+          AND (n.nspname = 'ub' OR c.relname IN ('notes', 'invoices', 'flyway_schema_history')) ORDER BY 1`;
+      assert.deepEqual(read.map((row) => row.name), [
+        'billing.invoices', 'public.notes', 'ub.audit_log', 'ub.events', 'ub.files', 'ub.jobs', 'ub.presence', 'ub.schedules', 'ub.users',
+      ]);
+      const written = await owner`
+        SELECT c.relname AS name FROM pg_class c, aclexplode(c.relacl) AS acl WHERE acl.grantee = 'ub_reader'::regrole AND acl.privilege_type <> 'SELECT'`;
+      assert.deepEqual(written.map((row) => row.name), []);
       // The backend reads the two histories (its startup check), and changes neither.
       for (const table of ['ub.flyway_schema_history', 'public.flyway_schema_history']) {
         const [row] = await owner`
@@ -437,6 +449,10 @@ describe('the schemas (docs/database/database-structure.md)', () => {
             SELECT has_schema_privilege(${role}, 'other', 'USAGE') AS schema, has_schema_privilege(${role}, 'billing', 'USAGE') AS billing,
                    has_table_privilege(${role}, 'other.flyway_schema_history', 'SELECT, INSERT, UPDATE, DELETE') AS history`;
           assert.deepEqual({ ...other }, { schema: false, billing: true, history: false }, `${name}: ${role}`);
+        }
+        for (const [table, allowed] of [['public.notes', true], ['billing.invoices', true], ['public.orders', false], ['other.customers', false]] as const) {
+          const [reader] = await owner`SELECT has_table_privilege('ub_reader', ${table}, 'SELECT') AS allowed`;
+          assert.equal(reader!.allowed, allowed, `${name}: ub_reader on ${table}`);
         }
       } finally {
         await owner.end();
