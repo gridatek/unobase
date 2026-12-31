@@ -58,7 +58,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
 - **Angular:** `projects/angular`, the same way: its accounts, settings, notes, files and admin pages.
 - **Game:** `projects/game`, the same way: its players and its visitors in several browsers, and players who cheat.
-- **Blogs:** `projects/blog` and `projects/blog-react`, each its one server: its pages without JavaScript, then in the browser, its API, accounts, and writing, changing and deleting a post.
+- **Blogs:** `projects/blog` and `projects/blog-react`, each its one server: its pages without JavaScript, then in the browser, its API, accounts, those an admin makes for the team, and writing, changing and deleting a post.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
 - **Standalone project:** the npm packages as published, from a local registry: the README's quick start, [Your first table](../get-started/first-table.md) and [Frontend and backend apart](../get-started/frontend-and-backend-apart.md), typed word for word (`tools/quick-start.ts`: a change to these pages must still work); the last one's project deployed as [the guides](../deploy/README.md) say, then its backup restored (`tools/deploy-guide.ts`: the same, for them); then a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 

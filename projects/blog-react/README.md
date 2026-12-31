@@ -16,7 +16,8 @@ unobase/    the SQL and the settings
   the next page's data.
 - **Reading is open to everyone, writing is for authors,** and an author changes only their own posts. `api/index.ts` lists the routes
   for visitors, `api/posts.ts` asks for the role `author`, and so do the table's policies (`unobase/db/migrations`).
-- **Anyone makes an account, to read:** the role `author` is yours to give. Accounts, logins and new passwords are Better Auth's.
+- **Anyone makes an account, to read. An admin makes the team's,** at `/team`: authors, who write, and other admins. They get an email
+  with a link to choose their password. Accounts, logins and new passwords are Better Auth's.
 - **The server knows who is logged in:** it calls the API with the visitor's cookies, so "Hello Ada" is in the page it sends
   (`app/root.tsx`).
 - **Types are shared directly:** the pages import `Post` from `api/posts.ts`. Only types: what both run goes outside `api/`, whose
@@ -30,8 +31,9 @@ npx nx dev blog-react     # the services in Docker, the migrations, then the ser
 
 The blog: http://localhost:11000. Its API: http://localhost:11000/api/posts.
 
-Log in as `ada@blog.localhost`, password `correct-horse-battery`, to write: she is this machine's only, as are the posts
-(`unobase/db/seeds/local`). The emails stay on this machine too: http://localhost:11005.
+Log in as `ada@blog.localhost`, password `correct-horse-battery`, to write, or as `grace@blog.localhost`, same
+password, to add people at `/team`: they are this machine's only, as are the posts (`unobase/db/seeds/local`). The emails stay on
+this machine too: http://localhost:11005.
 
 ## Deploy it
 
@@ -47,12 +49,13 @@ cp projects/blog-react/api/config.yaml projects/blog-react/build/
 node projects/blog-react/build/server/index.js
 ```
 
-**To send its emails,** the link for a new password, write your mail server in `unobase/unobase.yaml` (`email`): without one, none is sent.
+**To send its emails,** the link to choose a password, write your mail server in `unobase/unobase.yaml` (`email`): without one, none is sent.
 
-**To write on it,** make your account on the blog, then give it the role, in its database:
+**The first admin is you:** make your account on the blog, then give it the role, in its database. The others, you add at `/team`.
 
 ```sql
-SELECT ub.grant_role(id, 'author') FROM ub.users WHERE email = 'ada@example.com';
+SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'you@example.com';
+SELECT ub.grant_role(id, 'author') FROM ub.users WHERE email = 'you@example.com'; -- to write too
 ```
 
 Its browser tests, with the server running:

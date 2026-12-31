@@ -1,7 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-/** Mailpit, which gets this machine's emails, is five ports after the blog. */
-const mailpit = (baseURL: string) => process.env['E2E_MAILPIT_URL'] ?? baseURL.replace(/00$/, '05');
+import { passwordLink } from './password-link';
 
 async function logIn(page: Page, email: string, password: string) {
   await page.goto('/login');
@@ -29,17 +28,8 @@ test('a new account reads, and gets a new password from the link in an email', a
   await page.getByRole('button', { name: 'Send me a link' }).click();
   await expect(page.getByRole('status')).toHaveText('If there is an account with this address, the link is on its way.');
 
-  let link: string | undefined;
-  await expect(async () => {
-    const { messages } = await (await request.get(`${mailpit(baseURL!)}/api/v1/search?query=to:${email}`)).json();
-    for (const { ID } of messages) {
-      const { Text } = await (await request.get(`${mailpit(baseURL!)}/api/v1/message/${ID}`)).json();
-      link ??= Text.match(/http\S+reset-password\S+/)?.[0];
-    }
-    expect(link).toBeTruthy();
-  }).toPass({ timeout: 15_000 });
-
-  await page.goto(link!);
+  const link = await passwordLink(request, baseURL!, email);
+  await page.goto(link);
   await page.getByLabel('New password').fill('the-second-password');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page).toHaveURL('/login');
@@ -49,7 +39,7 @@ test('a new account reads, and gets a new password from the link in an email', a
   await expect(page.getByRole('banner')).toContainText('Hello Eve');
 
   // The link works once.
-  await page.goto(link!);
+  await page.goto(link);
   await expect(page.getByRole('alert')).toHaveText('This link is too old, or was used already. Ask for another one.');
   await expect(page.getByRole('textbox')).toHaveCount(0);
 });

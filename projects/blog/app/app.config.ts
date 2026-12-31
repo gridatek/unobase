@@ -9,6 +9,7 @@ import { PostPage } from './post-page';
 import { PostsPage } from './posts-page';
 import { ResetPasswordPage } from './reset-password-page';
 import { SignupPage } from './signup-page';
+import { loggedIn, TeamPage } from './team-page';
 import { WritePage } from './write-page';
 
 export const appConfig: ApplicationConfig = {
@@ -27,6 +28,7 @@ export const appConfig: ApplicationConfig = {
         { path: 'posts/:slug', component: PostPage },
         { path: 'posts/:slug/edit', component: WritePage, title: 'Edit' },
         { path: 'write', component: WritePage, title: 'Write' },
+        { path: 'team', component: TeamPage, title: 'The team', canActivate: [loggedIn] },
         { path: 'login', component: LoginPage, title: 'Log in' },
         { path: 'signup', component: SignupPage, title: 'Make an account' },
         { path: 'forgot-password', component: ForgotPasswordPage, title: 'Forgot your password?' },

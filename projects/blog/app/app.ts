@@ -13,6 +13,9 @@ import { Session } from './session';
       @if (session.isAuthor()) {
         <a routerLink="/write">Write</a>
       }
+      @if (session.isAdmin()) {
+        <a routerLink="/team">Team</a>
+      }
       @if (session.user(); as user) {
         <span>Hello {{ user.name }}</span>
         <button type="button" (click)="logOut()">Log out</button>

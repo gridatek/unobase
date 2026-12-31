@@ -276,7 +276,7 @@ $$;
 - **`email` is in lower case,** and null for who gives none: a [guest](plugins.md#guests), some providers. To let them in: `email IS NULL OR …`.
 - **Only `true` lets in.** A null refuses, and so does an error in your function, which the backend's log tells.
 - **It answers, and changes nothing.** One signup may ask it more than once, and a code by email asks it before there is any account: don't count or mark an invitation as used in it. `STABLE` makes PostgreSQL refuse such a change.
-- **Only new accounts are asked.** Who has one keeps logging in, and may [change their address](account.md). To put someone out, [ban them](../features/admin.md#the-users). An admin makes an account for anyone, and so does your SQL.
+- **Only new accounts are asked.** Who has one keeps logging in, and may [change their address](account.md). To put someone out, [ban them](../features/admin.md#the-users). An admin makes an account for anyone ([your team's](../features/admin.md#accounts-for-your-team)), and so does your SQL.
 - **A code by email isn't sent** to an address that may not sign up. The page's answer is the same, as for an unknown address with `auth.email-login.signup: false`.
 - **`SELECT false`** closes the signups. In [external mode](external-auth.md), the login server decides.
 

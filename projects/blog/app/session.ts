@@ -8,4 +8,5 @@ export class Session {
   /** Undefined for a visitor. */
   readonly user = computed(() => (this.#session.hasValue() ? this.#session.value()?.user : undefined));
   readonly isAuthor = computed(() => !!this.user()?.roles.includes('author'));
+  readonly isAdmin = computed(() => !!this.user()?.roles.includes('admin'));
 }
