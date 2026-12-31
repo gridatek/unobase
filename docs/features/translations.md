@@ -89,7 +89,7 @@ unobase/
 ```yaml
 # unobase/unobase.yaml
 email:
-  templates:
+  auth:
     verification:
       subject: "{{ t.subject }}"
       text: "{{ t.intro }} {{ link }}"

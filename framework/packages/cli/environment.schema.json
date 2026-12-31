@@ -68,7 +68,7 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
-              "templates": {
+              "auth": {
                 "type": ["object", "null"],
                 "additionalProperties": false,
                 "properties": {
@@ -1009,27 +1009,9 @@
             }
           }
         },
-        "templates": {
+        "auth": {
           "type": ["object", "null"],
-          "additionalProperties": {
-            "type": ["object", "null"],
-            "additionalProperties": false,
-            "properties": {
-              "subject": {
-                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
-                "type": ["string", "number", "boolean"]
-              },
-              "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },
-              "html": {
-                "description": "Your own email's HTML, written here.",
-                "type": ["string", "number", "boolean"]
-              },
-              "html-file": {
-                "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
-                "type": ["string", "number", "boolean"]
-              }
-            }
-          },
+          "additionalProperties": false,
           "properties": {
             "verification": {
               "type": ["object", "null"],
@@ -1295,7 +1277,30 @@
                 }
               }
             }
+          }
+        },
+        "templates": {
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "subject": {
+                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
+                "type": ["string", "number", "boolean"]
+              },
+              "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },
+              "html": {
+                "description": "Your own email's HTML, written here.",
+                "type": ["string", "number", "boolean"]
+              },
+              "html-file": {
+                "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
+                "type": ["string", "number", "boolean"]
+              }
+            }
           },
+          "properties": {},
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
         }
       }

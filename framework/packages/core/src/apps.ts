@@ -3,7 +3,6 @@
  * backend among them, each with a type. The CLI reads them, and writes each app its own file: the backend's
  * (config.yaml) has its settings without `apps` nor a name ({@link BACKEND_SETTINGS}, settings.ts).
  */
-import { isAuthEmail } from './email-templates.ts';
 import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 
@@ -30,7 +29,7 @@ export const EACH_EMAIL = 'email.templates.<name>';
 export const catalogKey = (key: string): string =>
   key
     .replace(/^(apps|frontends)\.[a-z][a-z0-9-]*(?=\.|$)/, '$1.<name>')
-    .replace(/^email\.templates\.([a-z][a-z0-9-]*)(?=\.|$)/, (own, name: string) => (isAuthEmail(name) ? own : EACH_EMAIL));
+    .replace(/^email\.templates\.[a-z][a-z0-9-]*(?=\.|$)/, EACH_EMAIL);
 
 const PAGES: readonly AppType[] = ['frontend', 'fullstack'];
 const SERVERS: readonly AppType[] = ['backend', 'fullstack'];

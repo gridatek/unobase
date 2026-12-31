@@ -165,7 +165,7 @@ export interface ClientOptions {
   /** Backend URL, e.g. `http://localhost:10101`. Default: same origin (`''`). */
   backendUrl?: string;
   /**
-   * This app's name in `unobase.yaml` (`apps.<name>`), when the project has several frontends: what its users ask for by
+   * This app's name in `unobase.yaml` (`apps.<name>`): `config.json` has it ({@link loadConfig}). What its users ask for by
    * email opens it, with its own emails (docs/features/email.md). Default: the project's main frontend.
    */
   app?: string;
@@ -181,8 +181,8 @@ export interface ClientOptions {
    * elsewhere (a script, a test), used as is, without login or refresh.
    */
   token?: string | null;
-  /** External mode: the frontend's client at the login server. Default: the backend's (`GET /api/auth/config`). */
-  clientId?: string;
+  /** External mode: the frontend's client at the login server, as in `config.json`. Default: the backend's (`GET /api/auth/config`). */
+  authClientId?: string;
   /**
    * External mode: where the login server sends the browser back, registered at the login server. Default: the
    * app's root, `<origin>/`; the client then goes back to the page that called {@link ExternalLogin.login}.
@@ -246,7 +246,7 @@ export class UnobaseClient<D = AnyDatabase> {
         ? new ExternalSession({
             backendUrl: this.backendUrl,
             fetch: this.#fetch,
-            clientId: options.clientId,
+            clientId: options.authClientId || undefined,
             redirectUri: options.redirectUri,
             token: options.token ?? null,
             session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),

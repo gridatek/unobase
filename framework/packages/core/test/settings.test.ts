@@ -633,7 +633,7 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     // A missing variable is named; unobase.yaml's own keys aren't settings here.
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     // Nor its apps: the backend is one of them, its settings at the top, whatever its name.
-    const own = `url, port, max-body-size-kb, function-timeout-seconds, client-address-header, frontends, ${SECTIONS.replace('apps, ', '')}`;
+    const own = `url, port, max-body-size-kb, function-timeout-seconds, client-address-header, main-frontend, frontends, ${SECTIONS.replace('apps, ', '')}`;
     writeFileSync(file, 'project: shop\napps:\n  api:\n    port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
       `${file}: project: unknown setting (the settings: ${own})`,

@@ -29,7 +29,7 @@ const CONNECTION_TIMEOUT_MS = 20_000;
 const SILENCE_TIMEOUT_MS = 60_000;
 
 export function createMailer(
-  email: UnobaseConfig['email'],
+  email: Pick<UnobaseConfig['email'], 'from' | 'smtp'>,
   log: (line: string) => void = console.log,
   environment = 'local',
 ): Mailer {

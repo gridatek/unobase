@@ -14,7 +14,6 @@ import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
 import { APP_PASSWORD, APP_USER, type Database, start, startDatabase } from '@unobase/testing';
 
-import type { UnobaseConfig } from '../../core/src/config.ts';
 import { type Db, dbFor } from '../../core/src/db.ts';
 import { createMailer, SEND_EMAIL, sendEmailHandler } from '../../email/src/mailer.ts';
 import { JobWorker } from '../../jobs/src/worker.ts';
@@ -48,7 +47,7 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.stop()));
 });
 
-const smtp = (port: number): UnobaseConfig['email'] => ({
+const smtp = (port: number): Parameters<typeof createMailer>[0] => ({
   from: FROM,
   smtp: { host: mailpit.getHost(), port, username: '', password: '', security: 'none' },
 });
@@ -133,31 +132,31 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.templates.verification.subject': 'Welcome',
-      'email.templates.verification.text': '{{to}}',
-      'email.templates.verification.html': '<a href="{{ link }}">Verify</a>',
-      'email.templates.password-reset.subject': 'Reset',
-      'email.templates.password-reset.text': '{{ link }}',
-      'email.templates.email-login.subject': 'Sign in',
-      'email.templates.email-login.text': '{{ code }} or {{ link }}',
-      'email.templates.passkey-added.subject': 'New passkey',
-      'email.templates.passkey-added.text': '{{ passkeyName }}',
-      'email.templates.provider-linked.subject': 'New login provider',
-      'email.templates.provider-linked.text': '{{ providerName }}',
-      'email.templates.two-factor-enabled.subject': 'Enabled',
-      'email.templates.two-factor-enabled.text': '{{ link }}',
-      'email.templates.two-factor-disabled.subject': 'Disabled',
-      'email.templates.two-factor-disabled.text': '{{ link }}',
-      'email.templates.recovery-code-used.subject': 'Recovery',
-      'email.templates.recovery-code-used.text': '{{ codesLeft }} left',
-      'email.templates.account-exists.subject': 'Exists',
-      'email.templates.account-exists.text': '{{ link }}',
-      'email.templates.password-changed.subject': 'Changed',
-      'email.templates.password-changed.text': '{{ link }}',
-      'email.templates.email-change.subject': 'New address',
-      'email.templates.email-change.text': '{{ to }} to {{ newEmail }}',
-      'email.templates.account-deleted.subject': 'Deleted',
-      'email.templates.account-deleted.text': '{{ link }}',
+      'email.auth.verification.subject': 'Welcome',
+      'email.auth.verification.text': '{{to}}',
+      'email.auth.verification.html': '<a href="{{ link }}">Verify</a>',
+      'email.auth.password-reset.subject': 'Reset',
+      'email.auth.password-reset.text': '{{ link }}',
+      'email.auth.email-login.subject': 'Sign in',
+      'email.auth.email-login.text': '{{ code }} or {{ link }}',
+      'email.auth.passkey-added.subject': 'New passkey',
+      'email.auth.passkey-added.text': '{{ passkeyName }}',
+      'email.auth.provider-linked.subject': 'New login provider',
+      'email.auth.provider-linked.text': '{{ providerName }}',
+      'email.auth.two-factor-enabled.subject': 'Enabled',
+      'email.auth.two-factor-enabled.text': '{{ link }}',
+      'email.auth.two-factor-disabled.subject': 'Disabled',
+      'email.auth.two-factor-disabled.text': '{{ link }}',
+      'email.auth.recovery-code-used.subject': 'Recovery',
+      'email.auth.recovery-code-used.text': '{{ codesLeft }} left',
+      'email.auth.account-exists.subject': 'Exists',
+      'email.auth.account-exists.text': '{{ link }}',
+      'email.auth.password-changed.subject': 'Changed',
+      'email.auth.password-changed.text': '{{ link }}',
+      'email.auth.email-change.subject': 'New address',
+      'email.auth.email-change.text': '{{ to }} to {{ newEmail }}',
+      'email.auth.account-deleted.subject': 'Deleted',
+      'email.auth.account-deleted.text': '{{ link }}',
     },
     features: [auth(), jobs(), email()],
   });
@@ -236,13 +235,13 @@ const TRANSLATED = {
     // Only what differs from fr.
     'fr-CA': { verification: { button: 'Oui, certain' } },
   }),
-  'email.templates.verification.subject': '{{ t.subject }}',
-  'email.templates.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
-  'email.templates.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
-  'email.templates.email-login.subject': '{{ t.subject }}',
-  'email.templates.email-login.text': '{{ t.code }}',
-  'email.templates.account-deleted.subject': '{{ t.subject }}',
-  'email.templates.account-deleted.text': '{{ t.intro }}',
+  'email.auth.verification.subject': '{{ t.subject }}',
+  'email.auth.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
+  'email.auth.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
+  'email.auth.email-login.subject': '{{ t.subject }}',
+  'email.auth.email-login.text': '{{ t.code }}',
+  'email.auth.account-deleted.subject': '{{ t.subject }}',
+  'email.auth.account-deleted.text': '{{ t.intro }}',
 };
 
 test("an authentication email is in the user's locale: one template, a file of texts per locale", async (t) => {
@@ -335,8 +334,8 @@ test("a template changes only what it has, and only the backend's own emails: a 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.templates.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
-      'email.templates.two-factor-enabled.subject': 'Hello',
+      'email.auth.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+      'email.auth.two-factor-enabled.subject': 'Hello',
     },
     features: [auth(), jobs(), email()],
   });
@@ -368,18 +367,30 @@ test("a template changes only what it has, and only the backend's own emails: a 
 const OWN = {
   'default-locale': 'en',
   translations: JSON.stringify({
-    en: { 'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' } },
-    fr: { 'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' } },
+    en: {
+      'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
+      late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
+    },
+    fr: {
+      'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
+      // More values than in English.
+      late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
+    },
   }),
   'email.templates.new-order.subject': '{{ t.subject }}',
   'email.templates.new-order.text': '{{ t.see }}: https://admin.example.com/orders/{{ order }}',
   'email.templates.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
+  'email.templates.late.subject': '{{ t.subject }}',
+  'email.templates.late.text': '{{ t.body }}',
   'email.templates.hello.subject': 'Hello {{ name }}',
   'email.templates.hello.text': 'Hello {{ name }}, at {{ to }}',
-  'email.templates.email-login.subject': 'Your code',
-  'email.templates.email-login.html': '<b>{{ code }}</b>',
+  // The name of one of Unobase's: another email.
+  'email.templates.email-login.subject': 'Ours',
+  'email.templates.email-login.text': 'For {{ name }}',
+  'email.auth.email-login.subject': 'Your code',
+  'email.auth.email-login.html': '<b>{{ code }}</b>',
   'frontends.dashboard.url': 'https://admin.example.com',
-  'frontends.dashboard.email.templates.email-login.text': 'For the dashboard: {{ code }}',
+  'frontends.dashboard.email.auth.email-login.text': 'For the dashboard: {{ code }}',
 };
 const withOwnEmails = () =>
   start({
@@ -418,9 +429,13 @@ test("ub.send_template and ub.sendTemplate: the builder's own email, by its name
   const user = await newUser();
   await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
   await db.asUser((await newUser()).id, (tx) => tx`SELECT ub.send_template_to_user(${user.id}, 'new-order', ${tx.json(order)})`);
-  await server.db.asSystem(() => server.sendTemplateToUser(user.id, 'hello', { name: 'Ada' }));
-  const received = await inbox(user.email, 2);
-  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Commande 1042', 'Hello Ada']);
+  await server.db.asSystem(async () => {
+    await server.sendTemplateToUser(user.id, 'hello', { name: 'Ada' });
+    await server.sendTemplateToUser(user.id, 'late', { order: 7, days: 2, customer: 'Ada' });
+    await server.sendTemplateToUser(user.id, 'email-login', { name: 'Ada' });
+  });
+  const received = await inbox(user.email, 4);
+  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Ada, votre commande', 'Commande 1042', 'Hello Ada', 'Ours']);
   assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}`);
   // An address made up at signup: nobody reads it.
   const guest = randomUUID();
@@ -428,23 +443,30 @@ test("ub.send_template and ub.sendTemplate: the builder's own email, by its name
   assert.equal(await server.db.asSystem(() => server.sendTemplateToUser(guest, 'hello', { name: 'Guest' })), null);
 });
 
-test("a template that isn't there, a value that is missing: said at once in Node, by the job in SQL", async (t) => {
+test('a wrong name or value: the same rule in Node, at once, and in SQL, by the job, whoever reads the email', async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
   const to = address();
-  const send = (...args: Parameters<typeof server.sendTemplate>) => server.db.asSystem(() => server.sendTemplate(...args));
-  await assert.rejects(send(to, 'new-ordr'), /ub\.sendTemplate\(\): no "new-ordr" in email\.templates \(new-order, hello\)/);
-  await assert.rejects(send(to, 'new-order', { order: 1 }), /ub\.sendTemplate\(\): new-order needs "customer"/);
-  await assert.rejects(send(to, 'verification', {}), /verification is one of Unobase's own emails/);
-  await assert.rejects(send(to, 'hello', { name: 'Ada\nBcc: eve@example.com' }), /hello: its subject must be one line/);
-  await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(randomUUID(), 'hello', { name: 'Ada' })), /No such user/);
-  await assert.rejects(send('not an address', 'hello', { name: 'Ada' }), /Invalid email address/);
-  assert.equal((await queued(to)).length, 0);
-  // SQL doesn't know the templates: the job says it, and tries again, as another backend may have it.
-  for (const [template, problem] of [['new-ordr', /no "new-ordr"/], ['new-order', /needs "order"/], ['verification', /Unobase's own/]] as const) {
-    const [job] = await db.asSystem((tx) => tx<{ id: string }[]>`SELECT ub.send_template(${to}, ${template}) AS id`);
-    assert.match(await failure(job!.id), problem);
+  // English, the default: what only the French text needs is asked for too, as the sender doesn't know who reads which.
+  const reader = await newUser();
+  for (const [template, values, problem] of [
+    ['new-ordr', {}, 'no "new-ordr" in email.templates (new-order, late, hello, email-login)'],
+    ['verification', {}, 'no "verification" in email.templates (new-order, late, hello, email-login)'],
+    ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
+    ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
+    ['late', { order: 1, customer: 'Ada' }, 'late needs "days", a text or a number'],
+    ['late', { order: 1, days: 2, customer: 'Ada\nBcc: eve@example.com' }, 'late: its subject must be one line of 1 to 998 characters'],
+  ] as [string, Record<string, string | number>, string][]) {
+    const said = (name: string) => ({ message: `ub.${name}(): ${problem} (https://github.com/gridatek/unobase/blob/main/docs/features/email.md)` });
+    await assert.rejects(server.db.asSystem(() => server.sendTemplate(to, template, values)), said('sendTemplate'));
+    await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(reader.id, template, values)), said('sendTemplateToUser'));
+    // SQL doesn't know the templates: the job says it, and tries again, as another backend may have it.
+    const [job] = await db.asSystem((tx) => tx<{ id: string }[]>`SELECT ub.send_template_to_user(${reader.id}, ${template}, ${tx.json(values)}) AS id`);
+    assert.equal(await failure(job!.id), problem);
   }
+  await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(randomUUID(), 'hello', { name: 'Ada' })), /No such user/);
+  await assert.rejects(server.db.asSystem(() => server.sendTemplate('not an address', 'hello', { name: 'Ada' })), /Invalid email address/);
+  assert.equal((await queued(to)).length, 0);
 });
 
 test("an app's own version of an email changes only what it has", async (t) => {

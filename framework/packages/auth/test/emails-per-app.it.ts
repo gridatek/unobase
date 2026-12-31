@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 // The compiled package, as apps have it (`build` first).
-import { createClient } from '@unobase/client';
+import { createClient, loadConfig } from '@unobase/client';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { createAuthClient } from 'better-auth/client';
 import { adminClient, emailOTPClient } from 'better-auth/client/plugins';
@@ -32,9 +32,10 @@ before(async () => {
     'auth.email-login.signup': 'true',
     'auth.require-verified-email': 'true',
   };
-  const { 'frontends.web.url': _web, ...one } = env as Record<string, string>;
+  const { 'main-frontend': _main, 'frontends.web.url': _web, ...one } = env as Record<string, string>;
   [server, alone] = await Promise.all([
-    start({ env: { ...env, 'frontends.web.url': SHOP, 'frontends.dashboard.url': DASHBOARD } }),
+    // The main one isn't the first.
+    start({ env: { 'frontends.dashboard.url': DASHBOARD, ...env, 'frontends.web.url': SHOP } }),
     start({ env: { ...one, url: SHOP } }),
   ]);
 });
@@ -44,9 +45,10 @@ after(async () => {
   await db?.stop();
 });
 
-/** An app's client, with its name or without. */
-function client(app?: string, target = server) {
-  const { authOptions } = createClient({ backendUrl: `http://localhost:${target.port}`, ...(app && { app }) });
+/** An app's client, from its config.json (unobase frontend-config): with its name, or without. */
+async function client(app?: string, target = server) {
+  const file = Response.json({ app, backendUrl: `http://localhost:${target.port}` });
+  const { authOptions } = createClient(await loadConfig('config.json', async () => file));
   return createAuthClient({ ...authOptions, plugins: [emailOTPClient(), adminClient()] });
 }
 const address = () => `user-${randomUUID()}@example.com`;
@@ -77,7 +79,7 @@ for (const [name, app, url] of [
   ['an app that gives no name: the main one', undefined, SHOP],
 ] as const) {
   test(`what a user asks for from ${name}`, async () => {
-    const auth = client(app);
+    const auth = await client(app);
     const named = app ?? 'web';
     const email = address();
     assert.equal((await auth.signUp.email({ email, password: PASSWORD, name: '' })).error, null);
@@ -123,7 +125,7 @@ for (const [name, app, url] of [
 }
 
 test("a second signup with another password: the link of the first email opens the app's page that chooses one", async () => {
-  const auth = client('dashboard');
+  const auth = await client('dashboard');
   const email = address();
   await auth.signUp.email({ email, password: PASSWORD, name: '' });
   await aMinuteLater(db);
@@ -136,15 +138,15 @@ test("a second signup with another password: the link of the first email opens t
 test("a name that isn't a frontend's is refused, and nothing is sent", async () => {
   const email = address();
   for (const name of ['dashbord', 'api', 'constructor']) {
-    const { error } = await client(name).requestPasswordReset({ email });
+    const { error } = await (await client(name)).requestPasswordReset({ email });
     assert.deepEqual([error!.status, error!.code], [400, 'UNKNOWN_APP'], name);
     assert.match(error!.message!, new RegExp(name));
   }
-  const { error } = await client('dashbord').signUp.email({ email, password: PASSWORD, name: '' });
+  const { error } = await (await client('dashbord')).signUp.email({ email, password: PASSWORD, name: '' });
   assert.equal(error!.code, 'UNKNOWN_APP');
   assert.deepEqual(await emailsTo(email), []);
   // One server for the pages and the API: there is nothing to choose, whatever its name.
-  assert.equal((await client('web', alone).signUp.email({ email, password: PASSWORD, name: '' })).error, null);
+  assert.equal((await (await client('web', alone)).signUp.email({ email, password: PASSWORD, name: '' })).error, null);
   const { page, app } = await last(email);
   assert.deepEqual([page, app], [`${SHOP}/`, undefined]);
 });

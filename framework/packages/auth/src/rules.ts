@@ -4,12 +4,12 @@
  * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
  */
 import { ApiError, type Db, type UnobaseConfig } from '@unobase/core';
-import { callerState, type FoundSession, hashToken, READ_TABLES_ROLE, requestState } from '@unobase/core/internal';
+import { callerState, type FoundSession, type Frontend, frontendNamed, hashToken, READ_TABLES_ROLE, requestState } from '@unobase/core/internal';
 import type { AuthContext, BetterAuthOptions, GenericEndpointContext, Session, User as AuthUser } from 'better-auth';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { deleteSessionCookie, expireCookie } from 'better-auth/cookies';
 
-import { APP_HEADER, appNamed, type AskingApp, askingApp, linkFor } from './asking-app.ts';
+import { APP_HEADER, askingApp, linkFor } from './asking-app.ts';
 import { providerList } from './providers.ts';
 
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
@@ -186,7 +186,7 @@ export function authRules(
   /** The main frontend: the notices' links. */
   const main = config.appUrl;
   /** A path is a page of the app that asks, not of the backend that serves these endpoints. */
-  const page = (app: AskingApp, value: string) => (/^\/(?![/\\])/.test(value) ? app.url + value : value);
+  const page = (app: Frontend, value: string) => (/^\/(?![/\\])/.test(value) ? app.url + value : value);
 
   /** Whether to send this email now, and counts it, per kind and address. The count an hour is one of the rate limits. */
   const maySend = (key: string): Promise<boolean> =>
@@ -231,7 +231,7 @@ export function authRules(
   };
   const forgetPasswordTries = (account: string) => db.sql`DELETE FROM ub.rate_limits WHERE key = ${passwordTries(account)}`;
 
-  const sendVerification = async (user: User, url: string, app: AskingApp): Promise<void> => {
+  const sendVerification = async (user: User, url: string, app: Frontend): Promise<void> => {
     if (await maySend(`verification:${user.email}`)) {
       await db.sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${linkFor(config, app, url)}, ${app.name})`;
     }
@@ -429,7 +429,7 @@ export function authRules(
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const named = ctx.headers?.get(APP_HEADER);
-        const app = appNamed(config, named);
+        const app = frontendNamed(config, named);
         if (!app) throw refused('BAD_REQUEST', 'UNKNOWN_APP', `"${named}" is not a frontend of the project (apps in unobase.yaml)`);
         // Not only for the rules below: without a database, Better Auth's endpoints but this one answer "not logged in".
         const session = ctx.headers && ctx.path !== '/get-session' ? await sessionOf(ctx.headers) : null;

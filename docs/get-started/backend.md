@@ -67,7 +67,8 @@ url: http://localhost:10101
 port: 10101
 max-body-size-kb: 1024
 function-timeout-seconds: 30
-frontends:                       # who may call it; the first is the main one
+main-frontend: web
+frontends:                       # who may call it
   web:
     url: http://localhost:10100
   dashboard:
@@ -78,7 +79,7 @@ db:
 # … the rest as in unobase.yaml
 ```
 
-It is the file of one app: its settings are at the top, without `apps` nor its name, then the [frontends](configuration.md#the-apps) by their name, the one with `main: true` first: their addresses, and [their own emails](../features/email.md#a-different-email-for-each-app). One server for the pages and the API has no `frontends`: its own address.
+It is the file of one app: its settings are at the top, without `apps` nor its name, then which [frontend](configuration.md#the-apps) has `main: true`, and each by its name: its address, and [its own emails](../features/email.md#a-different-email-for-each-app). One server for the pages and the API has no `frontends`: its own address.
 
 Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 

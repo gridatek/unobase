@@ -65,9 +65,10 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
 ```json
-{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "defaultLocale": "en", "authClientId": "", "devMode": false }
+{ "app": "web", "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "defaultLocale": "en", "authClientId": "", "devMode": false }
 ```
 
+- `app`: its name in `unobase.yaml`: with several frontends, the links in the emails its users ask for [open it](../features/email.md#a-different-email-for-each-app). Empty: the main one.
 - `backendUrl` empty (`""`): the backend is on the page's own origin.
 - `storageUrl` sets the base for `client.storage.publicUrl(path)`. If empty, the client uses the backend's public file route. The backend builds [profile picture URLs](../features/storage.md#example-a-profile-picture) using its own `storage.public-url` setting.
 - `defaultLocale`: the project's `default-locale` ([translations.md](../features/translations.md)).
@@ -77,13 +78,13 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
-| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, before the build: from `unobase.yaml`'s backend's `url`, `storage.public-url` and its app's `auth-client-id`, in its `config-dir` ([cli.md](../get-started/cli.md#running-a-project)). One build for several environments: after it, in the build's folder ([client.md](../get-started/client.md#runtime-configuration-configjson)) |
+| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, before the build: from `unobase.yaml`'s backend's `url`, `storage.public-url`, its app's name and `auth-client-id`, in its `config-dir` ([cli.md](../get-started/cli.md#running-a-project)). One build for several environments: after it, in the build's folder ([client.md](../get-started/client.md#runtime-configuration-configjson)) |
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 
 - **Not in Git:** the file in your working folder is your machine's (`localhost`). Each deployment writes its own ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
-- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
+- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient(config)`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
 ## Where the API is: two ways
 

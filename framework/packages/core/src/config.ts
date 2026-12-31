@@ -101,8 +101,10 @@ export interface UnobaseConfig {
    * both: `url`.
    */
   appUrl: string;
-  /** The frontends' addresses by their name, the main one first. Empty: one server for the pages and the API. */
+  /** The frontends' addresses by their name. Empty: one server for the pages and the API. */
   frontends: Readonly<Record<string, string>>;
+  /** The main one's name: {@link appUrl} is its address. Null: one server for the pages and the API. */
+  mainFrontend: string | null;
   /**
    * `url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
    * docs/auth/social-login.md) and the links in emails open: the frontend's when it forwards `/api`.
@@ -207,10 +209,7 @@ export interface UnobaseConfig {
     /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
-  email: {
-    templates?: ProjectEmails['templates'];
-    /** What an app has for itself (`frontends.<name>.email.templates`), by its name. */
-    apps?: ProjectEmails['apps'];
+  email: ProjectEmails & {
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
     from: string;
     /** `email.smtp.*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
@@ -407,7 +406,11 @@ export function loadConfig(
   const byName = Object.fromEntries(names.map((name) => [name, address(get(`frontends.${name}.url`), `frontends.${name}.url must be an http(s) URL`)]));
   // None: one server for the pages and the API.
   const pages = names.length === 0 ? [backendUrl] : Object.values(byName);
-  const appUrl = pages[0] ?? '';
+  const main = optional('main-frontend') || (names.length === 1 ? names[0]! : '');
+  if (main === '' && names.length > 1) problems.push(`main-frontend is required with several frontends: ${names.join(', ')}`);
+  if (main !== '' && !names.includes(main)) problems.push(`main-frontend must be one of the frontends (${names.join(', ') || 'none'}), got: ${main}`);
+  const mainFrontend = main || null;
+  const appUrl = mainFrontend === null ? backendUrl : (byName[mainFrontend] ?? '');
 
   const storageUrl = optional('storage.public-url').replace(/\/+$/, '');
   if (optional('storage.public-url') && !APP_URL.test(storageUrl)) {
@@ -603,7 +606,7 @@ export function loadConfig(
   }
   const defaultLocale = optional('default-locale');
   const translations = readTranslations(JSON.parse(optional('translations') || '{}'), defaultLocale, problems);
-  const { templates, apps } = readEmailTemplates(all, problems, translations);
+  const emails = readEmailTemplates(all, problems, translations);
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
@@ -620,6 +623,7 @@ export function loadConfig(
     ),
     appUrl,
     frontends: byName,
+    mainFrontend,
     backendUrl,
     clientAddressHeader,
     db: {
@@ -663,8 +667,7 @@ export function loadConfig(
     translations: completeTranslations(translations),
     email: {
       from: emailFrom,
-      ...(Object.keys(templates).length > 0 && { templates }),
-      ...(Object.keys(apps).length > 0 && { apps }),
+      ...emails,
       smtp: {
         host: smtpHost,
         port: smtpHost ? int('email.smtp.port') : 0, // no server: not used

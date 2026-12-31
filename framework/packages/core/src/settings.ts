@@ -27,7 +27,7 @@ import { parse } from 'yaml';
 
 import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { ASKED_EMAILS, AUTH_EMAIL_VARIABLES } from './email-templates.ts';
+import { ASKED_EMAILS, AUTH_EMAIL_VARIABLES, type AuthEmail } from './email-templates.ts';
 import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
@@ -134,9 +134,9 @@ const PUSH = { required: written('push.public-key') };
 const S3 = { required: is('storage.type', 's3') };
 
 /** One of Unobase's emails, for every app (`email`) or for one. */
-function authEmail(section: string, name: string): Setting[] {
-  const prefix = `${section}.templates.${name}`;
-  const fields = AUTH_EMAIL_VARIABLES[name as keyof typeof AUTH_EMAIL_VARIABLES].map((v) => `{{ ${v} }}`).join(', ');
+function authEmail(section: string, name: AuthEmail): Setting[] {
+  const prefix = `${section}.auth.${name}`;
+  const fields = AUTH_EMAIL_VARIABLES[name].map((v) => `{{ ${v} }}`).join(', ');
   return [
     s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
     s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
@@ -205,8 +205,8 @@ export const SETTINGS: readonly Setting[] = [
   ...ASKED_EMAILS.flatMap((name) => authEmail(`${EACH_APP}.email`, name)).map((setting) => ({
     ...setting,
     family: {
-      key: `${EACH_APP}.email.templates.<email>.*`,
-      description: `With several frontends, what this one's users ask for by email, where it differs from email.templates (docs/features/email.md): ${ASKED_EMAILS.join(', ')}. Each has the same subject, text, html and html-file.`,
+      key: `${EACH_APP}.email.auth.<email>.*`,
+      description: `With several frontends, what this one's users ask for by email, where it differs from email.auth (docs/features/email.md): ${ASKED_EMAILS.join(', ')}. Each has the same subject, text, html and html-file.`,
     },
   })),
   s(
@@ -342,7 +342,7 @@ export const SETTINGS: readonly Setting[] = [
     values: ['starttls', 'tls', 'none'],
   }),
 
-  ...Object.keys(AUTH_EMAIL_VARIABLES).flatMap((name) => authEmail('email', name)),
+  ...(Object.keys(AUTH_EMAIL_VARIABLES) as AuthEmail[]).flatMap((name) => authEmail('email', name)),
   s(`${EACH_EMAIL}.subject`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}."),
   s(`${EACH_EMAIL}.text`, 'string', "Your own email's plain text."),
   s(`${EACH_EMAIL}.html`, 'string', "Your own email's HTML, written here."),
@@ -424,7 +424,8 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
     const { required, ...setting } = SETTINGS.find((each) => each.key === `${EACH_APP}.${key}`)!;
     return { ...setting, key, ...(required && { required: true }) };
   }),
-  s(`${EACH_FRONTEND}.url`, 'string', "A frontend's address, by the app's name: its pages may call it. The first is the main one. None written: its own, one server for the pages and the API.", ALWAYS),
+  s('main-frontend', 'string', 'The name of the main one, where the links in emails go and the logins that have no other page to go back to: the app with main: true.'),
+  s(`${EACH_FRONTEND}.url`, 'string', "A frontend's address, by the app's name: its pages may call it. None written: its own, one server for the pages and the API.", ALWAYS),
   ...ASKED_EMAILS.flatMap((name) => authEmail(`${EACH_FRONTEND}.email`, name)),
   ...SETTINGS.filter((setting) => !isEachApp(setting)).flatMap((setting) =>
     setting.key === 'auth.external.client-id'
@@ -437,6 +438,7 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
 export function withProjectKey(problem: string): string {
   const frontend = /^frontends(\.\S+?)(?=:? )/.exec(problem);
   if (frontend) return `${problem} (apps${frontend[1]} in ${CONFIG_FILE})`;
+  if (problem.startsWith('main-frontend ')) return `${problem} (main: true in its app, in ${CONFIG_FILE})`;
   const key = /^[a-z-]+(?= )/.exec(problem)?.[0] ?? '';
   return BACKEND_KEYS.includes(key) ? `${problem} (${EACH_APP}.${key} in ${CONFIG_FILE})` : problem;
 }
@@ -454,7 +456,7 @@ export function codeSettingsProblems(settings: Record<string, unknown>): string[
 }
 
 /**
- * The catalog for these settings: one under a name of the builder's (an app's `apps.<name>.url`, an email's
+ * The catalog for these settings: one under a name of the builder's (an app's `apps.<name>.url`, their own email's
  * `email.templates.<name>.text`) once for each name they have, by its key.
  *
  * @param catalog the backend's file has its own ({@link BACKEND_SETTINGS})
@@ -467,9 +469,7 @@ export function namedSettings(variables: Env, catalog: readonly Setting[] = SETT
     if (done.has(section)) return [];
     done.add(section);
     const each = catalog.filter(({ key }) => key.startsWith(`${section}.<name>.`));
-    // The names whose settings are these: `email.templates.verification` has its own.
-    const names = namesUnder(variables, section).filter((name) => catalogKey(`${section}.${name}`) === `${section}.<name>`);
-    return names.flatMap((name) => {
+    return namesUnder(variables, section).flatMap((name) => {
       const own = (key: string) => key.replace(`${section}.<name>`, `${section}.${name}`);
       return each.map((one): Setting => {
         const { required } = one;
@@ -738,7 +738,7 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       } else if (
         /[\r\n]/.test(value) &&
         setting.key !== 'auth.providers.apple.private-key' &&
-        !/(^|\.)email\.templates\.[a-z0-9-]+\.(text|html)$/.test(path)
+        !/(^|\.)email\.(auth|templates)\.[a-z0-9-]+\.(text|html)$/.test(path)
       ) {
         problems.push(`${path}: one line only`);
       } else {

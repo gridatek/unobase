@@ -3,7 +3,7 @@
  * it one folder above its main script; `config` names another), written in its app's `config-dir`, from the Unobase folder.
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables. The file is one app's: its
- * settings are at the top, without `apps` nor its name, then the addresses of the frontends.
+ * settings are at the top, without `apps` nor its name, then which frontend is the main one, and each by its name.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -27,8 +27,8 @@ import { checkAddresses, cliError, projectApps } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /**
- * Not the backend's: what only the CLI reads of the apps (which is the backend, which frontend comes first, where it
- * writes their files), and the migrations' account, the tables' owner, whom row-level security doesn't bind.
+ * Not the backend's as they are: what only the CLI reads of the apps (which is the backend, which frontend is the main
+ * one, where it writes their files), and the migrations' account, the tables' owner, whom row-level security doesn't bind.
  */
 const CLI_KEYS = new Set([
   'apps.<name>.type',
@@ -87,15 +87,15 @@ function ofBackend(variables: Record<string, string>, { server, pages, main }: R
     if (!key.startsWith('apps.')) own[key] = value;
     else if (key.startsWith(`apps.${server}.`) && !key.startsWith(`apps.${server}.email.`)) own[key.slice(`apps.${server}.`.length)] = value;
   }
-  // The main one first. One server for the pages and the API: its own address, written already.
-  const frontends = [main, ...pages.filter((name) => name !== main)];
+  // One server for the pages and the API: its own address, written already.
   const emailsOf = (name: string) => Object.keys(variables).filter((key) => key.startsWith(`apps.${name}.email.`));
-  if (frontends.some((name) => name !== server || emailsOf(name).length > 0)) {
-    for (const name of frontends) {
+  if (pages.some((name) => name !== server || emailsOf(name).length > 0)) {
+    own['main-frontend'] = main;
+    for (const name of pages) {
       for (const key of [`apps.${name}.url`, ...emailsOf(name)]) own[key.replace(/^apps/, 'frontends')] = variables[key] ?? '';
     }
   }
-  const clients = frontends.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
+  const clients = pages.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
   if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');
   return own;
 }
@@ -109,8 +109,8 @@ function settings(project: Project, name: string): Record<string, string> {
   }
 }
 
-/** A template of an email, its text by key: every app's, or one's. */
-const EMAIL_TEMPLATE = /^(apps\.[^.]+\.)?email\.templates\./;
+/** A template of an email: Unobase's own, for every app or for one, or the builder's. */
+const EMAIL_TEMPLATE = /^((apps\.[^.]+\.)?email\.auth|email\.templates)\./;
 
 /** `{{ apps.dashboard.url }}` in a template: that app's address, as the files write it. The backend doesn't know the apps. */
 function nameAppAddresses(settings: Record<string, string>): void {

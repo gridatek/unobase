@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 
 import type { PoolDb, TransactionSql } from './db.ts';
 import { DOCS } from './docs.ts';
-import { type EmailTexts, writeOwnEmail } from './email-templates.ts';
+import { checkOwnEmail, type EmailTexts } from './email-templates.ts';
 
 /**
  * The functions of SQL's `ub`, by the same names: `ub.send_email()` is `ub.sendEmail()`. PostgreSQL checks the arguments,
@@ -123,10 +123,10 @@ export function sqlFunctions(db: PoolDb, emails: EmailTexts): SqlFunctions {
   // A missing argument is null: PostgreSQL says which one it wants. postgres.js would refuse `undefined` without a name.
   const given = <T>(value: T | undefined): T | null => value ?? null;
   const json = (sql: TransactionSql, payload: object) => sql.json(payload as postgres.JSONValue);
-  /** Its template, written once here: a mistake is an error now, not the job's later. */
-  const checkTemplate = (name: string, to: string, template: string, values: TemplateValues, locale: string | null | undefined) => {
+  /** A mistake is an error now; from SQL, which doesn't know the templates, it is the job's, by the same rule. */
+  const checkTemplate = (name: string, template: string, values: TemplateValues) => {
     try {
-      writeOwnEmail(emails, to, template, values, locale);
+      checkOwnEmail(emails, template, values);
     } catch (e) {
       throw new Error(`ub.${name}(): ${(e as Error).message} (${DOCS}/features/email.md)`);
     }
@@ -152,12 +152,11 @@ export function sqlFunctions(db: PoolDb, emails: EmailTexts): SqlFunctions {
     sendEmailToUser: (userId, subject, body, html) =>
       asCaller('sendEmailToUser', (sql) => sql`SELECT ub.send_email_to_user(${given(userId)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendTemplate: async (recipient, template, values = {}, locale) => {
-      checkTemplate('sendTemplate', recipient, template, values, locale);
+      checkTemplate('sendTemplate', template, values);
       return asCaller('sendTemplate', (sql) => sql`SELECT ub.send_template(${given(recipient)}, ${template}, ${json(sql, values)}, ${given(locale)}) AS value`);
     },
     sendTemplateToUser: async (userId, template, values = {}) => {
-      // Their address and their locale are the database's.
-      checkTemplate('sendTemplateToUser', '', template, values, null);
+      checkTemplate('sendTemplateToUser', template, values);
       return asCaller('sendTemplateToUser', (sql) => sql`SELECT ub.send_template_to_user(${given(userId)}, ${template}, ${json(sql, values)}) AS value`);
     },
     enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5 } = {}) =>

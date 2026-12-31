@@ -74,7 +74,7 @@ test("local: config.yaml in the backend's config-dir: its app's settings at the 
   assert.equal(config.storage.local.path, '../unobase/data/storage');
 });
 
-test("the frontends' addresses, the main one first, and their own clients at the login server", () => {
+test("the frontends' addresses, which one is the main one, and their own clients at the login server", () => {
   const folder = project('kiosk');
   const file = join(folder, 'unobase.yaml');
   const local = join(folder, 'unobase-local.yaml');
@@ -92,15 +92,15 @@ test("the frontends' addresses, the main one first, and their own clients at the
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'api', 'config.yaml');
   const config = parse(readFileSync(out, 'utf8'));
-  assert.deepEqual(Object.entries(config).slice(0, 6), [
+  assert.deepEqual(Object.entries(config).slice(0, 7), [
     ['url', 'https://api.example.com'],
     ['port', '${PORT:3000}'],
     ['max-body-size-kb', 1024],
     ['function-timeout-seconds', 30],
     ['client-address-header', 'x-real-ip'],
-    ['frontends', { web: { url: 'https://app.example.com' }, dashboard: { url: '${ADMIN_URL:https://admin.example.com}' } }],
+    ['main-frontend', 'web'],
+    ['frontends', { dashboard: { url: '${ADMIN_URL:https://admin.example.com}' }, web: { url: 'https://app.example.com' } }],
   ]);
-  assert.deepEqual(Object.keys(config.frontends), ['web', 'dashboard']);
   // The backend's own client isn't another.
   assert.deepEqual(config.auth.external['other-client-ids'], ['kiosk-admin']);
   // The backend reads it as written.
@@ -135,20 +135,20 @@ test('backend-config embeds HTML from the Unobase folder and keeps multiline tex
   const html = '<h1>Acme</h1>\n<a href="{{ link }}">Verify</a>\n';
   mkdirSync(join(folder, 'emails'));
   writeFileSync(join(folder, 'emails', 'verify.html'), html);
-  set(file, ['email', 'templates', 'verification'], {
+  set(file, ['email', 'auth', 'verification'], {
     subject: 'Welcome',
     text: 'Hello {{ to }}\n\n{{ link }}',
     'html-file': 'emails/verify.html',
   });
-  set(join(folder, 'unobase-local.yaml'), ['email', 'templates', 'verification', 'subject'], 'Preview');
-  set(file, ['email', 'templates', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
+  set(join(folder, 'unobase-local.yaml'), ['email', 'auth', 'verification', 'subject'], 'Preview');
+  set(file, ['email', 'auth', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const config = parse(readFileSync(out, 'utf8'));
-  assert.deepEqual(config.email.templates.verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
-  assert.equal(config.email.templates['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
-  assert.equal(fileSettings(out, {})['email.templates.verification.html'], html);
+  assert.deepEqual(config.email.auth.verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
+  assert.equal(config.email.auth['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
+  assert.equal(fileSettings(out, {})['email.auth.verification.html'], html);
 });
 
 test('backend-config refuses missing, conflicting or out-of-project HTML before writing config.yaml', () => {
@@ -164,10 +164,10 @@ test('backend-config refuses missing, conflicting or out-of-project HTML before 
     [{ 'html-file': 'unobase.yaml' }, /\.html/],
     [{ 'html-file': 'verify.html', html: '<b>Hi</b>' }, /html-file.*html/],
   ] as const) {
-    set(file, ['email', 'templates', 'verification'], template);
+    set(file, ['email', 'auth', 'verification'], template);
     const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /email.templates.verification/);
+    assert.match(result.stderr, /email.auth.verification/);
     assert.match(result.stderr, problem);
   }
 });
@@ -190,18 +190,18 @@ test("the builder's own emails, with an app's address, and those that an app has
   const { folder, file } = shopWithDashboard('ownmail');
   writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ apps.dashboard.url }}/orders/{{ order }}">Order {{ order }}</a>\n');
   writeFileSync(join(folder, 'emails', 'admin-reset.html'), '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n');
+  set(file, ['email', 'auth'], { 'password-reset': { subject: 'Your password' } });
   set(file, ['email', 'templates'], {
-    'password-reset': { subject: 'Your password' },
     'new-order': { subject: 'Order {{ order }} at {{apps.web.url}}', text: 'See it: {{ apps.dashboard.url }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
   });
-  set(file, ['apps', 'dashboard', 'email'], { templates: { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
+  set(file, ['apps', 'dashboard', 'email'], { auth: { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const { frontends, email } = parse(readFileSync(out, 'utf8'));
   // Each app's address in its place, its variable for the backend to fill in.
+  assert.deepEqual(email.auth, { 'password-reset': { subject: 'Your password' } });
   assert.deepEqual(email.templates, {
-    'password-reset': { subject: 'Your password' },
     'new-order': {
       subject: 'Order {{ order }} at https://app.example.com',
       text: 'See it: ${ADMIN_URL:https://admin.example.com}/orders/{{ order }}',
@@ -212,7 +212,7 @@ test("the builder's own emails, with an app's address, and those that an app has
     web: { url: 'https://app.example.com' },
     dashboard: {
       url: '${ADMIN_URL:https://admin.example.com}',
-      email: { templates: { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
+      email: { auth: { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
     },
   });
   assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['email.templates.new-order.text'], 'See it: https://team.example.com/orders/{{ order }}');
@@ -221,24 +221,26 @@ test("the builder's own emails, with an app's address, and those that an app has
 test("the builder's own emails and an app's: what is wrong is named", () => {
   const { folder, file } = shopWithDashboard('wrongmail');
   const own = { subject: 'Order', text: 'Order {{ order }}' };
-  const refused = (templates: object, dashboard: object, problem: RegExp) => {
+  const refused = (templates: object, dashboard: object, problem: RegExp, auth = {}) => {
     set(file, ['email', 'templates'], templates);
-    set(file, ['apps', 'dashboard', 'email'], { templates: dashboard });
+    set(file, ['email', 'auth'], auth);
+    set(file, ['apps', 'dashboard', 'email'], { auth: dashboard });
     const { status, stderr } = unobase(folder, ['backend-config']);
     assert.equal(status, 1, String(problem));
     assert.match(stderr, problem);
   };
-  // No built-in one to complete it: a name with a typo is seen too.
-  refused({ 'password-rest': { subject: 'Hi' } }, {}, /email\.templates\.password-rest\.text is required: .*password-reset/);
+  // No built-in one to complete it. Unobase's have theirs, and only its names.
+  refused({ 'password-reset': { subject: 'Hi' } }, {}, /email\.templates\.password-reset\.text is required: only Unobase's own emails, in email\.auth, have a built-in one/);
+  refused({}, {}, /email\.auth\.password-rest: unknown setting \(email\.auth: verification, password-reset, /, { 'password-rest': { subject: 'Hi' } });
   refused({ 'new-order': { ...own, text: 'At {{ apps.dashbord.url }}' } }, {}, /email\.templates\.new-order\.text: no app "dashbord" .*dashboard, web, api/);
   refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.templates\.new-order\.text: invalid email template/);
   refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: subject, text, html, html-file\)/);
   refused({ NewOrder: own }, {}, /email\.templates\.NewOrder: .*lowercase letters, digits and dashes/);
   // A notice is the same for every app; the builder's own emails say their app themselves.
   for (const name of ['password-changed', 'new-order']) {
-    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.templates\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.templates: verification, password-reset, email-login, account-exists, email-change\\)`));
+    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.auth\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.auth: verification, password-reset, email-login, account-exists, email-change\\)`));
   }
-  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.templates\.password-reset\.text: unknown variable "code"/);
+  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.auth\.password-reset\.text: unknown variable "code"/);
 });
 
 test('backend-config puts translations/ in config.yaml, a file per locale, a region on top of its language', () => {
@@ -249,7 +251,7 @@ test('backend-config puts translations/ in config.yaml, a file per locale, a reg
   text('fr.json', { verification: { subject: 'Confirmez', button: 'Oui' } });
   text('fr-CA.json', { verification: { button: 'Certain' } });
   writeFileSync(join(folder, 'translations', 'README.md'), 'For the translators');
-  set(join(folder, 'unobase.yaml'), ['email', 'templates', 'verification'], {
+  set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], {
     subject: '{{ t.subject }}',
     text: '{{ t.button }} {{ link }}',
     html: '<a lang="{{ locale }}" href="{{ link }}">{{ t.button }}</a>',
@@ -278,7 +280,7 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
     for (const [name, texts] of Object.entries(files)) {
       writeFileSync(join(translations, name), typeof texts === 'string' ? texts : JSON.stringify(texts));
     }
-    set(file, ['email', 'templates', 'verification'], verification);
+    set(file, ['email', 'auth', 'verification'], verification);
     set(file, ['default-locale'], locale);
     const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, `${problem}: ${result.stdout}`);
@@ -300,12 +302,12 @@ test('backend-config refuses a missing text, a file that is no locale, and an em
   refused(/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
   refused(/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
   // The built-in text and subject are in English.
-  refused(/email\.templates\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
-  refused(/email\.templates\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
+  refused(/email\.auth\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
+  refused(/email\.auth\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
   refused(/default-locale is required/, { 'en.json': en, 'fr.json': fr }, template, '');
   refused(/default-locale.*translations\/de\.json/, { 'en.json': en, 'fr.json': fr }, template, 'de');
   refused(/default-locale must be a locale.*fr_FR/, { 'en.json': en, 'fr.json': fr }, template, 'fr_FR');
-  refused(/email\.templates\.verification\.subject.*translations/, {});
+  refused(/email\.auth\.verification\.subject.*translations/, {});
   // Names that every JavaScript object has: missing as any other.
   for (const name of ['constructor', '__proto__']) {
     const missing = (text: string) => new RegExp(`translations/fr\\.json: ${RegExp.escape(text)} is missing`);
@@ -323,12 +325,12 @@ test("backend-config measures an email's subject with its texts in it, in each l
     for (const [file, verification] of Object.entries(texts)) {
       writeFileSync(join(folder, 'translations', file), JSON.stringify({ verification }));
     }
-    set(join(folder, 'unobase.yaml'), ['email', 'templates', 'verification'], { subject, text: '{{ link }}' });
+    set(join(folder, 'unobase.yaml'), ['email', 'auth', 'verification'], { subject, text: '{{ link }}' });
     return unobase(folder, ['backend-config']);
   };
   const long = run('Acme: {{ t.subject }}', 'é'.repeat(993));
   assert.equal(long.status, 1, long.stdout);
-  assert.match(long.stderr, /email\.templates\.verification\.subject .*998 characters.* fr-CA, fr$/m);
+  assert.match(long.stderr, /email\.auth\.verification\.subject .*998 characters.* fr-CA, fr$/m);
   for (const [subject, french] of [['Acme: {{ t.subject }}', 'é'.repeat(992)], [`${'a'.repeat(996)}{{ t.subject }}`, 'Hé']] as const) {
     const fits = run(subject, french);
     assert.equal(fits.status, 0, fits.stderr);

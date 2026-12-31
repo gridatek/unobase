@@ -139,7 +139,7 @@ await client.external.logout();        // logs out of the login server: every ap
 - **The app's tabs share one login** (the tokens are in `localStorage`): a new tab is logged in, and logging out of one logs out of all. The others call `client.onLoggedOut`, also when another user logs in: from then on, the tab's calls are that user's, so don't leave the page of the one before. Show the login, or load the page again, for whoever is there: `client.onLoggedOut(() => location.reload())`.
 - **A call stays its user's:** refused (401), it is sent again with their new token, once. When another user logged in meanwhile, in another tab, it fails with the 401 instead: it is never sent as them.
 - The access token is refreshed 30 seconds before it expires, by one tab for all. A page load checks the login server's session with a refresh. A login server that can't be reached, or has too many requests (`429`), logs nobody out: the client tries again.
-- `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
+- `authClientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
 - Calls, storage and `client.realtime` don't change. Better Auth's client has nothing to do here: `client.external` replaces it. It is `null` in the other modes, and TypeScript knows it is there with `auth: 'external'` written in the options.
 
 In the demo, `main.ts` reads `/api/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](../deploy/README.md)).

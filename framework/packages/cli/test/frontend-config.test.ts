@@ -64,6 +64,7 @@ test("local: config.json in the frontend's config-dir, from the Unobase folder; 
   const file = join(dir, 'shop', 'frontend', 'public', 'config.json');
   assert.equal(written.stdout, 'Wrote ../frontend/public/config.json\n');
   assert.deepEqual(json(file), {
+    app: 'web',
     backendUrl: 'http://localhost:10101',
     storageUrl: 'http://localhost:10303/shop-public',
     defaultLocale: 'en',
@@ -89,6 +90,7 @@ test("another environment: its own values, its ${…} from the variables (named 
   const config = join(dir, 'helpdesk', 'dist', 'production', 'config.json');
   assert.ok(existsSync(config));
   assert.deepEqual(json(config), {
+    app: 'web',
     backendUrl: 'https://api.helpdesk.com',
     storageUrl: '',
     defaultLocale: 'fr',

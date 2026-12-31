@@ -153,8 +153,10 @@ test('background jobs: concurrency and retention, with their limits', () => {
 });
 
 test('email: logged without an SMTP server; with one, a sender is required', () => {
+  const NO_TEMPLATES = { auth: {}, apps: {}, templates: {} };
   // No server: none of its settings is used, nor required.
   assert.deepEqual(loadConfig(REQUIRED).email, {
+    ...NO_TEMPLATES,
     from: '',
     smtp: { host: '', port: 0, username: '', password: '', security: '' },
   });
@@ -179,6 +181,7 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
     'email.from': 'App <no-reply@example.com>',
   };
   assert.deepEqual(loadConfig(smtp).email, {
+    ...NO_TEMPLATES,
     from: 'App <no-reply@example.com>',
     smtp: { host: 'smtp.example.com', port: 465, username: 'me', password: 'pw', security: 'tls' },
   });
@@ -772,17 +775,24 @@ const refused = (settings: Record<string, string>): readonly string[] => {
   return [];
 };
 
-test('its own settings and its frontends, by name: the first is the main one', () => {
+test('its own settings and its frontends, by name: main-frontend is the main one, whatever their order', () => {
   const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
   const apart = loadConfig({ ...REQUIRED, url: 'https://api.example.com', port: '4000', ...dashboard });
   assert.deepEqual(apart.frontends, { web: 'https://app.example.com', dashboard: 'https://admin.example.com' });
-  assert.deepEqual([apart.backendUrl, apart.port, apart.appUrl], ['https://api.example.com', 4000, 'https://app.example.com']);
+  assert.deepEqual([apart.backendUrl, apart.port, apart.mainFrontend, apart.appUrl], ['https://api.example.com', 4000, 'web', 'https://app.example.com']);
+  const { 'main-frontend': _main, ...unsaid } = REQUIRED;
+  assert.equal(loadConfig({ ...dashboard, ...REQUIRED }).appUrl, 'https://app.example.com');
+  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, 'main-frontend': 'dashboard' }).appUrl, 'https://admin.example.com');
+  // One: it is the main one. Several: it is said, not guessed.
+  assert.equal(loadConfig(unsaid).mainFrontend, 'web');
+  assert.deepEqual(refused({ ...dashboard, 'main-frontend': '' }), ['main-frontend is required with several frontends: web, dashboard (main: true in its app, in unobase.yaml)']);
+  assert.deepEqual(refused({ ...dashboard, 'main-frontend': 'shop' }), ['main-frontend must be one of the frontends (web, dashboard), got: shop (main: true in its app, in unobase.yaml)']);
   // One server for the pages and the API: no other frontend, its own address.
-  const { 'frontends.web.url': _web, ...one } = REQUIRED;
+  const { 'frontends.web.url': _web, ...one } = unsaid;
   const both = loadConfig(one);
-  assert.deepEqual(both.frontends, {});
+  assert.deepEqual([both.frontends, both.mainFrontend], [{}, null]);
   assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
-  assert.deepEqual(refused({ 'frontends.dashboard.email.templates.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
+  assert.deepEqual(refused({ 'frontends.dashboard.email.auth.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
 });
 
