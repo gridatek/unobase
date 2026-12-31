@@ -56,6 +56,13 @@ auth:
     issuer: Unobase with React
 email:                             # a real SMTP server: its variables
   from: ${REACT_EMAIL_FROM}
+  templates:
+    invitation:                    # its own: ub.sendTemplate in backend/src/main.ts
+      subject: Join {{ organization }}
+      text: |
+        You are invited to join {{ organization }}:
+
+        {{ apps.web.url }}/auth/accept-invitation?invitationId={{ id }}
   smtp:
     host: ${REACT_SMTP_HOST}
     port: ${REACT_SMTP_PORT:587}

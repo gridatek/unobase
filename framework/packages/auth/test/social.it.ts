@@ -36,7 +36,8 @@ async function serve(settings: Record<string, string> = {}): Promise<{ server: R
       'auth.providers.oidc.client-secret': provider.clientSecret,
       'auth.providers.oidc.name': 'Test SSO',
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
-      frontends: `http://localhost:10100,${APP}`,
+      'frontends.web.url': 'http://localhost:10100',
+      'frontends.dashboard.url': APP,
       ...settings,
     },
   });
@@ -196,6 +197,47 @@ describe('login providers', () => {
     await loginWith(browser, someone);
     assert.equal((await browser.user())?.emailVerified, false);
     assert.deepEqual((await emailsTo(someone.email!)).map((e) => e.subject), ['Confirm your email address']);
+  });
+
+  test('started by an app that says its name: the login comes back to it, and so does the link of its email', async () => {
+    const url = { web: 'https://shop.example.com', dashboard: 'https://admin.example.com' };
+    const settings = { 'frontends.web.url': url.web, 'frontends.dashboard.url': url.dashboard, 'auth.require-verified-email': 'true' };
+    await withSettings(settings, async (open) => {
+      for (const app of ['dashboard', 'web'] as const) {
+        const someone = person({ email_verified: false });
+        // The account it makes, then a login to one that isn't confirmed: each sends a link.
+        for (const sent of [1, 2]) {
+          assert.equal(await open().loginWith(provider, someone, '/projects', app), `${url[app]}/login?error=email_not_verified`);
+          const emails = await db.owner<{ payload: { auth: { link: string; app: string } } }[]>`
+            SELECT payload FROM ub.jobs WHERE payload ->> 'to' = ${someone.email!} ORDER BY id`;
+          assert.equal(emails.length, sent);
+          const { auth } = emails.at(-1)!.payload;
+          assert.deepEqual([auth.app, new URL(auth.link).searchParams.get('callbackURL')], [app, `${url[app]}/projects`]);
+          await db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'`;
+        }
+      }
+    });
+  });
+
+  test("an app that names no page: its own login page for the errors, its first page for the rest", async () => {
+    const url = { web: APP, dashboard: 'https://admin.example.com' };
+    await withSettings({ 'frontends.dashboard.url': url.dashboard }, async (open) => {
+      for (const app of ['dashboard', 'web'] as const) {
+        const cancelled = new URL(await open().loginWith(provider, null, '/projects', app));
+        assert.deepEqual([`${cancelled.origin}${cancelled.pathname}`, cancelled.searchParams.get('error')], [`${url[app]}/login`, 'access_denied']);
+
+        // From the settings, a provider to link to the account.
+        const { email, browser } = await member(open());
+        const linking = async (user: FakeUser | null) => {
+          const started = await browser.post('/api/auth/link-social', { provider: 'oidc' }, { 'Unobase-App': app });
+          assert.equal(started.status, 200);
+          return new URL(await browser.throughProvider(provider, user, (await started.json()).url));
+        };
+        const refused = await linking(null);
+        assert.deepEqual([`${refused.origin}${refused.pathname}`, refused.searchParams.get('error')], [`${url[app]}/login`, 'access_denied']);
+        assert.equal((await linking(person({ email }))).href, `${url[app]}/`);
+      }
+    });
   });
 
   test('no email from the provider: refused', async () => {

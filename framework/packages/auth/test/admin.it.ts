@@ -26,7 +26,7 @@ before(async () => {
   db = await startDatabase();
   const env = {
     ...db.env(),
-    frontends: APP,
+    'frontends.web.url': APP,
     'auth.email-login.enabled': 'true',
     'auth.email-login.signup': 'true',
     'auth.two-factor.enabled': 'true',

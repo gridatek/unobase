@@ -25,12 +25,14 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
-import { APP_NAME, APP_TYPES, appNames, catalogKey, EACH_APP, isServer } from './apps.ts';
+import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
+import { ASKED_EMAILS, AUTH_EMAIL_VARIABLES, type AuthEmail } from './email-templates.ts';
+import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
 export { catalogKey, readApps } from './apps.ts';
+export { namesUnder } from './names.ts';
 export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
 export { readTranslations } from './translations.ts';
@@ -131,6 +133,18 @@ const SMTP = { required: written('email.smtp.host') };
 const PUSH = { required: written('push.public-key') };
 const S3 = { required: is('storage.type', 's3') };
 
+/** One of Unobase's emails, for every app (`email`) or for one. */
+function authEmail(section: string, name: AuthEmail): Setting[] {
+  const prefix = `${section}.auth.${name}`;
+  const fields = AUTH_EMAIL_VARIABLES[name].map((v) => `{{ ${v} }}`).join(', ');
+  return [
+    s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
+    s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
+    s(`${prefix}.html`, 'string', `Inline HTML. Supports ${fields}.`),
+    s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
+  ];
+}
+
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
   s(
@@ -188,6 +202,13 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
   ),
+  ...ASKED_EMAILS.flatMap((name) => authEmail(`${EACH_APP}.email`, name)).map((setting) => ({
+    ...setting,
+    family: {
+      key: `${EACH_APP}.email.auth.<email>.*`,
+      description: `With several frontends, what this one's users ask for by email, where it differs from email.auth (docs/features/email.md): ${ASKED_EMAILS.join(', ')}. Each has the same subject, text, html and html-file.`,
+    },
+  })),
   s(
     'migrate.runner',
     'string',
@@ -321,16 +342,11 @@ export const SETTINGS: readonly Setting[] = [
     values: ['starttls', 'tls', 'none'],
   }),
 
-  ...Object.entries(AUTH_EMAIL_VARIABLES).flatMap(([name, variables]) => {
-    const prefix = `email.templates.${name}`;
-    const fields = variables.map((v) => `{{ ${v} }}`).join(', ');
-    return [
-      s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
-      s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
-      s(`${prefix}.html`, 'string', `Inline HTML. Supports ${fields}.`),
-      s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
-    ];
-  }),
+  ...(Object.keys(AUTH_EMAIL_VARIABLES) as AuthEmail[]).flatMap((name) => authEmail('email', name)),
+  s(`${EACH_EMAIL}.subject`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}."),
+  s(`${EACH_EMAIL}.text`, 'string', "Your own email's plain text."),
+  s(`${EACH_EMAIL}.html`, 'string', "Your own email's HTML, written here."),
+  s(`${EACH_EMAIL}.html-file`, 'string', "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml."),
 
   s('storage.type', 'string', 'Where files go: local (disk) or s3.', { ...ALWAYS, values: ['local', 's3'] }),
   s('storage.max-file-size-mb', 'integer', 'The largest file accepted, in MB.', {
@@ -408,7 +424,9 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
     const { required, ...setting } = SETTINGS.find((each) => each.key === `${EACH_APP}.${key}`)!;
     return { ...setting, key, ...(required && { required: true }) };
   }),
-  s('frontends', 'list', 'The addresses whose pages may call it, the first the one where the links in emails go. Not written: its own, one server for the pages and the API.'),
+  s('main-frontend', 'string', 'The name of the main one, where the links in emails go and the logins that have no other page to go back to: the app with main: true.'),
+  s(`${EACH_FRONTEND}.url`, 'string', "A frontend's address, by the app's name: its pages may call it. None written: its own, one server for the pages and the API.", ALWAYS),
+  ...ASKED_EMAILS.flatMap((name) => authEmail(`${EACH_FRONTEND}.email`, name)),
   ...SETTINGS.filter((setting) => !isEachApp(setting)).flatMap((setting) =>
     setting.key === 'auth.external.client-id'
       ? [setting, s('auth.external.other-client-ids', 'list', "The frontends' own clients at the login server: a back-channel logout of theirs counts too.")]
@@ -418,8 +436,10 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
 
 /** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
 export function withProjectKey(problem: string): string {
+  const frontend = /^frontends(\.\S+?)(?=:? )/.exec(problem);
+  if (frontend) return `${problem} (apps${frontend[1]} in ${CONFIG_FILE})`;
+  if (problem.startsWith('main-frontend ')) return `${problem} (main: true in its app, in ${CONFIG_FILE})`;
   const key = /^[a-z-]+(?= )/.exec(problem)?.[0] ?? '';
-  if (key === 'frontends') return `${problem} (each frontend's url in ${CONFIG_FILE})`;
   return BACKEND_KEYS.includes(key) ? `${problem} (${EACH_APP}.${key} in ${CONFIG_FILE})` : problem;
 }
 
@@ -435,22 +455,32 @@ export function codeSettingsProblems(settings: Record<string, unknown>): string[
   });
 }
 
-/** The catalog for these settings: an app's (`apps.<name>.url`) once for each app they name, by its key. */
-export function namedSettings(variables: Env): Setting[] {
-  const each = SETTINGS.filter(isEachApp);
-  const named = appNames(variables).flatMap((name) => {
-    const own = (key: string) => key.replace(EACH_APP, `apps.${name}`);
-    return each.map((setting): Setting => {
-      const { required } = setting;
-      return {
-        ...setting,
-        key: own(setting.key),
-        ...(typeof required === 'object' && { required: { ...required, test: (read: Read) => required.test((key) => read(own(key))) } }),
-      };
+/**
+ * The catalog for these settings: one under a name of the builder's (an app's `apps.<name>.url`, their own email's
+ * `email.templates.<name>.text`) once for each name they have, by its key.
+ *
+ * @param catalog the backend's file has its own ({@link BACKEND_SETTINGS})
+ */
+export function namedSettings(variables: Env, catalog: readonly Setting[] = SETTINGS): Setting[] {
+  const done = new Set<string>();
+  return catalog.flatMap((setting): Setting[] => {
+    const [section, rest] = setting.key.split('.<name>.') as [string, string?];
+    if (rest === undefined) return [setting];
+    if (done.has(section)) return [];
+    done.add(section);
+    const each = catalog.filter(({ key }) => key.startsWith(`${section}.<name>.`));
+    return namesUnder(variables, section).flatMap((name) => {
+      const own = (key: string) => key.replace(`${section}.<name>`, `${section}.${name}`);
+      return each.map((one): Setting => {
+        const { required } = one;
+        return {
+          ...one,
+          key: own(one.key),
+          ...(typeof required === 'object' && { required: { ...required, test: (read: Read) => required.test((key) => read(own(key))) } }),
+        };
+      });
     });
   });
-  const first = SETTINGS.findIndex(isEachApp);
-  return [...SETTINGS.slice(0, first), ...named, ...SETTINGS.slice(first).filter((setting) => !isEachApp(setting))];
 }
 
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
@@ -661,22 +691,22 @@ interface Catalog {
   top: string;
 }
 
-function catalogOf(settings: readonly Setting[], top: string, keyOf = (path: string) => path): Catalog {
+function catalogOf(settings: readonly Setting[], top: string): Catalog {
   const byKey = new Map(settings.map((setting) => [setting.key, setting]));
   const sections = new Set(settings.flatMap(({ key }) => key.split('.').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('.'))));
   return {
-    find: (path) => byKey.get(keyOf(path)),
-    isSection: (path) => sections.has(keyOf(path)),
+    find: (path) => byKey.get(catalogKey(path)),
+    isSection: (path) => sections.has(catalogKey(path)),
     under: (section) => {
-      const prefix = section === '' ? '' : `${keyOf(section)}.`;
+      const prefix = section === '' ? '' : `${catalogKey(section)}.`;
       return [...new Set(settings.filter(({ key }) => key.startsWith(prefix)).map(({ key }) => key.slice(prefix.length).split('.')[0]!))];
     },
     top,
   };
 }
 
-/** unobase.yaml's: an app's settings, whatever its name. */
-const PROJECT = catalogOf(SETTINGS, 'the sections', catalogKey);
+/** unobase.yaml's. */
+const PROJECT = catalogOf(SETTINGS, 'the sections');
 /** config.yaml's. */
 const BACKEND = catalogOf(BACKEND_SETTINGS, 'the settings');
 
@@ -708,7 +738,7 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       } else if (
         /[\r\n]/.test(value) &&
         setting.key !== 'auth.providers.apple.private-key' &&
-        !/^email\.templates\.[a-z-]+\.(text|html)$/.test(path)
+        !/(^|\.)email\.(auth|templates)\.[a-z0-9-]+\.(text|html)$/.test(path)
       ) {
         problems.push(`${path}: one line only`);
       } else {
@@ -726,8 +756,9 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
-    if (parent === 'apps' && catalog === PROJECT) {
-      problems.push(`${path}: an app's name has lowercase letters, digits and dashes`);
+    const named = { apps: "an app's name", 'email.templates': "an email's name" }[parent];
+    if (named && catalog.isSection(`${parent}.<name>`)) {
+      problems.push(`${path}: ${named} has lowercase letters, digits and dashes`);
       return;
     }
     problems.push(

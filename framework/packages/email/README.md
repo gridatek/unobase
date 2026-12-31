@@ -20,7 +20,7 @@ Set [authentication email templates](https://github.com/gridatek/unobase/blob/ma
 
 ```yaml
 email:
-  templates:
+  auth:
     verification:
       html: |
         <p>Welcome to Acme!</p>

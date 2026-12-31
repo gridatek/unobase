@@ -422,7 +422,7 @@ test('a file the browser already has: not sent again, and a download goes on onl
 test('an app on another origin asks for a part of a file, and reads which one it got', async () => {
   const origin = 'https://app.example.com';
   await server.close();
-  server = await startServer({ frontends: `http://localhost:10100,${origin}` });
+  server = await startServer({ 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': origin });
   const owner = await signup();
   const { id } = await owner.upload();
   const path = `/api/storage/files/${id}`;

@@ -3,7 +3,7 @@
  * it one folder above its main script; `config` names another), written in its app's `config-dir`, from the Unobase folder.
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables. The file is one app's: its
- * settings are at the top, without `apps` nor its name, then the addresses of the frontends.
+ * settings are at the top, without `apps` nor its name, then which frontend is the main one, and each by its name.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -16,6 +16,8 @@ import {
   catalogKey,
   environmentPlace,
   environmentSettings,
+  namedSettings,
+  namesUnder,
   readEmailTemplates,
   readTranslations,
   resolvePlaceholders,
@@ -25,8 +27,8 @@ import { checkAddresses, cliError, projectApps } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /**
- * Not the backend's: what only the CLI reads of the apps (which is the backend, which frontend comes first, where it
- * writes their files), and the migrations' account, the tables' owner, whom row-level security doesn't bind.
+ * Not the backend's as they are: what only the CLI reads of the apps (which is the backend, which frontend is the main
+ * one, where it writes their files), and the migrations' account, the tables' owner, whom row-level security doesn't bind.
  */
 const CLI_KEYS = new Set([
   'apps.<name>.type',
@@ -64,7 +66,13 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
     name === 'local'
       ? '# ${…} come from the variables the backend starts with.'
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
-  return write(project, ofBackend(variables, apps), out, [
+  embedEmailHtml(project.unobase, variables);
+  nameAppAddresses(variables);
+  const problems: string[] = [];
+  const translations = translationFiles(project.unobase);
+  readEmailTemplates(variables, problems, readTranslations(translations, variables['default-locale'] ?? '', problems), 'apps');
+  if (problems.length) throw new CliError(problems.join('\n  '));
+  return write(project, ofBackend(variables, apps), translations, out, [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
     "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
@@ -77,12 +85,17 @@ function ofBackend(variables: Record<string, string>, { server, pages, main }: R
   for (const [key, value] of Object.entries(variables)) {
     if (!isBackendKey(key)) continue;
     if (!key.startsWith('apps.')) own[key] = value;
-    else if (key.startsWith(`apps.${server}.`)) own[key.slice(`apps.${server}.`.length)] = value;
+    else if (key.startsWith(`apps.${server}.`) && !key.startsWith(`apps.${server}.email.`)) own[key.slice(`apps.${server}.`.length)] = value;
   }
-  const ofPages = (key: string) => [main, ...pages.filter((name) => name !== main)].flatMap((name) => variables[`apps.${name}.${key}`] ?? []);
   // One server for the pages and the API: its own address, written already.
-  if (pages.some((name) => name !== server)) own['frontends'] = ofPages('url').join(',');
-  const clients = ofPages('auth-client-id').filter((id) => id !== variables['auth.external.client-id']);
+  const emailsOf = (name: string) => Object.keys(variables).filter((key) => key.startsWith(`apps.${name}.email.`));
+  if (pages.some((name) => name !== server || emailsOf(name).length > 0)) {
+    own['main-frontend'] = main;
+    for (const name of pages) {
+      for (const key of [`apps.${name}.url`, ...emailsOf(name)]) own[key.replace(/^apps/, 'frontends')] = variables[key] ?? '';
+    }
+  }
+  const clients = pages.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
   if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');
   return own;
 }
@@ -96,10 +109,24 @@ function settings(project: Project, name: string): Record<string, string> {
   }
 }
 
+/** A template of an email: Unobase's own, for every app or for one, or the builder's. */
+const EMAIL_TEMPLATE = /^((apps\.[^.]+\.)?email\.auth|email\.templates)\./;
+
+/** `{{ apps.dashboard.url }}` in a template: that app's address, as the files write it. The backend doesn't know the apps. */
+function nameAppAddresses(settings: Record<string, string>): void {
+  for (const key of Object.keys(settings).filter((each) => EMAIL_TEMPLATE.test(each))) {
+    settings[key] = settings[key]!.replace(/\{\{\s*apps\.([\w-]+)\.url\s*\}\}/g, (_, app: string) => {
+      const url = settings[`apps.${app}.url`];
+      if (!url) throw new CliError(`${key}: no app "${app}" with an address (${namesUnder(settings, 'apps').join(', ')})`);
+      return url;
+    });
+  }
+}
+
 /** Bundle HTML so a deployment only needs config.yaml. Never expand environment variables from a designer's file. */
 function embedEmailHtml(folder: string, settings: Record<string, string>): void {
   for (const [key, file] of Object.entries(settings)) {
-    if (!key.startsWith('email.templates.') || !key.endsWith('.html-file')) continue;
+    if (!EMAIL_TEMPLATE.test(key) || !key.endsWith('.html-file')) continue;
     const html = key.replace(/-file$/, '');
     if (settings[html]) throw new CliError(`${key} and ${html} cannot both be set`);
     if (isAbsolute(file) || !file.endsWith('.html')) {
@@ -142,21 +169,19 @@ function translationFiles(folder: string): Record<string, unknown> {
 }
 
 /** Writes the backend's settings as a config.yaml, under this header. */
-function write(project: Project, variables: Record<string, string>, out: string, header: string[]): string {
-  embedEmailHtml(project.unobase, variables);
-  const problems: string[] = [];
-  const files = translationFiles(project.unobase);
-  const translations = readTranslations(files, variables['default-locale'] ?? '', problems);
-  readEmailTemplates((key) => variables[key] ?? '', problems, translations);
-  if (problems.length) throw new CliError(problems.join('\n  '));
+function write(project: Project, variables: Record<string, string>, translations: object, out: string, header: string[]): string {
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services left out.
   const tree: Record<string, unknown> = {};
-  for (const setting of BACKEND_SETTINGS) {
+  for (const setting of namedSettings(variables, BACKEND_SETTINGS)) {
     const value = variables[setting.key];
     if (value === undefined || setting.local) continue;
     let parent = tree;
     const parts = setting.key.split('.');
-    for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
+    for (const part of parts.slice(0, -1)) {
+      // Its own: an app or an email may be called `constructor`.
+      if (!Object.hasOwn(parent, part)) parent[part] = {};
+      parent = parent[part] as Record<string, unknown>;
+    }
     parent[parts.at(-1)!] = typed(setting.key, setting.type, value, out, project.unobase);
   }
   if (Object.keys(translations).length > 0) tree['translations'] = translations;

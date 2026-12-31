@@ -147,9 +147,10 @@ export function adminRoutes(app: Router, { db, project, tokenRoles, timeoutSecon
       SELECT j.id, j.kind, j.status, j.run_as AS "runAs", u.email AS "userEmail", j.attempts,
              j.max_attempts AS "maxAttempts", j.run_at AS "runAt", j.created_at AS "createdAt",
              j.finished_at AS "finishedAt", j.last_error AS "lastError",
-             -- Of what a job was given, an email's recipient and subject: the rest may be large, or private.
+             -- Of what a job was given, an email's recipient and subject (its template's name when it is written later): the
+             -- rest may be large, or private.
              CASE WHEN j.kind = 'send_email'
-                  THEN jsonb_build_object('to', j.payload -> 'to', 'subject', j.payload -> 'subject') END AS email
+                  THEN jsonb_build_object('to', j.payload -> 'to', 'subject', coalesce(j.payload -> 'subject', j.payload -> 'template')) END AS email
       FROM ub.jobs j
       LEFT JOIN ub.users u ON u.id = j.user_id
       WHERE ${jobFilters(c, sql)} AND (${status} = '' OR j.status = ${status}) AND (${before}::bigint IS NULL OR j.id < ${before}::bigint)

@@ -1,8 +1,12 @@
 {
-  "verification": {
-    "subject": "Confirm your email address",
-    "intro": "Confirm that {{ to }} is your email address. This link expires in 24 hours.",
-    "button": "Confirm my email",
-    "ignore": "If you didn’t ask for it, you can ignore this email."
+  "email": {
+    "auth": {
+      "verification": {
+        "subject": "Confirm your email address",
+        "intro": "Confirm that {{ to }} is your email address. This link expires in 24 hours.",
+        "button": "Confirm my email",
+        "ignore": "If you didn’t ask for it, you can ignore this email."
+      }
+    }
   }
 }

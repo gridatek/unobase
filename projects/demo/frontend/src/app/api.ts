@@ -1,6 +1,6 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { passkeyClient } from '@better-auth/passkey/client';
-import { createClient, type UnobaseClient } from '@unobase/client';
+import { createClient, type FrontendConfig, type UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import { emailOTPClient, inferAdditionalFields, twoFactorClient } from 'better-auth/client/plugins';
 
@@ -11,29 +11,17 @@ export type { StoredFile, StoredFiles, User } from '@unobase/client';
 export type Project = Tables<'projects'>;
 
 /**
- * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,
- * the dev server or the CDN forwards /api to the backend.
+ * `config.json` (read in main.ts, docs/deploy/README.md): this app's name, where the backend is (empty: the same origin,
+ * where nginx, the dev server or the CDN forwards /api to it), and where public files are read from, such as profile
+ * pictures (the public bucket or a CDN; empty: from the backend).
  */
-export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
-  factory: () => '',
-});
-
-/**
- * Where public files (profile pictures) are read from, from `config.json`: the public bucket or a CDN, so browsers
- * load them without the backend (docs/features/storage.md). Empty: from the backend.
- */
-export const STORAGE_URL = new InjectionToken<string>('STORAGE_URL', {
-  factory: () => '',
+export const CONFIG = new InjectionToken<Partial<FrontendConfig>>('CONFIG', {
+  factory: () => ({}),
 });
 
 /** The backend is in external mode (docs/auth/external-auth.md): users log in at its login server (Keycloak). */
 export const EXTERNAL_AUTH = new InjectionToken<boolean>('EXTERNAL_AUTH', {
   factory: () => false,
-});
-
-/** External mode: this frontend's client at the login server, from `config.json`. Empty: the backend's. */
-export const AUTH_CLIENT_ID = new InjectionToken<string>('AUTH_CLIENT_ID', {
-  factory: () => '',
 });
 
 /** Better Auth's client answers `{ data, error }`: the data, or the error thrown. */
@@ -54,9 +42,7 @@ export async function answer<A extends { data: unknown; error: { message?: strin
 export class Api {
   readonly client: UnobaseClient<Database> = createClient<Database>({
     auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
-    backendUrl: inject(BACKEND_URL),
-    storageUrl: inject(STORAGE_URL),
-    clientId: inject(AUTH_CLIENT_ID) || undefined,
+    ...inject(CONFIG),
   });
   readonly auth = createAuthClient({
     ...this.client.authOptions,

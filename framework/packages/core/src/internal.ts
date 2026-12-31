@@ -6,7 +6,8 @@
  */
 export { createRuntime, createUnobase, type DescribedEndpoints, NO_SESSIONS } from './backend.ts';
 export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig, MEDIA_RANGE } from './config.ts';
-export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
+export { type EmailTexts, writeAuthEmail, writeOwnEmail } from './email-templates.ts';
+export { type Frontend, frontendNamed } from './frontends.ts';
 export { OAUTH_PROVIDERS, oauthProviders } from './login-providers.ts';
 export { addHeaders, handleNode, mountRuntime, nodeMiddleware } from './request.ts';
 export { hasRoleOrThrow, getCurrentUserOrThrow, READ_TABLES_ROLE, runAsCaller, sqlOptions } from './context.ts';

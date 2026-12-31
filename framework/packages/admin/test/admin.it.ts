@@ -254,6 +254,10 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
   const { jobs: emails } = await json('/api/admin/jobs?kind=send_email');
   const sent = emails.find((j: any) => j.id === Number(email));
   assert.deepEqual(sent.email, { to: 'a@example.com', subject: 'Hello' });
+  // One of the builder's own: its subject is written when it is sent.
+  await db.owner`SELECT ub.send_template('a@example.com', 'new-order', '{"order": 1042}')`;
+  const { jobs: [own] } = await json('/api/admin/jobs?kind=send_email');
+  assert.deepEqual(own.email, { to: 'a@example.com', subject: 'new-order' });
   assert.deepEqual(
     (await json('/api/admin/jobs?status=failed')).jobs.map((j: any) => j.status).filter((s: string) => s !== 'failed'),
     [],

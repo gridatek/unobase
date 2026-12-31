@@ -80,8 +80,8 @@ browser                                    backend                              
 
 - **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
 - **Checked:** state (single use, 10 minutes, the time a user has at the provider), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
-- **Back to the frontend:** a path (`/projects`) is a page of the frontend (with several, the [`main`](../get-started/configuration.md#the-apps) one); an address must be one of your frontends', or the login is refused (no open redirect).
-- **Errors** come back to `errorCallbackURL` (default `/login`) as `?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` and `unable_to_link_account` ([Linking](#linking-accounts)), `email_not_found`, `email_not_verified` ([below](#an-address-not-confirmed)), `state_mismatch` (too long, or another browser), `BANNED_USER`, `SIGNUP_NOT_ALLOWED` ([your rule](authentication.md#who-may-sign-up)), and Better Auth's others (`invalid_code`, …).
+- **Back to the frontend:** a path (`/projects`) is a page of the frontend (with several, [the app that asks](../features/email.md#a-different-email-for-each-app), by its name); an address must be one of your frontends', or the login is refused (no open redirect).
+- **Errors** come back to `errorCallbackURL` (default `/login`, of the app that asks) as `?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` and `unable_to_link_account` ([Linking](#linking-accounts)), `email_not_found`, `email_not_verified` ([below](#an-address-not-confirmed)), `state_mismatch` (too long, or another browser), `BANNED_USER`, `SIGNUP_NOT_ALLOWED` ([your rule](authentication.md#who-may-sign-up)), and Better Auth's others (`invalid_code`, …).
 
 ### Without cookies: a mobile app
 
@@ -91,7 +91,7 @@ A client that keeps a token instead of the cookie makes a random `state`, keeps 
 GET /api/auth/providers/google/login?redirect=/projects&state=Zk3…
 ```
 
-The login ends at `<the frontend>/projects?login_code=…&state=Zk3…`: a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
+The login ends at `<the frontend>/projects?login_code=…&state=Zk3…` (with several frontends, the [`main`](../get-started/configuration.md#the-apps) one): a one-time code (single use, 1 minute). **Check that `state` is the one you kept:** another one means that someone else started this login, to put your user in their account. Then exchange the code for the session, whose token never goes in a URL:
 
 ```ts
 import { oneTimeTokenClient } from 'better-auth/client/plugins';

@@ -101,7 +101,7 @@ test('the tabs of an app share one login: a refresh token sent once, a new tab l
 
 test("another app on the same address, or another client of this one: a login of its own", async () => {
   saved('old');
-  const other = createClient({ backendUrl: 'https://api.example.com', auth: 'external', clientId: 'shop-admin' });
+  const other = createClient({ backendUrl: 'https://api.example.com', auth: 'external', authClientId: 'shop-admin' });
   await other.external.loginError();
   assert.equal(other.token, null);
 });

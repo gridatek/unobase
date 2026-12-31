@@ -6,7 +6,7 @@ See also: [translations.md](translations.md) · [jobs.md](jobs.md) · [authentic
 
 ## Authentication email templates
 
-Edit `email.templates` in `unobase/unobase.yaml`. Keep `jobs()` and `email()` in the worker’s features. The settings work across Hono, Express, Fastify, NestJS and standalone workers.
+Unobase sends them itself. Edit `email.auth` in `unobase/unobase.yaml`. Keep `jobs()` and `email()` in the worker’s features. The settings work across Hono, Express, Fastify, NestJS and standalone workers.
 
 **In several languages:** one template, and a file of texts per locale ([translations.md](translations.md#the-emails)), as the [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase) does.
 
@@ -15,7 +15,7 @@ To add HTML while keeping the built-in subject and plain text, set just `html-fi
 ```yaml
 # unobase/unobase.yaml
 email:
-  templates:
+  auth:
     verification:
       html-file: emails/verification.html
 ```
@@ -31,7 +31,7 @@ For short messages, write HTML directly in YAML. This example replaces all three
 
 ```yaml
 email:
-  templates:
+  auth:
     email-login:
       subject: Sign in to Acme
       text: |
@@ -42,22 +42,24 @@ email:
         <a href="{{ link }}">Sign in to Acme</a>
 ```
 
-Each field is optional. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
+Each field is optional. `{{ apps.web.url }}` is the address of the app of that name. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
 
-| Key under `email.templates` | Destination of `{{ link }}` | Extra variable |
+| Key under `email.auth` | Destination of `{{ link }}` | Extra variable |
 | --- | --- | --- |
-| `verification` | the backend, then the page asked for (`callbackURL`) | — |
-| `password-reset` | the backend, then `/reset-password` | — |
-| `email-login` | `/email-login` | `{{ code }}` including leading zeros |
+| `verification` * | the backend, then the page asked for (`callbackURL`) | — |
+| `password-reset` * | the backend, then `/reset-password` | — |
+| `email-login` * | `/email-login` | `{{ code }}` including leading zeros |
 | `passkey-added` | The frontend | `{{ passkeyName }}` |
 | `provider-linked` | The frontend | `{{ providerName }}` |
 | `two-factor-enabled` | The frontend | — |
 | `two-factor-disabled` | The frontend | — |
 | `recovery-code-used` | The frontend | `{{ codesLeft }}` |
-| `account-exists` | `/login` | — |
+| `account-exists` * | `/login` | — |
 | `password-changed` | The frontend | — |
-| `email-change` | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
+| `email-change` * | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
 | `account-deleted` | The frontend | — |
+
+\* What a user asks for: with several frontends, [each may have its own](#a-different-email-for-each-app), and its link opens the one they asked from. The others are notices.
 
 ### Apply and preview changes
 
@@ -66,6 +68,77 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 3. Restart the email workers with the generated configuration. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
 A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
+
+## Your own emails
+
+Those that your code sends: a template each, under a name of yours, in `email.templates`. Unobase's own are apart, in `email.auth`, so a name that it takes one day is never yours:
+
+```yaml
+# unobase/unobase.yaml
+email:
+  templates:
+    new-order:
+      subject: Order {{ order }}
+      text: |
+        {{ customer }} ordered. See it: {{ apps.dashboard.url }}/orders/{{ order }}
+      html-file: emails/new-order.html      # or html, written here; optional
+```
+
+```ts
+await ub.sendTemplate('ana@example.com', 'new-order', { order: 1042, customer: 'Ada' });
+await ub.sendTemplateToUser(userId, 'new-order', { order: 1042, customer: 'Ada' }); // in their locale
+```
+
+```sql
+PERFORM ub.send_template('ana@example.com', 'new-order', jsonb_build_object('order', 1042, 'customer', 'Ada'));
+PERFORM ub.send_template_to_user(admin_id, 'new-order', jsonb_build_object('order', 1042, 'customer', 'Ada'));
+```
+
+- **The values** are texts or numbers, each `{{ name }}` in the subject, the text and the HTML, where they are escaped. `{{ to }}` is the recipient.
+- **The template says which app its links open:** `{{ apps.<name>.url }}`, the address of the [app](../get-started/configuration.md#the-apps) in `unobase.yaml`, in each environment.
+- **`subject` and `text` are required:** there is no built-in one, and every client can read a text.
+- **In several languages:** `{{ t.title }}`, from [`translations/`](translations.md#the-emails). `sendTemplate` takes the locale after the values, `'fr'`; without one, `default-locale`.
+- **Every value is needed,** in the template and in its texts of every language: whoever sends the email doesn't have to know who reads which. One that the template doesn't use is ignored.
+- **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, or on two lines in the subject: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again. A subject of more than 998 characters with its values fails there in both.
+- Run `npx unobase backend-config` after a change, as for [the others](#apply-and-preview-changes).
+
+### Changing a template in use
+
+An email is written when it is sent, by the backend that sends it: one that waits (a mail server away, a deployment going on) gets the template of that moment, with the values it was sent with.
+
+- **A new value:** send it from your code first, deploy, then use it in the template. Or make a new template, `new-order-v2`, for what your code sends from now on.
+- **A template to remove:** once nothing sends it and none waits: `SELECT count(*) FROM ub.jobs WHERE payload ->> 'template' = 'new-order' AND status IN ('pending', 'running')`.
+- **An email that fails** is tried 12 times, over about 2 hours and a half: time to put the template back. After that, [run it again](admin.md#the-admin-api).
+
+## A different email for each app
+
+With [several frontends](../get-started/configuration.md#the-apps), a shop and its dashboard for example, what a user asks for goes back to the app they asked from. **The app says its name**, which its `config.json` has ([`unobase frontend-config`](../get-started/client.md#runtime-configuration-configjson) writes it, from `unobase.yaml`):
+
+```ts
+const client = createClient(await loadConfig()); // or, without config.json: createClient({ app: 'dashboard', backendUrl })
+const authClient = createAuthClient(client.authOptions);
+
+await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' }); // the dashboard's page
+```
+
+Its own emails are under that name, only where they differ from those above:
+
+```yaml
+apps:
+  dashboard:
+    type: frontend
+    url: https://admin.shop.com
+    email:
+      auth:
+        password-reset:
+          html-file: emails/admin/password-reset.html
+```
+
+- **What a user asks for** is the app's: the emails with a * in [the list](#authentication-email-templates). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
+- **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.
+- **Nothing is guessed.** An app that gives no name is the `main` one. A name that isn't a frontend's is refused: `400 UNKNOWN_APP`.
+- **Without `@unobase/client`,** send the header `Unobase-App: dashboard` to `/api/auth/*`.
+- **With a [login server](../auth/external-auth.md),** these emails are its own: the same for every app that uses it.
 
 ## Sending from SQL
 
@@ -88,7 +161,7 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - Both return the job's id and refuse invalid input (`22023`): an address that isn't one, a subject with a line break, no body, an unknown user.
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error. An authentication email whose link or code has ended meanwhile (15 minutes for a login code) isn't sent: `Not sent: its link or code no longer works`.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
-- For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code, with [texts in the user's language](translations.md#the-emails).
+- It takes a finished text, from `format()` in SQL or your own renderer in code. For a template in `unobase.yaml`, [`ub.send_template`](#your-own-emails).
 - **From Node,** the same functions, with the same arguments ([below](#sending-from-node)). The job kind `send_email` is the framework's: don't register a handler for it.
 
 ### Sending from Node

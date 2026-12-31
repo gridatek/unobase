@@ -65,7 +65,7 @@ unobase/
     └── fr.json
 ```
 
-`{{ t.button }}` in a template is the email's text of that name, in the user's locale:
+`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.auth.verification`:
 
 ```html
 <!-- unobase/emails/verification.html -->
@@ -78,10 +78,14 @@ unobase/
 
 ```json
 {
-  "verification": {
-    "subject": "Confirmez votre adresse",
-    "intro": "Confirmez que {{ to }} est bien votre adresse.",
-    "button": "Confirmer mon adresse"
+  "email": {
+    "auth": {
+      "verification": {
+        "subject": "Confirmez votre adresse",
+        "intro": "Confirmez que {{ to }} est bien votre adresse.",
+        "button": "Confirmer mon adresse"
+      }
+    }
   }
 }
 ```
@@ -89,7 +93,7 @@ unobase/
 ```yaml
 # unobase/unobase.yaml
 email:
-  templates:
+  auth:
     verification:
       subject: "{{ t.subject }}"
       text: "{{ t.intro }} {{ link }}"
@@ -97,8 +101,8 @@ email:
 ```
 
 - **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase backend-config` and restart the backend.
-- **The names are yours**, under each email's name in [the list](email.md#authentication-email-templates). A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#authentication-email-templates). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
+- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: email.auth.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.
@@ -106,18 +110,25 @@ email:
 
 **In SQL,** [`ub.auth_email`](../auth/authentication.md#email-texts) gets the user's locale: `details ->> 'locale'`, null if your app never said.
 
-**Your own emails** take finished texts. In Node, from the same files, under a name of yours:
+**Your own emails** work the same: [a template under a name of yours](email.md#your-own-emails) in `email.templates`, its texts there too in each file: `email.templates.project-ready`. `ub.sendTemplateToUser` (in SQL, `ub.send_template_to_user`) writes it in the user's locale:
 
-```ts
-const t = ub.texts('project-ready', await ub.userLocale(ownerId), { project: 'Website' });
-await ub.sendEmailToUser(ownerId, t.subject, t.body);
+```yaml
+email:
+  templates:
+    project-ready:
+      subject: '{{ t.subject }}'      # "{{ project }} is ready": a value may be in a text too
+      text: '{{ t.body }}'
 ```
 
-SQL doesn't read the files: choose the text with `CASE ub.user_locale(owner_id) WHEN 'fr' THEN … ELSE … END`, or enqueue a [job](jobs.md) that Node handles.
+```ts
+await ub.sendTemplateToUser(ownerId, 'project-ready', { project: 'Website' });
+```
+
+For an email that another renderer writes, [`ub.texts('email.templates.project-ready', locale)`](#pages-from-a-template-engine) gives its texts in Node.
 
 ## Pages from a template engine
 
-Your server may write its pages itself, with Handlebars, Nunjucks, EJS… It works as the emails: one template per page, and its texts in the same files, under a name of yours.
+Your server may write its pages itself, with Handlebars, Nunjucks, EJS… It works as the emails: one template per page, and its texts in the same files, under a name of yours, next to `email`.
 
 ```json
 {

@@ -175,7 +175,7 @@ What `ub` holds:
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()`, `broadcast()`, `publish_changes()`, `recheck_channel()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
 | [Push notifications](../features/push.md) | `push_subscriptions`, `push_key`; each notification is a job | `send_push()` |
-| [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()` |
+| [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()`, `send_template()`, `send_template_to_user()` |
 | [Audit log](audit-log.md) | `audit_log` | `audit_changes()`, `row_history()`, `impersonated_by()` |
 | [Migrations](migrations.md#the-frameworks-sql) | `flyway_schema_history`, the framework's own | |
 

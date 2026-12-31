@@ -64,6 +64,128 @@
           "client-address-header": {
             "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
             "type": ["string", "number", "boolean"]
+          },
+          "email": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "auth": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "properties": {
+                  "verification": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "password-reset": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "email-login": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "account-exists": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "email-change": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Single-line subject without template variables.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -888,7 +1010,7 @@
             }
           }
         },
-        "templates": {
+        "auth": {
           "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {
@@ -1157,6 +1279,30 @@
               }
             }
           }
+        },
+        "templates": {
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "subject": {
+                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
+                "type": ["string", "number", "boolean"]
+              },
+              "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },
+              "html": {
+                "description": "Your own email's HTML, written here.",
+                "type": ["string", "number", "boolean"]
+              },
+              "html-file": {
+                "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
+                "type": ["string", "number", "boolean"]
+              }
+            }
+          },
+          "properties": {},
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
         }
       }
     },
@@ -1378,6 +1524,128 @@
                   "client-address-header": {
                     "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
                     "type": ["string", "number", "boolean"]
+                  },
+                  "email": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "auth": {
+                        "type": ["object", "null"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "verification": {
+                            "type": ["object", "null"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "subject": {
+                                "description": "Single-line subject without template variables.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "text": {
+                                "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html": {
+                                "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html-file": {
+                                "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                                "type": ["string", "number", "boolean"]
+                              }
+                            }
+                          },
+                          "password-reset": {
+                            "type": ["object", "null"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "subject": {
+                                "description": "Single-line subject without template variables.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "text": {
+                                "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html": {
+                                "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html-file": {
+                                "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                                "type": ["string", "number", "boolean"]
+                              }
+                            }
+                          },
+                          "email-login": {
+                            "type": ["object", "null"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "subject": {
+                                "description": "Single-line subject without template variables.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "text": {
+                                "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html": {
+                                "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html-file": {
+                                "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                                "type": ["string", "number", "boolean"]
+                              }
+                            }
+                          },
+                          "account-exists": {
+                            "type": ["object", "null"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "subject": {
+                                "description": "Single-line subject without template variables.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "text": {
+                                "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html": {
+                                "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html-file": {
+                                "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                                "type": ["string", "number", "boolean"]
+                              }
+                            }
+                          },
+                          "email-change": {
+                            "type": ["object", "null"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "subject": {
+                                "description": "Single-line subject without template variables.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "text": {
+                                "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html": {
+                                "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                                "type": ["string", "number", "boolean"]
+                              },
+                              "html-file": {
+                                "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                                "type": ["string", "number", "boolean"]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               },
@@ -2247,7 +2515,7 @@
                     }
                   }
                 },
-                "templates": {
+                "auth": {
                   "type": ["object", "null"],
                   "additionalProperties": false,
                   "properties": {
@@ -2516,6 +2784,33 @@
                       }
                     }
                   }
+                },
+                "templates": {
+                  "type": ["object", "null"],
+                  "additionalProperties": {
+                    "type": ["object", "null"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "subject": {
+                        "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "text": {
+                        "description": "Your own email's plain text.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html": {
+                        "description": "Your own email's HTML, written here.",
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "html-file": {
+                        "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
+                        "type": ["string", "number", "boolean"]
+                      }
+                    }
+                  },
+                  "properties": {},
+                  "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
                 }
               }
             },
@@ -2762,6 +3057,128 @@
                 "client-address-header": {
                   "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
                   "type": ["string", "number", "boolean"]
+                },
+                "email": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "auth": {
+                      "type": ["object", "null"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "verification": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "subject": {
+                              "description": "Single-line subject without template variables.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "text": {
+                              "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html": {
+                              "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html-file": {
+                              "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                              "type": ["string", "number", "boolean"]
+                            }
+                          }
+                        },
+                        "password-reset": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "subject": {
+                              "description": "Single-line subject without template variables.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "text": {
+                              "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html": {
+                              "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html-file": {
+                              "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                              "type": ["string", "number", "boolean"]
+                            }
+                          }
+                        },
+                        "email-login": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "subject": {
+                              "description": "Single-line subject without template variables.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "text": {
+                              "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html": {
+                              "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html-file": {
+                              "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                              "type": ["string", "number", "boolean"]
+                            }
+                          }
+                        },
+                        "account-exists": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "subject": {
+                              "description": "Single-line subject without template variables.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "text": {
+                              "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html": {
+                              "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html-file": {
+                              "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                              "type": ["string", "number", "boolean"]
+                            }
+                          }
+                        },
+                        "email-change": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "subject": {
+                              "description": "Single-line subject without template variables.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "text": {
+                              "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html": {
+                              "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                              "type": ["string", "number", "boolean"]
+                            },
+                            "html-file": {
+                              "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
+                              "type": ["string", "number", "boolean"]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -3628,7 +4045,7 @@
                   }
                 }
               },
-              "templates": {
+              "auth": {
                 "type": ["object", "null"],
                 "additionalProperties": false,
                 "properties": {
@@ -3897,6 +4314,30 @@
                     }
                   }
                 }
+              },
+              "templates": {
+                "type": ["object", "null"],
+                "additionalProperties": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "subject": {
+                      "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
+                      "type": ["string", "number", "boolean"]
+                    },
+                    "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },
+                    "html": {
+                      "description": "Your own email's HTML, written here.",
+                      "type": ["string", "number", "boolean"]
+                    },
+                    "html-file": {
+                      "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
+                      "type": ["string", "number", "boolean"]
+                    }
+                  }
+                },
+                "properties": {},
+                "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
               }
             }
           },
