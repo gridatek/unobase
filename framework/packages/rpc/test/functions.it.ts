@@ -338,17 +338,17 @@ describe('how long a function may run', () => {
 
   test('past backend.function-timeout-seconds: stopped, nothing changed, said in the log', async () => {
     const hasty = await start({ env: { ...db.env(), 'backend.function-timeout-seconds': '1' } });
+    let number: string | undefined;
     try {
       const began = performance.now();
       const lines = await logged(async () => {
-        assert.deepEqual(await call('slow', { seconds: 20 }, hasty), [
-          504,
-          { error: 'timeout', message: 'slow took more than 1 second: it was stopped, and changed nothing' },
-        ]);
+        const [status, { requestId, ...body }] = await call('slow', { seconds: 20 }, hasty);
+        assert.deepEqual([status, body], [504, { error: 'timeout', message: 'slow took more than 1 second: it was stopped, and changed nothing' }]);
+        number = requestId;
       });
       assert.ok(performance.now() - began < 5000);
       assert.deepEqual(lines, [
-        'Unobase: fn.slow took more than 1 second (backend.function-timeout-seconds): make it faster, or a background job (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)',
+        `Unobase: fn.slow (request ${number}) took more than 1 second (backend.function-timeout-seconds): make it faster, or a background job (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)`,
       ]);
       assert.equal(await visits(), 0);
       // The connection's next call has the whole time again, as the others of the backend.

@@ -1,5 +1,5 @@
 import { ApiError, type Db } from '@unobase/core';
-import { countCall, DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
+import { countCall, DOCS, errorBody, ofRequest, type Router, sqlOptions } from '@unobase/core/internal';
 
 import { type Arguments, callFunction, type DatabaseError, jsonArguments } from './call.ts';
 import { isVoid, RPC_METHODS, type RpcFunction } from './function.ts';
@@ -98,7 +98,7 @@ export function rpcRoutes(
       if (e.code === '57014' && e.routine === 'ProcessInterrupts') {
         const time = `${timeoutSeconds} second${timeoutSeconds === 1 ? '' : 's'}`;
         console.warn(
-          `Unobase: fn.${name} took more than ${time} (request ${c.state.requestId}, backend.function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
+          `Unobase: fn.${name}${ofRequest()} took more than ${time} (backend.function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
         );
         const late = new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
         late.logged = true;
