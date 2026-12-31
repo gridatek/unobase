@@ -17,7 +17,6 @@ import {
   environmentPlace,
   environmentSettings,
   namedSettings,
-  namesUnder,
   readEmailTemplates,
   readTranslations,
   resolvePlaceholders,
@@ -67,10 +66,10 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
       ? '# ${…} come from the variables the backend starts with.'
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
   embedEmailHtml(project.unobase, variables);
-  nameAppAddresses(variables);
   const problems: string[] = [];
   const translations = translationFiles(project.unobase);
-  readEmailTemplates(variables, problems, readTranslations(translations, variables['default-locale'] ?? '', problems), 'apps');
+  const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
+  readEmailTemplates(variables, problems, texts, 'apps', apps.pages);
   if (problems.length) throw new CliError(problems.join('\n  '));
   return write(project, ofBackend(variables, apps), translations, out, [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
@@ -94,6 +93,12 @@ function ofBackend(variables: Record<string, string>, { server, pages, main }: R
     for (const name of pages) {
       for (const key of [`apps.${name}.url`, ...emailsOf(name)]) own[key.replace(/^apps/, 'frontends')] = variables[key] ?? '';
     }
+  } else {
+    // The backend doesn't know its app's name: an email that says it (checked above) opens the only one there is.
+    for (const key of Object.keys(own).filter((each) => /^email\.templates\.[^.]+\.app$/.test(each))) {
+      if (own[key]!.includes('${')) throw new CliError(`${key}: no variable here, ${server} is the only app: write its name, or leave it out`);
+      delete own[key];
+    }
   }
   const clients = pages.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
   if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');
@@ -111,17 +116,6 @@ function settings(project: Project, name: string): Record<string, string> {
 
 /** A template of an email: Unobase's own, for every app or for one, or the builder's. */
 const EMAIL_TEMPLATE = /^((apps\.[^.]+\.)?email\.auth|email\.templates)\./;
-
-/** `{{ apps.dashboard.url }}` in a template: that app's address, as the files write it. The backend doesn't know the apps. */
-function nameAppAddresses(settings: Record<string, string>): void {
-  for (const key of Object.keys(settings).filter((each) => EMAIL_TEMPLATE.test(each))) {
-    settings[key] = settings[key]!.replace(/\{\{\s*apps\.([\w-]+)\.url\s*\}\}/g, (_, app: string) => {
-      const url = settings[`apps.${app}.url`];
-      if (!url) throw new CliError(`${key}: no app "${app}" with an address (${namesUnder(settings, 'apps').join(', ')})`);
-      return url;
-    });
-  }
-}
 
 /** Bundle HTML so a deployment only needs config.yaml. Never expand environment variables from a designer's file. */
 function embedEmailHtml(folder: string, settings: Record<string, string>): void {

@@ -796,6 +796,21 @@ test('its own settings and its frontends, by name: main-frontend is the main one
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
 });
 
+test("an email of the builder's opens the main app, or the one it names", () => {
+  const order = { 'email.templates.order.subject': 'Order', 'email.templates.order.text': '{{ appUrl }}/orders/{{ order }}' };
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const named = (app: string) => ({ ...order, 'email.templates.order.app': app });
+  const { app, values } = loadConfig({ ...REQUIRED, ...dashboard, ...named('dashboard') }).email.templates['order']!;
+  // Its address isn't asked of who sends it.
+  assert.deepEqual([app, values], ['dashboard', ['order']]);
+  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, ...order }).email.templates['order']!.app, undefined);
+  assert.deepEqual(refused({ ...dashboard, ...named('shop') }), ['email.templates.order.app must be one of the frontends (web, dashboard), got: shop']);
+  // One server for the pages and the API: it has no name here, so none can be checked. unobase backend-config leaves it out.
+  const { 'frontends.web.url': _web, 'main-frontend': _main, ...one } = REQUIRED as Record<string, string>;
+  assert.equal(loadConfig({ ...one, ...order }).email.templates['order']!.app, undefined);
+  assert.throws(() => loadConfig({ ...one, ...named('web') }), /email\.templates\.order\.app must be one of the frontends \(none\), got: web/);
+});
+
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {
   // A builder's repository (README.md): one package.json at its root, backend/src/main.ts, createUnobase() with no config.
   const app = mkdtempSync(join(tmpdir(), 'ub-app-'));

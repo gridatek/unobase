@@ -81,11 +81,11 @@
                         "type": ["string", "number", "boolean"]
                       },
                       "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {
@@ -103,11 +103,11 @@
                         "type": ["string", "number", "boolean"]
                       },
                       "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {
@@ -125,11 +125,11 @@
                         "type": ["string", "number", "boolean"]
                       },
                       "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {
@@ -147,11 +147,11 @@
                         "type": ["string", "number", "boolean"]
                       },
                       "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {
@@ -169,11 +169,11 @@
                         "type": ["string", "number", "boolean"]
                       },
                       "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "html-file": {
@@ -1022,11 +1022,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1044,11 +1044,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1066,11 +1066,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1088,11 +1088,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1110,11 +1110,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1132,11 +1132,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1154,11 +1154,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1176,11 +1176,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1198,11 +1198,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1220,11 +1220,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1242,11 +1242,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1264,11 +1264,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1285,8 +1285,12 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
+              "app": {
+                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
+                "type": ["string", "number", "boolean"]
+              },
               "subject": {
-                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): its subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ apps.<name>.url }} and {{ t.… }}.",
+                "description": "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}.",
                 "type": ["string", "number", "boolean"]
               },
               "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },

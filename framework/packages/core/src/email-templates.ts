@@ -3,6 +3,8 @@
  * `email.auth.<name>`, with known names and variables and a built-in text, where an app may have its version of what its
  * users ask for; the builder's, `email.templates.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
  */
+import type { UnobaseConfig } from './config.ts';
+import { frontendNamed } from './frontends.ts';
 import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 import { completeTranslations, parentLocale, type Translations, writtenLocale } from './translations.ts';
@@ -25,6 +27,9 @@ export const AUTH_EMAIL_VARIABLES = {
 
 export type AuthEmail = keyof typeof AUTH_EMAIL_VARIABLES;
 
+/** What every email has besides: `appUrl` is the address of the app it opens, the one the user asked from for {@link ASKED_EMAILS}. */
+export const GIVEN = ['to', 'appUrl'] as const;
+
 /** Of them, what a user asks for: the app they ask from may have its own. The others are notices, the same for every app. */
 export const ASKED_EMAILS = ['verification', 'password-reset', 'email-login', 'account-exists', 'email-change'] as const satisfies readonly AuthEmail[];
 
@@ -39,6 +44,8 @@ export type EmailTemplates = Readonly<Record<string, EmailTemplate>>;
 
 /** The builder's own: complete, there is no built-in text. */
 export interface OwnTemplate extends EmailTemplate {
+  /** The frontend that it opens, by its name: `{{ appUrl }}` is its address. Undefined: the main one. */
+  app?: string;
   subject: string;
   text: string;
   /** The values it is sent with: those of the template, and of its texts in every locale. */
@@ -67,18 +74,20 @@ const isLine = (value: string): boolean => value.trim() !== '' && !/[\r\n]/.test
  * queued defaults.
  *
  * @param apps where an app's own are: `frontends.<name>` in the backend's settings, `apps.<name>` in unobase.yaml's
+ * @param frontends their names. None: one server for the pages and the API, which is the only app and has no name here.
  */
 export function readEmailTemplates(
   settings: Env,
   problems: string[],
   translations: Translations = {},
   apps: 'frontends' | 'apps' = 'frontends',
+  frontends: readonly string[] = namesUnder(settings, 'frontends'),
 ): ProjectEmails {
   const locales = Object.keys(translations);
   const complete = completeTranslations(translations);
 
   /** Unobase gives them to every email. */
-  const given = ['to', ...(locales.length > 0 ? ['locale'] : [])];
+  const given: readonly string[] = [...GIVEN, ...(locales.length > 0 ? ['locale'] : [])];
 
   /**
    * The template at `prefix`, with what `base` has and it doesn't. Undefined: it has nothing.
@@ -108,7 +117,7 @@ export function readEmailTemplates(
     if (settings[`${prefix}.html-file`]) {
       problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
     }
-    if (!subject && !text && !html) return undefined;
+    if (!subject && !text && !html && !(own && settings[`${prefix}.app`])) return undefined;
     // Its texts are measured below, in each locale: here, what is around them.
     if (subject && !(oneLine(subject.replace(TEXT, 'x')) && fits(subject.replace(TEXT, '')))) {
       problems.push(`${prefix}.subject must be a single line of 1 to 998 characters${own ? '' : ' without template variables'}`);
@@ -162,6 +171,11 @@ export function readEmailTemplates(
     const email = `email.templates.${name}`;
     const template = read(email, email);
     if (!template) continue;
+    const app = settings[`${email}.app`];
+    // In unobase.yaml, it may be a variable: the backend checks it, once it has its value.
+    if (app && !app.includes('${') && !frontends.includes(app)) {
+      problems.push(`${email}.app must be one of the frontends (${frontends.join(', ') || 'none'}), got: ${app}`);
+    }
     /** The values of these parts of it, and of their texts in every locale. */
     const valuesOf = (source: string): string[] => {
       const texts = [...source.matchAll(TEXT)].flatMap(([, key]) => locales.map((locale) => complete[locale]![email]?.[key!] ?? ''));
@@ -169,7 +183,7 @@ export function readEmailTemplates(
       return [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
     };
     const { subject = '', text = '', html = '' } = template;
-    templates[name] = { ...template, subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
+    templates[name] = { ...template, ...(app && { app }), subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
   }
   const ofApps: Record<string, Record<string, EmailTemplate>> = {};
   for (const app of namesUnder(settings, apps)) {
@@ -183,8 +197,8 @@ export function readEmailTemplates(
   return { auth, apps: ofApps, templates };
 }
 
-/** What an email is written from: the templates, and the texts in each locale. */
-export interface EmailTexts {
+/** What an email is written from: the templates, the texts in each locale, and the apps' addresses. */
+export interface EmailTexts extends Pick<UnobaseConfig, 'frontends' | 'mainFrontend' | 'appUrl'> {
   email: ProjectEmails;
   defaultLocale: string;
   translations: Translations;
@@ -201,6 +215,10 @@ function escapeHtml(value: string): string {
 
 type Values = Readonly<Record<string, unknown>>;
 type OwnMessage = EmailTemplate & { subject: string; text: string };
+
+/** The address of the app of this name, or the main one's: without a name, and for one gone since the email was asked. */
+const addressOf = (config: EmailTexts, app?: unknown): string =>
+  ((typeof app === 'string' && frontendNamed(config, app)) || frontendNamed(config)!).url;
 
 /**
  * A template with its values and its texts in this locale. A value is never read as a template.
@@ -232,7 +250,8 @@ export function writeAuthEmail(config: EmailTexts, name: string, values: Values,
   const { auth, apps } = config.email;
   const ofApp = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
   const from = Object.hasOwn(ofApp, name) ? ofApp : auth;
-  return Object.hasOwn(from, name) ? writeTemplate(config, `email.auth.${name}`, from[name]!, values, locale) : {};
+  if (!Object.hasOwn(from, name)) return {};
+  return writeTemplate(config, `email.auth.${name}`, from[name]!, { ...values, appUrl: addressOf(config, app) }, locale);
 }
 
 /**
@@ -260,7 +279,7 @@ export function checkOwnEmail(config: EmailTexts, name: string, values: Values):
 /** It, to this address: the finished message. */
 export function writeOwnEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): OwnMessage {
   const template = checkOwnEmail(config, name, values);
-  const message = writeTemplate(config, `email.templates.${name}`, template, { ...values, to }, locale) as OwnMessage;
+  const message = writeTemplate(config, `email.templates.${name}`, template, { ...values, to, appUrl: addressOf(config, template.app) }, locale) as OwnMessage;
   if (message.subject.trim() === '' || !isShort(message.subject)) throw new Error(`${name}: its subject must have 1 to 998 characters`);
   return message;
 }

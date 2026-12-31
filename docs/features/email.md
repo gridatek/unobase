@@ -42,7 +42,7 @@ email:
         <a href="{{ link }}">Sign in to Acme</a>
 ```
 
-Each field is optional. `{{ apps.web.url }}` is the address of the app of that name. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
+Each field is optional. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient, `{{ link }}` for the full URL and `{{ appUrl }}` for the app's address, for a logo or another page: `{{ appUrl }}/help`. Unobase escapes substituted values in HTML. Use quoted attributes for links.
 
 | Key under `email.auth` | Destination of `{{ link }}` | Extra variable |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Each field is optional. `{{ apps.web.url }}` is the address of the app of that n
 | `email-change` * | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
 | `account-deleted` | The frontend | — |
 
-\* What a user asks for: with several frontends, [each may have its own](#a-different-email-for-each-app), and its link opens the one they asked from. The others are notices.
+\* What a user asks for: with several frontends, [each may have its own](#a-different-email-for-each-app), and its link and `{{ appUrl }}` are the one they asked from. The others are notices, of the [`main`](../get-started/configuration.md#the-apps) one.
 
 ### Apply and preview changes
 
@@ -67,7 +67,7 @@ Each field is optional. `{{ apps.web.url }}` is the address of the app of that n
 2. Run `npx unobase backend-config` in that folder after editing YAML or HTML. Use `--env production` for a production deployment. The CLI embeds the HTML in the file it writes, so the worker needs only that one.
 3. Restart the email workers with the generated configuration. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
-A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
+A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables but `appUrl`: SQL has the app's name, not its address. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
 
 ## Your own emails
 
@@ -78,9 +78,10 @@ Those that your code sends: a template each, under a name of yours, in `email.te
 email:
   templates:
     new-order:
+      app: dashboard                        # the app it opens; without it, the main one
       subject: Order {{ order }}
       text: |
-        {{ customer }} ordered. See it: {{ apps.dashboard.url }}/orders/{{ order }}
+        {{ customer }} ordered. See it: {{ appUrl }}/orders/{{ order }}
       html-file: emails/new-order.html      # or html, written here; optional
 ```
 
@@ -95,7 +96,7 @@ PERFORM ub.send_template_to_user(admin_id, 'new-order', jsonb_build_object('orde
 ```
 
 - **The values** are texts or numbers, each `{{ name }}` in the subject, the text and the HTML, where they are escaped. `{{ to }}` is the recipient.
-- **The template says which app its links open:** `{{ apps.<name>.url }}`, the address of the [app](../get-started/configuration.md#the-apps) in `unobase.yaml`, in each environment.
+- **Its links start with `{{ appUrl }}`,** the address of the app in each environment: the [`main`](../get-started/configuration.md#the-apps) frontend, or the one that `app` names. Unobase gives it, as `{{ to }}`: your code doesn't send it.
 - **`subject` and `text` are required:** there is no built-in one, and every client can read a text.
 - **In several languages:** `{{ t.title }}`, from [`translations/`](translations.md#the-emails). `sendTemplate` takes the locale after the values, `'fr'`; without one, `default-locale`.
 - **Every value is needed,** in the template and in its texts of every language: whoever sends the email doesn't have to know who reads which. One that the template doesn't use is ignored.
@@ -133,6 +134,8 @@ apps:
         password-reset:
           html-file: emails/admin/password-reset.html
 ```
+
+Where only the address differs, one template is enough: `{{ appUrl }}` in `email.auth` is the app they asked from.
 
 - **What a user asks for** is the app's: the emails with a * in [the list](#authentication-email-templates). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
 - **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.

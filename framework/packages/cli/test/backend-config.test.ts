@@ -186,26 +186,27 @@ function shopWithDashboard(name: string): { folder: string; file: string } {
   return { folder, file };
 }
 
-test("the builder's own emails, with an app's address, and those that an app has for itself", () => {
+test("the builder's own emails, with the app that each opens, and those that an app has for itself", () => {
   const { folder, file } = shopWithDashboard('ownmail');
-  writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ apps.dashboard.url }}/orders/{{ order }}">Order {{ order }}</a>\n');
+  writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n');
   writeFileSync(join(folder, 'emails', 'admin-reset.html'), '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n');
   set(file, ['email', 'auth'], { 'password-reset': { subject: 'Your password' } });
   set(file, ['email', 'templates'], {
-    'new-order': { subject: 'Order {{ order }} at {{apps.web.url}}', text: 'See it: {{ apps.dashboard.url }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
+    'new-order': { app: 'dashboard', subject: 'Order {{ order }}', text: 'See it: {{ appUrl }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
   });
   set(file, ['apps', 'dashboard', 'email'], { auth: { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   const out = join(folder, '..', 'config.yaml');
   const { frontends, email } = parse(readFileSync(out, 'utf8'));
-  // Each app's address in its place, its variable for the backend to fill in.
+  // The backend fills in the app's address, which it has in its place, with its variable.
   assert.deepEqual(email.auth, { 'password-reset': { subject: 'Your password' } });
   assert.deepEqual(email.templates, {
     'new-order': {
-      subject: 'Order {{ order }} at https://app.example.com',
-      text: 'See it: ${ADMIN_URL:https://admin.example.com}/orders/{{ order }}',
-      html: '<a href="${ADMIN_URL:https://admin.example.com}/orders/{{ order }}">Order {{ order }}</a>\n',
+      app: 'dashboard',
+      subject: 'Order {{ order }}',
+      text: 'See it: {{ appUrl }}/orders/{{ order }}',
+      html: '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n',
     },
   });
   assert.deepEqual(frontends, {
@@ -215,7 +216,47 @@ test("the builder's own emails, with an app's address, and those that an app has
       email: { auth: { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
     },
   });
-  assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['email.templates.new-order.text'], 'See it: https://team.example.com/orders/{{ order }}');
+});
+
+test("the app that an email opens, from a variable: the backend checks it, once it has its value", () => {
+  const { folder, file } = shopWithDashboard('variablemail');
+  set(file, ['email', 'templates'], { order: { app: '${MAIL_APP:dashboard}', subject: 'Order', text: '{{ appUrl }}' } });
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'config.yaml');
+  assert.equal(parse(readFileSync(out, 'utf8')).email.templates.order.app, '${MAIL_APP:dashboard}');
+  for (const [env, app, wrong] of [
+    [{}, 'dashboard', []],
+    [{ MAIL_APP: 'web' }, 'web', []],
+    [{ MAIL_APP: 'dashbord' }, 'dashbord', ['email.templates.order.app must be one of the frontends (web, dashboard), got: dashbord']],
+  ] as const) {
+    const problems: string[] = [];
+    assert.equal(readEmailTemplates(fileSettings(out, env), problems).templates['order']!.app, app);
+    assert.deepEqual(problems.map((problem) => problem.replace('dashboard, web', 'web, dashboard')), wrong);
+  }
+});
+
+test('one server for the pages and the API: the app that an email opens is that one, so config.yaml says nothing', () => {
+  const folder = project('oneservermail');
+  const file = join(folder, 'unobase.yaml');
+  const run = (app: string) => {
+    set(file, ['email', 'templates'], { order: { app, subject: 'Order', text: '{{ appUrl }}' } });
+    return unobase(folder, ['backend-config']);
+  };
+  const [server] = Object.keys(parse(readFileSync(file, 'utf8')).apps);
+  const written = run(server!);
+  assert.equal(written.status, 0, written.stderr);
+  const { email, frontends } = parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8'));
+  assert.deepEqual([frontends, email.templates], [undefined, { order: { subject: 'Order', text: '{{ appUrl }}' } }]);
+  for (const [app, problem] of [
+    ['missing', new RegExp(`email\\.templates\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`)],
+    // The backend couldn't check its value.
+    ['${MAIL_APP:missing}', new RegExp(`email\\.templates\\.order\\.app: .*${server} is the only app`)],
+  ] as const) {
+    const refused = run(app);
+    assert.equal(refused.status, 1, app);
+    assert.match(refused.stderr, problem);
+  }
 });
 
 test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
@@ -250,9 +291,13 @@ test("the builder's own emails and an app's: what is wrong is named", () => {
   // No built-in one to complete it. Unobase's have theirs, and only its names.
   refused({ 'password-reset': { subject: 'Hi' } }, {}, /email\.templates\.password-reset\.text is required: only Unobase's own emails, in email\.auth, have a built-in one/);
   refused({}, {}, /email\.auth\.password-rest: unknown setting \(email\.auth: verification, password-reset, /, { 'password-rest': { subject: 'Hi' } });
-  refused({ 'new-order': { ...own, text: 'At {{ apps.dashbord.url }}' } }, {}, /email\.templates\.new-order\.text: no app "dashbord" .*dashboard, web, api/);
+  // The app that it opens has pages: one of the frontends.
+  for (const app of ['dashbord', 'api', 'constructor']) {
+    refused({ 'new-order': { ...own, app } }, {}, new RegExp(`email\\.templates\\.new-order\\.app must be one of the frontends \\(dashboard, web\\), got: ${app}`));
+  }
+  refused({ 'new-order': { app: 'dashboard' } }, {}, /email\.templates\.new-order\.subject is required/);
   refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.templates\.new-order\.text: invalid email template/);
-  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: subject, text, html, html-file\)/);
+  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.templates\.new-order\.body: unknown setting \(email\.templates\.new-order: app, subject, text, html, html-file\)/);
   // Too long whatever its values are.
   refused({ 'new-order': { ...own, subject: `${'a'.repeat(999)}{{ order }}` } }, {}, /email\.templates\.new-order\.subject must be a single line of 1 to 998 characters/);
   refused({ NewOrder: own }, {}, /email\.templates\.NewOrder: .*lowercase letters, digits and dashes/);
