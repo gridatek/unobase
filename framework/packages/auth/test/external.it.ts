@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import WebSocket from 'ws';
 
 // The compiled package, as apps have it (`build` first).
 import { createClient, type ExternalLogin } from '@unobase/client';
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { browserStorage } from '../../client/test/browser-storage.ts';
 import { FakeOidcProvider } from './fake-oidc.ts';
@@ -502,5 +503,20 @@ describe('realtime with short tokens', () => {
     ws.send(JSON.stringify({ type: 'auth', token: provider.accessToken(person()) }));
     assert.equal((await next()).code, 'unauthorized');
     assert.equal(await closed, 4401);
+  });
+
+  test("the token expired, and a slow database didn't check the next one yet: not closed as logged out, so the app comes back", { timeout: 20_000 }, async () => {
+    const claims = person();
+    // Accepted for 5 seconds after its end: 2 are left.
+    const end = Math.floor(Date.now() / 1000) - 2;
+    const socket = await openSocket(server.port, { token: provider.accessToken({ ...claims, exp: end }) });
+    assert.equal(socket.ready.type, 'ready');
+    await db.owner.begin(async (sql) => {
+      await sql`LOCK TABLE ub.accounts`;
+      socket.send({ type: 'auth', token: provider.accessToken(claims) });
+      await sleep((end + 6) * 1000 - Date.now());
+      await server.realtime.recheckAll();
+      assert.equal((await socket.closed).code, 1011);
+    });
   });
 });

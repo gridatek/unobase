@@ -183,10 +183,10 @@ test('token mode, the database away when the realtime connection logs in: it ope
   t.after(() => client.realtime.close());
   await createAuthClient(client.authOptions).signUp.email(account());
   const log = t.mock.method(console, 'error', () => {});
-  const channel = client.channel('room:lobby');
   const errors: string[] = [];
-  channel.onError(({ code }) => errors.push(code));
   await db.owner`ALTER TABLE ub.sessions RENAME TO away`;
+  const channel = client.channel('room:lobby');
+  channel.onError(({ code }) => errors.push(code));
   try {
     await until(() => log.mock.callCount() > 0);
   } finally {

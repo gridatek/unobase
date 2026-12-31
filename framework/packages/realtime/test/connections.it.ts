@@ -634,13 +634,18 @@ test('the sessions are checked one round at a time, when one lasts longer than t
   });
 });
 
-test('no login in time: closed, but a visitor of the public channels', async () => {
+test("no login in time: closed, but a visitor of the public channels; with a token that a slow database didn't check yet, for the app to come back", async () => {
+  const { token } = await signup();
   await withChannels([{ name: 'news', public: true }], async (on) => {
-    const [silent, visitor] = [new RealtimeSocket(on.port), new RealtimeSocket(on.port)];
-    await Promise.all([silent.opened(), visitor.opened()]);
+    const [silent, visitor, slow] = [new RealtimeSocket(on.port), new RealtimeSocket(on.port), new RealtimeSocket(on.port)];
+    await Promise.all([silent.opened(), visitor.opened(), slow.opened()]);
     visitor.send({ type: 'auth' });
     assert.equal((await visitor.next()).type, 'ready');
-    assert.equal((await silent.closed).code, 4401);
+    await sessionsLocked(async () => {
+      slow.send({ type: 'auth', token });
+      const closed = await Promise.all([silent.closed, slow.closed]);
+      assert.deepEqual(closed.map(({ code }) => code), [4401, 1011]);
+    });
     await sleep(100);
     assert.equal(visitor.ws.readyState, WebSocket.OPEN);
     visitor.close();
