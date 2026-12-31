@@ -1,7 +1,7 @@
 -- Local only (UB_ENV=local): an admin account, for the admin pages (/admin), used by the E2E tests. Log in as
--- admin@angular.localhost with the password correct-horse-battery. Never in staging or production.
+-- admin@dashboard.localhost with the password correct-horse-battery. Never in staging or production.
 WITH made AS (
-    INSERT INTO ub.users (name, email, email_verified) VALUES ('Admin', 'admin@angular.localhost', true)
+    INSERT INTO ub.users (name, email, email_verified) VALUES ('Admin', 'admin@dashboard.localhost', true)
     ON CONFLICT (email) DO NOTHING RETURNING id
 )
 -- Its password (Better Auth's scrypt format, salt:key in hex), as the 'credential' account.
@@ -11,4 +11,4 @@ SELECT id, 'credential', id::text,
        now()
 FROM made;
 
-SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'admin@angular.localhost';
+SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'admin@dashboard.localhost';

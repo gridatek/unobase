@@ -4,8 +4,8 @@ import { type Browser, expect, type Page } from '@playwright/test';
 
 /** What the tests do on the app's own screens. */
 export const PASSWORD = 'correct-horse-battery';
-export const ADMIN = 'admin@angular.localhost';
-export const uniqueEmail = () => `angular-${randomUUID()}@example.com`;
+export const ADMIN = 'admin@dashboard.localhost';
+export const uniqueEmail = () => `dashboard-${randomUUID()}@example.com`;
 
 export const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

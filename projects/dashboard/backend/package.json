@@ -1,8 +1,8 @@
 {
-  "name": "angular-backend",
+  "name": "dashboard-backend",
   "version": "0.0.0",
   "private": true,
-  "description": "The Angular demo's backend: Hono with the Unobase features it uses.",
+  "description": "The dashboard's backend: Hono with the Unobase features it uses.",
   "type": "module",
   "engines": {
     "node": ">=26"

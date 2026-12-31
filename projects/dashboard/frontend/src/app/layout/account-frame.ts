@@ -7,7 +7,7 @@ import { RouterOutlet } from '@angular/router';
   imports: [RouterOutlet],
   template: `
     <main class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4">
-      <p class="text-lg font-semibold">Unobase with Angular</p>
+      <p class="text-lg font-semibold">Dashboard</p>
       <div class="w-full max-w-md"><router-outlet /></div>
     </main>
   `,

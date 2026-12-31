@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Browser tests of the Angular demo, running: npx nx dev angular-backend and npx nx serve angular-frontend (CI:
+ * Browser tests of the Angular demo, running: npx nx dev dashboard-backend and npx nx serve dashboard-frontend (CI:
  * .github/workflows/ci.yml): its accounts, notes and files, and its admin pages.
  */
 export default defineConfig({

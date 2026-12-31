@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "outDir": "../../../dist/out-tsc/angular-frontend",
+    "outDir": "../../../dist/out-tsc/dashboard-frontend",
     "types": []
   },
   "include": ["src/**/*.ts"],

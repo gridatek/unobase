@@ -426,10 +426,10 @@ jobs:
             project: react
             ports: 106
             built: dist/projects/react/frontend
-          - name: Angular, its own admin pages on semantic components
-            project: angular
+          - name: The dashboard of a project and its environments
+            project: dashboard
             ports: 107
-            built: dist/projects/angular/frontend/browser
+            built: dist/projects/dashboard/frontend/browser
           - name: A game, its guests who play and its visitors who watch
             project: game
             ports: 108

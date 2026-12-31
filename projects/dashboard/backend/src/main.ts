@@ -1,8 +1,8 @@
 /**
- * The Angular demo's backend: Hono with the Unobase features it uses (docs/get-started/backend.md). The admin feature
- * serves the endpoints the app's own admin pages call.
+ * The dashboard's backend: Hono with the Unobase features it uses (docs/get-started/backend.md). The admin feature
+ * serves the endpoints its pages call.
  *
- * Run: npx nx dev angular-backend (unobase up, then this backend in dev mode)
+ * Run: npx nx dev dashboard-backend (unobase up, then this backend in dev mode)
  */
 import { createServer } from 'node:http';
 

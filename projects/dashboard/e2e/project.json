@@ -1,10 +1,10 @@
 {
-  "name": "angular-e2e",
+  "name": "dashboard-e2e",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "sourceRoot": "projects/angular/e2e/tests",
-  "tags": ["project:angular", "type:e2e"],
-  "implicitDependencies": ["angular-frontend", "angular-backend"],
+  "sourceRoot": "projects/dashboard/e2e/tests",
+  "tags": ["project:dashboard", "type:e2e"],
+  "implicitDependencies": ["dashboard-frontend", "dashboard-backend"],
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",
@@ -12,13 +12,13 @@
       "inputs": ["default", "^default"],
       "options": {
         "command": "tsc -p tsconfig.json",
-        "cwd": "projects/angular/e2e"
+        "cwd": "projects/dashboard/e2e"
       }
     },
     "e2e": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "playwright test -c projects/angular/e2e/playwright.config.ts",
+        "command": "playwright test -c projects/dashboard/e2e/playwright.config.ts",
         "cwd": "{workspaceRoot}"
       }
     }

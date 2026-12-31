@@ -12,7 +12,7 @@ An Angular app on Unobase, with **settings and admin pages of its own**, made wi
 - **Its login providers** (`account/providers.ts`, `settings/login-providers.ts`): a button for each one you
   [turn on](../../docs/auth/social-login.md#providers), and the settings link and unlink them. None is on here.
 - **Its admin pages** at `/admin`, for the `admin` role (`frontend/src/app/admin/`): on this machine, log in as
-  `admin@angular.localhost`, password `correct-horse-battery`.
+  `admin@dashboard.localhost`, password `correct-horse-battery`.
   - **Users:** search, create, ban, end a session, set a password, act as them, delete: Better Auth's admin endpoints. Make
     one an admin: Unobase's.
   - **Overview, jobs, emails, files:** Unobase's, at `/api/admin` ([admin.md](../../docs/features/admin.md#the-admin-api)):
@@ -29,8 +29,8 @@ An Angular app on Unobase, with **settings and admin pages of its own**, made wi
 ## Run it
 
 ```bash
-npx nx dev angular-backend     # the services in Docker, the migrations, then the backend
-npx nx serve angular-frontend  # the frontend, in another terminal
+npx nx dev dashboard-backend     # the services in Docker, the migrations, then the backend
+npx nx serve dashboard-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10700
@@ -40,5 +40,5 @@ npx nx serve angular-frontend  # the frontend, in another terminal
 Its browser tests, with both running:
 
 ```bash
-E2E_MAILPIT_URL=http://localhost:10705 npx nx run angular-e2e:e2e
+E2E_MAILPIT_URL=http://localhost:10705 npx nx run dashboard-e2e:e2e
 ```

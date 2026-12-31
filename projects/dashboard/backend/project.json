@@ -1,9 +1,9 @@
 {
-  "name": "angular-backend",
+  "name": "dashboard-backend",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "sourceRoot": "projects/angular/backend/src",
-  "tags": ["project:angular", "type:backend"],
+  "sourceRoot": "projects/dashboard/backend/src",
+  "tags": ["project:dashboard", "type:backend"],
   "implicitDependencies": [
     "core",
     "auth",
@@ -14,7 +14,7 @@
     "openapi",
     "admin",
     "hono",
-    "angular-unobase"
+    "dashboard-unobase"
   ],
   "targets": {
     "serve": {
@@ -22,12 +22,12 @@
       "continuous": true,
       "options": {
         "command": "node --watch src/main.ts",
-        "cwd": "projects/angular/backend",
+        "cwd": "projects/dashboard/backend",
         "env": {
           "UB_DEV_MODE": "true"
         }
       },
-      "dependsOn": ["angular-unobase:backend-config"]
+      "dependsOn": ["dashboard-unobase:backend-config"]
     },
     "typecheck": {
       "executor": "nx:run-commands",
@@ -35,16 +35,16 @@
       "inputs": ["default", "^default"],
       "options": {
         "command": "tsc -p tsconfig.json",
-        "cwd": "projects/angular/backend"
+        "cwd": "projects/dashboard/backend"
       }
     },
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["angular-unobase:up", "angular-unobase:backend-config"],
+      "dependsOn": ["dashboard-unobase:up", "dashboard-unobase:backend-config"],
       "options": {
         "command": "node --watch src/main.ts",
-        "cwd": "projects/angular/backend",
+        "cwd": "projects/dashboard/backend",
         "env": {
           "UB_DEV_MODE": "true"
         }

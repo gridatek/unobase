@@ -72,7 +72,7 @@ const ADMIN = {
   template: `
     <div scSidebarProvider class="min-h-svh">
       <aside scSidebar aria-label="Sidebar">
-        <div scSidebarHeader class="p-4 font-semibold">Unobase with Angular</div>
+        <div scSidebarHeader class="p-4 font-semibold">Dashboard</div>
         <nav scSidebarContent aria-label="Main">
           @for (group of groups(); track group.label) {
             <div scSidebarGroup>
