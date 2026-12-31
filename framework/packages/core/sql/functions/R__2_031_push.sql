@@ -2,11 +2,13 @@
 -- enqueued in the same transaction as the change (nothing is sent if it rolls back), sent by the backend.
 --   PERFORM ub.send_push(project.owner_id, 'Your project is ready', url => '/projects/' || project.id);
 
--- The user's devices whose session is still there. In external mode, the login server's logouts delete theirs (below).
+-- The devices a notification can reach: their session is still there, and they were given the backend's key. None when push is
+-- off. In external mode, the login server's logouts delete theirs (below).
 CREATE OR REPLACE VIEW ub.push_devices AS
     SELECT d.id, d.user_id, d.endpoint, d.p256dh, d.auth
     FROM ub.push_subscriptions d
-    WHERE d.session_id IS NULL OR EXISTS (SELECT 1 FROM ub.sessions s WHERE s.id = d.session_id AND s.expires_at > now());
+    WHERE d.public_key = (SELECT k.public_key FROM ub.push_key k)
+      AND (d.session_id IS NULL OR EXISTS (SELECT 1 FROM ub.sessions s WHERE s.id = d.session_id AND s.expires_at > now()));
 
 -- Returns how many devices it goes to: 0, and nobody will see it. SECURITY DEFINER: requests can't read the devices. The
 -- jobs still run as the caller.
@@ -66,5 +68,8 @@ CREATE OR REPLACE TRIGGER forget_push_devices
 
 COMMENT ON TABLE ub.push_subscriptions
     IS 'The users'' devices that asked for notifications, each with its session. See docs/features/push.md.';
+COMMENT ON TABLE ub.push_key
+    IS 'The backend''s push.public-key, written when it starts: null when push is off, and ub.send_push() answers 0.';
+COMMENT ON COLUMN ub.push_subscriptions.public_key IS 'The key it was given: only a backend with this one can write to it.';
 COMMENT ON COLUMN ub.push_subscriptions.external_sid IS 'External mode: the login server''s session (sid).';
 COMMENT ON COLUMN ub.push_subscriptions.endpoint IS 'The browser''s push service, and this device there.';

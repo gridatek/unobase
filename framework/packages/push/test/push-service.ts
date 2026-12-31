@@ -16,8 +16,13 @@ export class PushService {
       const body = Buffer.concat(await request.toArray());
       const device = this.devices.get(request.url!);
       if (device) device.requests.push({ headers: request.headers, body });
-      const status = device?.answers.shift() ?? (device ? 201 : 404);
-      response.writeHead(status, status === 301 ? { Location: 'http://169.254.169.254/' } : {}).end(status >= 400 ? 'why not' : '');
+      const answer = device?.answers.shift() ?? (device ? 201 : 404);
+      if (answer === 'lost') return void request.socket.destroy();
+      if (typeof answer === 'object') {
+        response.writeHead(answer.cut, { 'Content-Length': 100 }).write('half');
+        return void setTimeout(() => request.socket.destroy(), 50);
+      }
+      response.writeHead(answer, answer === 301 ? { Location: 'http://169.254.169.254/' } : {}).end(answer >= 400 ? 'why not' : '');
     }).listen(0);
     await once(this.#server, 'listening');
   }
@@ -38,8 +43,8 @@ export class PushService {
 
 export class FakeDevice {
   readonly endpoint: string;
-  /** What the service answers next, one at a time; then 201. */
-  readonly answers: number[] = [];
+  /** What the service answers next, one at a time; then 201. `cut`: this status, then the connection. `lost`: taken, no answer. */
+  readonly answers: (number | { cut: number } | 'lost')[] = [];
   readonly requests: { headers: IncomingHttpHeaders; body: Buffer }[] = [];
   readonly #keys: ECDH = createECDH('prime256v1');
   readonly #auth = randomBytes(16);
@@ -59,7 +64,7 @@ export class FakeDevice {
   }
 
   /** The notifications it got. */
-  get notifications(): unknown[] {
+  get notifications(): Record<string, string>[] {
     return this.requests.map(({ body }) => JSON.parse(this.#decrypt(body)));
   }
 

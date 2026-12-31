@@ -37,18 +37,28 @@ const ub = await mountUnobase(app, { features: [auth(), rpc(), jobs(), push()] }
 
 ```js
 // public/sw.js
-self.addEventListener('push', (event) => {
-  const { title, body, url } = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, { body, data: { url } }));
-});
+self.addEventListener('push', (event) => event.waitUntil(show(event.data.json())));
+
+async function show({ title, body, url, tag, check }) {
+  // It may have waited until the browser was open: is it still for the user who is logged in here?
+  const theirs = await fetch(check).then((response) => response.ok, () => false);
+  if (theirs) return self.registration.showNotification(title, { body, tag, data: { url } });
+  // Browsers want something shown each time.
+  return self.registration.showNotification('You have a notification', { body: 'Open the app to see it.', tag: 'hidden' });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(event.notification.data.url ?? '/'));
+  event.waitUntil(self.clients.openWindow(event.notification.data?.url ?? '/'));
 });
 ```
 
-Add your icon there (`icon: '/icon.png'`), or sentences of your own for a `url` you know.
+Add your icon there (`icon: '/icon.png'`), or sentences of your own for a `url` you know. Keep the two others:
+
+- **`check`**: an address of your backend. A push service keeps a notification for a phone that is off, up to four weeks. Meanwhile the user may have logged out, or lent the computer to someone else: the backend answers 404 then, and the notification's words must not be shown. No answer: the same.
+- **`tag`**: this notification's own. If it comes twice (the push service took it, and its answer was lost), the browser shows it once.
+
+If your app has another address than your backend, it is in [`cors-origins`](../get-started/configuration.md#every-setting) or it is `frontend.url`, as for the rest of the app.
 
 **4. The app.** The user says yes once per device, from a click:
 
@@ -93,7 +103,7 @@ await ub.sendPush(user.id, 'New message', 'Ada: see you at 5', '/chats/42');
 
 The title, body and URL have 3000 bytes together. Anyone near the phone can read it on a locked screen: say "You have a new message" for what is private.
 
-**It returns the number of devices.** 0: nobody will see it, and an email can say it instead:
+**It returns the number of devices.** 0: nobody will see it, and an email can say it instead. It is 0 for everyone when the backend has no keys:
 
 ```sql
 IF ub.send_push(order_owner, 'Your order is on its way') = 0 THEN
@@ -105,15 +115,17 @@ As with the emails, call it from your own functions: an exposed function that se
 
 ## Who gets what
 
-- **A device belongs to a session.** A logout, a session revoked, a user banned or deleted: nothing more goes there, even what was about to be sent. With another user on the same browser, it gets theirs only.
-- **Each device has its own job**, of kind `send_push`. If one fails, it is tried again without sending twice to the others. A device that is gone (the app removed, the permission taken back) is forgotten.
+- **A device belongs to a session.** A logout, a session revoked, a user banned or deleted: nothing more goes there, even what was about to be sent. With another user on the same browser, it gets theirs only. What the push service had already is checked by the service worker, before it is shown.
+- **Each device has its own job**, of kind `send_push`. If one fails, it is tried again without sending twice to the others. What a push service has accepted isn't sent again. A device that is gone (the app removed, the permission taken back) is forgotten.
 - **The newest 20 devices** of a user.
 - **The push services can't read it:** it is encrypted for the device.
 - **What failed** is in the failed jobs with the service's answer, as for [every job](jobs.md).
 
 With [an external login server](../auth/external-auth.md), its back-channel logout stops the devices of the session. If yours has none, call `client.push.unsubscribe(registration)` before the logout.
 
-**Other keys** make the devices of the old ones useless: each gets notifications again once the app has started there, with the code above.
+**Other keys** make the devices of the old ones useless: `ub.send_push()` doesn't count them, and each gets notifications again once the app has started there, with the code above.
+
+**To turn it off,** take the keys out of `unobase.yaml` and start the backend again, then remove `push()`: it is `push()` that tells the database, when it starts.
 
 ## Where it works
 
@@ -126,4 +138,4 @@ With [an external login server](../auth/external-auth.md), its back-channel logo
 
 It needs HTTPS, or `localhost`. There it works for real: the notification goes through the browser's push service, so with an internet connection.
 
-The backend calls the address that the browser gives, so it accepts only those of Chrome's, Edge's, Firefox's and Safari's push services. For a browser with another one: `push({ services: ['push.example.com'] })`.
+The backend calls the address that the browser gives, so it accepts only those of Chrome's, Edge's, Firefox's and Safari's push services. For a browser with another one: `push({ services: ['push.example.com'] })`. One you take off the list gets nothing more: its devices are forgotten when the backend starts.

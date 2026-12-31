@@ -4,7 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import { generateVAPIDKeys } from 'web-push';
 
@@ -14,6 +16,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 
 import { FakeOidcProvider } from '../../auth/test/fake-oidc.ts';
 import { push } from '../src/index.ts';
+import { sendPushHandler } from '../src/sender.ts';
 import { type FakeDevice, PushService } from './push-service.ts';
 
 const keys = generateVAPIDKeys();
@@ -115,6 +118,31 @@ async function settled(): Promise<{ status: string; last_error: string | null; a
   throw new Error('The jobs did not end');
 }
 
+/** What the user sees: the guide's service worker, as written, gets what the push service kept for the device. */
+async function seen(device: FakeDevice): Promise<{ title: string; body?: string; data?: { url?: string } }[]> {
+  const guide = await readFile(new URL('../../../../docs/features/push.md', import.meta.url), 'utf8');
+  const [, code] = /```js\r?\n(\/\/ public\/sw\.js[^]*?)```/.exec(guide)!;
+  const listeners: Record<string, (event: object) => void> = {};
+  // A notification takes the place of the one with its tag.
+  const shown = new Map<unknown, { title: string }>();
+  runInNewContext(code!, {
+    self: {
+      addEventListener: (name: string, listener: (event: object) => void) => (listeners[name] = listener),
+      registration: {
+        showNotification: async (title: string, options: { tag?: string }) => shown.set(options.tag ?? Symbol(title), { title, ...options }),
+      },
+    },
+    // backend.url, which these servers don't have as theirs: their port is any free one.
+    fetch: (address: string) => fetch(address.replace('http://localhost:10100', `http://localhost:${server.port}`)),
+  });
+  for (const notification of device.notifications) {
+    let work: Promise<unknown> | undefined;
+    listeners['push']!({ data: { json: () => notification }, waitUntil: (promise: Promise<unknown>) => (work = promise) });
+    await work;
+  }
+  return [...shown.values()];
+}
+
 test("to each of a user's devices, encrypted for it, and to nobody else's", async () => {
   const [ada, bob] = [await signUp(), await signUp()];
   const [phone, laptop, bobs] = [await subscribe(ada), await subscribe(await signIn(ada)), await subscribe(bob)];
@@ -122,7 +150,10 @@ test("to each of a user's devices, encrypted for it, and to nobody else's", asyn
   assert.equal(await send(ada.id, 'Bob — réponse', 'On my way 🚲', '/chats/42', bob.id), 2);
   await settled();
   for (const device of [phone, laptop]) {
-    assert.deepEqual(device.notifications, [{ title: 'Bob — réponse', body: 'On my way 🚲', url: '/chats/42' }]);
+    const [{ tag, check, ...content }, ...more] = device.notifications as [Record<string, string>];
+    assert.deepEqual([content, more], [{ title: 'Bob — réponse', body: 'On my way 🚲', url: '/chats/42' }, []]);
+    assert.ok(tag && check, JSON.stringify({ tag, check }));
+    assert.deepEqual((await seen(device)).map(({ title, body, data }) => [title, body, data?.url]), [['Bob — réponse', 'On my way 🚲', '/chats/42']]);
     const { headers, body } = device.requests[0]!;
     assert.doesNotMatch(body.toString('latin1'), /On my way/);
     const [, token, key] = /^vapid t=([^,]+), k=(.+)$/.exec(headers.authorization!)!;
@@ -134,7 +165,37 @@ test("to each of a user's devices, encrypted for it, and to nobody else's", asyn
   // A title alone, from Node.
   assert.equal(await server.db.asSystem(() => (server as any).sendPush(bob.id, 'Only a title')), 1);
   await settled();
-  assert.deepEqual(bobs.notifications, [{ title: 'Only a title' }]);
+  assert.deepEqual((await seen(bobs)).map(({ title, body }) => [title, body]), [['Only a title', undefined]]);
+});
+
+test('kept by the push service until the browser is open: what it says is shown to who it is for, or to nobody', async () => {
+  const [ada, bob] = [await signUp(), await signUp()];
+  const secret = async (device: FakeDevice) => JSON.stringify(await seen(device)).includes('Your test results');
+  const waits = async (user: User) => {
+    const device = await subscribe(user);
+    await send(user.id, 'Your test results', 'They are here');
+    await settled();
+    return device;
+  };
+  const again = await signIn(ada);
+  const [out, others, expired, same] = [await waits(await signIn(ada)), await waits(await signIn(ada)), await waits(await signIn(ada)), await waits(again)];
+  for (const device of [out, others, expired, same]) assert.equal(await secret(device), true);
+
+  const session = async ({ endpoint }: FakeDevice) =>
+    (await db.owner`SELECT session_id AS id FROM ub.push_subscriptions WHERE endpoint = ${endpoint}`)[0]!.id as string;
+  await db.owner`DELETE FROM ub.sessions WHERE id = ${await session(out)}`;
+  await subscribe(bob, others);
+  await db.owner`UPDATE ub.sessions SET expires_at = now() - interval '1 minute' WHERE id = ${await session(expired)}`;
+  await subscribe(await signIn(ada), same);
+  assert.deepEqual([await secret(out), await secret(others), await secret(expired), await secret(same)], [false, false, false, true]);
+  // A browser wants something to show, each time.
+  assert.ok((await seen(others)).length > 0);
+
+  const check = (id: string) => call('GET', `/api/push/devices/${id}`, null);
+  const { id } = (await db.owner`SELECT id FROM ub.push_subscriptions WHERE endpoint = ${same.endpoint}`)[0]!;
+  const yes = await check(id as string);
+  assert.deepEqual([yes.status, yes.headers.get('cache-control')], [204, 'no-store']);
+  for (const other of [randomUUID(), 'x']) assert.equal((await check(other)).status, 404);
 });
 
 test('with the change, or not at all; 0 for a user without a device; a mistake is said', async () => {
@@ -230,6 +291,27 @@ test('a device that is gone is forgotten; a service that fails is asked again, f
   await settled();
 });
 
+test('accepted once, sent once: whatever happens to the rest of the answer', async () => {
+  const ada = await signUp();
+  const [cut, gone, lost] = [await subscribe(ada), await subscribe(ada), await subscribe(ada)];
+  cut.answers.push({ cut: 201 });
+  gone.answers.push({ cut: 410 });
+  lost.answers.push('lost');
+  assert.equal(await send(ada.id), 3);
+  assert.ok((await settled()).every(({ status }) => status === 'done'));
+  assert.deepEqual([cut.requests.length, gone.requests.length], [1, 1]);
+  // No answer at all: sent again, as the same one, for the push service and for the browser.
+  const topics = () => lost.requests.map(({ headers }) => headers['topic']);
+  assert.equal(topics().length, 2);
+  assert.ok(topics()[0]);
+  assert.equal(topics()[0], topics()[1]);
+  assert.equal((await seen(lost)).length, 1);
+  assert.equal(await send(ada.id), 2);
+  await settled();
+  assert.notEqual(topics()[2], topics()[0]);
+  assert.equal((await seen(lost)).length, 2);
+});
+
 test('refused by the service: a failed job that says why, at once', async () => {
   const ada = await signUp();
   const device = await subscribe(ada);
@@ -278,6 +360,50 @@ test('the newest 20 devices of a user: another one takes the place of the oldest
   assert.equal(await send(ada.id), 20);
   await settled();
   assert.equal(first.requests.length, 0);
+});
+
+test('asked for at the same time too: 20 devices', async () => {
+  const ada = await signUp();
+  await Promise.all(Array.from({ length: 30 }, () => subscribe(ada)));
+  const [{ devices }] = (await db.owner`SELECT count(*) AS devices FROM ub.push_subscriptions WHERE user_id = ${ada.id}`) as any;
+  assert.equal(devices, 20);
+});
+
+/** Another start of the backend, with these settings: what it does to the devices. */
+const restart = async (env: Record<string, string>, services: string[] = ['localhost']) => {
+  const other = await start({ env: { ...db.env(), 'jobs.concurrency': '0', ...env }, features: [auth(), jobs(), push({ services })] });
+  await other.close();
+};
+const KEYS = { 'push.public-key': keys.publicKey, 'push.private-key': keys.privateKey, 'push.contact': 'mailto:admin@example.com' };
+
+test('a push service that is no longer accepted gets nothing more, and its devices are forgotten', async () => {
+  const ada = await signUp();
+  const [device, other] = [await subscribe(ada), await subscribe(ada)];
+  // About to be sent.
+  const [{ id }] = (await db.owner`SELECT id FROM ub.push_subscriptions WHERE endpoint = ${device.endpoint}`) as any;
+  const handler = sendPushHandler(server.db, server.config, []);
+  await assert.rejects(async () => handler({ id: 1, payload: { device: id, notification: { title: 'Hello' } } } as never), /localhost.*push\(\{ services \}\)/);
+  assert.equal(await send(ada.id), 1);
+  await settled();
+  assert.deepEqual([device.requests.length, other.requests.length], [0, 1]);
+
+  await restart(KEYS, []);
+  assert.equal(await send(ada.id), 0);
+});
+
+test('0 devices when no notification can be sent: without keys, or with others than the devices were given', async () => {
+  const ada = await signUp();
+  await subscribe(ada);
+  await restart({});
+  assert.equal(await send(ada.id), 0);
+  const others = generateVAPIDKeys();
+  await restart({ ...KEYS, 'push.public-key': others.publicKey, 'push.private-key': others.privateKey });
+  assert.equal(await send(ada.id), 0);
+  assert.deepEqual(await settled(), []);
+  // The first keys again: the devices are still there.
+  await restart(KEYS);
+  assert.equal(await send(ada.id), 1);
+  await settled();
 });
 
 test('without keys, no device can ask; keys that are wrong stop the startup', async () => {

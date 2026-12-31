@@ -514,6 +514,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/PushOff' }
 
+  /api/push/devices/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: 'The device, as the `check` address in its notification has it', schema: { type: string } }
+    get:
+      tags: [push]
+      operationId: checkPushDevice
+      summary: Is a notification that this device got still for its user
+      description: |
+        The app's service worker asks before it shows the notification: a push service may have kept it until after a
+        logout. It needs no login: a service worker has no token.
+      security: [{}]
+      responses:
+        '204':
+          description: 'Yes, their session is still there. Never cached (`Cache-Control: no-store`)'
+        '404':
+          description: '`not_found`: the user logged out, or someone else logged in there; or the backend sends no notifications anymore'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/push/subscription:
     post:
       tags: [push]

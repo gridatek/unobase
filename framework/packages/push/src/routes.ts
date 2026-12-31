@@ -1,16 +1,26 @@
 import { ApiError, type FeatureContext } from '@unobase/core';
 import { type Context, getCurrentUserOrThrow, readToken, sessionKey } from '@unobase/core/internal';
 
-/** Chrome's (and most others'), Firefox's, Safari's, Edge's. A name that starts with a dot: any host under it. */
-const SERVICES = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];
+import { isPushService } from './services.ts';
 
 /** A user's devices: the newest ones. Each notification is a job for each. */
 const MAX_DEVICES = 20;
+
+const DEVICES = '/api/push/devices/';
+
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+/** Open: a service worker asks, and it has no token. */
+export const isDeviceCheck = (path: string): boolean => path.startsWith(DEVICES);
+
+/** Where the service worker asks whether a notification is still for the user of its device. */
+export const deviceCheck = (backendUrl: string, device: string): string => `${backendUrl}${DEVICES}${device}`;
 
 /**
  * - `GET /api/push/key`: the application's key, for the browser's `pushManager.subscribe()`
  * - `POST /api/push/subscription`: this device gets the user's notifications, as long as its session lasts
  * - `DELETE /api/push/subscription`: not anymore
+ * - `GET /api/push/devices/:id`: is a notification that this device got still for its user (open; the id is in the notification)
  */
 export function pushRoutes(backend: FeatureContext, services: readonly string[]): void {
   const { app, db, config } = backend;
@@ -25,17 +35,20 @@ export function pushRoutes(backend: FeatureContext, services: readonly string[])
   app.post('/api/push/subscription', async (c) => {
     const user = getCurrentUserOrThrow(c).id;
     const sent = await c.req.json();
-    checkOn();
+    const { publicKey } = checkOn();
     const { endpoint, p256dh, auth } = subscription(sent, services);
     const session = await sessionOf(backend, c, user);
     await db.asSystem(async (sql) => {
+      // One device of a user at a time: else each counts without the others.
+      await sql`SELECT id FROM ub.users WHERE id = ${user} FOR NO KEY UPDATE`;
       // The same browser with another user: theirs from now on, as another device. What was about to be sent isn't for them.
       await sql`
-        INSERT INTO ub.push_subscriptions (user_id, session_id, external_sid, endpoint, p256dh, auth)
-        VALUES (${user}, ${session.id}, ${session.sid}, ${endpoint}, ${p256dh}, ${auth})
+        INSERT INTO ub.push_subscriptions (user_id, session_id, external_sid, endpoint, p256dh, auth, public_key, created_at)
+        VALUES (${user}, ${session.id}, ${session.sid}, ${endpoint}, ${p256dh}, ${auth}, ${publicKey}, clock_timestamp())
         ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, session_id = excluded.session_id,
           id = CASE WHEN push_subscriptions.user_id = excluded.user_id THEN push_subscriptions.id ELSE excluded.id END,
-          external_sid = excluded.external_sid, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now()`;
+          external_sid = excluded.external_sid, p256dh = excluded.p256dh, auth = excluded.auth,
+          public_key = excluded.public_key, created_at = excluded.created_at`;
       await sql`
         DELETE FROM ub.push_subscriptions WHERE id IN (
           SELECT id FROM ub.push_subscriptions WHERE user_id = ${user} ORDER BY created_at DESC, id OFFSET ${MAX_DEVICES})`;
@@ -49,6 +62,13 @@ export function pushRoutes(backend: FeatureContext, services: readonly string[])
     if (typeof endpoint !== 'string') throw ApiError.badRequest('invalid_input', 'Send the endpoint of the subscription');
     await db.sql`DELETE FROM ub.push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${user}`;
     return c.body(null, 204);
+  });
+
+  app.get(`${DEVICES}:id`, async (c) => {
+    const id = c.req.param('id');
+    const [device] = UUID.test(id) ? await db.sql`SELECT 1 FROM ub.push_devices WHERE id = ${id}` : [];
+    if (!device) throw ApiError.notFound('Not a device of this user anymore');
+    return c.body(null, 204, { 'Cache-Control': 'no-store' });
   });
 
   if (services.length > 0) backend.log(`push services accepted too: [${services.join(', ')}]`);
@@ -82,15 +102,6 @@ function subscription(sent: unknown, services: readonly string[]): { endpoint: s
     throw ApiError.badRequest('invalid_input', "The keys must be those of the browser's subscription: p256dh and auth");
   }
   return { endpoint, p256dh, auth };
-}
-
-function isPushService(endpoint: string, others: readonly string[]): boolean {
-  if (!URL.canParse(endpoint)) return false;
-  const { protocol, hostname, port, username, password } = new URL(endpoint);
-  if (username || password) return false;
-  // The project's own list, this machine's too, whichever port.
-  if (others.includes(hostname)) return protocol === 'https:' || hostname === 'localhost';
-  return protocol === 'https:' && port === '' && SERVICES.some((host) => (host.startsWith('.') ? hostname.endsWith(host) : hostname === host));
 }
 
 const isKey = (value: unknown, bytes: number): value is string =>
