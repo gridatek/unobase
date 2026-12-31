@@ -86,6 +86,8 @@ class Connection {
   visitor = false;
   token: string | null = null;
   tokenHash: string | null = null;
+  /** The `auth` messages that came and aren't answered yet: the database may be slow. */
+  logins = 0;
   /** By their stored names. */
   readonly channels = new Map<string, JoinedChannel>();
   lastSeen = Date.now();
@@ -126,6 +128,12 @@ class Connection {
       this.windowCount = 0;
     }
     return ++this.windowCount > MAX_MESSAGES_PER_SECOND;
+  }
+
+  /** Nobody is logged in, or not anymore. Unless a token waits to be checked: the client then connects again, with it. */
+  closeLoggedOut(reason: string): void {
+    if (this.logins > 0) this.close(CLOSE_ERROR, 'The login took too long');
+    else this.close(CLOSE_UNAUTHORIZED, reason);
   }
 
   close(code: number, reason: string): void {
@@ -249,9 +257,11 @@ export class Connections {
         return;
       }
       if (++connection.waiting >= MAX_WAITING) ws.pause();
+      if (type === 'auth') connection.logins++;
       connection.queue = connection.queue
         .then(() => this.#handle(connection, message, tooMany))
         .finally(() => {
+          if (type === 'auth') connection.logins--;
           if (--connection.waiting < MAX_WAITING) ws.resume();
         });
     });
@@ -263,7 +273,7 @@ export class Connections {
         bearer(request) ?? (cookieCounts(origin, host, this.#config) ? cookie(request, this.#config.auth.cookieName) : null);
       if (token && (await this.#login(connection, token))) return;
       setTimeout(() => {
-        if (!connection.user && !connection.visitor) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
+        if (!connection.user && !connection.visitor) connection.closeLoggedOut('Not logged in');
       }, AUTH_MS).unref();
     }).catch((e: unknown) => {
       // The session couldn't be read (the database doesn't answer): the client connects again.
@@ -298,7 +308,7 @@ export class Connections {
     const current = await this.#sessions.session(token);
     if (connection.token !== token) return true; // a new one meanwhile, just checked
     if (!current || current.user.id !== user.id) {
-      connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
+      connection.closeLoggedOut('The session ended');
       return false;
     }
     if (current.twoFactorMissing) {
@@ -329,6 +339,8 @@ export class Connections {
     } catch (e) {
       logError('realtime socket', e);
       error('internal_error', 'Unexpected error');
+      // A token that couldn't be checked (the database doesn't answer) isn't a bad one: the client connects again.
+      if (message['type'] === 'auth') connection.close(CLOSE_ERROR, 'Unexpected error');
     }
   }
 

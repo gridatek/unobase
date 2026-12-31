@@ -178,6 +178,24 @@ test('cancelled while an error arrives: an AbortError, as at any other moment', 
   }
 });
 
+test('token mode, the database away when the realtime connection logs in: it opens again by itself, and the channel is joined', async (t) => {
+  const client = createClient({ backendUrl: base });
+  t.after(() => client.realtime.close());
+  await createAuthClient(client.authOptions).signUp.email(account());
+  const log = t.mock.method(console, 'error', () => {});
+  const errors: string[] = [];
+  await db.owner`ALTER TABLE ub.sessions RENAME TO away`;
+  const channel = client.channel('room:lobby');
+  channel.onError(({ code }) => errors.push(code));
+  try {
+    await until(() => log.mock.callCount() > 0);
+  } finally {
+    await db.owner`ALTER TABLE ub.away RENAME TO sessions`;
+  }
+  await until(() => channel.joined);
+  assert.deepEqual(errors, []);
+});
+
 test('cookie mode: no token kept; one realtime connection for the session, closed by the logout', async (t) => {
   const { client, authClient, opened, sent } = inBrowser();
   t.after(() => client.realtime.close());

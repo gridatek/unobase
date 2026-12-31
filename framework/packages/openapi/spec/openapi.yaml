@@ -1456,7 +1456,8 @@ components:
       description: |
         The codes of its `error` messages (GET /api/realtime/socket). The socket stays open, but after
         `unauthorized` for a token: then it closes with 4401. It closes with 4403 when the user's role requires two-factor
-        authentication and the session hasn't passed it, and with 4408 when idle.
+        authentication and the session hasn't passed it, with 4408 when idle, and with 1011 when a token couldn't be
+        checked: the app may try again.
       type: string
       enum:
         - channel_forbidden
