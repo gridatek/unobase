@@ -36,7 +36,7 @@ function project(name: string): string {
   return folder;
 }
 
-test("local: config.yaml in the backend's config-dir, the environment's settings, as unobase.yaml writes them", () => {
+test("local: config.yaml in the backend's config-dir: its app's settings at the top, the others as unobase.yaml writes them", () => {
   const folder = project('shop');
   const local = join(folder, 'unobase-local.yaml');
   const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
@@ -49,8 +49,6 @@ test("local: config.yaml in the backend's config-dir, the environment's settings
   assert.match(none.stderr, /unobase-local\.yaml/);
 
   set(local, ['apps', 'web', 'config-dir'], '../backend');
-  set(local, ['apps', 'web', 'main'], true);
-  set(local, ['apps', 'dashboard'], { type: 'frontend', url: 'http://localhost:10108', 'config-dir': '../dashboard/public', 'auth-client-id': 'shop-admin' });
   set(local, ['storage', 'allowed-types'], ['image/*', 'application/pdf']);
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
@@ -60,16 +58,57 @@ test("local: config.yaml in the backend's config-dir, the environment's settings
   const config = parse(text);
   const ports = parse(readFileSync(local, 'utf8'));
   // As the files say, merged: unobase-local.yaml's over unobase.yaml's; numbers and lists as such.
-  assert.deepEqual(config.apps.web, { type: 'fullstack', url: ports.apps.web.url, main: true, port: ports.apps.web.port, 'max-body-size-kb': 1024, 'function-timeout-seconds': 30 });
+  assert.deepEqual(Object.entries(config).slice(0, 5), [
+    ['url', ports.apps.web.url],
+    ['port', ports.apps.web.port],
+    ['max-body-size-kb', 1024],
+    ['function-timeout-seconds', 30],
+    ['default-locale', 'en'],
+  ]);
+  // One server for the pages and the API: no other address. No apps nor name, no key of the CLI's.
+  for (const key of ['frontends', 'apps', 'type', 'config-dir', 'services', 'project']) assert.equal(config[key], undefined, key);
   assert.equal(config.db.port, ports.db.port);
   assert.equal(config.db.name, 'shop');
   assert.deepEqual(config.storage['allowed-types'], ['image/*', 'application/pdf']);
-  // The other apps too: whose pages may call it, and whose logouts at the login server are its users'. Where the CLI
-  // writes their files isn't the backend's; the storage folder stays the Unobase folder's.
-  assert.deepEqual(config.apps.dashboard, { type: 'frontend', url: 'http://localhost:10108', 'auth-client-id': 'shop-admin' });
+  // The same folder as unobase.yaml's.
   assert.equal(config.storage.local.path, '../unobase/data/storage');
-  assert.equal(config.services, undefined);
-  assert.equal(config.project, undefined);
+});
+
+test("the frontends' addresses, the main one first, and their own clients at the login server", () => {
+  const folder = project('kiosk');
+  const file = join(folder, 'unobase.yaml');
+  const local = join(folder, 'unobase-local.yaml');
+  set(file, ['apps'], {
+    dashboard: { type: 'frontend', url: '${ADMIN_URL:https://admin.example.com}', 'config-dir': '../dashboard/public', 'auth-client-id': 'kiosk-admin' },
+    web: { type: 'frontend', main: true, url: 'https://app.example.com', 'auth-client-id': 'kiosk' },
+    api: { type: 'backend', url: 'https://api.example.com', port: '${PORT:3000}', 'max-body-size-kb': 1024, 'function-timeout-seconds': 30, 'client-address-header': 'x-real-ip', 'config-dir': '../api' },
+  });
+  set(local, ['apps'], {});
+  set(file, ['auth'], { mode: 'external', external: { issuer: 'https://login.example.com', audience: 'kiosk-api', 'client-id': 'kiosk', scope: 'openid email' } });
+  const local_ = parseDocument(readFileSync(local, 'utf8'));
+  local_.delete('auth');
+  writeFileSync(local, local_.toString());
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'api', 'config.yaml');
+  const config = parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(Object.entries(config).slice(0, 6), [
+    ['url', 'https://api.example.com'],
+    ['port', '${PORT:3000}'],
+    ['max-body-size-kb', 1024],
+    ['function-timeout-seconds', 30],
+    ['client-address-header', 'x-real-ip'],
+    ['frontends', ['https://app.example.com', '${ADMIN_URL:https://admin.example.com}']],
+  ]);
+  // The backend's own client isn't another.
+  assert.deepEqual(config.auth.external['other-client-ids'], ['kiosk-admin']);
+  // The backend reads it as written.
+  assert.equal(fileSettings(out, { ADMIN_URL: 'https://team.example.com' })['frontends'], 'https://app.example.com,https://team.example.com');
+
+  set(file, ['auth'], { mode: 'default' });
+  const refused = unobase(folder, ['backend-config']);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /apps\.dashboard\.auth-client-id needs auth\.mode: external/);
 });
 
 test('local uploads never inherit the production bucket URL from unobase.yaml', () => {

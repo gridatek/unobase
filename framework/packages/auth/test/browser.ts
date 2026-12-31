@@ -1,6 +1,6 @@
 /**
  * A browser for the tests: it keeps the backend's cookies and follows no redirect by itself. `base` is where the backend
- * listens; `address` (default the same) the public URL it is configured with (`apps.<name>.url`), e.g. https behind a proxy;
+ * listens; `address` (default the same) the public URL it is configured with (`url`), e.g. https behind a proxy;
  * `page` (default the same) the frontend's address: a browser says where a POST comes from (Origin).
  */
 import type { FakeOidcProvider, FakeUser } from './fake-oidc.ts';

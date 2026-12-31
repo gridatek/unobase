@@ -132,7 +132,7 @@ async function seen(device: FakeDevice): Promise<{ title: string; body?: string;
         showNotification: async (title: string, options: { tag?: string }) => shown.set(options.tag ?? Symbol(title), { title, ...options }),
       },
     },
-    // apps.<name>.url, which these servers don't have as theirs: their port is any free one.
+    // url, which these servers don't have as theirs: their port is any free one.
     fetch: (address: string) => fetch(address.replace('http://localhost:10100', `http://localhost:${server.port}`)),
   });
   for (const notification of device.notifications) {

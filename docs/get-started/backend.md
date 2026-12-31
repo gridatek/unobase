@@ -59,10 +59,29 @@ apps:
     config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept.
+
+```yaml
+# backend/config.yaml
+url: http://localhost:10101
+port: 10101
+max-body-size-kb: 1024
+function-timeout-seconds: 30
+frontends:                       # who may call it; the first: the links in emails
+  - http://localhost:10100
+  - http://localhost:10108
+db:
+  host: localhost
+  port: 10102
+# … the rest as in unobase.yaml
+```
+
+It is the file of one app: its settings are at the top, without `apps` nor its name, then the addresses of the [frontends](configuration.md#the-apps), the one with `main: true` first. One server for the pages and the API has no `frontends`: its own address.
+
+Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
-- **Settings in code:** `mountUnobase(app, { settings: { 'apps.api.port': '8080' } })`, by key as in `unobase.yaml`, over the file's. A key that isn't a setting is refused.
+- **Settings in code:** `mountUnobase(app, { settings: { port: '8080' } })`, by key as in `config.yaml`, over the file's (`'db.pool-size'` for one in a section). A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ### Its types, checked

@@ -11,7 +11,7 @@ import WebSocket from 'ws';
 
 // The compiled package, as apps have it (`build` first).
 import { createClient, type ExternalLogin } from '@unobase/client';
-import { type Database, frontendSettings, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, openSocket, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { browserStorage } from '../../client/test/browser-storage.ts';
 import { FakeOidcProvider } from './fake-oidc.ts';
@@ -30,7 +30,7 @@ function externalEnv(): Record<string, string> {
     'auth.external.audience': AUDIENCE,
     'auth.external.client-id': 'demo-web',
     // Its dashboard, with its own client at the login server.
-    ...frontendSettings('dashboard', 'https://admin.example.com', 'demo-admin'),
+    'auth.external.other-client-ids': 'demo-admin',
     'auth.external.roles-claim': 'realm_access.roles',
     'auth.external.scope': 'openid email profile',
   };

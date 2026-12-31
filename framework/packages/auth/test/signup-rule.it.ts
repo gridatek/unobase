@@ -40,8 +40,8 @@ before(async () => {
   server = await start({
     env: {
       ...env,
-      'apps.api.port': String(port),
-      'apps.api.url': base,
+      port: String(port),
+      url: base,
       'auth.providers.oidc.issuer': provider.issuer,
       'auth.providers.oidc.client-id': provider.clientId,
       'auth.providers.oidc.client-secret': provider.clientSecret,

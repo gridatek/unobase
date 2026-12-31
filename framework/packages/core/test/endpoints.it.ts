@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { type Database, frontendSettings, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import * as errors from '../src/errors.ts';
 
@@ -669,7 +669,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
 
   before(async () => {
     cors = await start({
-      env: { ...db.env(), 'storage.local.path': storageDir, ...frontendSettings('dashboard', APP) },
+      env: { ...db.env(), 'storage.local.path': storageDir, frontends: `http://localhost:10100,${APP}` },
     });
   });
 
@@ -850,7 +850,7 @@ describe('storage (local disk)', () => {
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.public, true);
-    assert.equal(stored.url, db.env()['apps.api.url'] + '/api/storage/public/' + stored.path);
+    assert.equal(stored.url, db.env()['url'] + '/api/storage/public/' + stored.path);
     assert.equal((await (await alice.api.get('/api/storage/files')).json()).files[0].url, stored.url);
     // In the public store (local storage: the public folder), not with the private files.
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));
