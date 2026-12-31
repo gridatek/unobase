@@ -102,6 +102,30 @@ export async function blockedByHistory(
   return { framework, project: await blocked(locations(dbLocation, environment), HISTORY_TABLE) };
 }
 
+/**
+ * How far a database is, for `unobase pull`: the last of the project's migrations it ran (null: none), and those it ran
+ * that aren't in these files, the framework's and the project's: a newer release's, which Flyway ignores.
+ */
+export async function migratedUpTo(
+  sql: Sql,
+  dbLocation: string,
+  environment: string,
+  frameworkSql: string = FRAMEWORK_SQL,
+): Promise<{ version: string | null; withoutFile: string[] }> {
+  const ran = async (table: string) =>
+    (await history(sql, table)).filter(({ version, type, success }) => version !== null && success && type !== 'SCHEMA' && type !== 'BASELINE');
+  const without = (folders: string[], rows: readonly AppliedMigration[]) => {
+    const files = new Set(findScripts(folders).filter((s) => s.kind === 'versioned').map((s) => versionKey(s.version!)));
+    return rows.filter((row) => !files.has(versionKey(row.version!))).map((row) => row.script);
+  };
+  const framework = await ran(FRAMEWORK_HISTORY_TABLE);
+  const project = await ran(HISTORY_TABLE);
+  return {
+    version: project.map((row) => row.version!).sort(compareVersions).at(-1) ?? null,
+    withoutFile: [...without([join(frameworkSql, 'migrations')], framework), ...without(locations(dbLocation, environment), project)],
+  };
+}
+
 /** The rows of a history table; fails when there is none (never migrated). */
 async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
   try {

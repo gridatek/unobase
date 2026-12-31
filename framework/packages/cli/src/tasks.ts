@@ -141,7 +141,7 @@ function running(project: Project, started: string[]): string {
 /** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/database/migrations.md). */
 const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
 
-const warn = (line: string) => console.error(`unobase: warning: ${line}`);
+export const warn = (line: string) => console.error(`unobase: warning: ${line}`);
 
 /**
  * `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway, as the environment's
@@ -156,16 +156,7 @@ export async function migrate(
   all?: readonly string[],
 ): Promise<void> {
   const settings = migrationSettings(project, environment);
-  const runner = settings['migrate.runner'];
-  if (!runner) {
-    const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
-    throw new CliError(
-      `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (${DOCS}/database/migrations.md)`,
-    );
-  }
-  if (runner !== 'docker' && runner !== 'download') {
-    throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
-  }
+  const runner = runnerOf(settings, project, environment);
   const warnings = await checkDatabase(settings, project, environment);
   const executable = runner === 'download' ? await installedFlyway() : '';
   // Flyway hides the address.
@@ -219,6 +210,47 @@ export async function migrate(
     warn(
       `${zoneless.join(', ')}: timestamp forgets the time zone: make it timestamptz in a migration that says the time zone its values are in, or keep it in a time_zone column (${DOCS}/database/dates.md#a-timestamp-column-alone)`,
     );
+  }
+}
+
+/** An environment's migrate.runner. */
+function runnerOf(settings: Record<string, string>, project: Project, environment: string): 'docker' | 'download' {
+  const runner = settings['migrate.runner'];
+  if (!runner) {
+    const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
+    throw new CliError(
+      `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (${DOCS}/database/migrations.md)`,
+    );
+  }
+  if (runner !== 'docker' && runner !== 'download') {
+    throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
+  }
+  return runner;
+}
+
+/**
+ * The tables of a database of this machine as they were at one of the project's migrations, for `unobase pull`: the
+ * framework's SQL, then the project's migrations up to `version` (null: none), without its functions and seeds, which
+ * are written for its last one.
+ */
+export async function migrateUpTo(project: Project, version: string | null): Promise<void> {
+  const runner = runnerOf(project.env, project, 'local');
+  const executable = runner === 'download' ? await installedFlyway() : '';
+  const only = (callbacks: string, db: string) => ({ FLYWAY_TARGET: version ?? '', FLYWAY_LOCATIONS: `${callbacks},${db}/migrations` });
+  if (runner === 'docker') {
+    runService(project, 'migrate-framework', true);
+    if (version !== null) runService(project, 'migrate', true, only('filesystem:/framework/callbacks', 'filesystem:/db'));
+    return;
+  }
+  const authorities = project.env['db.ssl'] === 'verify-full' ? writeAuthorities() : undefined;
+  try {
+    const [framework, own] = flywayRuns(project, 'local', { framework: frameworkSql(), db: project.db, authorities });
+    runFlyway(executable, framework!, project.dir, true);
+    if (version === null) return;
+    const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
+    runFlyway(executable, { ...own!, ...only(location(frameworkSql(), 'callbacks'), location(project.db)) }, project.dir, true);
+  } finally {
+    if (authorities) rmSync(dirname(authorities), { recursive: true, force: true });
   }
 }
 
@@ -293,7 +325,7 @@ const TESTED_POSTGRES = 19;
  * refuses. On this machine, one made with other accounts; the name first: with another project's, its database would be
  * migrated. Without Docker (a PostgreSQL of the developer's), there is no other.
  */
-async function checkDatabase(settings: Record<string, string>, project: Project, environment: string): Promise<string[]> {
+export async function checkDatabase(settings: Record<string, string>, project: Project, environment: string): Promise<string[]> {
   const local = environment === 'local';
   try {
     if (local) checkName(project);
@@ -446,10 +478,10 @@ const MIGRATION_KEYS = [
 
 /**
  * An environment's settings, as its backend gets them: the files' settings, their `${…}` from this machine's variables
- * (local: this machine's own, project.env). Another environment's: only what a migration reads, so its job needs the
- * database's secrets, none of the app's (the auth secret, SMTP…).
+ * (local: this machine's own, project.env). Another environment's: only what a migration reads, or `keys`, so its job
+ * needs the database's secrets, none of the app's (the auth secret, SMTP…).
  */
-function migrationSettings(project: Project, environment: string): Record<string, string> {
+export function migrationSettings(project: Project, environment: string, keys: readonly string[] = MIGRATION_KEYS): Record<string, string> {
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // As the backend: the project's own environment needs its seeds folder (docs/get-started/configuration.md).
     if (!ENVIRONMENT_NAME.test(environment)) {
@@ -468,7 +500,7 @@ function migrationSettings(project: Project, environment: string): Record<string
   }
   const settings: Record<string, string> = {};
   const problems: string[] = [];
-  for (const key of MIGRATION_KEYS) {
+  for (const key of keys) {
     if (written[key] === undefined) continue;
     const resolved = resolvePlaceholders(written[key], process.env);
     settings[key] = resolved.value;
@@ -509,9 +541,10 @@ function imageArgs(settings: Record<string, string>, mounts: Folders): string[] 
   ];
 }
 
-/** One Flyway run of migrate.runner: docker in the local environment: its service of compose.yaml. */
-function runService(project: Project, name: string, quiet: boolean): void {
-  const status = runCompose(project, ['run', '--rm', '--no-deps', name], quiet);
+/** One Flyway run of migrate.runner: docker in the local environment: its service of compose.yaml, `more` over its settings. */
+function runService(project: Project, name: string, quiet: boolean, more: Record<string, string> = {}): void {
+  const settings = Object.entries(more).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
+  const status = runCompose(project, ['run', '--rm', '--no-deps', ...settings, name], quiet);
   if (status !== 0) throw new CliError(`flyway migrate failed (exit code ${status})`);
 }
 
@@ -548,7 +581,7 @@ function runFlyway(executable: string, settings: Record<string, string>, cwd: st
 }
 
 /** The framework's SQL: the sql/ folder of @unobase/core. */
-function frameworkSql(): string {
+export function frameworkSql(): string {
   const core = corePackage();
   const sql = join(core, 'sql');
   if (!existsSync(join(sql, 'migrations')))

@@ -1316,6 +1316,26 @@
         }
       }
     },
+    "pull": {
+      "description": "unobase pull: what takes the personal data's place when an environment's database is copied to this machine (https://github.com/gridatek/unobase/blob/main/docs/deploy/copy-production.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replace": {
+          "description": "By table (public.customers), then by column: the SQL that takes its place, run on the environment's server. A text is in single quotes ('Customer'), null for none, the column's own name to copy it as it is.",
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+          }
+        },
+        "empty": {
+          "description": "The tables whose rows are not copied (public.page_views).",
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        }
+      }
+    },
     "environments": {
       "description": "What each environment changes, over the app's settings above, if not in its own file next to this one (unobase-<name>.yaml). Named like its db/seeds/<name>/ folder.",
       "type": ["object", "null"],

@@ -140,4 +140,11 @@ test('types in unobase.yaml: out, a file or a list of files, and nothing else', 
   assert.throws(check('project: shop\ntypes:\n  out: []\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  spec: ../openapi.yaml\n'), /types: unknown key "spec" \(out\)/);
+  // A personal column forgotten by a mistake in pull would be copied.
+  assert.throws(check('project: shop\npull:\n  replaced: {}\n'), /pull: unknown key "replaced" \(replace, empty\)/);
+  assert.throws(check('project: shop\npull:\n  replace: [public.customers]\n'), /pull\.replace must be a map of tables/);
+  assert.throws(check('project: shop\npull:\n  replace:\n    public.customers: [name]\n'), /pull\.replace\.public\.customers must be a map of columns/);
+  assert.throws(check('project: shop\npull:\n  replace:\n    public.customers:\n      name:\n'), /pull\.replace\.public\.customers must be a map of columns, each with the SQL/);
+  assert.throws(check('project: shop\npull:\n  empty: public.page_views\n'), /pull\.empty must be a list of tables/);
+  assert.doesNotThrow(check('project: shop\npull:\n  replace:\n    public.customers:\n      phone: null\n  empty:\n'));
 });

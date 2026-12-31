@@ -47,6 +47,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 | Guide | Covers |
 |---|---|
 | [Backups and recovery](backups.md) | Daily copies, restoring files and jobs, and a local backup before resetting |
+| [A copy of production on your machine](copy-production.md) | `unobase pull`: its database without the personal data, what takes its place, an account that only reads, through SSH |
 | [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups and restoring one |
 | [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, HTTPS with a Cloudflare Tunnel, the Dockerfile, the settings, files on R2, building and restarting from GitHub Actions |
 | [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker that forwards `/api` to the backend, `config.json`, the custom domain, deploying from GitHub Actions |

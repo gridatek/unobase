@@ -450,6 +450,11 @@ export interface ProjectFile {
    * frontend's and backend's, or one a monorepo shares).
    */
   types?: { out?: string[] };
+  /**
+   * `unobase pull` (docs/deploy/copy-production.md): by table (`public.customers`) and column, the SQL that takes its
+   * place in the copy, and the tables left empty.
+   */
+  pull?: { replace: Record<string, Record<string, string>>; empty: string[] };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -520,7 +525,7 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'types', 'environments'];
+  const known = ['project', 'types', 'pull', 'environments'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (!known.includes(key)) settings[key] = value;
@@ -547,6 +552,30 @@ export function checkProjectFile(
           fail('types.out must be a file or a list of files, from unobase.yaml\'s folder');
         } else typesFile.out = files as string[];
       }
+    }
+  }
+  const pull = data['pull'];
+  let pullFile: ProjectFile['pull'];
+  if (pull !== undefined) {
+    if (!isMap(pull)) fail('pull must be a map: replace, empty');
+    else {
+      pullFile = { replace: {}, empty: [] };
+      for (const key of Object.keys(pull)) {
+        if (key !== 'replace' && key !== 'empty') fail(`pull: unknown key "${key}" (replace, empty)`);
+      }
+      const replace = empty(pull['replace']) ? {} : pull['replace'];
+      if (!isMap(replace)) fail('pull.replace must be a map of tables: public.customers…');
+      else {
+        for (const [table, columns] of Object.entries(replace)) {
+          if (!isMap(columns) || !Object.values(columns).every((value) => typeof value === 'string' && value !== '')) {
+            fail(`pull.replace.${table} must be a map of columns, each with the SQL that takes its place (null for none)`);
+          } else pullFile.replace[table] = columns as Record<string, string>;
+        }
+      }
+      const tables = empty(pull['empty']) ? [] : pull['empty'];
+      if (!Array.isArray(tables) || !tables.every((table) => typeof table === 'string')) {
+        fail('pull.empty must be a list of tables: public.page_views…');
+      } else pullFile.empty = tables as string[];
     }
   }
   const environments: Record<string, Record<string, unknown>> = {};
@@ -593,6 +622,7 @@ export function checkProjectFile(
     file: basename(path),
     project: project as string,
     ...(typesFile ? { types: typesFile } : {}),
+    ...(pullFile ? { pull: pullFile } : {}),
     settings,
     environments,
     sources,
@@ -869,6 +899,25 @@ export function configSchema(): Record<string, unknown> {
             description:
               "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
             oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
+          },
+        },
+      },
+      pull: {
+        description:
+          "unobase pull: what takes the personal data's place when an environment's database is copied to this machine (docs/deploy/copy-production.md).",
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          replace: {
+            description:
+              "By table (public.customers), then by column: the SQL that takes its place, run on the environment's server. A text is in single quotes ('Customer'), null for none, the column's own name to copy it as it is.",
+            type: ['object', 'null'],
+            additionalProperties: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean', 'null'] } },
+          },
+          empty: {
+            description: 'The tables whose rows are not copied (public.page_views).',
+            type: ['array', 'null'],
+            items: { type: 'string' },
           },
         },
       },

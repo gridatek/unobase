@@ -121,6 +121,7 @@ auth:
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `types` | `unobase types`: `out`, a file or a list of files ([types.md](../database/types.md)); the flag `--out` wins |
+| `pull` | `unobase pull`: `replace`, the SQL that takes each personal column's place in a copy of production on this machine, and `empty`, the tables left empty ([copy-production.md](../deploy/copy-production.md)) |
 | `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 

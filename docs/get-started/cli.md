@@ -1,6 +1,6 @@
 # CLI
 
-> Status: built and published on npm — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `types`, `down`, `db-reset`), writing the apps' settings (`backend-config`, `frontend-config`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither ([Publishing](#publishing)).
+> Status: built and published on npm — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `pull`, `types`, `down`, `db-reset`), writing the apps' settings (`backend-config`, `frontend-config`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither ([Publishing](#publishing)).
 
 See also: [development-and-testing.md](../contributing/development-and-testing.md) · [migrations.md](../database/migrations.md) · [database-structure.md](../database/database-structure.md)
 
@@ -50,6 +50,7 @@ Tested as builders get it by [unobase-tests](https://github.com/gridatek/unobase
 |---|---|
 | `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then migrates their database (your `db/` may still be empty), and ends with where each one is. Always on this machine, whatever `UB_ENV` says |
 | `unobase migrate` | Applies the framework's SQL, then `unobase/db/`, to the database, at the database of the environment `UB_ENV` names, with Flyway as `migrate.runner` says: `download` (its command line, downloaded once for this machine) or `docker` (its image: Linux on arm64, which has no download) ([migrations.md](../database/migrations.md#two-runners-migraterunner)); run it after changing a SQL file. Before anything, it connects, and says in a line what is wrong with the address, the account or the certificate; it warns when the server isn't the PostgreSQL version Unobase is tested on. Then warns about each function no SQL file creates anymore ([removing a function](../database/database-structure.md#removing-a-function)), and about each one visitors can still call though no SQL file says `@public` anymore ([who may call](backend.md#who-may-call-public)), and names the tables without row-level security ([policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way)) |
+| `unobase pull --env <name>` | Replaces this machine's database with a copy of an environment's (`--env production`), without its personal data: new values in its place, as `unobase.yaml`'s `pull` says, and no password, session or job. It only reads there, says what it will do and asks first ([the guide](../deploy/copy-production.md)) |
 | `unobase types [--check]` | Writes the project's TypeScript types, the same for the frontend and the backend: its tables, views, composite types and enums and its SQL functions, from the local database, to `unobase.yaml`'s `types.out` (one file, or a list of copies; or `--out <file>`, repeated) ([types.md](../database/types.md)); `--check` fails if a file is not up to date (CI) |
 | `unobase flyway install` | Downloads Flyway's command line (the open-source release of the image's version, with its own Java), checks its sha256 and keeps it once for this machine, in the user's cache folder (Windows: `%LOCALAPPDATA%\unobase\flyway`, macOS: `~/Library/Caches/unobase/flyway`, else `~/.cache/unobase/flyway`); prints its path. What an interrupted download left is removed by the next one; an older version's folder stays, delete it when no project uses it. Run anywhere, no project needed: for a CI cache, or before working offline. Already there: nothing downloaded |
 | `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings (`local` by default), and the variables its backend and its migrations run with; refuses when something they require is missing, or when a deployment's address is still an example's ([configuration.md](configuration.md#who-reads-it)) |
@@ -181,7 +182,7 @@ The last word is your Unobase folder, from there; `--no` keeps npx from download
 - **No secret of Unobase's:** PostgreSQL refuses it the sessions, passwords, tokens and keys. Of the framework's tables, it reads `ub.users`, `files`, `events`, `presence`, `schedules`, `audit_log`, and `jobs` without their payload, where an email has its link or its code. Your own tables it reads whole, so a secret you keep there too.
 - **`user` is not the whole request:** it has the user's id, and their roles in `ub.users`. It doesn't have what comes with a login: two-factor (`ub.two_factor()`), an admin acting as the user, or the roles in another provider's token ([external auth](../auth/external-auth.md)). What such a check answers there says nothing about the real request.
 - **Only this machine's database**, the one in `unobase-local.yaml`, whatever `UB_ENV` says: never staging's nor production's.
-- **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine; think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking you before it uses `run_sql` or runs a command.
+- **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine, and so is [a copy without the personal data](../deploy/copy-production.md); think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking you before it uses `run_sql` or runs a command.
 
 ## The commands' own settings
 
@@ -195,8 +196,9 @@ types:
 | Key | Used by |
 |---|---|
 | `types.out` | `types`: the file to write, or a list of files with the same content (a standalone frontend and backend each get a copy). The flag `--out` (repeated) wins |
+| `pull.replace`, `pull.empty` | `pull`: the SQL that takes each personal column's place, and the tables left empty ([the guide](../deploy/copy-production.md#1-say-what-takes-the-personal-datas-place)) |
 
-Their paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
+Paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
 
 ## Publishing
 
