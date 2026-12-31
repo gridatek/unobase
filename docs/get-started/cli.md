@@ -177,7 +177,7 @@ The last word is your Unobase folder, from there; `--no` keeps npx from download
 | `read_docs` | A page of these docs, of the version you installed: the assistant doesn't guess, nor read a newer version's |
 | `run_sql` | The rows of one SQL query on your local database: at most 100, in 10 seconds. With `user`, a user's email, it sees what that user sees: `ub.user_id()` is theirs, and your policies apply. That is how it finds out why somebody's list is empty |
 
-- **It only reads.** The query runs in a read-only transaction, as your backend's account, never the owner's. To change the database, the assistant writes a file in `unobase/db` as you do, and `unobase migrate` applies it: you see it in Git.
+- **It only reads.** The query runs in a read-only transaction, always rolled back, as your backend's account, never the owner's. To change the database, the assistant writes a file in `unobase/db` as you do, and `unobase migrate` applies it: you see it in Git.
 - **Only this machine's database**, the one in `unobase-local.yaml`, whatever `UB_ENV` says: never staging's nor production's.
 - **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine; think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking before it runs commands.
 

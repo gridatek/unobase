@@ -16,6 +16,8 @@ import { databaseError } from './types.ts';
 const MAX_ROWS = 100;
 const MAX_CHARACTERS = 40_000;
 const QUERY_SECONDS = 10;
+/** Thrown to end a transaction without keeping it. */
+const ROLLED_BACK = new Error('Rolled back');
 
 /** The docs: next to this package's code once published (tools/stage-packages.ts), the repository's here. */
 const DOCS = [join(import.meta.dirname, '../docs'), join(import.meta.dirname, '../../../../docs')].find((dir) => existsSync(dir))!;
@@ -88,7 +90,8 @@ function readPage(page = 'README.md'): string {
 /**
  * As the backend's account, never the owner's, which is a superuser on this machine: that one could write files. In a
  * transaction that only reads, whose mode no query changes once another has run in it; one query, by the protocol that
- * refuses several (a cursor's); on a connection of its own, closed after it.
+ * refuses several (a cursor's); on a connection of its own, closed after it. Always rolled back: reading only doesn't keep a query
+ * from sending a message (NOTIFY, so ub.broadcast()), which leaves with a transaction that is kept.
  */
 async function runSql(project: Project, query: string, user?: string): Promise<string> {
   const { default: postgres } = await import('postgres');
@@ -106,19 +109,24 @@ async function runSql(project: Project, query: string, user?: string): Promise<s
     types: TYPE_OPTIONS.types,
     connection: { ...TYPE_OPTIONS.connection, application_name: 'unobase-mcp' },
   });
+  let answer = written([]);
   try {
-    return await sql.begin('read only', async (tx) => {
+    await sql.begin('read only', async (tx) => {
       const settings: Record<string, string> = { statement_timeout: `${QUERY_SECONDS}s`, ...(await caller(tx, user)) };
       for (const [name, value] of Object.entries(settings)) await tx`SELECT set_config(${name}, ${value}, true)`;
       // One more than an answer holds: whether there are more.
-      for await (const rows of tx.unsafe(query).cursor(MAX_ROWS + 1)) return written(rows);
-      return written([]);
+      for await (const rows of tx.unsafe(query).cursor(MAX_ROWS + 1)) {
+        answer = written(rows);
+        break;
+      }
+      throw ROLLED_BACK;
     });
   } catch (e) {
-    throw await databaseError(project, e);
+    if (e !== ROLLED_BACK) throw await databaseError(project, e);
   } finally {
     await sql.end({ timeout: 1 });
   }
+  return answer;
 }
 
 /** Whose query it is. As the application, a table with policies would only seem empty: an error says that rows are hidden. */

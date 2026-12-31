@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -142,6 +143,20 @@ test("it can't write, whatever the query", async () => {
   for (const query of ['COMMIT', 'SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE', 'RESET ROLE']) await sql(query);
   assert.equal((await sql('DELETE FROM public.towns')).failed, true);
   assert.equal(await count(), before);
+});
+
+test('it sends nothing to the apps that are open: a message leaves only with a transaction that is kept', async () => {
+  const heard: string[] = [];
+  const { unlisten } = await db.owner.listen('unobase_realtime_live', (message) => void heard.push(message));
+  try {
+    rows(await sql("SELECT ub.broadcast('room:lobby', 'hello')"));
+    rows(await sql("SELECT pg_notify('unobase_realtime_live', 'hello')", 'ada@example.com'));
+    await db.owner.notify('unobase_realtime_live', 'the last one');
+    while (!heard.includes('the last one')) await sleep(10);
+    assert.deepEqual(heard, ['the last one']);
+  } finally {
+    await unlisten();
+  }
 });
 
 test('an error of PostgreSQL is its own, with its hint; a slow query is stopped', async () => {
