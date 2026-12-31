@@ -34,7 +34,7 @@ services:                             # this machine's other services: local onl
 
 **`unobase init` chooses them, once:** eight ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the repository where `@unobase/cli` is installed: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10107, the next project 10200-10207. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10707).
 
-- **No clashes:** `unobase up` starts nothing when one of its ports is in use: it says by whom, and which setting to change. In this repository, every command refuses a project with a port another one has.
+- **No clashes:** `unobase up` starts nothing when one of its ports is in use: it says by whom, and which setting to change. A port that was just freed is waited for, 3 seconds at most. In this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
 - The frontend's own files (its dev server's port, its proxy) are the builder's to update.
 

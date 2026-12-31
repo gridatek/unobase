@@ -28,27 +28,38 @@ export type PortsInUse = (ports: number[]) => number[];
 /**
  * The ports of this list something listens on, on this machine: each is tried, in a short Node process (so the CLI
  * stays synchronous), on every address, then on this machine's own: Windows lets both be taken. Docker's published
- * ports count, running or not yet stopped.
+ * ports count, running or not yet stopped. `wait`: those in use are tried again for that long, in milliseconds, before
+ * they are given.
  */
-export const portsInUse: PortsInUse = (ports) => {
+export function portsInUse(ports: number[], wait = 0): number[] {
   const script = `
     import { createServer } from 'node:net';
-    const busy = [];
+    const [wait, ...ports] = process.argv.slice(1).map(Number);
+    const until = Date.now() + wait;
     const taken = (port, address) => new Promise((done) => {
       const server = createServer();
       server.once('error', (e) => done(e.code !== 'EADDRNOTAVAIL'));
       server.listen(port, address, () => server.close(() => done(false)));
     });
-    for (const port of process.argv.slice(1).map(Number)) {
-      if (await taken(port) || await taken(port, '127.0.0.1') || await taken(port, '::1')) busy.push(port);
+    const inUse = async (ports) => {
+      const busy = [];
+      for (const port of ports) {
+        if (await taken(port) || await taken(port, '127.0.0.1') || await taken(port, '::1')) busy.push(port);
+      }
+      return busy;
+    };
+    let busy = await inUse(ports);
+    while (busy.length > 0 && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, 100));
+      busy = await inUse(busy);
     }
     console.log(JSON.stringify(busy));`;
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, ...ports.map(String)], {
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, String(wait), ...ports.map(String)], {
     encoding: 'utf8',
   });
   if (run.status !== 0) return [];
   return JSON.parse(run.stdout.trim() || '[]') as number[];
-};
+}
 
 /** A block as given by its base port (`--base-port 10700`): a multiple of 100, from 10100 to 65400. */
 export function parseBlock(value: string): number {
