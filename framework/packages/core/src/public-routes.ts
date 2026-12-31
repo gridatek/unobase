@@ -8,12 +8,12 @@ import type { RouteInfo } from './http/router.ts';
 
 /** The framework's paths, and what is under them: all in `/api`, the rest of which is the project's. */
 export const FRAMEWORK_PATHS: readonly string[] = [
-  ...['/api/auth', '/api/rpc', '/api/storage', '/api/realtime', '/api/admin'],
+  ...['/api/auth', '/api/rpc', '/api/storage', '/api/realtime', '/api/push', '/api/admin'],
   ...['/api/health', '/api/openapi.json', '/api/docs'],
 ];
 
 /** Whether a path is the framework's: no route of the project answers visitors there. */
-const isFrameworks = (path: string): boolean => FRAMEWORK_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+export const isFrameworks = (path: string): boolean => FRAMEWORK_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 
 const isParameter = (segment: string): boolean => /^:\w+$/.test(segment);
 const isPlain = (segment: string): boolean => /^[\w.~%-]*$/.test(segment);

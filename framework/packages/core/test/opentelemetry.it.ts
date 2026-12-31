@@ -3,26 +3,38 @@
  * A real server with OpenTelemetry's own SDK, on PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { getRequestListener } from '@hono/node-server';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { AggregationTemporality, InMemoryMetricExporter, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, type ReadableSpan, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { auth } from '@unobase/auth';
-import { jobs } from '@unobase/jobs';
+import { mountUnobase } from '@unobase/hono';
+import { jobs, NoRetry } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
-import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { type Database, listenHttp, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { Hono } from 'hono';
 
 const spans = new InMemorySpanExporter();
 const measures = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
 const reader = new PeriodicExportingMetricReader({ exporter: measures, exportIntervalMillis: 3_600_000 });
+/** A project's own processor that fails, on Unobase's spans. */
+let brokenProcessor = false;
+const failIfBroken = ({ instrumentationScope }: ReadableSpan) => {
+  if (brokenProcessor && instrumentationScope.name === 'unobase') throw new Error('The processor is broken');
+};
 const sdk = new NodeSDK({
   serviceName: 'test',
-  spanProcessors: [new SimpleSpanProcessor({ exporter: spans })],
+  spanProcessors: [
+    new SimpleSpanProcessor({ exporter: spans }),
+    { onStart: () => {}, onEnd: failIfBroken, forceFlush: async () => {}, shutdown: async () => {} },
+  ],
   metricReaders: [reader],
   instrumentations: [new HttpInstrumentation({ disableOutgoingRequestInstrumentation: true })],
 });
@@ -38,6 +50,8 @@ before(async () => {
   await db.owner.unsafe(`
     CREATE FUNCTION fn.total(n integer DEFAULT 1) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 10 / n $$;
     COMMENT ON FUNCTION fn.total(integer) IS '@public';
+    CREATE FUNCTION fn.slow(word text) RETURNS void STABLE LANGUAGE sql AS $$ SELECT pg_sleep(1) $$;
+    COMMENT ON FUNCTION fn.slow(text) IS E'@public\\n@method get';
     CREATE FUNCTION ub.job_tidy(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT $$;`);
   server = await start({
     env: db.env(),
@@ -51,6 +65,19 @@ before(async () => {
             throw new TypeError('No paper');
           },
           textless: () => Promise.reject(Object.create(null)),
+          coded: () => {
+            throw Object.assign(new Error('For my-secret\n    at my-secret (my-secret.ts:1:1)'), { code: 'my-secret' });
+          },
+          offline: () => {
+            throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:25'), { code: 'ECONNREFUSED' });
+          },
+          unreadable: () => {
+            throw Object.defineProperty(new NoRetry('Stop'), 'code', {
+              get: () => {
+                throw new Error('Not readable');
+              },
+            });
+          },
         },
       }),
     ],
@@ -96,6 +123,9 @@ async function measured(name: string): Promise<{ attributes: Record<string, unkn
   }));
 }
 
+/** All that was sent of the spans. */
+const sent = () => JSON.stringify(spans.getFinishedSpans().map(({ name, attributes, status, events }) => [name, attributes, status, events]));
+
 const count = async (name: string, attributes: Record<string, unknown>) =>
   (await measured(name)).find((one) => Object.entries(attributes).every(([key, value]) => one.attributes[key] === value))?.value ?? 0;
 
@@ -121,9 +151,13 @@ test('a function that fails: its SQLSTATE, and the error on the request when it 
   const fn = await span('fn.total');
   assert.equal(fn.status.code, SpanStatusCode.ERROR);
   assert.deepEqual([fn.attributes['error.type'], fn.attributes['db.response.status_code']], ['22012', '22012']);
-  assert.equal(fn.events[0]?.attributes?.['exception.message'], 'division by zero');
   const request = await span('POST /api/rpc/total');
-  assert.equal(request.events[0]?.attributes?.['exception.message'], 'division by zero');
+  for (const { events, status } of [fn, request]) {
+    assert.equal(events[0]?.name, 'exception');
+    assert.equal(events[0].attributes?.['exception.type'], 'PostgresError');
+    assert.match(String(events[0].attributes?.['exception.stacktrace']), /^PostgresError\n +at .+:\d+:\d+/);
+    assert.equal(status.message, undefined);
+  }
   assert.equal(await count('db.client.operation.duration', { 'db.stored_procedure.name': 'fn.total', 'error.type': '22012' }), 1);
 });
 
@@ -146,6 +180,70 @@ test('what the address of a request may hold is left out: the token of a login l
   }
 });
 
+test('in the span of another package too, around Unobase’s work: Hono’s own (@hono/otel) has the whole address', async () => {
+  const app = new Hono();
+  app.use((c, next) =>
+    trace.getTracer('@hono/otel').startActiveSpan('hono', { attributes: { 'url.full': c.req.url } }, async (one) => {
+      await next();
+      one.end();
+    }),
+  );
+  const ub = await mountUnobase(app, { settings: db.env(), features: [auth()] });
+  const own = await listenHttp(createServer(getRequestListener(app.fetch)), ub);
+  try {
+    await fetch(`http://localhost:${own.port}/api/auth/verify-email?token=my-secret`, { redirect: 'manual' });
+    assert.match(String((await span('hono')).attributes['url.full']), /^http:\/\/localhost:\d+\/api\/auth\/\*\?REDACTED$/);
+    await span('GET /api/auth/*');
+    assert.doesNotMatch(sent(), /my-secret/);
+  } finally {
+    await own.close();
+  }
+});
+
+test('an error is told without its message, which may hold a value: the backend’s log has it', async () => {
+  const wrong = await fetch(url('/api/rpc/total'), { method: 'POST', body: '{"n": "my-secret"}' });
+  assert.match(((await wrong.json()) as { message: string }).message, /my-secret/);
+  assert.equal((await span('fn.total')).attributes['error.type'], '22P02');
+  await db.owner`SELECT ub.enqueue_job('coded', max_attempts => 1), ub.enqueue_job('offline', max_attempts => 1)`;
+  // A code is a label of the numbers: only those that are known, not any text.
+  assert.equal((await span('job coded')).attributes['error.type'], 'Error');
+  assert.equal((await span('job offline')).attributes['error.type'], 'ECONNREFUSED');
+  assert.doesNotMatch(sent(), /my-secret|10\.0\.0\.1/);
+  assert.doesNotMatch(JSON.stringify(await measured('unobase.job.duration')), /my-secret/);
+});
+
+test('a caller who leaves before the answer: what their address holds is left out too', async () => {
+  await assert.rejects(fetch(url('/api/rpc/slow?word=my-secret'), { signal: AbortSignal.timeout(300) }));
+  for (let i = 0; i < 100 && !/"url.path":"\/api\/rpc\/slow"/.test(sent()); i++) await sleep(20);
+  assert.match(sent(), /"url.query":"REDACTED"/);
+  assert.doesNotMatch(sent(), /my-secret/);
+});
+
+test('OpenTelemetry changes nothing of what it looks at: an error that can’t be read, a processor that fails', async () => {
+  await db.owner`SELECT ub.enqueue_job('unreadable', max_attempts => 3)`;
+  assert.equal((await span('job unreadable')).status.code, SpanStatusCode.ERROR);
+  const job = async (kind: string) => {
+    for (let i = 0; i < 100; i++, await sleep(20)) {
+      const [row] = await db.owner`SELECT status, attempts, last_error FROM ub.jobs WHERE kind = ${kind} AND status IN ('done', 'failed') ORDER BY id DESC`;
+      if (row) return { ...row };
+    }
+    return assert.fail(`the ${kind} job didn't end`);
+  };
+  // As NoRetry says, at the first attempt.
+  assert.deepEqual([(await job('unreadable'))['status'], (await job('unreadable'))['attempts']], ['failed', 1]);
+
+  await db.owner`DELETE FROM ub.jobs`;
+  brokenProcessor = true;
+  try {
+    assert.equal(await (await call(5)).json(), 2);
+    assert.equal((await call(0)).status, 500);
+    await db.owner`SELECT ub.enqueue_job('tidy')`;
+    assert.equal((await job('tidy'))['status'], 'done');
+  } finally {
+    brokenProcessor = false;
+  }
+});
+
 test('jobs: a trace for each, what its handler does inside; how long they take, and which fail', async () => {
   await db.owner`SELECT ub.enqueue_job('report'), ub.enqueue_job('tidy'), ub.enqueue_job('broken', max_attempts => 1),
     ub.enqueue_job('textless', max_attempts => 1)`;
@@ -155,7 +253,8 @@ test('jobs: a trace for each, what its handler does inside; how long they take, 
   assert.equal((await span('job tidy')).status.code, SpanStatusCode.UNSET);
   const broken = await span('job broken');
   assert.deepEqual([broken.status.code, broken.attributes['error.type']], [SpanStatusCode.ERROR, 'TypeError']);
-  assert.equal(broken.events[0]?.attributes?.['exception.message'], 'No paper');
+  assert.equal(broken.events[0]?.attributes?.['exception.type'], 'TypeError');
+  assert.match(String(broken.events[0]?.attributes?.['exception.stacktrace']), /opentelemetry\.it\.ts/);
   assert.equal((await span('job textless')).attributes['error.type'], '_OTHER');
   assert.equal(await count('unobase.job.duration', { 'unobase.job.kind': 'report', 'error.type': undefined }), 1);
   assert.equal(await count('unobase.job.duration', { 'unobase.job.kind': 'broken', 'error.type': 'TypeError' }), 1);

@@ -57,7 +57,7 @@ What is measured is sent once a minute, and the rest when the backend stops with
 | `unobase.job.duration` | The attempts of the jobs, in seconds | `unobase.job.kind`, and `error.type` for those that failed |
 | `unobase.jobs.waiting` | The jobs that are due and nobody runs. Every instance gives the same number: take the largest, not the sum | |
 
-`error.type` is PostgreSQL's code (`23505`: a value already there), another code (`ECONNREFUSED`), or the error's class (`TypeError`). `499`: the app left before the answer.
+`error.type` is PostgreSQL's code (`23505`: a value already there), one of the system's or the connection's (`ECONNREFUSED`), or the error's class (`TypeError`), never a code of your own. `499`: the app left before the answer.
 
 The names are the standard's, so your service's ready-made pages know them. Those of the jobs are Unobase's: the standard's for queues still change.
 
@@ -69,9 +69,9 @@ The names are the standard's, so your service's ready-made pages know them. Thos
 
 ## What is sent to the service
 
-- **Never what an address carries:** for the requests Unobase answers, what follows the `?` is `REDACTED`, and the path under `/api/auth` is left out. The link of an email logs in with it.
+- **Never what an address carries:** for the requests Unobase answers, what follows the `?` is `REDACTED`, and the path under `/api/auth` is left out. The link of an email logs in with it. With `@fastify/otel` beside the packages above, do it in its `requestHook`: it keeps the address in a span of its own, which Unobase can't reach.
 - **Your own routes** are recorded by OpenTelemetry, as they are. If one takes a secret in its address, [redact it](https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/opentelemetry-instrumentation-http#http-instrumentation-options) (`redactedQueryParamsServer`).
 - **What your backend calls** is recorded by OpenTelemetry with its address, without the passwords and signatures it knows: another API's, and, with [push notifications](../features/push.md), each device's at its push service. That address alone lets nobody write to the device: it takes your private key.
-- **An error's message is sent,** and it may hold a value: `invalid input syntax for type integer: "abc"`. So can the messages of your own `RAISE EXCEPTION`.
+- **An error without its message,** which may hold a value: `invalid input syntax for type integer: "abc"`. The functions' and the jobs' errors have their code, their class and where they happened. The message is in your log. To send one of a job, record it in its handler: `trace.getActiveSpan()?.recordException(error)`, of `@opentelemetry/api`. Better Auth and OpenTelemetry's own packages send the messages of theirs.
 - **The caller's IP address and browser** are recorded by OpenTelemetry, on each request.
 - **Not sent:** the bodies, the arguments of the functions, the payloads of the jobs, which user is calling.

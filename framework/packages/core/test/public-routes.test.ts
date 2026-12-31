@@ -12,7 +12,7 @@ const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], se
 test("the framework's paths are under /api; the rest is the project's, under /api too", () => {
   for (const path of [
     ...['/api/auth', '/api/auth/hello', '/api/rpc', '/api/rpc/hello', '/api/storage/files', '/api/realtime/socket'],
-    ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs'],
+    ...['/api/admin/users', '/api/health', '/api/openapi.json', '/api/docs', '/api/push/key'],
   ]) {
     assert.throws(() => checkPublicRoutes([path]), { problems: [`publicRoutes: "${path}" is a path of the framework`] }, path);
   }

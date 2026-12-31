@@ -18,7 +18,7 @@ import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type Texts, translatedTexts } from './translations.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
-import { describeRequest, loadOpenTelemetry, recordingErrors } from './telemetry.ts';
+import { describeRequest, hideAddress, loadOpenTelemetry, recordingErrors } from './telemetry.ts';
 import { callerState, type Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -317,6 +317,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   let forgotten = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
+    hideAddress(request);
     if (!ready || stopping) {
       if (!starting && !stopping && !forgotten) {
         forgotten = true;
