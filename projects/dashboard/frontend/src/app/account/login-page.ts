@@ -17,6 +17,7 @@ import {
 } from '@semantic-components/ui';
 
 import { authClient, refusal } from '../clients';
+import { environment } from '../environments';
 import { PasswordField } from '../layout/password-field';
 import { Problem } from '../layout/problem';
 import { Session } from '../session';
@@ -48,7 +49,7 @@ import { ProviderButtons, providerProblem } from './providers';
     <div scCard>
       <div scCardHeader>
         <h1 scCardTitle>Log in</h1>
-        <p scCardDescription>No account yet? <a scLink routerLink="/signup">Create an account</a></p>
+        <p scCardDescription>For the admins of {{ environment.name }}</p>
       </div>
       <form [formRoot]="login">
         <div scCardBody scFieldGroup>
@@ -73,6 +74,7 @@ export class LoginPage {
   readonly returnTo = input<string>();
   /** From the address too: a login provider refused. */
   readonly error = input<string>();
+  protected readonly environment = environment;
   protected readonly problem = linkedSignal(() => providerProblem(this.error()));
   private readonly session = inject(Session);
   private readonly router = inject(Router);

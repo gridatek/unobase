@@ -27,10 +27,9 @@ async function asked(page: Page, path: string, action: () => Promise<void>): Pro
   return (await request).postDataJSON();
 }
 
-test('a button per provider, to log in and to sign up, then the page asked for', async ({ page }) => {
-  await page.goto('/signup');
-  await expect(button(page, 'Continue with Company account')).toBeVisible();
+test('a button per provider, then the page asked for', async ({ page }) => {
   await page.goto('/files');
+  await expect(button(page, 'Continue with Company account')).toBeVisible();
   const login = await asked(page, 'sign-in/social', () => button(page, 'Continue with GitHub').click());
   expect(login).toMatchObject({ provider: 'github', callbackURL: '/files', errorCallbackURL: '/login' });
 });
@@ -50,16 +49,16 @@ test('providers that cannot be read: said, and the password still logs in', asyn
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
 });
 
-test('in the settings, linked accounts that cannot be read: said, none to link again', async ({ page }) => {
+test('in my account, linked accounts that cannot be read: said, none to link again', async ({ page }) => {
   await signUp(page);
   await page.route('**/api/auth/list-accounts', (route) => route.abort());
-  await page.goto('/settings');
+  await page.goto('/account');
   const section = page.getByRole('region', { name: 'Login providers' });
   await expect(section.getByRole('alert')).toHaveText('No connection to the server. Try again.');
   await expect(section.getByRole('button')).toHaveCount(0);
 });
 
-test('in the settings: linked, unlinked, refused', async ({ page }) => {
+test('in my account: linked, unlinked, refused', async ({ page }) => {
   await signUp(page);
   let linked = false;
   await page.route('**/api/auth/list-accounts', (route) =>
@@ -67,16 +66,16 @@ test('in the settings: linked, unlinked, refused', async ({ page }) => {
       json: [{ id: '1', providerId: 'credential' }, ...(linked ? [{ id: '2', providerId: 'github' }] : [])],
     }),
   );
-  await page.goto('/settings');
+  await page.goto('/account');
   const section = page.getByRole('region', { name: 'Login providers' });
   const link = await asked(page, 'link-social', () => section.getByRole('button', { name: 'Link GitHub' }).click());
-  expect(link).toMatchObject({ provider: 'github', callbackURL: '/settings', errorCallbackURL: '/settings?linking' });
+  expect(link).toMatchObject({ provider: 'github', callbackURL: '/account', errorCallbackURL: '/account?linking' });
 
-  await page.goto('/settings?linking&error=unable_to_link_account');
+  await page.goto('/account?linking&error=unable_to_link_account');
   await expect(page.getByRole('alert')).toHaveText("This provider doesn't say that your email address is yours: it can't be linked.");
 
   linked = true;
-  await page.goto('/settings');
+  await page.goto('/account');
   await page.route('**/api/auth/unlink-account', (route) =>
     route.fulfill({ status: 403, json: { code: 'SESSION_NOT_FRESH', message: 'Session is not fresh' } }),
   );

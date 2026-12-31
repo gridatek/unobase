@@ -2,16 +2,16 @@ import { randomUUID } from 'node:crypto';
 
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
-import { ADMIN, addNote, button, field, logIn, logOut, notes, PASSWORD, signUp, someoneElse, uniqueEmail } from './pages';
+import { ADMIN, button, field, logIn, logOut, open, PASSWORD, signUp, someoneElse, uniqueEmail } from './pages';
 
-/** The app's admin pages (docs/features/admin.md): Better Auth's endpoints for the users, /api/admin for the rest. */
+/** The dashboard's pages (docs/features/admin.md): Better Auth's endpoints for the users, /api/admin for the rest. */
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
 
 /** The local seed's admin, with this user's panel open. */
 async function manage(page: Page, email: string) {
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Users' }).click();
+  await open(page, 'Users');
   return openUser(page, email);
 }
 
@@ -45,10 +45,12 @@ async function made(page: Page, many: number, start = 'b') {
 }
 
 test('for admins only', async ({ page }) => {
-  await signUp(page);
-  await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
-  await page.goto('/admin/users');
-  await expect(page).toHaveURL(/:\d+\/$/);
+  const email = await signUp(page);
+  for (const path of ['/', '/users']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: `${email} isn't an admin of local` })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
+  }
   for (const path of ['/api/auth/admin/list-users', '/api/admin/jobs']) {
     expect((await page.request.get(path)).status(), path).toBe(403);
   }
@@ -75,18 +77,18 @@ test('a user: banned, back, made an admin', async ({ page, browser }) => {
   await user.getByRole('switch', { name: 'Admin' }).check();
   await expect(page.getByText(`${email} is an admin`)).toBeVisible();
   await phone.goto('/');
-  await phone.getByRole('link', { name: 'Users' }).click();
+  await open(phone, 'Users');
   await expect(phone.getByRole('heading', { name: 'Users' })).toBeVisible();
   await phone.context().close();
 });
 
-test('one\'s own admin role: asked first, then the app without the admin', async ({ page, browser }) => {
+test('one\'s own admin role: asked first, then no more pages', async ({ page, browser }) => {
   const { phone, email } = await signedUp(browser);
   const user = await manage(page, email);
   await user.getByRole('switch', { name: 'Admin' }).check();
   await expect(page.getByText(`${email} is an admin`)).toBeVisible();
 
-  await phone.goto('/admin/users');
+  await phone.goto('/users');
   const own = await openUser(phone, email);
   const admin = own.getByRole('switch', { name: 'Admin' });
   const sure = phone.getByRole('alertdialog');
@@ -96,7 +98,7 @@ test('one\'s own admin role: asked first, then the app without the admin', async
   await expect(admin).toBeChecked();
   await admin.click();
   await sure.getByRole('button', { name: 'Leave the admins' }).click();
-  await expect(phone).toHaveURL(/:\d+\/$/);
+  await expect(phone.getByRole('heading', { name: `${email} isn't an admin of local` })).toBeVisible();
   await expect(phone.getByRole('link', { name: 'Users' })).toHaveCount(0);
   await phone.context().close();
 });
@@ -106,7 +108,7 @@ test('what fails is said: a refusal, no connection, sessions that can\'t be read
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
   const { emails } = await made(page, 1);
   await page.route('**/api/auth/admin/list-user-sessions', (route) => route.fulfill({ status: 500, json: { message: 'Broken' } }));
-  await page.getByRole('link', { name: 'Users' }).click();
+  await open(page, 'Users');
   const user = await openUser(page, emails[0]!);
   await expect(user.getByRole('alert')).toHaveText('Broken');
   await expect(user.getByText('Logged in nowhere')).toHaveCount(0);
@@ -125,22 +127,22 @@ test('what fails is said: a refusal, no connection, sessions that can\'t be read
 
 test('the session ended elsewhere: the login, then the same page', async ({ page }) => {
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Users' }).click();
+  await open(page, 'Users');
   await expect(page.getByRole('row')).not.toHaveCount(0);
   expect((await send(page, '/api/auth/sign-out')).ok()).toBe(true);
   await field(page, 'Search by email').fill('ada');
-  await expect(page).toHaveURL(/\/login\?returnTo=%2Fadmin%2Fusers$/);
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Fusers$/);
   await field(page, 'Email').fill(ADMIN);
   await field(page, 'Password').fill(PASSWORD);
   await button(page, 'Log in').click();
-  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(page).toHaveURL(/:\d+\/users$/);
 });
 
 test('users by address, a page at a time: the panel stays while the list moves, and no page is left empty', async ({ page }) => {
   await logIn(page, ADMIN);
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
   const { tag, emails, make } = await made(page, 20);
-  await page.getByRole('link', { name: 'Users' }).click();
+  await open(page, 'Users');
   await field(page, 'Search by email').fill(tag);
   await expect(page.getByText('20 in all')).toBeVisible();
   await expect(page.getByRole('row').nth(1)).toContainText(emails[0]!);
@@ -186,13 +188,14 @@ test('a user: logged out, a new password, deleted', async ({ page, browser }) =>
   await phone.context().close();
 });
 
-test('acting as a user: their notes; then back', async ({ page, browser }) => {
+test('acting as a user: their account; then back', async ({ page, browser }) => {
   const { phone, email } = await signedUp(browser);
-  await addNote(phone, 'Only mine');
   const user = await manage(page, email);
   await user.getByRole('button', { name: 'Act as this user' }).click();
   await expect(page.getByTestId('current-user')).toHaveText(email);
-  await expect(notes(page)).toHaveText(['Only mine']);
+  await expect(page.getByRole('heading', { name: `${email} isn't an admin of local` })).toBeVisible();
+  await open(page, 'My account');
+  await expect(page.getByRole('region', { name: 'Profile' }).getByLabel('Name')).toHaveValue('Ada Lovelace');
 
   // Not without a connection: still this user, and told so.
   await page.route('**/api/auth/admin/stop-impersonating', (route) => route.abort());
@@ -201,6 +204,9 @@ test('acting as a user: their notes; then back', async ({ page, browser }) => {
   await expect(page.getByTestId('current-user')).toHaveText(email);
   await page.unroute('**/api/auth/admin/stop-impersonating');
 
+  // From the page they come back to.
+  await page.goto('/users');
+  await expect(page.getByRole('heading', { name: `${email} isn't an admin of local` })).toBeVisible();
   await button(page, 'Back to my account').click();
   await expect(page.getByTestId('current-user')).toHaveText(ADMIN);
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
@@ -209,7 +215,7 @@ test('acting as a user: their notes; then back', async ({ page, browser }) => {
 
 test('a new user, who logs in', async ({ page }) => {
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Users' }).click();
+  await open(page, 'Users');
   const email = uniqueEmail();
   await button(page, 'New user').click();
   const dialog = page.getByRole('dialog', { name: 'New user' });
@@ -236,6 +242,7 @@ test('the overview, the emails, the schedule and the files', async ({ page, brow
   await admin.getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByTestId('users')).toHaveText(/^[1-9]\d*$/);
   await expect(page.getByTestId('files')).toHaveText(/^[1-9]\d*$/);
+  await expect(page.getByText(/^\s*Unobase \d+\.\d+\.\d+, last migration V1\s*$/)).toBeVisible();
 
   await admin.getByRole('link', { name: 'Emails' }).click();
   await field(page, 'Search by address').fill(email);
@@ -246,7 +253,7 @@ test('the overview, the emails, the schedule and the files', async ({ page, brow
   await admin.getByRole('link', { name: 'Jobs' }).click();
   await expect(row(page, 'delete_unconfirmed_accounts')).toContainText('0 3 * * *');
 
-  await admin.getByRole('link', { name: 'All files' }).click();
+  await admin.getByRole('link', { name: 'Files' }).click();
   await field(page, "Search by owner's address").fill(email);
   await expect(page.getByRole('row')).toHaveCount(2);
   await expect(row(page, email)).toContainText('report.txt');
@@ -273,7 +280,7 @@ test('a failed job runs again', async ({ page }) => {
     return route.fulfill({ status: 204 });
   });
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Jobs' }).click();
+  await open(page, 'Jobs');
   await expect(row(page, 'rebuild_report')).toContainText('No table reports');
   await button(page, 'Retry job 42').click();
   await expect(row(page, 'rebuild_report')).toContainText('pending');
@@ -333,7 +340,7 @@ test('the older jobs; all the failed ones run again, once confirmed', async ({ p
     return route.fulfill({ json: { retried: 2 } });
   });
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Jobs' }).click();
+  await open(page, 'Jobs');
   await expect(row(page, 'report_102')).toBeVisible();
   await button(page, 'Older').click();
   await expect(row(page, 'report_1')).toHaveCount(1);
@@ -361,7 +368,7 @@ test('a job retried after another status failed to load: the newest with that st
   });
   await page.route('**/api/admin/jobs/7/retry', (route) => route.fulfill({ status: 204 }));
   await logIn(page, ADMIN);
-  await page.getByRole('link', { name: 'Jobs' }).click();
+  await open(page, 'Jobs');
   await button(page, 'Older').click();
   await expect(row(page, 'report_7')).toBeVisible();
   down = true;

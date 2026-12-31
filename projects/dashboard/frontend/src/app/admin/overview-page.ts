@@ -62,6 +62,9 @@ import { adminApi } from './admin-api';
           </div>
         </a>
       </div>
+      <p class="text-sm text-muted-foreground">
+        Unobase {{ o.framework.version }}, {{ o.projectMigration ? 'last migration V' + o.projectMigration : 'no migration yet' }}
+      </p>
     }
   `,
   host: { class: 'contents' },

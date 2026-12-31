@@ -2,17 +2,17 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { emailLink, inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
 import { totp } from '../../../demo/e2e/tests/totp';
-import { button, field, logIn, logOut, PASSWORD, signUp, uniqueEmail } from './pages';
+import { button, field, logIn, logOut, open, PASSWORD, signUp, uniqueEmail } from './pages';
 
-/** The user's own account (docs/auth/account.md), two-factor and passkeys, on the app's settings page. */
+/** The user's own account (docs/auth/account.md), two-factor and passkeys, on the page My account. */
 const NEW_PASSWORD = 'another-horse-battery';
 const UNREACHABLE = 'No connection to the server. Try again.';
 
 const section = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
-async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+async function openAccount(page: Page): Promise<void> {
+  await open(page, 'My account');
+  await expect(page.getByRole('heading', { name: 'My account' })).toBeVisible();
 }
 
 /** A new account whose address is confirmed: two-factor and passkeys need it. */
@@ -30,7 +30,7 @@ async function typeCode(page: Page, code: string): Promise<void> {
 
 test('a name; another device logged out; a new password, which logs the others out', async ({ page, browser }) => {
   const email = await signUp(page);
-  await openSettings(page);
+  await openAccount(page);
   await section(page, 'Profile').getByLabel('Name').fill('Grace Hopper');
   await button(page, 'Save').click();
   await expect(page.getByText('Your name is saved')).toBeVisible();
@@ -71,7 +71,7 @@ test('a new address: at once when the first was never confirmed, then with both 
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const [second, third] = [uniqueEmail(), uniqueEmail()];
   await signUp(page);
-  await openSettings(page);
+  await openAccount(page);
   const address = section(page, 'Email address');
   await expect(address.getByText('Not confirmed')).toBeVisible();
   await address.getByLabel('New address').fill(second);
@@ -79,7 +79,7 @@ test('a new address: at once when the first was never confirmed, then with both 
   await expect(address.getByRole('status')).toHaveText(`Open the link we sent to ${second}.`);
   await expect(page.getByTestId('current-user')).toHaveText(second);
   await page.goto(await emailLink(second, 'Confirm your email address'));
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/account$/);
   await expect(address.getByText('Confirmed', { exact: true })).toBeVisible();
 
   await address.getByLabel('New address').fill(third);
@@ -96,7 +96,7 @@ test('a new address: at once when the first was never confirmed, then with both 
 test('a link that is too old says so, and another one can be asked', async ({ page }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
-  await page.goto('/api/auth/verify-email?token=wrong&callbackURL=/settings');
+  await page.goto('/api/auth/verify-email?token=wrong&callbackURL=/account');
   const address = section(page, 'Email address');
   await expect(address.getByRole('alert')).toHaveText('This link is wrong or too old: ask for another one.');
   await button(page, 'Send the link again').click();
@@ -106,7 +106,7 @@ test('a link that is too old says so, and another one can be asked', async ({ pa
 test('two-factor: on with a code, asked at each login, or a recovery code; off', async ({ page, browser }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
   const email = await signUp(page);
-  await openSettings(page);
+  await openAccount(page);
   const twoFactor = section(page, 'Two-factor authentication');
   const dialog = page.getByRole('dialog');
   await twoFactor.getByRole('button', { name: 'Turn it on' }).click();
@@ -115,7 +115,7 @@ test('two-factor: on with a code, asked at each login, or a recovery code; off',
   await expect(dialog.getByRole('alert')).toContainText('Confirm your email address');
 
   await page.goto(await emailLink(email, 'Confirm your email address'));
-  await openSettings(page);
+  await openAccount(page);
   await twoFactor.getByRole('button', { name: 'Turn it on' }).click();
   await dialog.getByLabel('Your password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -130,18 +130,18 @@ test('two-factor: on with a code, asked at each login, or a recovery code; off',
 
   // A code from the app; the page asked first is still the one opened.
   await logOut(page);
-  await page.goto('/files');
+  await page.goto('/account');
   await field(page, 'Email').fill(email);
   await field(page, 'Password').fill(PASSWORD);
   await button(page, 'Log in').click();
-  await expect(page).toHaveURL(/\/two-factor\?returnTo=%2Ffiles$/);
+  await expect(page).toHaveURL(/\/two-factor\?returnTo=%2Faccount$/);
   await typeCode(page, '000000');
   await button(page, 'Log in').click();
   await expect(page.getByRole('alert')).toHaveText('Invalid code');
   // The next one: each works once, and one 30-second step either way is accepted.
   await page.getByRole('textbox', { name: 'Digit 1 of 6' }).fill(totp(secret, 1));
   await button(page, 'Log in').click();
-  await expect(page).toHaveURL(/\/files$/);
+  await expect(page).toHaveURL(/\/account$/);
 
   // A recovery code, on a device that isn't asked again.
   await logOut(page);
@@ -156,7 +156,7 @@ test('two-factor: on with a code, asked at each login, or a recovery code; off',
   await expect(page.getByTestId('current-user')).toHaveText(email);
 
   // New ones, then off: another device isn't asked either.
-  await openSettings(page);
+  await openAccount(page);
   await twoFactor.getByRole('button', { name: 'New recovery codes' }).click();
   await dialog.getByLabel('Your password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -175,7 +175,7 @@ test('two-factor: on with a code, asked at each login, or a recovery code; off',
 
 test('lists that cannot be read: said, not shown as empty', async ({ page }) => {
   await signUp(page);
-  await openSettings(page);
+  await openAccount(page);
   await expect(section(page, 'Passkeys').getByText('No passkey yet')).toBeVisible();
   await expect(section(page, 'Where you are logged in').getByText('This device')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -204,7 +204,7 @@ test('a passkey: added, renamed, logs in, removed', async ({ page }) => {
     },
   });
   const email = await signUpConfirmed(page);
-  await openSettings(page);
+  await openAccount(page);
   const passkeys = section(page, 'Passkeys');
   await expect(passkeys.getByText('No passkey yet')).toBeVisible();
   await button(page, 'Add a passkey').click();
@@ -222,7 +222,7 @@ test('a passkey: added, renamed, logs in, removed', async ({ page }) => {
   await button(page, 'Log in with a passkey').click();
   await expect(page.getByTestId('current-user')).toHaveText(email);
 
-  await openSettings(page);
+  await openAccount(page);
   // Not without a connection: it stays, to try again.
   await expect(name).toHaveValue('My laptop');
   await page.route('**/api/auth/passkey/**', (route) => route.abort());
@@ -241,7 +241,7 @@ test('a passkey: added, renamed, logs in, removed', async ({ page }) => {
 
 test('the account deleted, with its password', async ({ page }) => {
   const email = await signUp(page);
-  await openSettings(page);
+  await openAccount(page);
   await button(page, 'Delete my account').click();
   const dialog = page.getByRole('dialog', { name: 'Delete your account?' });
   await dialog.getByLabel('Your password').fill('not-the-password');

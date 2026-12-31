@@ -8,7 +8,7 @@ import {
   ScFieldGroup,
 } from '@semantic-components/ui';
 
-/** One part of the settings: its title, what it is for, and what it changes. */
+/** One part of the account: its title, what it is for, and what it changes. */
 @Component({
   selector: 'app-section',
   imports: [ScCard, ScCardBody, ScCardDescription, ScCardHeader, ScCardTitle, ScFieldGroup],

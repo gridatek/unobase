@@ -1,43 +1,18 @@
 import { expect, test } from '@playwright/test';
 
 import { emailLink, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
-import { addNote, button, field, logIn, logOut, notes, PASSWORD, signUp } from './pages';
+import { ADMIN, button, field, logIn, logOut, open, PASSWORD, signUp } from './pages';
 
 const NEW_PASSWORD = 'another-horse-battery';
 
-test('saving a note keeps the next draft typed while waiting', async ({ page }) => {
-  await signUp(page);
-  const input = field(page, 'New note');
-  await page.route('**/api/rpc/add_note', async (route) => {
-    await input.fill('Next draft');
-    await route.continue();
-  });
-  await addNote(page, 'First note');
-  await expect(input).toHaveValue('Next draft');
-});
-
-test('sign up, notes of my own through SQL, log out, log in', async ({ page }) => {
-  const email = await signUp(page);
-  await addNote(page, 'Follow Better Auth');
-  await expect(notes(page)).toHaveText(['Follow Better Auth']);
-
-  await logOut(page);
-  await logIn(page, email);
-  await expect(notes(page)).toHaveText(['Follow Better Auth']);
-
-  // Someone else has none.
-  await logOut(page);
-  await signUp(page);
-  await expect(page.getByText('No notes yet')).toBeVisible();
-});
-
 test('logging out while a list loads: the login, not as a session that ended elsewhere', async ({ page }) => {
-  await signUp(page);
+  await logIn(page, ADMIN);
+  await expect(page.getByTestId('users')).toBeVisible();
   // The unlucky order: the list is refused before the logout is answered, and who is logged in is known last.
   const refused = page.waitForResponse((response) => response.status() === 401);
   let end = () => {};
   const ended = new Promise<void>((resolve) => (end = resolve));
-  await page.route('**/api/rpc/**', async (route) => {
+  await page.route('**/api/admin/**', async (route) => {
     await ended;
     await route.continue();
   });
@@ -51,8 +26,8 @@ test('logging out while a list loads: the login, not as a session that ended els
     await page.waitForURL('**/login');
     await route.continue();
   });
-  await page.getByRole('link', { name: 'Files', exact: true }).click();
-  await page.getByRole('link', { name: 'Notes', exact: true }).click();
+  await open(page, 'Files');
+  await open(page, 'Jobs');
 
   await logOut(page);
   await page.waitForLoadState('networkidle');
@@ -71,15 +46,15 @@ test('logging out without a connection: still logged in, and told so', async ({ 
   await logOut(page);
 });
 
-test('a page of the app asks for a login, then opens', async ({ page }) => {
+test('a page asks for a login, then opens', async ({ page }) => {
   const email = await signUp(page);
   await logOut(page);
-  await page.goto('/files');
-  await expect(page).toHaveURL(/\/login\?returnTo=%2Ffiles$/);
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Faccount$/);
   await field(page, 'Email').fill(email);
   await field(page, 'Password').fill(PASSWORD);
   await button(page, 'Log in').click();
-  await expect(page).toHaveURL(/\/files$/);
+  await expect(page).toHaveURL(/\/account$/);
 });
 
 test('a refused login says why, and can be sent again as it is', async ({ page }) => {
@@ -93,14 +68,12 @@ test('a refused login says why, and can be sent again as it is', async ({ page }
 });
 
 test('a form checked before it is sent', async ({ page }) => {
-  await page.goto('/signup');
+  await page.goto('/login');
   await field(page, 'Email').fill('not an address');
-  await field(page, 'Password').fill('short');
-  await button(page, 'Sign up').click();
-  await expect(page.getByText('Your name is needed')).toBeVisible();
+  await button(page, 'Log in').click();
   await expect(page.getByText('This is not an email address')).toBeVisible();
-  await expect(page.getByText('8 characters at least')).toBeVisible();
-  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByText('Your password is needed')).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('a forgotten password: the link of the email, a new one', async ({ page }) => {

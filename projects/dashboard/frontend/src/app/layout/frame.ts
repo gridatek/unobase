@@ -8,7 +8,6 @@ import {
   ScSidebarFooter,
   ScSidebarGroup,
   ScSidebarGroupContent,
-  ScSidebarGroupLabel,
   ScSidebarHeader,
   ScSidebarInset,
   ScSidebarMenu,
@@ -21,29 +20,20 @@ import {
 import { SiLogOutIcon, SiMoonIcon, SiPanelLeftIcon, SiSunIcon } from '@semantic-icons/lucide-icons';
 
 import { authClient, refusal } from '../clients';
+import { environment, environments, project } from '../environments';
 import { Session } from '../session';
 
-/** The app's pages, then the admin's (admin/routes.ts). */
-const PAGES = {
-  label: 'Mine',
-  links: [
-    { url: '/', label: 'Notes' },
-    { url: '/files', label: 'Files' },
-    { url: '/settings', label: 'Settings' },
-  ],
-};
-const ADMIN = {
-  label: 'Admin',
-  links: [
-    { url: '/admin', label: 'Overview' },
-    { url: '/admin/users', label: 'Users' },
-    { url: '/admin/jobs', label: 'Jobs' },
-    { url: '/admin/emails', label: 'Emails' },
-    { url: '/admin/files', label: 'All files' },
-  ],
-};
+/** The admin's pages (admin/routes.ts), then everyone's. */
+const ADMIN = [
+  { url: '/', label: 'Overview' },
+  { url: '/users', label: 'Users' },
+  { url: '/jobs', label: 'Jobs' },
+  { url: '/emails', label: 'Emails' },
+  { url: '/files', label: 'Files' },
+];
+const MINE = [{ url: '/account', label: 'My account' }];
 
-/** The pages of a logged-in user: the sidebar, with the admin's part for an admin, and the page. */
+/** The pages of a logged-in user: the sidebar, with the other environments and the pages they may open, and the page. */
 @Component({
   selector: 'app-frame',
   imports: [
@@ -56,7 +46,6 @@ const ADMIN = {
     ScSidebarFooter,
     ScSidebarGroup,
     ScSidebarGroupContent,
-    ScSidebarGroupLabel,
     ScSidebarHeader,
     ScSidebarInset,
     ScSidebarMenu,
@@ -70,33 +59,50 @@ const ADMIN = {
     SiSunIcon,
   ],
   template: `
-    <div scSidebarProvider class="min-h-svh">
-      <aside scSidebar aria-label="Sidebar">
-        <div scSidebarHeader class="p-4 font-semibold">Dashboard</div>
-        <nav scSidebarContent aria-label="Main">
-          @for (group of groups(); track group.label) {
-            <div scSidebarGroup>
-              <div scSidebarGroupLabel>{{ group.label }}</div>
-              <div scSidebarGroupContent>
-                <ul scSidebarMenu>
-                  @for (link of group.links; track link.url) {
-                    <li scSidebarMenuItem>
-                      <a
-                        scSidebarMenuButton
-                        [routerLink]="link.url"
-                        routerLinkActive
-                        #page="routerLinkActive"
-                        [routerLinkActiveOptions]="{ paths: 'exact' }"
-                        [active]="page.isActive"
-                      >
-                        <span>{{ link.label }}</span>
-                      </a>
-                    </li>
-                  }
-                </ul>
-              </div>
-            </div>
+    <div scSidebarProvider class="min-h-[calc(100svh-2rem)]">
+      <!-- Under the environment's bar. -->
+      <aside
+        scSidebar
+        aria-label="Sidebar"
+        class="*:data-[slot=sidebar-container]:top-8 *:data-[slot=sidebar-container]:h-[calc(100svh-2rem)]"
+      >
+        <div scSidebarHeader class="border-b">
+          <p class="p-2 font-semibold">{{ project }}</p>
+          @if (others.length) {
+            <nav aria-label="Environments">
+              <ul scSidebarMenu>
+                @for (one of environments; track one.url) {
+                  <li scSidebarMenuItem>
+                    <a scSidebarMenuButton size="sm" [href]="there(one.url)" [active]="one === environment">
+                      <span>{{ one.name }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </nav>
           }
+        </div>
+        <nav scSidebarContent aria-label="Main">
+          <div scSidebarGroup>
+            <div scSidebarGroupContent>
+              <ul scSidebarMenu>
+                @for (link of links(); track link.url) {
+                  <li scSidebarMenuItem>
+                    <a
+                      scSidebarMenuButton
+                      [routerLink]="link.url"
+                      routerLinkActive
+                      #page="routerLinkActive"
+                      [routerLinkActiveOptions]="{ paths: 'exact' }"
+                      [active]="page.isActive"
+                    >
+                      <span>{{ link.label }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
         </nav>
         <div scSidebarFooter>
           <p class="truncate px-2 text-sm text-muted-foreground" data-testid="current-user">
@@ -142,9 +148,18 @@ const ADMIN = {
 export class Frame {
   protected readonly session = inject(Session);
   protected readonly presets = inject(ScPresetManager);
-  protected readonly groups = computed(() => (this.session.isAdmin() ? [PAGES, ADMIN] : [PAGES]));
+  protected readonly links = computed(() => (this.session.isAdmin() ? [...ADMIN, ...MINE] : MINE));
+  protected readonly project = project;
+  protected readonly environment = environment;
+  protected readonly environments = environments;
+  protected readonly others = environments.filter((one) => one !== environment);
   private readonly router = inject(Router);
   private readonly toaster = inject(ScToaster);
+
+  /** The page shown, in another environment: its own login, and its own admins. */
+  protected there(url: string): string {
+    return new URL(this.router.lastSuccessfulNavigation()?.finalUrl?.toString() ?? '', url).href;
+  }
 
   protected async logOut(): Promise<void> {
     const problem = await this.session.logOut();
@@ -159,6 +174,7 @@ export class Frame {
       return;
     }
     await this.session.load();
-    await this.router.navigateByUrl('/admin/users');
+    // Read again if it is the page shown: until now, it was this user's.
+    await this.router.navigateByUrl('/users', { onSameUrlNavigation: 'reload' });
   }
 }

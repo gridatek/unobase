@@ -17,7 +17,7 @@ import { Older, pages, Search } from './list-parts';
 
 /** Everyone's files: what the database knows of them, not what is in them. */
 @Component({
-  selector: 'app-all-files-page',
+  selector: 'app-files-page',
   imports: [
     DatePipe,
     Older,
@@ -32,7 +32,7 @@ import { Older, pages, Search } from './list-parts';
     Search,
   ],
   template: `
-    <h1 class="text-2xl font-semibold tracking-tight">All files</h1>
+    <h1 class="text-2xl font-semibold tracking-tight">Files</h1>
     <app-search label="Search by owner's address" [(text)]="owner" />
     <app-problem [text]="list.error()?.message" />
     @if (list.shown(); as found) {
@@ -69,7 +69,7 @@ import { Older, pages, Search } from './list-parts';
   `,
   host: { class: 'contents' },
 })
-export class AllFilesPage {
+export class FilesPage {
   protected readonly owner = signal('');
   protected readonly list = pages(() => ({ owner: this.owner() }), adminApi.files);
   protected readonly size = size;

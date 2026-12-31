@@ -40,7 +40,7 @@ projects/helpdesk/               Another app logging in on accounts: tickets, re
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
 projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged
-projects/angular/                An Angular app with settings and admin pages of its own, made with semantic components
+projects/dashboard/              The dashboard of a project and its environments, in Angular with semantic components
 projects/game/                   A game in plain TypeScript: guests play, anyone watches, the backend checks each move
 projects/blog/                   A blog in Angular, rendered on the server (SSR): its pages and its API are one Node.js app
 projects/blog-react/             The same blog in React, rendered on the server by React Router
@@ -56,7 +56,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
 - **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout.
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
-- **Angular:** `projects/angular`, the same way: its accounts, settings, notes, files and admin pages.
+- **Dashboard:** `projects/dashboard`, the same way: its environments, its pages, the login and the user's own account.
 - **Game:** `projects/game`, the same way: its players and its visitors in several browsers, and players who cheat.
 - **Blogs:** `projects/blog` and `projects/blog-react`, each its one server: its pages without JavaScript, then in the browser, its API, accounts, those an admin makes for the team, and writing, changing and deleting a post.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.

@@ -11,10 +11,10 @@ import { TwoFactor } from './two-factor';
 
 /** The user's own account (docs/auth/account.md), with Better Auth's client. */
 @Component({
-  selector: 'app-settings-page',
+  selector: 'app-my-account-page',
   imports: [DeleteAccount, EmailAddress, LoginProviders, Passkeys, Password, Profile, Sessions, TwoFactor],
   template: `
-    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+    <h1 class="text-2xl font-semibold tracking-tight">My account</h1>
     <div class="flex w-full max-w-2xl flex-col gap-6">
       <app-profile />
       <app-email-address [linkRefused]="!!error() && !linking()" />
@@ -28,7 +28,7 @@ import { TwoFactor } from './two-factor';
   `,
   host: { class: 'contents' },
 })
-export default class SettingsPage {
+export default class MyAccountPage {
   /** From the address: the link of an email that was wrong or too old, or a login provider that isn't linked. */
   readonly error = input<string>();
   readonly linking = input(false, { transform: booleanAttribute });

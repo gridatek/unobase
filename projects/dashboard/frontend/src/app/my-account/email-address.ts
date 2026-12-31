@@ -8,7 +8,7 @@ import { Session } from '../session';
 import { Section } from './section';
 
 /** Where the links of these emails come back: this page. */
-const callbackURL = '/settings';
+const callbackURL = '/account';
 
 /** The user's address (docs/auth/account.md, "The email address"). */
 @Component({

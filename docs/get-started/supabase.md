@@ -17,7 +17,7 @@ Both build an app on PostgreSQL, with users, files, realtime and functions alrea
 | **Code besides SQL** | Edge Functions (Deno) | Your backend (Node): any npm package, a debugger, long-running work |
 | **To run it yourself** | About ten services; 4 GB of memory at least, 8 GB recommended | Your backend and a PostgreSQL |
 | **Price** | Free plan; Pro from $25 a month | Free: you pay your server and your database |
-| **Dashboard** | Studio: tables, SQL editor, logs, policies | [Routes](../features/admin.md) for admin pages of your own: users and roles, jobs, emails, files. An Angular example to copy |
+| **Dashboard** | Studio: tables, SQL editor, logs, policies | [Routes](../features/admin.md) for admin pages of your own: users and roles, jobs, emails, files. `projects/dashboard` has them, to copy, for each of your environments |
 | **TypeScript types** | `supabase gen types` | [`unobase types`](../database/types.md): the same generator |
 | **Clients** | JavaScript, Flutter, Swift, Kotlin, Python… | TypeScript; any other language over HTTP |
 

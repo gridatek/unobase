@@ -61,7 +61,7 @@ export class LoginProviders {
 
   /** The page leaves for the provider's, and comes back here. */
   protected async link(provider: string): Promise<void> {
-    const back = { callbackURL: '/settings', errorCallbackURL: '/settings?linking' };
+    const back = { callbackURL: '/account', errorCallbackURL: '/account?linking' };
     this.problem.set(refusal(await authClient.linkSocial({ provider, ...back })));
   }
 

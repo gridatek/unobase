@@ -1,6 +1,6 @@
 # Admin
 
-> Status: built — the admin's routes, for one project, in any mode. The pages are your app's; `projects/angular` has them all, to copy.
+> Status: built — the admin's routes, for one project, in any mode. The pages are your app's; `projects/dashboard` has them all, to copy.
 
 The framework keeps state of its own in every project: users and their roles, background jobs, emails, schedules,
 files. The admin feature gives your app the routes to see it and to fix what isn't fine, without writing queries. It has
@@ -31,12 +31,28 @@ With [two-factor required](../auth/two-factor.md#requiring-it) for admins, once 
 
 Two examples, to copy or to learn from:
 
-- **`projects/angular`:** every page, in Angular with [semantic components](https://www.semantic-components.com): the overview, the users and all that is done with them, the jobs and their schedules, the emails, the files (`frontend/src/app/admin/`).
+- **`projects/dashboard`:** every page, in Angular with [semantic components](https://www.semantic-components.com): the overview, the users and all that is done with them, the jobs and their schedules, the emails, the files (`frontend/src/app/admin/`). It is an app apart, for a project and [its environments](#one-dashboard-for-the-environments).
 - **`projects/react`:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)'s own page for the users, unchanged (`/admin/users`).
 
 The routes check each call. Your frontend only hides the pages from the others: read the roles in `getSession()`'s `user.roles`, and load the pages when `admin` is one of them.
 
 **An admin at another address** (`admin.example.com`): a second frontend, on the same backend. Add its origin to `cors-origins` ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)), and in external mode its return address at the login server.
+
+### One dashboard for the environments
+
+`projects/dashboard` is made for this: copy its `frontend/` into your project, and write your environments in `src/app/environments.ts`.
+
+```ts
+export const environments: Environment[] = [
+  { name: 'local', url: 'http://localhost:10700' },
+  { name: 'staging', url: 'https://admin.staging.example.com' },
+  { name: 'production', url: 'https://admin.example.com', careful: true },
+];
+```
+
+- **The same build in each,** at the address you wrote, on that environment's own backend: nothing to open between them. The sidebar opens the same page in another one.
+- **Its own login, its own admins:** an admin in staging is nobody in production.
+- **Which one it is** stays at the top of every page, in red where it is `careful`. An address missing from the list is in red too.
 
 ## The users
 

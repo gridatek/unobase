@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { type CanActivateFn, Router } from '@angular/router';
+import { type CanActivateFn, type CanMatchFn, Router } from '@angular/router';
 
 import { authClient, onRefused, refusal } from './clients';
 
@@ -53,4 +53,4 @@ export const loggedIn: CanActivateFn = (_route, { url }) =>
   !!inject(Session).user() ||
   inject(Router).createUrlTree(['/login'], { queryParams: url === '/' ? {} : { returnTo: url } });
 
-export const adminOnly: CanActivateFn = () => inject(Session).isAdmin() || inject(Router).createUrlTree(['/']);
+export const isAdmin: CanMatchFn = () => inject(Session).isAdmin();

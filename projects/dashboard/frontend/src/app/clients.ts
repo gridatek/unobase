@@ -27,7 +27,7 @@ const reach: typeof fetch = async (input, init) => {
   }
 };
 
-/** The SQL functions and files of the project, as the logged-in user; the admin's endpoints. */
+/** The admin's endpoints, and the project's SQL functions, as the logged-in user. */
 export const unobase = createClient<Database>({ backendUrl, fetch: reach });
 
 /** Accounts and logins: Better Auth's own client, on the same session. */

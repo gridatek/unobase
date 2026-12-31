@@ -156,7 +156,7 @@ const DAY = 24 * 60 * 60;
                   heading="Delete this account?"
                   confirm="Delete"
                   variant="destructive"
-                  description="{{ user.email }}, with their notes and files. This can't be undone."
+                  description="{{ user.email }}, with what is theirs in the project. This can't be undone."
                   [(open)]="deleting"
                   (confirmed)="remove()"
                 />
@@ -236,7 +236,7 @@ export class UserPanel {
       return { ...user, role: roles.join(',') };
     });
     this.admin.set(this.isAdmin());
-    if (done && mine) await this.toTheApp();
+    if (done && mine) await this.startAgain();
   }
 
   protected async unban(): Promise<void> {
@@ -264,7 +264,7 @@ export class UserPanel {
       this.toaster.show({ variant: 'error', title: (e as Error).message });
       return;
     }
-    await this.toTheApp();
+    await this.startAgain();
   }
 
   private isMine(): boolean {
@@ -272,7 +272,7 @@ export class UserPanel {
   }
 
   /** This browser's user, or their role, changed. */
-  private async toTheApp(): Promise<void> {
+  private async startAgain(): Promise<void> {
     await this.session.load();
     await this.router.navigateByUrl('/');
   }

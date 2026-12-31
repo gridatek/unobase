@@ -11,12 +11,12 @@ import { Section } from './section';
   selector: 'app-delete-account',
   imports: [PasswordDialog, Section],
   template: `
-    <app-section name="Delete the account" description="With your notes and files. This can't be undone.">
+    <app-section name="Delete the account" description="With what is yours in the project. This can't be undone.">
       <app-password-dialog
         class="self-start"
         label="Delete my account"
         heading="Delete your account?"
-        description="Your notes and files go with it. This can't be undone."
+        description="What is yours in the project goes with it. This can't be undone."
         confirm="Delete"
         variant="destructive"
         [action]="remove"

@@ -4,6 +4,9 @@ import { unobase } from '../clients';
 
 /** What Better Auth's admin endpoints don't have: Unobase's, at /api/admin (docs/features/admin.md). */
 export interface Overview {
+  framework: { version: string };
+  /** The version of the project's last migration; none yet: null. */
+  projectMigration: string | null;
   users: { total: number; lastSevenDays: number };
   jobs: Record<JobStatus, number>;
   emails: Record<JobStatus, number>;
