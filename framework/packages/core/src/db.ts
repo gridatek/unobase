@@ -36,6 +36,8 @@ export interface AsUserOptions {
    * (`app.roles`, a JSON array). Null or absent: the roles of `ub.users`.
    */
   roles?: readonly string[] | null;
+  /** The id of the admin who is acting as this user, for `ub.impersonated_by()` and the audit log. */
+  impersonatedBy?: string | null;
   /** Once it aborts, the query in progress is stopped, and work still waiting for a connection doesn't start. */
   signal?: AbortSignal;
   /** How long each query may run, in seconds: past it, PostgreSQL stops it (57014). None: no limit. */
@@ -265,14 +267,15 @@ export function dbFor(sql: Sql, storageUrl?: string, backendUrl?: string): PoolD
       return asks === null ? work(sql as unknown as TransactionSql) : asCaller(asks, work);
     },
     asUser: (userId, work, options = {}) => {
-      const { twoFactor = false, roles = null, timeoutSeconds, signal, name } = options;
+      const { twoFactor = false, roles = null, impersonatedBy = null, timeoutSeconds, signal, name } = options;
       const settings: Record<string, string> = { role: 'ub_caller', ...storage, ...limit(timeoutSeconds) };
       if (userId !== null) {
         settings['app.user_id'] = userId;
         if (twoFactor) settings['app.two_factor'] = 'true';
         if (roles) settings['app.roles'] = JSON.stringify(roles);
+        if (impersonatedBy) settings['app.impersonated_by'] = impersonatedBy;
       }
-      return transaction(JSON.stringify([userId, twoFactor, roles]), work, { first: (tx) => set(tx, settings), signal, name });
+      return transaction(JSON.stringify([userId, twoFactor, roles, impersonatedBy]), work, { first: (tx) => set(tx, settings), signal, name });
     },
     asSystem: (work, { timeoutSeconds, signal, name } = {}) =>
       transaction(SYSTEM, work, {

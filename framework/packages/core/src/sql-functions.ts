@@ -42,6 +42,12 @@ export interface SqlFunctions {
   /** Asks the rule of a channel again now, for one user or for everyone in it: whoever it refuses is out. Anywhere too. */
   recheckChannel(channel: string, userId?: string): Promise<void>;
 
+  /**
+   * The changes of a row in the audit log, the newest first: its primary key by name, `{ id }`, a `bigint` past 2^53 as a
+   * BigInt. For anyone who calls it: check them first. (docs/database/audit-log.md)
+   */
+  rowHistory(tableName: string, rowKey: object): Promise<RowChange[]>;
+
   /** Adds a job at each time of `cron` (UTC), as the application. The next one. (docs/features/jobs.md) */
   scheduleJob(name: string, cron: string, kind: string, payload?: object): Promise<string>;
   /** Removes a schedule, as the application. False: there was none. */
@@ -61,6 +67,38 @@ export interface JobOptions {
   /** From 1 to 100. Default: 5. */
   maxAttempts?: number;
 }
+
+/** An entry of the audit log (docs/database/audit-log.md). In its values, a whole number past 2^53 is its text. */
+export interface RowChange {
+  id: number;
+  /** In ISO 8601: `new Date(createdAt)`. The same for all the changes of a transaction. */
+  createdAt: string;
+  tableName: string;
+  /** The row's primary key, by name. */
+  rowKey: Record<string, unknown>;
+  /** Its key after the change, when it changed. */
+  newRowKey: Record<string, unknown> | null;
+  change: 'insert' | 'update' | 'delete';
+  /** What it was: the columns that changed, or the whole row when deleted. Null for a new one. */
+  oldValues: Record<string, unknown> | null;
+  /** What it is: the columns that changed, or the whole row when new. Null for a deleted one. */
+  newValues: Record<string, unknown> | null;
+  /** Null: the application (a job, a migration, `asSystem`), or a visitor. */
+  userId: string | null;
+  /** The admin who was acting as this user. */
+  impersonatedBy: string | null;
+}
+
+/** TypeScript doesn't have them yet: a number's text in the JSON, given and read as it is. */
+const { parse, rawJSON } = JSON as unknown as {
+  parse(text: string, revive: (key: string, value: unknown, context: { source?: string }) => unknown): unknown;
+  rawJSON(text: string): unknown;
+};
+/** JSON where a whole number past 2^53 is a BigInt when written, and its text once read: rounded, it would be another row's key. */
+const exactJson = {
+  write: (value: object) => JSON.stringify(value, (_, part: unknown) => (typeof part === 'bigint' ? rawJSON(String(part)) : part)),
+  read: (text: string) => parse(text, (_, part, { source }) => (Number.isInteger(part) && !Number.isSafeInteger(part) ? source : part)),
+};
 
 type Query = (sql: TransactionSql) => Promise<{ value?: unknown }[]>;
 
@@ -106,6 +144,13 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
     recheckChannel: async (channel, userId) => {
       await asAnyone((sql) => sql`SELECT ub.recheck_channel(${given(channel)}, ${given(userId)})`);
     },
+    rowHistory: async (tableName, rowKey) =>
+      (await db.joined('ub.rowHistory()', (sql) => sql<{ entry: string }[]>`
+        SELECT json_build_object(
+          'id', id, 'createdAt', created_at, 'tableName', table_name, 'rowKey', row_key, 'newRowKey', new_row_key, 'change', change,
+          'oldValues', old_values, 'newValues', new_values, 'userId', user_id, 'impersonatedBy', impersonated_by)::text AS entry
+        FROM ub.row_history(${given(tableName)}, ${exactJson.write(rowKey)}::text::jsonb)`
+      )).map(({ entry }) => exactJson.read(entry) as RowChange),
     scheduleJob: (name, cron, kind, payload = {}) =>
       asSystem((sql) => sql`SELECT ub.schedule_job(${given(name)}, ${given(cron)}, ${given(kind)}, ${json(sql, payload)}) AS value`),
     unscheduleJob: (name) => asSystem((sql) => sql`SELECT ub.unschedule_job(${given(name)}) AS value`),

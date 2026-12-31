@@ -16,6 +16,7 @@ export { ConfigError, type Environment, type UnobaseConfig } from './config.ts';
 export { type CurrentUser, type CurrentUserFunctions } from './context.ts';
 export { type DatabaseFunctions, type ProjectTypes } from './database-functions.ts';
 export { type AsUserOptions, type Db, type Sql, type TransactionSql } from './db.ts';
+export { type RowChange } from './sql-functions.ts';
 export { ApiError, type ErrorBody } from './errors.ts';
 export { type JobOptions, type SqlFunctions } from './sql-functions.ts';
 export { type Texts } from './translations.ts';

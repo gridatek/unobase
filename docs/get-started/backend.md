@@ -312,6 +312,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |
 | `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([realtime](../features/realtime.md#sending-from-the-backend)) |
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
+| `ub.row_history(table, key)`, `ub.impersonated_by()` | `ub.rowHistory(table, key)`, `ub.impersonatedBy()` ([audit log](../database/audit-log.md)) |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
 | `fn.create_project('Website')`, a function of yours | `ub.db.fn.create_project({ project_name: 'Website' })` ([below](#your-sql-functions-ubdbfn)) |
 

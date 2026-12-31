@@ -33,7 +33,15 @@ before(async () => {
     'auth.two-factor.issuer': 'localhost',
     'auth.two-factor.required-roles': 'finance',
   };
-  server = await start({ env });
+  server = await start({
+    env,
+    configure: (app, ub) => {
+      app.post('/api/who-acts', async (c) => {
+        const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS user, ub.impersonated_by()`);
+        return c.json({ ...row, inNode: ub.impersonatedBy() });
+      });
+    },
+  });
   apart = await start({ env, features: allFeatures().filter((feature) => feature.name !== 'admin') });
   ({ browser: admin, id: adminId } = await newAdmin());
 });
@@ -69,6 +77,7 @@ const me = async (browser: Device) => (await browser.auth.getSession()).data?.us
 const signIn = (email: string, password = PASSWORD, browser = device()) => browser.auth.signIn.email({ email, password });
 /** The status of a SQL function's call: 200 as a user, 401 without a session. */
 const rpc = async (browser: Device) => (await browser.post('/api/rpc/list_my_projects')).status;
+const whoActs = async (browser: Device) => (await browser.post('/api/who-acts')).json();
 
 test('for a user with the admin role only', async () => {
   const user = await newUser();
@@ -273,6 +282,8 @@ describe('acting as a user', () => {
     assert.equal(await code(staff.auth.admin.impersonateUser({ userId: id })), null);
     assert.equal(await me(staff), id);
     assert.equal(await rpc(staff), 200);
+    assert.deepEqual(await whoActs(staff), { user: id, impersonated_by: staffId, inNode: staffId });
+    assert.deepEqual(await whoActs(browser), { user: id, impersonated_by: null, inNode: null });
     assert.equal((await staff.auth.admin.listUsers({ query: {} })).error?.status, 403, 'as the user, no admin');
     // Theirs aren't shown the admin's.
     assert.equal((await browser.auth.listSessions()).data!.length, 1);

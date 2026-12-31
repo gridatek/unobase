@@ -8,6 +8,15 @@ AS $$
     SELECT nullif(current_setting('app.user_id', true), '')::uuid
 $$;
 
+-- The admin who is acting as this user (docs/features/admin.md, "Act as a user"), or null.
+CREATE OR REPLACE FUNCTION ub.impersonated_by()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT nullif(current_setting('app.impersonated_by', true), '')::uuid
+$$;
+
 -- True when a user is logged in. For RLS policies and functions:
 --   CREATE POLICY products_read ON public.products FOR SELECT USING (ub.is_authenticated());
 CREATE OR REPLACE FUNCTION ub.is_authenticated()

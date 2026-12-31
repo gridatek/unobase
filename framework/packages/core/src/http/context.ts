@@ -14,6 +14,8 @@ export interface RequestState {
   twoFactorMissing: boolean;
   /** External mode (docs/auth/external-auth.md): the token's roles, for SQL. Null in default mode. */
   tokenRoles: string[] | null;
+  /** The id of the admin who is acting as the user (docs/features/admin.md), or null. */
+  impersonatedBy: string | null;
 }
 
 /** What a response's body can be. */
@@ -187,7 +189,13 @@ async function drop(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<vo
  */
 export class Context implements RequestState {
   readonly req: RequestReader;
-  readonly state: RequestState = { user: null, twoFactorPassed: false, twoFactorMissing: false, tokenRoles: null };
+  readonly state: RequestState = {
+    user: null,
+    twoFactorPassed: false,
+    twoFactorMissing: false,
+    tokenRoles: null,
+    impersonatedBy: null,
+  };
   /** The caller's IP address, as the adapter knows it. */
   readonly remoteAddress: string | undefined;
   /** Headers for the response, set before it exists (`c.header`): added to whichever response is returned. */
@@ -214,6 +222,10 @@ export class Context implements RequestState {
 
   get tokenRoles(): string[] | null {
     return this.state.tokenRoles;
+  }
+
+  get impersonatedBy(): string | null {
+    return this.state.impersonatedBy;
   }
 
   get<K extends keyof RequestState>(key: K): RequestState[K] {

@@ -16,6 +16,8 @@ export interface FoundSession {
    * Null in default mode.
    */
   tokenRoles: string[] | null;
+  /** The id of the admin who is acting as the user (docs/features/admin.md), or null. */
+  impersonatedBy: string | null;
   /** The session was extended just now ({@link Sessions.session}): the cookies (`Set-Cookie`) that extend the browser's. */
   cookies?: readonly string[];
 }
@@ -27,6 +29,7 @@ export function callerState(session: FoundSession | null): RequestState {
     twoFactorPassed: session?.twoFactor ?? false,
     twoFactorMissing: session?.twoFactorMissing ?? false,
     tokenRoles: session?.tokenRoles ?? null,
+    impersonatedBy: session?.impersonatedBy ?? null,
   };
 }
 
