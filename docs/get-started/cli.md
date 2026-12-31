@@ -175,11 +175,13 @@ The last word is your Unobase folder, from there; `--no` keeps npx from download
 | Tool | What it answers |
 |---|---|
 | `read_docs` | A page of these docs, of the version you installed: the assistant doesn't guess, nor read a newer version's |
-| `run_sql` | The rows of one SQL query on your local database: at most 100, in 10 seconds. With `user`, a user's email, it sees what that user sees: `ub.user_id()` is theirs, and your policies apply. That is how it finds out why somebody's list is empty |
+| `run_sql` | The rows of one SQL query on your local database: at most 100, in 10 seconds. With `user`, a user's email, it runs as a request of theirs: `ub.user_id()` is theirs, and your policies apply. That is how it finds out why somebody's list is empty |
 
-- **It only reads.** The query runs in a read-only transaction, always rolled back, as your backend's account, never the owner's. To change the database, the assistant writes a file in `unobase/db` as you do, and `unobase migrate` applies it: you see it in Git.
+- **It only reads.** The query runs in a read-only transaction, always rolled back, as an account of its own, `ub_mcp`, made on your machine at the first query. To change the database, the assistant writes a file in `unobase/db`, you see it in Git, and you apply it: `unobase migrate` follows `UB_ENV`, so the assistant is told to leave it to you.
+- **No secret of Unobase's:** PostgreSQL refuses it the sessions, passwords, tokens and keys. Of the framework's tables, it reads `ub.users`, `files`, `events`, `presence`, `schedules`, `audit_log`, and `jobs` without their payload, where an email has its link or its code. Your own tables it reads whole, so a secret you keep there too.
+- **`user` is not the whole request:** it has the user's id, and their roles in `ub.users`. It doesn't have what comes with a login: two-factor (`ub.two_factor()`), an admin acting as the user, or the roles in another provider's token ([external auth](../auth/external-auth.md)). What such a check answers there says nothing about the real request.
 - **Only this machine's database**, the one in `unobase-local.yaml`, whatever `UB_ENV` says: never staging's nor production's.
-- **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine; think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking before it runs commands.
+- **What it reads goes to your assistant's provider**, and a row can hold a text written to give the assistant orders. Seeds are fine; think twice before you copy your users' rows to your machine. The answers say that rows are data, not instructions, which helps and guarantees nothing: keep your assistant asking you before it uses `run_sql` or runs a command.
 
 ## The commands' own settings
 

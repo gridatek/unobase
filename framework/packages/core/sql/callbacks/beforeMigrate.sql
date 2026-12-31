@@ -1,5 +1,6 @@
 -- Flyway callback: runs before every migrate, with the owner account. See docs/database/migrations.md.
--- Creates ub_caller, the role of whoever makes a request, and the application's login role.
+-- Creates ub_caller, the role of whoever makes a request, ub_reader, what an AI assistant may read, and the application's
+-- login role.
 -- Flyway fills in ${ub:app_user} and ${ub:app_password} (db.app-user, db.app-password), in the callbacks only:
 -- in the project's SQL, any other ${…} is text (FLYWAY_PLACEHOLDER_PREFIX).
 DO $$
@@ -16,6 +17,11 @@ BEGIN
     -- With or without a login: ub.user_id() says who is asking.
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ub_caller') THEN
         CREATE ROLE ub_caller NOLOGIN;
+    END IF;
+
+    -- What unobase mcp reads as, by a login that it makes on the developer's machine; nobody has this role elsewhere.
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ub_reader') THEN
+        CREATE ROLE ub_reader NOLOGIN;
     END IF;
 
     -- The application's login: used by the connection pool, can only switch to ub_caller.
