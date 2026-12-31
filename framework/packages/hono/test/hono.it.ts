@@ -47,6 +47,10 @@ frameworkTests('Hono', startDatabase, async (options) => {
     throw new Error('secret detail');
   });
   app.get('/custom/who', async (c) => c.json((await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]));
+  app.get('/custom/limited', async (c) => {
+    await ub.rateLimitOrThrow('limited', 1, 'hour');
+    return c.json('done');
+  });
   app.get('/custom/nested', async (c) => c.json(await nestedTransactions(ub.db)));
   app.on(['GET', 'POST'], '/custom/work/:seconds', async (c) => {
     await ub.db.transaction((sql) => sql`SELECT fn.work(${Number(c.req.param('seconds'))})`);

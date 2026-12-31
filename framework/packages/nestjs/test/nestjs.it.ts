@@ -83,6 +83,11 @@ class ProjectController {
     throw new Error('secret detail');
   }
 
+  async limited() {
+    await this.ub.rateLimitOrThrow('limited', 1, 'hour');
+    return 'done';
+  }
+
   async who() {
     return (await this.ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0];
   }
@@ -128,6 +133,7 @@ on('taken', Get('/custom/taken'));
 on('admin', Get('/custom/admin'), Roles('admin'), Header('Content-Type', 'application/json'));
 on('crash', Get('/custom/crash'));
 on('who', Get('/custom/who'));
+on('limited', Get('/custom/limited'));
 on('nested', Get('/custom/nested'));
 on('work', Get('/custom/work/:seconds'));
 on('change', Post('/custom/work/:seconds'));

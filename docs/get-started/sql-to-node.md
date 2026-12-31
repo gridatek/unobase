@@ -140,6 +140,7 @@ Then run `unobase types`: `client.rpc` and `ub.db.fn` no longer know the name, a
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/api/projects', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | Your framework's limit ([one route with a larger body](backend.md#request-handling)) |
+| `@rate-limit 5/minute` | `await ub.rateLimitOrThrow('contact', 5, 'minute')`, first in the route |
 | At most `backend.function-timeout-seconds` | The same, for each query of `ub.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `ub.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.two_factor()` | `ub.twoFactor()` |

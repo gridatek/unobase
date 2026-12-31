@@ -1,5 +1,5 @@
 import { ApiError, type Db } from '@unobase/core';
-import { DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
+import { countCall, DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
 
 import { type Arguments, callFunction, type DatabaseError, jsonArguments } from './call.ts';
 import { isVoid, RPC_METHODS, type RpcFunction } from './function.ts';
@@ -10,6 +10,8 @@ import type { FunctionRegistry } from './registry.ts';
  * lists (docs/get-started/backend.md, "Endpoints"): another one is a 405 naming them.
  *
  * The caller must be logged in (401), unless the comment says `@public`; not when nobody can be (`loginRequired` false).
+ *
+ * With `@rate-limit` in its comment, a user or a visitor makes so many calls at most (429), counted before the function runs.
  *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
  * (`?n=2&tags=a&tags=b`). The call runs as the current user, whom `ub.user_id()` gives (null for an anonymous visitor):
@@ -54,6 +56,7 @@ export function rpcRoutes(
       return response;
     };
     if (!(methods as readonly string[]).includes(method)) return notAllowed(`${name} answers ${allow(methods)}`, methods);
+    if (fn.rateLimit) await countCall(db.sql, c.state, `fn.${name}`, fn.rateLimit);
     // GET and QUERY only read: PostgreSQL doesn't stop a STABLE function from calling one that writes, a read-only
     // transaction does. A link on another site can't make the user's browser change data (the cookie is SameSite=Lax).
     const reading = method === 'GET' || method === 'QUERY';

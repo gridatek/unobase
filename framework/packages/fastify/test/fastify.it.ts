@@ -45,6 +45,10 @@ frameworkTests('Fastify', startDatabase, async (options) => {
     throw new Error('secret detail');
   });
   app.get('/custom/who', async () => (await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`))[0]);
+  app.get('/custom/limited', async () => {
+    await ub.rateLimitOrThrow('limited', 1, 'hour');
+    return { done: true };
+  });
   app.get('/custom/nested', () => nestedTransactions(ub.db));
   const work = async (request: FastifyRequest) => {
     const seconds = Number((request.params as { seconds: string }).seconds);

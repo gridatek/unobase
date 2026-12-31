@@ -210,3 +210,9 @@ test("a value of another window (an iframe's) is written as JSON does", async ()
   await client.post('/api/any', strict({ a: 1, of: strict(new (class Trip { seats = 2; })()), list: strict([3]) }));
   assert.equal(last.sent, '{"a":1,"of":{"seats":2},"list":[3]}');
 });
+
+test('too many calls: the error says in how many seconds to try again', async () => {
+  const body = { error: 'too_many_requests', message: 'Too many calls: try again in 12 seconds', retryAfter: 12 };
+  const client = createClient({ fetch: async () => Response.json(body, { status: 429 }) });
+  await assert.rejects(client.rpc('contact'), { status: 429, code: 'too_many_requests', retryAfter: 12 });
+});

@@ -8,6 +8,8 @@ import { errorText, isBusy, saysUnavailable, unavailable } from './log.ts';
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** After how many seconds to try again, of {@link ApiError.tooManyRequests}. */
+  retryAfter?: number;
 
   constructor(status: number, code: string, message: string) {
     super(message);
@@ -33,6 +35,14 @@ export class ApiError extends Error {
     return new ApiError(401, 'unauthorized', 'Not logged in');
   }
 
+  /** A 429, with how long to wait. */
+  static tooManyRequests(seconds: number): ApiError {
+    const [n, unit] = seconds < 120 ? [seconds, 'second'] : seconds < 7200 ? [Math.ceil(seconds / 60), 'minute'] : [Math.ceil(seconds / 3600), 'hour'];
+    const error = new ApiError(429, 'too_many_requests', `Too many calls: try again in ${n} ${unit}${n === 1 ? '' : 's'}`);
+    error.retryAfter = seconds;
+    return error;
+  }
+
   /** A Bearer token the backend refuses: expired, invalid, for another app, or of a session that ended. */
   static refusedToken(): ApiError {
     return new ApiError(401, 'unauthorized', 'Your session ended or the token is invalid: log in again');
@@ -45,6 +55,8 @@ export interface ErrorBody {
   message: string;
   /** The constraint that refused a value (SQLSTATE `23…`), when PostgreSQL names one. */
   constraint?: string;
+  /** Too many calls: after how many seconds to try again. */
+  retryAfter?: number;
 }
 
 /** What an unknown path answers, with a 404: the framework's, and the project app's through its adapter's handler. */
@@ -91,7 +103,8 @@ export function errorJson(error: unknown, devMode: boolean, request: LoggedReque
   const e = error instanceof Error ? error : new Error(String(error));
   const json = (status: number, code: string, message: string) => ({ status, body: { error: code, message } });
   if (e instanceof ApiError) {
-    return json(e.status, e.code, e.message);
+    const { status, body } = json(e.status, e.code, e.message);
+    return { status, body: e.retryAfter === undefined ? body : { ...body, retryAfter: e.retryAfter } };
   }
   const gone = unavailable(e);
   if (gone) {
@@ -166,6 +179,7 @@ const CODES: Record<number, string> = {
   403: 'forbidden',
   404: 'not_found',
   413: 'payload_too_large',
+  429: 'too_many_requests',
   503: 'unavailable',
   504: 'timeout',
 };

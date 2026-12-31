@@ -1,4 +1,4 @@
-import { expectedDateTime } from '@unobase/core/internal';
+import { expectedDateTime, isRateLimit, type RateLimit } from '@unobase/core/internal';
 import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
 
 /**
@@ -20,6 +20,8 @@ export interface RpcFunction {
   public?: boolean;
   /** The largest body it takes (`@max-body-size-kb` in its comment). Not given: `backend.max-body-size-kb`. */
   maxBodySizeKb?: number;
+  /** How many calls a user or a visitor may make (`@rate-limit` in its comment). Not given: any number. */
+  rateLimit?: RateLimit;
 }
 
 export interface RpcArg {
@@ -135,6 +137,20 @@ export function bodySizeOf(comment: string | null): { maxBodySizeKb?: number; pr
       `"${lines[0]}" is not the hint: write @max-body-size-kb and a number of KB ` +
       `(${minimum} to ${maximum}), alone on one line; the function keeps backend.max-body-size-kb`,
   };
+}
+
+/**
+ * How many calls a user or a visitor may make: the `@rate-limit 5/minute` hint of its comment, alone on a line, once. One
+ * that isn't written so is a `problem`: the function would have no limit, and nobody would know.
+ */
+export function rateLimitOf(comment: string | null): { rateLimit?: RateLimit; problem?: string } {
+  const lines = (comment ?? '').split(/\r?\n/).filter((line) => /^[ \t]*@rate[-_]?limit/i.test(line));
+  if (lines.length === 0) return {};
+  const [, max, per] = /^@rate-limit[ \t]+(\d+)\/(\w+)[ \t]*$/.exec(lines[0]!) ?? [];
+  if (lines.length === 1 && per !== undefined && isRateLimit(Number(max), per)) {
+    return { rateLimit: { max: Number(max), per: per as RateLimit['per'] } };
+  }
+  return { problem: "its limit isn't one: write @rate-limit 5/minute (second, minute, hour or day), once, alone on its line" };
 }
 
 /** Whether a query string can carry the value: a simple type, or a list of one. */

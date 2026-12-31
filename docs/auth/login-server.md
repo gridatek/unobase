@@ -141,7 +141,7 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit, with the seconds to wait in `X-Retry-After`. The counts are in `ub.rate_limits`, shared by every instance. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit, with the seconds to wait in `X-Retry-After`. The counts are in `ub.rate_limits`, shared by every instance. Your own functions and routes have [theirs](../get-started/backend.md#how-many-calls-rate-limit). Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|

@@ -1,5 +1,5 @@
 import type { Db, Sql } from '@unobase/core';
-import { bodySizeOf, methodsOf, publicOf, type RpcArg, type RpcFunction, type ValueType } from './function.ts';
+import { bodySizeOf, methodsOf, publicOf, rateLimitOf, type RpcArg, type RpcFunction, type ValueType } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -97,7 +97,8 @@ export interface Exposed {
  * extension. The only definition of them: the API's, its document's (openapi) and the types' (`unobase types`).
  *
  * Refused: overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, those of a pseudo-type (`anyelement`), functions
- * returning a pseudo-type other than `void` (e.g. `trigger`), and those that can't answer any of their `@method` methods.
+ * returning a pseudo-type other than `void` (e.g. `trigger`), those that can't answer any of their `@method` methods, and
+ * those whose `@rate-limit` isn't one.
  * `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
  */
 export async function exposedFunctions(sql: Sql): Promise<Exposed> {
@@ -244,6 +245,9 @@ function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?
   if (size.maxBodySizeKb !== undefined && noBody) {
     hints.push('@max-body-size-kb limits nothing: the function only answers GET, which has no body');
   }
+  // How many calls a user or a visitor may make (@rate-limit): never exposed without the limit it was meant to have.
+  const { rateLimit, problem } = rateLimitOf(row.comment);
+  if (problem) return { problem, hints };
   if (methods.length === 0) return { problem: 'none of its @method methods can be answered', hints };
   return {
     hints,
@@ -256,6 +260,7 @@ function toFunction(row: CatalogRow, types: Types): { fn?: RpcFunction; problem?
       methods,
       public: open.public,
       ...(size.maxBodySizeKb !== undefined && !noBody && { maxBodySizeKb: size.maxBodySizeKb }),
+      ...(rateLimit && { rateLimit }),
     },
   };
 }

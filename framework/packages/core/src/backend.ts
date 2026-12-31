@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { addressForLimits } from './address.ts';
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
 import { createDb, createOwnConnection, type Db, type Sql } from './db.ts';
@@ -309,6 +310,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   }
 
   const onError = createErrorHandler(config.devMode);
+  const addressOf = addressForLimits(config.clientAddressHeader, log);
   let ready = false;
   let forgotten = false;
 
@@ -323,6 +325,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       return { response: Response.json({ error: 'unavailable', message: 'Backend is not running' }, { status: 503 }) };
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
+    c.state.address = () => addressOf(c);
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
     const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
