@@ -19,19 +19,22 @@ const WRITTEN = '# Written by unobase build';
  * email nor a translation: one removed would stay in the file of before.
  */
 export function build(project: Project, env: NodeJS.ProcessEnv = process.env): string[] {
-  const backends = environmentNames(project).map((name) => ({ name, ...forBackend(project, name, env) }));
+  const shared = environmentSettings({ ...project.config, environments: { shared: {} } }, 'shared', null);
+  const backends = environmentNames(project, shared).map((name) => ({ name, ...forBackend(project, name, env) }));
   const files = [...new Set(backends.flatMap(({ folder }) => (folder === undefined ? [] : [join(folder, CONTENT_FILE)])))];
   if (files.length === 0) throw noFolder(backends.at(-1)!.name, backends.at(-1)!);
+  // Read the templates once so every environment checks the exact content that will be written.
+  const emails = Object.fromEntries(Object.entries(shared).filter(([key]) => isTemplateKey(key)));
+  embedEmailHtml(project.unobase, emails);
   const translations = readTranslationFiles(project);
-  for (const backend of backends) checkContent(project, backend, translations);
+  for (const backend of backends) checkContent(emails, backend, translations);
   for (const file of files) {
     if (existsSync(file) && !readFileSync(file, 'utf8').startsWith(WRITTEN)) {
       throw new CliError(`${file} is there already, not written by unobase build: move it, it would be lost`);
     }
   }
   // By the keys of the backend's file, where an app with pages is one of the frontends.
-  const emails = Object.entries(backends[0]!.variables).filter(([key]) => isTemplateKey(key));
-  const settings = Object.fromEntries(emails.map(([key, value]) => [key.replace(/^apps\./, 'frontends.'), value]));
+  const settings = Object.fromEntries(Object.entries(emails).map(([key, value]) => [key.replace(/^apps\./, 'frontends.'), value]));
   return files.map((file) =>
     write(project, settings, CONTENT_SETTINGS, Object.keys(translations).length > 0 ? { translations } : {}, file, [
       `${WRITTEN} from ${inFolder(project, project.config.file)}: the project's emails and translations, which the backend`,
@@ -44,20 +47,19 @@ export function build(project: Project, env: NodeJS.ProcessEnv = process.env): s
  * The environments written, after unobase.yaml alone: what any other one has (`shared` is no environment's name). Not when
  * its apps are complete only with an environment's own file: no other one runs then.
  */
-function environmentNames(project: Project): string[] {
+function environmentNames(project: Project, shared: Record<string, string>): string[] {
   const names = Object.keys(project.config.environments);
   if (names.length === 0) return ['production'];
   const problems: string[] = [];
-  readApps(environmentSettings({ ...project.config, environments: { shared: {} } }, 'shared', null), problems);
+  readApps(shared, problems);
   return problems.length === 0 ? ['shared', ...names] : names;
 }
 
-/** Checks the emails and the translations with an environment's apps and locale, each `html-file` embedded in its settings. */
-function checkContent(project: Project, { variables, place, apps }: ReturnType<typeof forBackend>, translations: Record<string, unknown>): void {
-  embedEmailHtml(project.unobase, variables);
+/** Checks the shared emails and translations with an environment's apps and locale. */
+function checkContent(emails: Record<string, string>, { variables, place, apps }: ReturnType<typeof forBackend>, translations: Record<string, unknown>): void {
   const problems: string[] = [];
   const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
-  readEmailTemplates(variables, problems, texts, 'apps', apps.pages);
+  readEmailTemplates(emails, problems, texts, 'apps', apps.pages);
   if (problems.length) throw new CliError(`${place}: ${problems.join('\n  ')}`);
 }
 

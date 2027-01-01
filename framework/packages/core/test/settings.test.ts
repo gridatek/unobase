@@ -246,6 +246,22 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   );
 });
 
+test("an environment cannot replace or clear an app's email, even with dotted keys", () => {
+  const key = 'apps.web.email.built-in.password-reset.html-file';
+  const shared = { project: 'shop', [key]: 'emails/reset.html' };
+  for (const value of ['emails/other.html', '']) {
+    const inline = { [key]: value };
+    const file = { apps: { web: { email: { 'built-in': { 'password-reset': { 'html-file': value } } } } } };
+    const errors = problems(() =>
+      checkProjectFile({ ...shared, environments: { local: inline } }, 'unobase.yaml', [{ file: 'unobase-staging.yml', data: file }]),
+    );
+    assert.deepEqual(errors.map((error) => error.split(': the same in every environment')[0]), [
+      `unobase.yaml: environments.local.${key}`,
+      `unobase-staging.yml: ${key}`,
+    ]);
+  }
+});
+
 test("unobase.yaml: the app's settings, every environment's; an environment's file changes what differs", () => {
   const files = (...list: [string, string][]) =>
     checkProjectFile(

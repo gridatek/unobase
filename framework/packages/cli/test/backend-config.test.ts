@@ -13,6 +13,7 @@ import { after, test } from 'node:test';
 
 import { parse, parseDocument } from 'yaml';
 
+import { loadConfig, writeCustomEmail } from '@unobase/core/internal';
 import { fileSettings, readEmailTemplates } from '@unobase/core/settings';
 
 const main = resolve(import.meta.dirname, '../src/main.ts');
@@ -290,6 +291,58 @@ test('unobase build is for every environment: in the folder of each, the same em
   rmSync(staging);
   set(join(folder, 'unobase-local.yaml'), ['apps', 'web', 'config-dir'], '');
   assert.match(unobase(folder, ['build']).stderr, /apps\.web\.config-dir is not set/);
+});
+
+test('one build serves local, staging and production even when staging has another main frontend', () => {
+  const folder = project('parity');
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['db', 'host'], 'db.shop.test');
+  set(file, ['apps', 'web', 'url'], 'https://shop.test');
+  const localUrl = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8')).apps.web.url;
+  set(file, ['environments', 'staging', 'apps'], {
+    web: { url: 'https://preview.shop.test', 'config-dir': '../staging' },
+    dashboard: { type: 'frontend', main: true, url: 'https://admin.shop.test' },
+  });
+  set(file, ['email', 'custom', 'order'], {
+    app: 'web', subject: '{{ t.subject }}', text: '{{ appUrl }}/orders/{{ id }}', 'html-file': 'order.html',
+  });
+  writeFileSync(join(folder, 'order.html'), '<a href="{{ appUrl }}/orders/{{ id }}">{{ t.subject }}</a>');
+  mkdirSync(join(folder, 'translations'));
+  const subjects = { en: 'Order', fr: 'Commande' };
+  for (const [locale, subject] of Object.entries(subjects)) {
+    writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject } } } }));
+  }
+
+  const environments = [
+    ['local', '..', localUrl],
+    ['staging', '../staging', 'https://preview.shop.test'],
+    ['production', '../build', 'https://shop.test'],
+  ] as const;
+  const result = unobase(folder, ['build']);
+  assert.equal(result.status, 0, result.stderr);
+  const content = readFileSync(join(folder, '../build/content.yaml'), 'utf8');
+  for (const [name, dir, url] of environments) {
+    const written = unobase(folder, ['backend-config', '--env', name]);
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(readFileSync(join(folder, dir, 'content.yaml'), 'utf8'), content, name);
+    const settings = fileSettings(join(folder, dir, 'config.yaml'), { PARITY_DB_APP_PASSWORD: 'test', PARITY_AUTH_SECRET: 'a'.repeat(32) });
+    const config = loadConfig({ ...settings, UB_ENV: name });
+    for (const [locale, subject] of [[undefined, subjects.en], ['fr-CA', subjects.fr]] as const) {
+      assert.deepEqual(writeCustomEmail(config, 'buyer@shop.test', 'order', { id: 42 }, locale), {
+        subject,
+        text: `${url}/orders/42`,
+        html: `<a href="${url}/orders/42">${subject}</a>`,
+      });
+    }
+  }
+
+  // A change that fails validation in staging must leave all three copies intact.
+  writeFileSync(join(folder, 'order.html'), '<p>{{ t.subject }}</p>');
+  set(file, ['environments', 'staging', 'default-locale'], 'de');
+  const refused = unobase(folder, ['build']);
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /environments\.staging.*translations\/de\.json/);
+  for (const [name, dir] of environments) assert.equal(readFileSync(join(folder, dir, 'content.yaml'), 'utf8'), content, name);
 });
 
 test('unobase build embeds HTML from the Unobase folder and keeps multiline text', () => {
