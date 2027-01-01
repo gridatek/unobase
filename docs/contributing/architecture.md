@@ -165,12 +165,12 @@ projects/
     │   ├── unobase-local.yaml  (what differs on this machine)
     │   ├── db/            (SQL: migrations with their policies, functions, seeds)
     │   ├── emails/        (optional: the emails' HTML)
-    │   ├── translations/  (optional: their texts, one file per locale)
+    │   ├── translations/  (optional: app and email texts, one file per locale)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     └── backend/       (the app every request goes through — Node with @unobase/core and the features)
-        ├── config.yaml    (its settings, written by unobase backend-config: not committed)
-        └── content.yaml   (the emails and their texts, written by unobase build: not committed)
+        ├── config.yaml    (settings and email templates from unobase backend-config)
+        └── translations/  (copied by unobase build)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.

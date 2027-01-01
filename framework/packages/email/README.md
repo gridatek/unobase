@@ -27,6 +27,6 @@ email:
         <a href="{{ link }}">Confirm your address</a>
 ```
 
-For a separate HTML file, use `html-file: emails/verification.html` in place of `html`. For several languages, keep one template and put the texts in `translations/`, [one file per locale](https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Run `npx unobase build` after edits (and `npx unobase backend-config` for your first one), then restart the worker.
+For a separate HTML file, use `html-file: emails/verification.html` in place of `html`. For several languages, keep one template and put the texts in `translations/`, [one file per locale](https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Run `npx unobase backend-config` after editing templates or HTML and `npx unobase build` after editing translations. Then restart the worker.
 
 You can also pass these features to the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [email](https://github.com/gridatek/unobase/blob/main/docs/features/email.md).

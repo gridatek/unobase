@@ -1,46 +1,37 @@
-/**
- * `unobase build` (docs/get-started/cli.md): content.yaml, beside the backend's config.yaml: the project's emails and
- * translations, moved there as unobase.yaml, `emails/` and `translations/` have them. A step of the app's build, which
- * the backend needs as its code; config.yaml, an environment's settings, is unobase backend-config's.
- */
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+/** Validate templates in every environment and copy translations/ beside each backend's config.yaml. */
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
-import { CONTENT_SETTINGS, environmentSettings, isTemplateKey, readApps, readEmailTemplates, readTranslations } from '@unobase/core/settings';
+import { environmentSettings, readApps } from '@unobase/core/settings';
 
-import { CONTENT_FILE, forBackend, noFolder, translationFiles, write } from './backend-config.ts';
-import { CliError, inFolder, type Project } from './project.ts';
+import { checkContent, embedEmailHtml, forBackend, noFolder, TRANSLATIONS_DIR, translationFiles } from './backend-config.ts';
+import { CliError, type Project } from './project.ts';
 
-/** Its first line's start: a file without it is the builder's. */
+/** Only replace outputs marked by this command. */
 const WRITTEN = '# Written by unobase build';
+const MARKER = '.unobase-build';
 
-/**
- * Writes content.yaml, the same for every environment, in the folder of each; returns the files. Always, even without an
- * email nor a translation: one removed would stay in the file of before.
- */
+/** Check all environments and destinations before changing any of them. */
 export function build(project: Project, env: NodeJS.ProcessEnv = process.env): string[] {
   const shared = environmentSettings({ ...project.config, environments: { shared: {} } }, 'shared', null);
   const backends = environmentNames(project, shared).map((name) => ({ name, ...forBackend(project, name, env) }));
-  const files = [...new Set(backends.flatMap(({ folder }) => (folder === undefined ? [] : [join(folder, CONTENT_FILE)])))];
-  if (files.length === 0) throw noFolder(backends.at(-1)!.name, backends.at(-1)!);
-  // Read the templates once so every environment checks the exact content that will be written.
-  const emails = Object.fromEntries(Object.entries(shared).filter(([key]) => isTemplateKey(key)));
-  embedEmailHtml(project.unobase, emails);
-  const translations = readTranslationFiles(project);
-  for (const backend of backends) checkContent(emails, backend, translations);
-  for (const file of files) {
-    if (existsSync(file) && !readFileSync(file, 'utf8').startsWith(WRITTEN)) {
-      throw new CliError(`${file} is there already, not written by unobase build: move it, it would be lost`);
-    }
+  const folders = [...new Set(backends.flatMap(({ folder }) => folder ?? []))];
+  if (folders.length === 0) throw noFolder(backends.at(-1)!.name, backends.at(-1)!);
+  const source = join(project.unobase, TRANSLATIONS_DIR);
+  checkSource(source);
+  const translations = translationFiles(project);
+  embedEmailHtml(project.unobase, shared);
+  for (const backend of backends) checkContent(shared, backend, translations ?? {});
+
+  const outputs = folders.map((folder) => join(folder, TRANSLATIONS_DIR))
+    .filter((target) => checkOutput(source, target, translations !== undefined));
+  for (const target of outputs) {
+    if (existsSync(target)) rmSync(target, { recursive: true });
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, MARKER), WRITTEN);
+    if (translations) cpSync(source, target, { recursive: true });
   }
-  // By the keys of the backend's file, where an app with pages is one of the frontends.
-  const settings = Object.fromEntries(Object.entries(emails).map(([key, value]) => [key.replace(/^apps\./, 'frontends.'), value]));
-  return files.map((file) =>
-    write(project, settings, CONTENT_SETTINGS, Object.keys(translations).length > 0 ? { translations } : {}, file, [
-      `${WRITTEN} from ${inFolder(project, project.config.file)}: the project's emails and translations, which the backend`,
-      '# reads with config.yaml, beside it. Change them in the Unobase folder, then write it again.',
-    ]),
-  );
+  return outputs;
 }
 
 /**
@@ -55,52 +46,31 @@ function environmentNames(project: Project, shared: Record<string, string>): str
   return problems.length === 0 ? ['shared', ...names] : names;
 }
 
-/** Checks the shared emails and translations with an environment's apps and locale. */
-function checkContent(emails: Record<string, string>, { variables, place, apps }: ReturnType<typeof forBackend>, translations: Record<string, unknown>): void {
-  const problems: string[] = [];
-  const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
-  readEmailTemplates(emails, problems, texts, 'apps', apps.pages);
-  if (problems.length) throw new CliError(`${place}: ${problems.join('\n  ')}`);
-}
-
-/** Each `html-file` as its `html`, so a deployment needs no other file. Never expand environment variables from a designer's file. */
-function embedEmailHtml(folder: string, settings: Record<string, string>): void {
-  for (const [key, file] of Object.entries(settings)) {
-    if (!isTemplateKey(key) || !key.endsWith('.html-file')) continue;
-    const html = key.replace(/-file$/, '');
-    if (settings[html]) throw new CliError(`${key} and ${html} cannot both be set`);
-    if (isAbsolute(file) || !file.endsWith('.html')) {
-      throw new CliError(`${key}: expected a relative .html path in the Unobase folder`);
-    }
-    try {
-      const root = realpathSync(folder);
-      const path = realpathSync(resolve(root, file));
-      const local = relative(root, path);
-      if (isAbsolute(local) || local.startsWith('..' + sep) || !path.endsWith('.html') || !statSync(path).isFile()) {
-        throw new CliError(`${key}: expected an .html file inside the Unobase folder`);
-      }
-      const content = readFileSync(path, 'utf8');
-      if (!content.trim() || content.includes('${')) {
-        throw new CliError(`${key}: ${file} must contain HTML without environment references. Use {{ link }} for links.`);
-      }
-      settings[html] = content;
-      delete settings[key];
-    } catch (error) {
-      if (error instanceof CliError) throw error;
-      throw new CliError(`${key}: cannot read ${file} (${(error as Error).message})`);
+/** Check the whole tree once. Nested files belong to the app and can use any format. */
+function checkSource(source: string): void {
+  const folder = lstatSync(source, { throwIfNoEntry: false });
+  if (!folder) return;
+  if (!folder.isDirectory() || existsSync(join(source, MARKER))) {
+    throw new CliError(`${source}: expected a source directory without a ${MARKER} file`);
+  }
+  for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
+    if (!entry.isDirectory() && !entry.isFile()) {
+      throw new CliError(`${join(entry.parentPath, entry.name)}: only regular files and directories can be copied`);
     }
   }
 }
 
-/** The translations, by locale. */
-function readTranslationFiles(project: Project): Record<string, unknown> {
-  return Object.fromEntries(
-    translationFiles(project).map((file) => {
-      try {
-        return [file.slice(0, -'.json'.length), JSON.parse(readFileSync(join(project.unobase, 'translations', file), 'utf8'))];
-      } catch (error) {
-        throw new CliError(`translations/${file}: not valid JSON (${(error as Error).message})`);
-      }
-    }),
-  );
+/** Reserve only generated folders. Keep an empty output when the last locale goes away. */
+function checkOutput(source: string, target: string, copy: boolean): boolean {
+  if (relative(source, target) === '') return false;
+  const stamp = join(target, MARKER);
+  const existing = lstatSync(target, { throwIfNoEntry: false });
+  if (!copy && !existsSync(stamp)) return false;
+  if (target.startsWith(source + sep) || source.startsWith(target + sep)) {
+    throw new CliError(`${target}: the build output must be outside ${source}`);
+  }
+  if (existing && (!existing.isDirectory() || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== WRITTEN)) {
+    throw new CliError(`${target} is there already, not written by unobase build: move it, it would be lost`);
+  }
+  return true;
 }

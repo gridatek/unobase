@@ -66,7 +66,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 ### Apply and preview changes
 
 1. Save any external `.html` file inside the Unobase folder. Paths are relative to `unobase.yaml`. Use the variables above in files. The CLI rejects environment references in external HTML.
-2. Run `npx unobase build` in that folder after editing YAML or HTML: it writes them all in the backend's [`content.yaml`](../get-started/backend.md#its-emails-and-translations-contentyaml), the HTML included, beside its `config.yaml`. For your first one, run `npx unobase backend-config` too, so that `config.yaml` names that file. A deployment does it in its build. An environment's own file (`unobase-staging.yaml`) can't change an email: for a value that differs, write a variable, `${NAME:default}`.
+2. Run `npx unobase backend-config` after editing YAML or HTML. It embeds the templates and their HTML in [`config.yaml`](../get-started/backend.md#its-emails-and-translations). Keep templates in `unobase.yaml` and use `${NAME:default}` for values that vary by environment. Run `npx unobase build` after editing translations.
 3. Restart the email workers. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
 A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables but `appUrl`: SQL has the app's name, not its address. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.
@@ -103,7 +103,7 @@ PERFORM ub.send_template_to_user(admin_id, 'new-order', jsonb_build_object('orde
 - **In several languages:** `{{ t.title }}`, from [`translations/`](translations.md#the-emails). `sendTemplate` takes the locale after the values, `'fr'`; without one, `default-locale`.
 - **Every value is needed,** in the template and in its texts of every language: whoever sends the email doesn't have to know who reads which. One that the template doesn't use is ignored.
 - **The same rule in Node and in SQL.** A name that isn't there, a value that is missing, or on two lines in the subject: in Node, an error at once. SQL doesn't read `unobase.yaml`: the email's job fails with the same words, and is tried again. A subject of more than 998 characters with its values fails there in both.
-- Run `npx unobase build` after a change, as for [the others](#apply-and-preview-changes).
+- Run `npx unobase backend-config` after a change, as for [the others](#apply-and-preview-changes).
 
 ### Changing a template in use
 

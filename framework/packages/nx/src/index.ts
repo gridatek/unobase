@@ -23,7 +23,7 @@ export interface UnobaseNxOptions {
   dbResetTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
-  /** Only when the backend's config-dir is known, in the project and its environments: where unobase build writes content.yaml. */
+  /** Only when the backend's config-dir is known in the project and its environments. */
   buildTargetName?: string;
   /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
@@ -41,8 +41,8 @@ const TARGETS = {
   migrate: ['unobase migrate', "Applies the framework's SQL, then unobase/db/, to the database"],
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
-  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), the settings it reads"],
-  build: ['unobase build', "Writes the backend's content.yaml, beside its config.yaml: the emails and the translations"],
+  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), including email templates"],
+  build: ['unobase build', "Checks email templates and copies translations/ beside the backend's config.yaml"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes each frontend's config.json in its app's config-dir"],
@@ -83,13 +83,14 @@ function appSettings(block: unknown, path = ''): [string, string][] {
 }
 
 /**
- * The files `unobase build` writes, from the workspace's root: content.yaml in the backend's config-dir of each environment.
+ * The outputs of `unobase build` in the backend's config-dir of each environment.
  * None when Nx can't know them all (a variable, a folder outside the workspace): cached, they would not be restored.
  */
-function contentFiles(root: string, written: [string, string][]): string[] {
+function buildOutputs(root: string, written: [string, string][]): string[] {
   const servers = new Set(written.filter(([key, value]) => key.endsWith('.type') && value !== 'frontend').map(([key]) => key.replace(/type$/, 'config-dir')));
   const folders = written.filter(([key]) => servers.has(key)).map(([, folder]) => folder);
-  const files = [...new Set(folders.map((folder) => posix.join(root, folder, 'content.yaml')))];
+  const files = [...new Set(folders.map((folder) => posix.join(root, folder, 'translations')))]
+    .filter((file) => file !== posix.join(root, 'translations'));
   return folders.some((folder) => folder.includes('${') || posix.isAbsolute(folder)) || files.some((file) => file.startsWith('../')) ? [] : files;
 }
 
@@ -118,7 +119,7 @@ export function unobaseProject(
   if (written.some(([key]) => frontends.has(key))) {
     keys.push('frontendConfig');
   }
-  const contents = contentFiles(root, written);
+  const contents = buildOutputs(root, written);
   if (contents.length > 0) {
     keys.push('build');
   }

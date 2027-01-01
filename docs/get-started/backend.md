@@ -87,22 +87,23 @@ Unobase reads it by itself: the `config.yaml` one folder above the script that s
 - **Settings in code:** `mountUnobase(app, { settings: { port: '8080' } })`, by key as in `config.yaml`, over the file's (`'db.pool-size'` for one in a section). A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
-### Its emails and translations: `content.yaml`
+### Its emails and translations
 
-Your [emails](../features/email.md) and [translations](../features/translations.md) aren't settings: they change with your code, not with the environment. The build moves them next to `config.yaml`:
+Run `npx unobase backend-config` in `unobase/` to include your [email templates](../features/email.md) and their HTML in the backend’s `config.yaml`. If you have [translations](../features/translations.md), run `npx unobase build` to copy the folder to each backend `config-dir`.
 
 ```text
 backend/
-├── config.yaml     the settings           ← unobase backend-config
-└── content.yaml    emails, translations   ← unobase build
+├── config.yaml     environment settings and email templates
+└── translations/   copied from unobase/translations/
+    ├── en.json
+    └── fr.json
 ```
 
-- **What you write stays in `unobase/`:** `email.built-in` and `email.custom` in `unobase.yaml`, `emails/*.html`, `translations/*.json`. `npx unobase build`, in that folder, checks them and writes `content.yaml`, with the same keys.
-- **None of your own?** Nothing to run: `config.yaml` doesn't name the file, and the backend doesn't read it.
-- **With some, `config.yaml` names it** (`content-file: content.yaml`), and the backend doesn't start without it: it would send the built-in emails in place of yours.
-- **After a change,** run `npx unobase build` again and restart the backend. Keep the file out of Git, as `config.yaml`.
-- **Built once, for every environment:** your emails are the same in each, so an environment's own file can't change one. What differs is a variable, e.g. `subject: "${EMAIL_PREFIX:}Your new password"`, which the backend fills in at startup. The command writes the same file in the `config-dir` of each environment: this machine's and your build's.
-- **For a deployment,** `npx unobase build` is a step of your build. With Nx, [it is cached](cli.md#nx).
+- Edit the files in `unobase/`. Keep the generated copies out of Git.
+- Define templates in `email.built-in` or `email.custom` in `unobase.yaml`. For a value that varies by environment, use a variable like `subject: "${EMAIL_PREFIX:}Your new password"`. The backend fills it in at startup.
+- Your app can read any file in `translations/` directly, even if you have no email templates. Unobase loads the top-level locale JSON files for emails and `ub.texts()`.
+- Run `npx unobase backend-config` after changing templates or HTML. Run it when adding or removing the translations folder too, so it updates `translations-dir`.
+- After changing translation files, run `npx unobase build`. Restart the backend after either command. In deployment, run both after your app's build if that build empties the output folder. [Nx caches the translation folder](cli.md#nx).
 
 ### Its types, checked
 

@@ -4,23 +4,25 @@
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables. The file is one app's: its
  * settings are at the top, without `apps` nor its name, then which frontend is the main one, and each by its name. The
- * emails and the translations aren't settings: its `content-file` has them, which the build writes (build.ts).
+ * email templates include their HTML. The build copies translations/ beside config.yaml (build.ts).
  */
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { stringify } from 'yaml';
 
 import {
   booleanSetting,
   catalogKey,
-  CONFIG_SETTINGS,
+  BACKEND_SETTINGS,
   environmentPlace,
   environmentSettings,
   isTemplateKey,
   namedSettings,
   resolvePlaceholders,
-  type Setting,
+  readEmailTemplates,
+  readTranslationFiles,
+  readTranslations,
 } from '@unobase/core/settings';
 
 import { checkAddresses, cliError, projectApps } from './config.ts';
@@ -42,8 +44,7 @@ const CLI_KEYS = new Set([
 /** Whether the backend's file has this setting of unobase.yaml's. */
 export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(catalogKey(key));
 
-/** The file of the project's emails and translations, beside config.yaml, which names it (build.ts). */
-export const CONTENT_FILE = 'content.yaml';
+export const TRANSLATIONS_DIR = 'translations';
 
 /** What the backend's files are written from: an environment's settings, its apps, and the files' folder, if it has one. */
 export function forBackend(project: Project, name: string, env: NodeJS.ProcessEnv) {
@@ -71,22 +72,18 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   const { variables, place, apps, folder } = backend;
   if (folder === undefined) throw noFolder(name, backend);
   if (name !== 'local') checkAddresses(variables, place);
-  const content = Object.keys(variables).some(isTemplateKey) || translationFiles(project).length > 0;
+  embedEmailHtml(project.unobase, variables);
+  const translations = translationFiles(project);
+  checkContent(variables, backend, translations ?? {});
   const comment =
     name === 'local'
       ? '# ${…} come from the variables the backend starts with.'
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
-  return write(project, byBackendKey(variables, apps), CONFIG_SETTINGS, content ? { 'content-file': CONTENT_FILE } : {}, join(folder, 'config.yaml'), [
+  return write(project, byBackendKey(variables, apps), translations !== undefined, join(folder, 'config.yaml'), [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
     "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
   ]);
-}
-
-/** The translations/ folder's files (docs/features/translations.md), one per locale. */
-export function translationFiles(project: Project): string[] {
-  const folder = join(project.unobase, 'translations');
-  return existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith('.json')).sort() : [];
 }
 
 /** An environment's settings by the keys of the backend's file: its app's at the top, and what it needs of the frontends. */
@@ -95,7 +92,8 @@ function byBackendKey(variables: Record<string, string>, { server, pages, main }
   for (const [key, value] of Object.entries(variables)) {
     if (!isBackendKey(key)) continue;
     if (!key.startsWith('apps.')) own[key] = value;
-    else if (key.startsWith(`apps.${server}.`) && !key.startsWith(`apps.${server}.email.`)) own[key.slice(`apps.${server}.`.length)] = value;
+    else if (isTemplateKey(key)) own[key.replace(/^apps\./, 'frontends.')] = value;
+    else if (key.startsWith(`apps.${server}.`)) own[key.slice(`apps.${server}.`.length)] = value;
   }
   // One server for the pages and the API: its own address, written already. Its name is needed when an email says it.
   const said = Object.keys(variables).some((key) => key.startsWith(`apps.${server}.email.`) || /^email\.custom\.[^.]+\.app$/.test(key));
@@ -117,18 +115,59 @@ function settings(project: Project, name: string): Record<string, string> {
   }
 }
 
-/** Writes one of the backend's files: those of `variables` in this catalog, then `more`, under this header. */
-export function write(
-  project: Project,
-  variables: Record<string, string>,
-  catalog: readonly Setting[],
-  more: Record<string, unknown>,
-  out: string,
-  header: string[],
-): string {
+/** Read the source locales to validate templates before writing any output. */
+export function translationFiles(project: Project): Record<string, unknown> | undefined {
+  const folder = join(project.unobase, TRANSLATIONS_DIR);
+  if (!existsSync(folder)) return;
+  try {
+    return readTranslationFiles(folder);
+  } catch (error) {
+    throw cliError(error);
+  }
+}
+
+/** Checks the shared emails and translations with an environment's apps and locale. */
+export function checkContent(emails: Record<string, string>, { variables, place, apps }: ReturnType<typeof forBackend>, translations: Record<string, unknown>): void {
+  const problems: string[] = [];
+  const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
+  readEmailTemplates(emails, problems, texts, 'apps', apps.pages);
+  if (problems.length) throw new CliError(`${place}: ${problems.join('\n  ')}`);
+}
+
+/** Each `html-file` as its `html`, so a deployment needs no other file. Never expand environment variables from a designer's file. */
+export function embedEmailHtml(folder: string, settings: Record<string, string>): void {
+  for (const [key, file] of Object.entries(settings)) {
+    if (!isTemplateKey(key) || !key.endsWith('.html-file')) continue;
+    const html = key.replace(/-file$/, '');
+    if (settings[html]) throw new CliError(`${key} and ${html} cannot both be set`);
+    if (isAbsolute(file) || !file.endsWith('.html')) {
+      throw new CliError(`${key}: expected a relative .html path in the Unobase folder`);
+    }
+    try {
+      const root = realpathSync(folder);
+      const path = realpathSync(resolve(root, file));
+      const local = relative(root, path);
+      if (isAbsolute(local) || local.startsWith('..' + sep) || !path.endsWith('.html') || !statSync(path).isFile()) {
+        throw new CliError(`${key}: expected an .html file inside the Unobase folder`);
+      }
+      const content = readFileSync(path, 'utf8');
+      if (!content.trim() || content.includes('${')) {
+        throw new CliError(`${key}: ${file} must contain HTML without environment references. Use {{ link }} for links.`);
+      }
+      settings[html] = content;
+      delete settings[key];
+    } catch (error) {
+      if (error instanceof CliError) throw error;
+      throw new CliError(`${key}: cannot read ${file} (${(error as Error).message})`);
+    }
+  }
+}
+
+/** Write settings and templates together. Locale files stay in translations/. */
+function write(project: Project, variables: Record<string, string>, translated: boolean, out: string, header: string[]): string {
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services left out.
   const tree: Record<string, unknown> = {};
-  for (const setting of namedSettings(variables, catalog)) {
+  for (const setting of namedSettings(variables, BACKEND_SETTINGS)) {
     const value = variables[setting.key];
     if (value === undefined || setting.local) continue;
     let parent = tree;
@@ -140,7 +179,7 @@ export function write(
     }
     parent[parts.at(-1)!] = typed(setting.key, setting.type, value, out, project.unobase);
   }
-  Object.assign(tree, more);
+  if (translated) tree['translations-dir'] = TRANSLATIONS_DIR;
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${header.join('\n')}\n\n${stringify(tree, { lineWidth: 0 })}`);

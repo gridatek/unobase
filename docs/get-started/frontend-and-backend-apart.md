@@ -87,7 +87,7 @@ UB_DEV_MODE=true
 node_modules/
 backend/.env
 backend/config.yaml
-backend/content.yaml
+backend/translations/
 frontend/public/config.json
 ```
 

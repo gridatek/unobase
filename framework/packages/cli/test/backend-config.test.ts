@@ -2,7 +2,7 @@
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, one environment's settings as written
  * (`${…}` kept: the backend fills them in at startup, no secret in the file), in the backend's `config-dir` (from the
  * Unobase folder). The backend reads it (`createUnobase()`, one folder above its main script): never unobase.yaml.
- * `unobase build` (docs/get-started/cli.md): its content.yaml, beside it: the project's emails and translations.
+ * `unobase build` (docs/get-started/cli.md): copies translations/ beside config.yaml.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -131,7 +131,7 @@ test('local uploads never inherit the production bucket URL from unobase.yaml', 
   assert.equal(config()['public-url'], rustfs);
 });
 
-/** What `unobase build` writes, and what the backend reads of both files. */
+/** The generated config and the settings the backend reads with translations/. */
 function built(folder: string, env: Record<string, string> = {}) {
   for (const command of ['backend-config', 'build']) {
     const written = unobase(folder, [command]);
@@ -139,60 +139,92 @@ function built(folder: string, env: Record<string, string> = {}) {
   }
   return {
     config: parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8')),
-    content: parse(readFileSync(join(folder, '..', 'content.yaml'), 'utf8')),
     settings: (values = env) => fileSettings(join(folder, '..', 'config.yaml'), values),
   };
 }
 
-test('the emails and the translations go in content.yaml, which the build writes: config.yaml has the settings only', () => {
+test('config.yaml combines email settings and templates, while translations/ stays reusable', () => {
   const folder = project('split');
   const file = join(folder, 'unobase.yaml');
-  // None of its own: an empty file, which config.yaml doesn't name, so the backend doesn't need it.
-  const { config: without, content: none } = built(folder);
-  assert.deepEqual(none, {});
-  assert.equal(without['content-file'], undefined);
-
+  const { config: without } = built(folder);
+  assert.equal(without['translations-dir'], undefined);
   mkdirSync(join(folder, 'translations'));
   writeFileSync(join(folder, 'translations', 'en.json'), JSON.stringify({ home: { title: 'Welcome' } }));
   set(file, ['email', 'built-in'], { verification: { subject: 'Hi' } });
   set(file, ['email', 'custom'], { order: { subject: 'Order', text: 'From ${SHOP:Acme}' } });
-  const { config, content, settings } = built(folder);
-  // The same settings as before, and where the rest is.
-  assert.deepEqual(config, { ...without, 'content-file': 'content.yaml' });
-  assert.deepEqual(content, {
-    email: { 'built-in': { verification: { subject: 'Hi' } }, custom: { order: { subject: 'Order', text: 'From ${SHOP:Acme}' } } },
-    translations: { en: { home: { title: 'Welcome' } } },
+  const { config, settings } = built(folder);
+  assert.deepEqual(config, {
+    ...without,
+    'translations-dir': 'translations',
+    email: {
+      ...without.email,
+      'built-in': { verification: { subject: 'Hi' } },
+      custom: { order: { subject: 'Order', text: 'From ${SHOP:Acme}' } },
+    },
   });
-  // The backend has them all, a variable's value as in a setting.
+  for (const name of ['content.yaml', 'emails.yaml']) assert.ok(!existsSync(join(folder, '..', name)));
   const read = settings({ SHOP: 'The shop' });
   assert.deepEqual(
     [read['port'], read['email.built-in.verification.subject'], read['email.custom.order.text'], JSON.parse(read['translations']!)],
     [String(config.port), 'Hi', 'From The shop', { en: { home: { title: 'Welcome' } } }],
   );
 
-  // Translations alone are content too: the pages' texts.
   set(file, ['email', 'built-in'], {});
   set(file, ['email', 'custom'], {});
-  assert.deepEqual(Object.keys(built(folder).content), ['translations']);
+  const pages = built(folder);
+  assert.deepEqual(pages.config.email, without.email);
+  assert.deepEqual(JSON.parse(pages.settings()['translations']!), { en: { home: { title: 'Welcome' } } });
 
-  // The last ones removed: no email of before, even where config.yaml still names the file.
+  // Even an existing config.yaml that still names translations/ must not load stale texts.
   rmSync(join(folder, 'translations'), { recursive: true });
   const removed = unobase(folder, ['build']);
   assert.equal(removed.status, 0, removed.stderr);
+  assert.ok(!existsSync(join(folder, '..', 'translations', 'en.json')));
   const left = settings();
   assert.deepEqual(Object.keys(left).filter((key) => /^(email\.(built-in|custom)|translations)/.test(key)), []);
   assert.equal(left['port'], String(config.port));
+});
 
-  // A file of the builder's with that name stays.
-  writeFileSync(join(folder, '..', 'content.yaml'), 'posts: []\n');
-  const refused = unobase(folder, ['build']);
-  assert.equal(refused.status, 1, refused.stdout);
-  assert.match(refused.stderr, /content\.yaml .*not written by unobase build/);
-  assert.equal(readFileSync(join(folder, '..', 'content.yaml'), 'utf8'), 'posts: []\n');
+test('translations alone keep their bytes and subfolders, and rebuilds remove stale locales', () => {
+  const folder = project('pages');
+  const source = join(folder, 'translations');
+  const out = join(folder, '..', 'translations');
+  mkdirSync(join(source, 'client'), { recursive: true });
+  const json = '{ "home": { "title": "Welcome" } }\n';
+  writeFileSync(join(source, 'en.json'), json);
+  writeFileSync(join(source, 'fr.json'), json);
+  writeFileSync(join(source, 'client', 'messages.json'), '["Send"]');
+  const { config, settings } = built(folder);
+  assert.equal(config['translations-dir'], 'translations');
+  assert.ok(!existsSync(join(folder, '..', 'emails.yaml')));
+  assert.equal(readFileSync(join(out, 'en.json'), 'utf8'), json);
+  assert.equal(readFileSync(join(out, 'client', 'messages.json'), 'utf8'), '["Send"]');
+  rmSync(join(source, 'fr.json'));
+  assert.ok(JSON.parse(settings()['translations']!).fr);
+  assert.equal(unobase(folder, ['build']).status, 0);
+  assert.ok(!existsSync(join(out, 'fr.json')));
+  assert.deepEqual(JSON.parse(settings()['translations']!), { en: JSON.parse(json) });
+});
+
+test('a translations folder owned by the app stops the build before any output changes', () => {
+  const folder = project('conflict');
+  const source = join(folder, 'translations');
+  const out = join(folder, '..', 'translations');
+  mkdirSync(source);
+  mkdirSync(out);
+  writeFileSync(join(source, 'en.json'), '{}');
+  writeFileSync(join(out, 'en.json'), 'keep');
+  const result = unobase(folder, ['build']);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /translations .*not written by unobase build/);
+  assert.equal(readFileSync(join(out, 'en.json'), 'utf8'), 'keep');
+  assert.ok(!existsSync(join(folder, '../build/translations')));
 });
 
 test("unobase build: unobase.yaml's own folder too, for the environments without one of theirs", () => {
   const folder = project('sharedfolder');
+  mkdirSync(join(folder, 'translations'));
+  writeFileSync(join(folder, 'translations', 'en.json'), '{}');
   const file = join(folder, 'unobase.yaml');
   rmSync(join(folder, 'unobase-local.yaml'));
   set(file, ['apps', 'web', 'config-dir'], '../backend');
@@ -201,7 +233,7 @@ test("unobase build: unobase.yaml's own folder too, for the environments without
   for (const command of ['build', 'backend-config']) assert.equal(unobase(folder, [command]).status, 0, command);
   const read = (path: string) => fileSettings(join(folder, '..', path, 'config.yaml'), { SHAREDFOLDER_DB_APP_PASSWORD: 'a', SHAREDFOLDER_AUTH_SECRET: 'b' });
   assert.equal(read('backend')['email.built-in.verification.subject'], 'Hi');
-  assert.ok(existsSync(join(folder, '..', 'deploy', 'content.yaml')));
+  assert.ok(existsSync(join(folder, '..', 'deploy', 'translations', 'en.json')));
   // The apps written by each environment: unobase.yaml alone isn't one, so nothing to check in it.
   const doc = parseDocument(readFileSync(file, 'utf8'));
   const apps = parse(readFileSync(file, 'utf8')).apps;
@@ -209,7 +241,7 @@ test("unobase build: unobase.yaml's own folder too, for the environments without
   writeFileSync(file, doc.toString());
   writeFileSync(join(folder, 'unobase-production.yaml'), JSON.stringify({ apps: { web: { ...apps.web, 'config-dir': '../alone' } } }));
   const alone = unobase(folder, ['build']);
-  assert.deepEqual([alone.stdout.trim(), alone.stderr], ['Wrote ../alone/content.yaml', '']);
+  assert.deepEqual([alone.stdout.trim(), alone.stderr], ['Wrote ../alone/translations', '']);
 });
 
 test('environments in one folder, with other apps: the same content for each, which its backend reads', () => {
@@ -244,8 +276,8 @@ test('environments in one folder, with other apps: the same content for each, wh
 test("a variable that isn't set where the files are written: the backend fills it in, at startup", () => {
   const folder = project('laterbrand');
   set(join(folder, 'unobase.yaml'), ['email', 'built-in'], { verification: { subject: '${LATERBRAND_MAIL_BRAND}: hi' } });
-  const { content, settings } = built(folder);
-  assert.equal(content.email['built-in'].verification.subject, '${LATERBRAND_MAIL_BRAND}: hi');
+  const { config, settings } = built(folder);
+  assert.equal(config.email['built-in'].verification.subject, '${LATERBRAND_MAIL_BRAND}: hi');
   assert.equal(settings({ LATERBRAND_MAIL_BRAND: 'Acme' })['email.built-in.verification.subject'], 'Acme: hi');
   assert.throws(() => settings(), /LATERBRAND_MAIL_BRAND/);
   // Nor one of this machine's, for another environment's files.
@@ -256,19 +288,19 @@ test("a variable that isn't set where the files are written: the backend fills i
   }
 });
 
-test('unobase build is for every environment: in the folder of each, the same emails', () => {
+test('unobase build copies translations to every environment without writing config.yaml', () => {
   const folder = project('everyenv');
   const file = join(folder, 'unobase.yaml');
-  const at = (path: string) => join(folder, '..', path, 'content.yaml');
-  set(file, ['email', 'built-in'], { verification: { subject: '${SHOP:Acme}: hi' } });
-  // As `unobase init` writes it: the build's folder, and the app's own on this machine.
+  const at = (path: string) => join(folder, '..', path, 'translations', 'en.json');
+  mkdirSync(join(folder, 'translations'));
+  const text = '{"home":{"title":"Hi"}}';
+  writeFileSync(join(folder, 'translations', 'en.json'), text);
   const written = unobase(folder, ['build']);
   assert.equal(written.status, 0, written.stderr);
-  assert.deepEqual(written.stdout.trim().split('\n').sort(), ['Wrote ../build/content.yaml', 'Wrote ../content.yaml']);
-  const text = readFileSync(at('build'), 'utf8');
-  assert.match(text, /^# Written by unobase build from unobase\/unobase\.yaml/);
-  assert.deepEqual(parse(text), { email: { 'built-in': { verification: { subject: '${SHOP:Acme}: hi' } } } });
+  assert.deepEqual(written.stdout.trim().split('\n').sort(), ['Wrote ../build/translations', 'Wrote ../translations']);
+  assert.equal(readFileSync(at('build'), 'utf8'), text);
   assert.equal(readFileSync(at('.'), 'utf8'), text);
+  assert.ok(!existsSync(join(folder, '..', 'config.yaml')));
   // No environment to choose, and none has an email of its own: a value that differs is a variable.
   assert.match(unobase(folder, ['build', '--env', 'production']).stderr, /--env/);
   const staging = join(folder, 'unobase-staging.yaml');
@@ -287,7 +319,7 @@ test('unobase build is for every environment: in the folder of each, the same em
   const doc = parseDocument(readFileSync(file, 'utf8'));
   doc.deleteIn(['apps', 'web', 'config-dir']);
   writeFileSync(file, doc.toString());
-  assert.deepEqual(unobase(folder, ['build']).stdout.trim().split('\n').sort(), ['Wrote ../content.yaml', 'Wrote ../staging/content.yaml']);
+  assert.deepEqual(unobase(folder, ['build']).stdout.trim().split('\n').sort(), ['Wrote ../staging/translations', 'Wrote ../translations']);
   rmSync(staging);
   set(join(folder, 'unobase-local.yaml'), ['apps', 'web', 'config-dir'], '');
   assert.match(unobase(folder, ['build']).stderr, /apps\.web\.config-dir is not set/);
@@ -320,11 +352,15 @@ test('one build serves local, staging and production even when staging has anoth
   ] as const;
   const result = unobase(folder, ['build']);
   assert.equal(result.status, 0, result.stderr);
-  const content = readFileSync(join(folder, '../build/content.yaml'), 'utf8');
+  const text = readFileSync(join(folder, 'translations/en.json'), 'utf8');
   for (const [name, dir, url] of environments) {
     const written = unobase(folder, ['backend-config', '--env', name]);
     assert.equal(written.status, 0, written.stderr);
-    assert.equal(readFileSync(join(folder, dir, 'content.yaml'), 'utf8'), content, name);
+    assert.ok(!existsSync(join(folder, dir, 'emails.yaml')), name);
+    for (const locale of Object.keys(subjects)) {
+      const file = join('translations', locale + '.json');
+      assert.deepEqual(readFileSync(join(folder, dir, file)), readFileSync(join(folder, file)), name);
+    }
     const settings = fileSettings(join(folder, dir, 'config.yaml'), { PARITY_DB_APP_PASSWORD: 'test', PARITY_AUTH_SECRET: 'a'.repeat(32) });
     const config = loadConfig({ ...settings, UB_ENV: name });
     for (const [locale, subject] of [[undefined, subjects.en], ['fr-CA', subjects.fr]] as const) {
@@ -337,15 +373,15 @@ test('one build serves local, staging and production even when staging has anoth
   }
 
   // A change that fails validation in staging must leave all three copies intact.
-  writeFileSync(join(folder, 'order.html'), '<p>{{ t.subject }}</p>');
+  writeFileSync(join(folder, 'translations/en.json'), text.replace('Order', 'Changed'));
   set(file, ['environments', 'staging', 'default-locale'], 'de');
   const refused = unobase(folder, ['build']);
   assert.equal(refused.status, 1, refused.stdout);
   assert.match(refused.stderr, /environments\.staging.*translations\/de\.json/);
-  for (const [name, dir] of environments) assert.equal(readFileSync(join(folder, dir, 'content.yaml'), 'utf8'), content, name);
+  for (const [name, dir] of environments) assert.equal(readFileSync(join(folder, dir, 'translations/en.json'), 'utf8'), text, name);
 });
 
-test('unobase build embeds HTML from the Unobase folder and keeps multiline text', () => {
+test('backend-config embeds HTML from the Unobase folder and keeps multiline text', () => {
   const folder = project('letters');
   const file = join(folder, 'unobase.yaml');
   const html = '<h1>Acme</h1>\n<a href="{{ link }}">Verify</a>\n';
@@ -357,13 +393,18 @@ test('unobase build embeds HTML from the Unobase folder and keeps multiline text
     'html-file': 'emails/verify.html',
   });
   set(file, ['email', 'built-in', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
-  const { content, settings } = built(folder);
-  assert.deepEqual(content.email['built-in'].verification, { subject: 'Welcome', text: 'Hello {{ to }}\n\n{{ link }}', html });
-  assert.equal(content.email['built-in']['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
+  const { config, settings } = built(folder);
+  assert.deepEqual(config.email['built-in'].verification, { subject: 'Welcome', text: 'Hello {{ to }}\n\n{{ link }}', html });
+  assert.equal(config.email['built-in']['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
   assert.equal(settings()['email.built-in.verification.html'], html);
+  const updated = '<a href="{{ link }}">Confirm</a>';
+  writeFileSync(join(folder, 'emails', 'verify.html'), updated);
+  assert.equal(unobase(folder, ['backend-config']).status, 0);
+  assert.equal(settings()['email.built-in.verification.html'], updated);
+  assert.ok(!existsSync(join(folder, '..', 'emails.yaml')));
 });
 
-test('unobase build refuses missing, conflicting or out-of-project HTML before writing content.yaml', () => {
+test('backend-config refuses missing, conflicting or out-of-project HTML before writing config.yaml', () => {
   const folder = project('invalidmail');
   const file = join(folder, 'unobase.yaml');
   writeFileSync(join(folder, '..', 'outside.html'), 'outside');
@@ -377,12 +418,12 @@ test('unobase build refuses missing, conflicting or out-of-project HTML before w
     [{ 'html-file': 'verify.html', html: '<b>Hi</b>' }, /html-file.*html/],
   ] as const) {
     set(file, ['email', 'built-in', 'verification'], template);
-    const result = unobase(folder, ['build']);
+    const result = unobase(folder, ['backend-config']);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /email.built-in.verification/);
     assert.match(result.stderr, problem);
   }
-  assert.ok(!existsSync(join(folder, '..', 'content.yaml')));
+  assert.ok(!existsSync(join(folder, '..', 'config.yaml')));
 });
 
 /** A shop and its dashboard, on one backend. */
@@ -408,7 +449,7 @@ test("the builder's own emails, with the app that each opens, and those that an 
     'new-order': { app: 'dashboard', subject: 'Order {{ order }}', text: 'See it: {{ appUrl }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
   });
   set(file, ['apps', 'dashboard', 'email'], { 'built-in': { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
-  const { config, content: { frontends, email } } = built(folder);
+  const { config: { frontends, email } } = built(folder);
   assert.deepEqual(email['built-in'], { 'password-reset': { subject: 'Your password' } });
   assert.deepEqual(email.custom, {
     'new-order': {
@@ -419,17 +460,19 @@ test("the builder's own emails, with the app that each opens, and those that an 
     },
   });
   assert.deepEqual(frontends, {
-    dashboard: { email: { 'built-in': { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } } },
+    web: { url: 'https://app.example.com' },
+    dashboard: {
+      url: '${ADMIN_URL:https://admin.example.com}',
+      email: { 'built-in': { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
+    },
   });
-  // The backend fills in the app's address, a setting, with its variable.
-  assert.deepEqual(config.frontends, { web: { url: 'https://app.example.com' }, dashboard: { url: '${ADMIN_URL:https://admin.example.com}' } });
 });
 
 test("the app that an email opens, from a variable: the backend checks it, once it has its value", () => {
   const { folder, file } = shopWithDashboard('variablemail');
   set(file, ['email', 'custom'], { order: { app: '${MAIL_APP:dashboard}', subject: 'Order', text: '{{ appUrl }}' } });
-  const { content, settings } = built(folder);
-  assert.equal(content.email.custom.order.app, '${MAIL_APP:dashboard}');
+  const { config, settings } = built(folder);
+  assert.equal(config.email.custom.order.app, '${MAIL_APP:dashboard}');
   for (const [env, app, wrong] of [
     [{}, 'dashboard', []],
     [{ MAIL_APP: 'web' }, 'web', []],
@@ -458,8 +501,8 @@ test('one server for the pages and the API: an email may say that app, which the
     ['${MAIL_APP:missing}', 'missing', [`email.custom.order.app must be one of the frontends (${server}), got: missing`]],
   ] as const) {
     assert.equal(run(app).status, 0, app);
-    const { config, content, settings } = built(folder);
-    assert.equal(content.email.custom.order.app, app);
+    const { config, settings } = built(folder);
+    assert.equal(config.email.custom.order.app, app);
     assert.deepEqual(config.frontends, { [server!]: { url: config.url } });
     const problems: string[] = [];
     assert.equal(readEmailTemplates(settings(), problems).custom['order']!.app, value);
@@ -476,10 +519,9 @@ test('a name that every JavaScript object has is a name as any other: of an emai
   const reset = { 'password-reset': { subject: 'Your password' } };
   set(file, ['email', 'custom'], { constructor: own });
   set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', email: { 'built-in': reset } });
-  const { config, content: { frontends, email }, settings } = built(folder);
+  const { config: { frontends, email }, settings } = built(folder);
   assert.deepEqual(email.custom, { constructor: own });
-  assert.deepEqual(Object.entries(frontends), [['constructor', { email: { 'built-in': reset } }]]);
-  assert.deepEqual(Object.entries(config.frontends).find(([name]) => name === 'constructor'), ['constructor', { url: 'https://build.example.com' }]);
+  assert.deepEqual(frontends['constructor'], { url: 'https://build.example.com', email: { 'built-in': reset } });
   // As the backend reads it.
   const problems: string[] = [];
   const { apps, custom } = readEmailTemplates(settings(), problems);
@@ -520,7 +562,7 @@ test("the builder's own emails and an app's: what is wrong is named", () => {
 /** A translation file with the texts of built-in emails, where unobase.yaml has their templates. */
 const builtIn = (emails: object) => ({ email: { 'built-in': emails } });
 
-test('unobase build puts translations/ in content.yaml, a file per locale, a region on top of its language', () => {
+test('unobase build copies translations/ unchanged, including regional overrides', () => {
   const folder = project('letters-fr');
   const text = (file: string, texts: object) => writeFileSync(join(folder, 'translations', file), JSON.stringify(texts));
   mkdirSync(join(folder, 'translations'));
