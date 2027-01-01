@@ -128,7 +128,7 @@ export function unobaseProject(
     targets[targetName(key, options)] = {
       executor: 'nx:run-commands',
       // What it writes depends on the Unobase folder only, and on the command's version, which Nx counts itself.
-      ...(key === 'build' && { cache: true, inputs: ['{projectRoot}/**/*', '^default'], outputs: contents.map((file) => `{workspaceRoot}/${file}`) }),
+      ...(key === 'build' && { cache: true, inputs: ['{projectRoot}/**/*'], outputs: contents.map((file) => `{workspaceRoot}/${file}`) }),
       options: { command, cwd: root },
       metadata: { description, technologies: ['unobase'] },
     };

@@ -3,59 +3,62 @@
  * translations, moved there as unobase.yaml, `emails/` and `translations/` have them. A step of the app's build, which
  * the backend needs as its code; config.yaml, an environment's settings, is unobase backend-config's.
  */
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { CONTENT_SETTINGS, isTemplateKey, readEmailTemplates, readTranslations } from '@unobase/core/settings';
+import { CONTENT_SETTINGS, environmentSettings, isTemplateKey, readApps, readEmailTemplates, readTranslations } from '@unobase/core/settings';
 
-import { byBackendKey, CONTENT_FILE, forBackend, hasContent, noFolder, translationFiles, write } from './backend-config.ts';
+import { CONTENT_FILE, forBackend, noFolder, translationFiles, write } from './backend-config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
+/** Its first line's start: a file without it is the builder's. */
+const WRITTEN = '# Written by unobase build';
+
 /**
- * Writes content.yaml for every environment, whose emails are the same: in the folder of each. Returns the files: none when
- * the project has neither emails nor translations of its own.
+ * Writes content.yaml, the same for every environment, in the folder of each; returns the files. Always, even without an
+ * email nor a translation: one removed would stay in the file of before.
  */
 export function build(project: Project, env: NodeJS.ProcessEnv = process.env): string[] {
-  const { settings: shared, environments } = project.config;
-  // production may have nothing of its own to write: unobase.yaml's settings.
-  const names = new Set([...(Object.keys(shared).length > 0 ? ['production'] : []), ...Object.keys(environments)]);
-  const backends = [...names].map((name) => ({ name, ...forBackend(project, name, env) }));
-  if (!backends.some(({ variables }) => hasContent(project, variables))) return [];
-  const placed = backends.filter(({ folder }) => folder !== undefined);
-  if (placed.length === 0) throw noFolder(backends[0]!.name, backends[0]!);
-  // All of them checked before one is written.
+  const backends = environmentNames(project).map((name) => ({ name, ...forBackend(project, name, env) }));
+  const files = [...new Set(backends.flatMap(({ folder }) => (folder === undefined ? [] : [join(folder, CONTENT_FILE)])))];
+  if (files.length === 0) throw noFolder(backends.at(-1)!.name, backends.at(-1)!);
   const translations = readTranslationFiles(project);
-  const files = new Map(placed.map(({ variables, apps, folder }) => [join(folder!, CONTENT_FILE), contentOf(project, variables, apps, translations)]));
-  return [...files].map(([file, settings]) =>
+  for (const backend of backends) checkContent(project, backend, translations);
+  for (const file of files) {
+    if (existsSync(file) && !readFileSync(file, 'utf8').startsWith(WRITTEN)) {
+      throw new CliError(`${file} is there already, not written by unobase build: move it, it would be lost`);
+    }
+  }
+  // By the keys of the backend's file, where an app with pages is one of the frontends.
+  const emails = Object.entries(backends[0]!.variables).filter(([key]) => isTemplateKey(key));
+  const settings = Object.fromEntries(emails.map(([key, value]) => [key.replace(/^apps\./, 'frontends.'), value]));
+  return files.map((file) =>
     write(project, settings, CONTENT_SETTINGS, Object.keys(translations).length > 0 ? { translations } : {}, file, [
-      `# Written by unobase build from ${inFolder(project, project.config.file)}: the project's emails and translations, which the backend`,
+      `${WRITTEN} from ${inFolder(project, project.config.file)}: the project's emails and translations, which the backend`,
       '# reads with config.yaml, beside it. Change them in the Unobase folder, then write it again.',
     ]),
   );
 }
 
-/** The emails, checked, by the keys of the backend's file. */
-function contentOf(
-  project: Project,
-  variables: Record<string, string>,
-  apps: ReturnType<typeof forBackend>['apps'],
-  translations: Record<string, unknown>,
-): Record<string, string> {
+/**
+ * The environments written, after unobase.yaml alone: what any other one has (`shared` is no environment's name). Not when
+ * its apps are complete only with an environment's own file: no other one runs then.
+ */
+function environmentNames(project: Project): string[] {
+  const names = Object.keys(project.config.environments);
+  if (names.length === 0) return ['production'];
+  const problems: string[] = [];
+  readApps(environmentSettings({ ...project.config, environments: { shared: {} } }, 'shared', null), problems);
+  return problems.length === 0 ? ['shared', ...names] : names;
+}
+
+/** Checks the emails and the translations with an environment's apps and locale, each `html-file` embedded in its settings. */
+function checkContent(project: Project, { variables, place, apps }: ReturnType<typeof forBackend>, translations: Record<string, unknown>): void {
   embedEmailHtml(project.unobase, variables);
   const problems: string[] = [];
   const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
   readEmailTemplates(variables, problems, texts, 'apps', apps.pages);
-  if (problems.length) throw new CliError(problems.join('\n  '));
-
-  const settings = byBackendKey(variables, apps);
-  if (settings['main-frontend'] === undefined) {
-    // One server for the pages and the API. The backend doesn't know its app's name: an email that says it opens it.
-    for (const key of Object.keys(settings).filter((each) => /^email\.custom\.[^.]+\.app$/.test(each))) {
-      if (settings[key]!.includes('${')) throw new CliError(`${key}: no variable here, ${apps.server} is the only app: write its name, or leave it out`);
-      delete settings[key];
-    }
-  }
-  return settings;
+  if (problems.length) throw new CliError(`${place}: ${problems.join('\n  ')}`);
 }
 
 /** Each `html-file` as its `html`, so a deployment needs no other file. Never expand environment variables from a designer's file. */

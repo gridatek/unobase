@@ -832,7 +832,8 @@ export function placeholders(project: ProjectFile, name: string): { name: string
  * An environment's settings, by key: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
  * what isn't written isn't set.
  *
- * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
+ * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings). An
+ *   email's are always: only the backend fills them in, when it starts.
  */
 export function environmentSettings(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
   const variables = asWritten(project, name);
@@ -844,6 +845,7 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
   const problems: string[] = [];
   if (env !== null) {
     for (const [variable, value] of Object.entries(variables)) {
+      if (isTemplateKey(variable)) continue;
       const resolved = resolvePlaceholders(value, env);
       variables[variable] = resolved.value;
       for (const ref of resolved.missing) {

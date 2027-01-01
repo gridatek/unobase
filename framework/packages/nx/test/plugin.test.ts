@@ -79,7 +79,7 @@ test("build: cached by what is in the Unobase folder, with the content.yaml it w
   assert.deepEqual({ executor, cache, inputs, options }, {
     executor: 'nx:run-commands',
     cache: true,
-    inputs: ['{projectRoot}/**/*', '^default'],
+    inputs: ['{projectRoot}/**/*'],
     options: { command: 'unobase build', cwd: 'apps/mail/unobase' },
   });
   assert.deepEqual(outputs, ['{workspaceRoot}/apps/mail/build/content.yaml', '{workspaceRoot}/dist/mail/content.yaml', '{workspaceRoot}/apps/mail/content.yaml']);

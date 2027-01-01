@@ -181,9 +181,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'build': {
-      const files = build(project());
-      if (files.length === 0) console.log('Nothing to write: no email.built-in, email.custom nor translations/ here');
-      for (const file of files) console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      for (const file of build(project())) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
       return 0;
     }
     case 'frontend-config': {

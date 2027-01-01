@@ -71,12 +71,12 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   const { variables, place, apps, folder } = backend;
   if (folder === undefined) throw noFolder(name, backend);
   if (name !== 'local') checkAddresses(variables, place);
-  const content = hasContent(project, variables) ? { 'content-file': CONTENT_FILE } : {};
+  const content = Object.keys(variables).some(isTemplateKey) || translationFiles(project).length > 0;
   const comment =
     name === 'local'
       ? '# ${…} come from the variables the backend starts with.'
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
-  return write(project, byBackendKey(variables, apps), CONFIG_SETTINGS, content, join(folder, 'config.yaml'), [
+  return write(project, byBackendKey(variables, apps), CONFIG_SETTINGS, content ? { 'content-file': CONTENT_FILE } : {}, join(folder, 'config.yaml'), [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
     "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
@@ -89,25 +89,19 @@ export function translationFiles(project: Project): string[] {
   return existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith('.json')).sort() : [];
 }
 
-/** Whether the project has emails or translations of its own: the backend's second file. */
-export const hasContent = (project: Project, variables: Record<string, string>): boolean =>
-  Object.keys(variables).some(isTemplateKey) || translationFiles(project).length > 0;
-
-/** An environment's settings by the keys of the backend's files: its app's at the top, and what it needs of the frontends. */
-export function byBackendKey(variables: Record<string, string>, { server, pages, main }: ReturnType<typeof projectApps>): Record<string, string> {
+/** An environment's settings by the keys of the backend's file: its app's at the top, and what it needs of the frontends. */
+function byBackendKey(variables: Record<string, string>, { server, pages, main }: ReturnType<typeof projectApps>): Record<string, string> {
   const own: Record<string, string> = {};
   for (const [key, value] of Object.entries(variables)) {
     if (!isBackendKey(key)) continue;
     if (!key.startsWith('apps.')) own[key] = value;
     else if (key.startsWith(`apps.${server}.`) && !key.startsWith(`apps.${server}.email.`)) own[key.slice(`apps.${server}.`.length)] = value;
   }
-  // One server for the pages and the API: its own address, written already.
-  const emailsOf = (name: string) => Object.keys(variables).filter((key) => key.startsWith(`apps.${name}.email.`));
-  if (pages.some((name) => name !== server || emailsOf(name).length > 0)) {
+  // One server for the pages and the API: its own address, written already. Its name is needed when an email says it.
+  const said = Object.keys(variables).some((key) => key.startsWith(`apps.${server}.email.`) || /^email\.custom\.[^.]+\.app$/.test(key));
+  if (said || pages.some((name) => name !== server)) {
     own['main-frontend'] = main;
-    for (const name of pages) {
-      for (const key of [`apps.${name}.url`, ...emailsOf(name)]) own[key.replace(/^apps/, 'frontends')] = variables[key] ?? '';
-    }
+    for (const name of pages) own[`frontends.${name}.url`] = variables[`apps.${name}.url`] ?? '';
   }
   const clients = pages.flatMap((name) => variables[`apps.${name}.auth-client-id`] ?? []).filter((id) => id !== variables['auth.external.client-id']);
   if (clients.length > 0) own['auth.external.other-client-ids'] = clients.join(',');

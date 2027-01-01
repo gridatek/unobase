@@ -146,12 +146,9 @@ function built(folder: string, env: Record<string, string> = {}) {
 test('the emails and the translations go in content.yaml, which the build writes: config.yaml has the settings only', () => {
   const folder = project('split');
   const file = join(folder, 'unobase.yaml');
-  const none = unobase(folder, ['build']);
-  assert.equal(none.status, 0, none.stderr);
-  assert.match(none.stdout, /Nothing to write/);
-  assert.ok(!existsSync(join(folder, '..', 'content.yaml')));
-  assert.equal(unobase(folder, ['backend-config']).status, 0);
-  const without = parse(readFileSync(join(folder, '..', 'config.yaml'), 'utf8'));
+  // None of its own: an empty file, which config.yaml doesn't name, so the backend doesn't need it.
+  const { config: without, content: none } = built(folder);
+  assert.deepEqual(none, {});
   assert.equal(without['content-file'], undefined);
 
   mkdirSync(join(folder, 'translations'));
@@ -176,6 +173,86 @@ test('the emails and the translations go in content.yaml, which the build writes
   set(file, ['email', 'built-in'], {});
   set(file, ['email', 'custom'], {});
   assert.deepEqual(Object.keys(built(folder).content), ['translations']);
+
+  // The last ones removed: no email of before, even where config.yaml still names the file.
+  rmSync(join(folder, 'translations'), { recursive: true });
+  const removed = unobase(folder, ['build']);
+  assert.equal(removed.status, 0, removed.stderr);
+  const left = settings();
+  assert.deepEqual(Object.keys(left).filter((key) => /^(email\.(built-in|custom)|translations)/.test(key)), []);
+  assert.equal(left['port'], String(config.port));
+
+  // A file of the builder's with that name stays.
+  writeFileSync(join(folder, '..', 'content.yaml'), 'posts: []\n');
+  const refused = unobase(folder, ['build']);
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /content\.yaml .*not written by unobase build/);
+  assert.equal(readFileSync(join(folder, '..', 'content.yaml'), 'utf8'), 'posts: []\n');
+});
+
+test("unobase build: unobase.yaml's own folder too, for the environments without one of theirs", () => {
+  const folder = project('sharedfolder');
+  const file = join(folder, 'unobase.yaml');
+  rmSync(join(folder, 'unobase-local.yaml'));
+  set(file, ['apps', 'web', 'config-dir'], '../backend');
+  set(file, ['email', 'built-in'], { verification: { subject: 'Hi' } });
+  writeFileSync(join(folder, 'unobase-production.yaml'), 'apps:\n  web:\n    config-dir: ../deploy\n');
+  for (const command of ['build', 'backend-config']) assert.equal(unobase(folder, [command]).status, 0, command);
+  const read = (path: string) => fileSettings(join(folder, '..', path, 'config.yaml'), { SHAREDFOLDER_DB_APP_PASSWORD: 'a', SHAREDFOLDER_AUTH_SECRET: 'b' });
+  assert.equal(read('backend')['email.built-in.verification.subject'], 'Hi');
+  assert.ok(existsSync(join(folder, '..', 'deploy', 'content.yaml')));
+  // The apps written by each environment: unobase.yaml alone isn't one, so nothing to check in it.
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  const apps = parse(readFileSync(file, 'utf8')).apps;
+  doc.delete('apps');
+  writeFileSync(file, doc.toString());
+  writeFileSync(join(folder, 'unobase-production.yaml'), JSON.stringify({ apps: { web: { ...apps.web, 'config-dir': '../alone' } } }));
+  const alone = unobase(folder, ['build']);
+  assert.deepEqual([alone.stdout.trim(), alone.stderr], ['Wrote ../alone/content.yaml', '']);
+});
+
+test('environments in one folder, with other apps: the same content for each, which its backend reads', () => {
+  const folder = project('samefolder');
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['apps', 'web', 'config-dir'], '..');
+  set(file, ['apps', 'web', 'url'], 'https://app.company.test');
+  set(file, ['db', 'host'], 'db.company.test');
+  set(join(folder, 'unobase-local.yaml'), ['apps'], {
+    web: { main: 'true' },
+    admin: { type: 'frontend', url: 'http://localhost:4300' },
+  });
+  const order = (app: string) => set(file, ['email', 'custom'], { order: { app, subject: 'Order', text: '{{ appUrl }}' } });
+  order('web');
+  const written = unobase(folder, ['build']);
+  assert.equal(written.status, 0, written.stderr);
+  for (const [name, frontends] of [['production', ['web']], ['local', ['web', 'admin']]] as const) {
+    assert.equal(unobase(folder, ['backend-config', '--env', name]).status, 0);
+    const read = fileSettings(join(folder, '..', 'config.yaml'), { SAMEFOLDER_DB_APP_PASSWORD: 'a', SAMEFOLDER_AUTH_SECRET: 'b', SAMEFOLDER_EMAIL_FROM: 'c' });
+    const problems: string[] = [];
+    assert.equal(readEmailTemplates(read, problems).custom['order']!.app, 'web');
+    assert.deepEqual([name, problems], [name, []]);
+    assert.deepEqual(frontends.map((app) => typeof read[`frontends.${app}.url`]), frontends.map(() => 'string'));
+  }
+  // An app that only one environment has isn't one that an email of all can open.
+  order('admin');
+  const refused = unobase(folder, ['build']);
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /unobase\/unobase\.yaml: email\.custom\.order\.app must be one of the frontends \(web\), got: admin/);
+});
+
+test("a variable that isn't set where the files are written: the backend fills it in, at startup", () => {
+  const folder = project('laterbrand');
+  set(join(folder, 'unobase.yaml'), ['email', 'built-in'], { verification: { subject: '${LATERBRAND_MAIL_BRAND}: hi' } });
+  const { content, settings } = built(folder);
+  assert.equal(content.email['built-in'].verification.subject, '${LATERBRAND_MAIL_BRAND}: hi');
+  assert.equal(settings({ LATERBRAND_MAIL_BRAND: 'Acme' })['email.built-in.verification.subject'], 'Acme: hi');
+  assert.throws(() => settings(), /LATERBRAND_MAIL_BRAND/);
+  // Nor one of this machine's, for another environment's files.
+  set(join(folder, 'unobase-local.yaml'), ['db', 'app-password'], '${LATERBRAND_LOCAL_PASSWORD}');
+  for (const args of [['build'], ['backend-config']]) {
+    const run = unobase(folder, args);
+    assert.equal(run.status, 0, run.stderr);
+  }
 });
 
 test('unobase build is for every environment: in the folder of each, the same emails', () => {
@@ -311,7 +388,7 @@ test("the app that an email opens, from a variable: the backend checks it, once 
   }
 });
 
-test('one server for the pages and the API: the app that an email opens is that one, so content.yaml says nothing', () => {
+test('one server for the pages and the API: an email may say that app, which the backend then knows by its name', () => {
   const folder = project('oneservermail');
   const file = join(folder, 'unobase.yaml');
   const run = (app: string) => {
@@ -319,19 +396,25 @@ test('one server for the pages and the API: the app that an email opens is that 
     return unobase(folder, ['build']);
   };
   const [server] = Object.keys(parse(readFileSync(file, 'utf8')).apps);
-  const written = run(server!);
-  assert.equal(written.status, 0, written.stderr);
-  const { email, frontends } = parse(readFileSync(join(folder, '..', 'content.yaml'), 'utf8'));
-  assert.deepEqual([frontends, email.custom], [undefined, { order: { subject: 'Order', text: '{{ appUrl }}' } }]);
-  for (const [app, problem] of [
-    ['missing', new RegExp(`email\\.custom\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`)],
-    // The backend couldn't check its value.
-    ['${MAIL_APP:missing}', new RegExp(`email\\.custom\\.order\\.app: .*${server} is the only app`)],
+  const refused = run('missing');
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, new RegExp(`email\\.custom\\.order\\.app must be one of the frontends \\(${server}\\), got: missing`));
+  // From a variable: the backend checks its value, as with several apps.
+  for (const [app, value, wrong] of [
+    [server!, server, []],
+    ['${MAIL_APP:missing}', 'missing', [`email.custom.order.app must be one of the frontends (${server}), got: missing`]],
   ] as const) {
-    const refused = run(app);
-    assert.equal(refused.status, 1, app);
-    assert.match(refused.stderr, problem);
+    assert.equal(run(app).status, 0, app);
+    const { config, content, settings } = built(folder);
+    assert.equal(content.email.custom.order.app, app);
+    assert.deepEqual(config.frontends, { [server!]: { url: config.url } });
+    const problems: string[] = [];
+    assert.equal(readEmailTemplates(settings(), problems).custom['order']!.app, value);
+    assert.deepEqual(problems, wrong);
   }
+  // No email says it: no name in config.yaml.
+  set(file, ['email', 'custom'], { order: { subject: 'Order', text: '{{ appUrl }}' } });
+  assert.equal(built(folder).config.frontends, undefined);
 });
 
 test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
