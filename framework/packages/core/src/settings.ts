@@ -27,7 +27,7 @@ import { parse } from 'yaml';
 
 import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_CUSTOM_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { ASKED_EMAILS, BUILT_IN_EMAILS, type BuiltInEmail, GIVEN } from './email-templates.ts';
+import { ASKED_EMAILS, BUILT_IN_EMAILS, type BuiltInEmail, CUSTOM_EMAIL_NAME, GIVEN } from './email-templates.ts';
 import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
@@ -1042,9 +1042,10 @@ function blockSchema(local: boolean, emails = false): Record<string, unknown> {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {
-      // An app: the same settings, whatever its name.
+      // An app, or an email of the builder's: the same settings, whatever its name.
       if (part === '<name>') {
-        node['propertyNames'] = { pattern: APP_NAME.source };
+        const names = setting.key.startsWith(EACH_CUSTOM_EMAIL) ? CUSTOM_EMAIL_NAME : APP_NAME;
+        node['propertyNames'] = { pattern: names.source };
         node = (node['additionalProperties'] ||= section()) as Record<string, unknown>;
         continue;
       }

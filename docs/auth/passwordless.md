@@ -45,7 +45,7 @@ The plugin's codes are for logging in only: a password is reset and an address c
 
 ### The email
 
-Use the [`email-login` template](../features/email.md#built-in-emails) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login`, and the code in its third argument: `details ->> 'code'`.
+Use the [`ub-email-login` template](../features/email.md#built-in-emails) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login`, and the code in its third argument: `details ->> 'code'`.
 
 ### Settings
 

@@ -6,7 +6,7 @@ import type { EmailMessage } from './mailer.ts';
 export function renderBuiltInEmail(message: EmailMessage, auth: unknown, config: EmailTexts): EmailMessage {
   const { kind, link, locale, app, ...others } = (auth ?? {}) as Record<string, unknown>;
   if (typeof kind !== 'string' || typeof link !== 'string') return message;
-  return { ...message, ...writeBuiltInEmail(config, message.to, kind.replaceAll('_', '-'), { ...others, link }, locale, app) };
+  return { ...message, ...writeBuiltInEmail(config, message.to, kind, { ...others, link }, locale, app) };
 }
 
 /** The builder's own email that `ub.send_template()` asked for. */

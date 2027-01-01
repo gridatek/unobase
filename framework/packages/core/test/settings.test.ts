@@ -247,11 +247,11 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
 });
 
 test("an environment cannot change or clear the email an app uses, even with dotted keys", () => {
-  const key = 'apps.web.emails.password-reset';
+  const key = 'apps.web.emails.ub-password-reset';
   const shared = { project: 'shop', [key]: 'reset' };
   for (const value of ['other', '']) {
     const inline = { [key]: value };
-    const file = { apps: { web: { emails: { 'password-reset': value } } } };
+    const file = { apps: { web: { emails: { 'ub-password-reset': value } } } };
     const errors = problems(() =>
       checkProjectFile({ ...shared, environments: { local: inline } }, 'unobase.yaml', [{ file: 'unobase-staging.yml', data: file }]),
     );
@@ -585,6 +585,8 @@ test('the schema: every setting, by section', () => {
   const shared = schema.properties as unknown as Record<string, any>;
   assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'emails']);
   assert.deepEqual([shared['email'], block['properties'].email].map((email) => Object.keys(email.properties)), [['from', 'smtp', 'built-in', 'custom'], ['from', 'smtp']]);
+  const names = new RegExp(shared['email'].properties.custom.propertyNames.pattern);
+  assert.deepEqual(['new-order', 'ubiquity', 'ub-welcome'].filter((name) => names.test(name)), ['new-order', 'ubiquity']);
   assert.equal(apps.additionalProperties.additionalProperties, false);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.

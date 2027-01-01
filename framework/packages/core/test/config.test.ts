@@ -792,15 +792,15 @@ test('its own settings and its frontends, by name: main-frontend is the main one
   const both = loadConfig(one);
   assert.deepEqual([both.frontends, both.mainFrontend], [{}, null]);
   assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
-  const hello = { 'email.custom.hello.overrides': 'verification', 'email.custom.hello.subject': 'Hi', 'email.custom.hello.text': 'Hello' };
-  assert.deepEqual(refused({ ...hello, 'frontends.dashboard.emails.verification': 'hello' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
+  const hello = { 'email.custom.hello.overrides': 'ub-verification', 'email.custom.hello.subject': 'Hi', 'email.custom.hello.text': 'Hello' };
+  assert.deepEqual(refused({ ...hello, 'frontends.dashboard.emails.ub-verification': 'hello' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
 });
 
 test('the email that an app uses is one of the builder\'s: the key of unobase.yaml said', () => {
-  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com', 'frontends.dashboard.emails.verification': 'hello' };
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com', 'frontends.dashboard.emails.ub-verification': 'hello' };
   assert.deepEqual(refused(dashboard), [
-    'frontends.dashboard.emails.verification: no "hello" in email.custom (none) (apps.dashboard.emails.verification in unobase.yaml)',
+    'frontends.dashboard.emails.ub-verification: no "hello" in email.custom (none) (apps.dashboard.emails.ub-verification in unobase.yaml)',
   ]);
 });
 

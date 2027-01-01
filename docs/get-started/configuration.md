@@ -256,7 +256,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `apps.<name>.max-body-size-kb` | When its type is backend or fullstack | The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `apps.<name>.function-timeout-seconds` | When its type is backend or fullstack | The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
 | `apps.<name>.client-address-header` |  | The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
-| `apps.<name>.emails.<email>` |  | With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom ([email.md](../features/email.md)). For verification, password-reset, email-login, account-exists, email-change. |
+| `apps.<name>.emails.<email>` |  | With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom ([email.md](../features/email.md)). For ub-verification, ub-password-reset, ub-email-login, ub-account-exists, ub-email-change. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
@@ -316,55 +316,55 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.smtp.username` |  | The SMTP account. Not written: no login. |
 | `email.smtp.password` |  | The SMTP account's password: ${…}. |
 | `email.smtp.security` | When email.smtp.host is written | starttls (port 587), tls (port 465) or none (e.g. Mailpit). One of: `starttls`, `tls`, `none`. |
-| `email.built-in.verification.subject` |  | Single-line subject without template variables. |
-| `email.built-in.verification.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.verification.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.verification.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.password-reset.subject` |  | Single-line subject without template variables. |
-| `email.built-in.password-reset.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.password-reset.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.password-reset.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.email-login.subject` |  | Single-line subject without template variables. |
-| `email.built-in.email-login.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
-| `email.built-in.email-login.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
-| `email.built-in.email-login.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.passkey-added.subject` |  | Single-line subject without template variables. |
-| `email.built-in.passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
-| `email.built-in.passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
-| `email.built-in.passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.provider-linked.subject` |  | Single-line subject without template variables. |
-| `email.built-in.provider-linked.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
-| `email.built-in.provider-linked.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
-| `email.built-in.provider-linked.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.two-factor-enabled.subject` |  | Single-line subject without template variables. |
-| `email.built-in.two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.two-factor-enabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.two-factor-disabled.subject` |  | Single-line subject without template variables. |
-| `email.built-in.two-factor-disabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.two-factor-disabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.two-factor-disabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.recovery-code-used.subject` |  | Single-line subject without template variables. |
-| `email.built-in.recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
-| `email.built-in.recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
-| `email.built-in.recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.account-exists.subject` |  | Single-line subject without template variables. |
-| `email.built-in.account-exists.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.account-exists.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.account-exists.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.password-changed.subject` |  | Single-line subject without template variables. |
-| `email.built-in.password-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.email-change.subject` |  | Single-line subject without template variables. |
-| `email.built-in.email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
-| `email.built-in.email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
-| `email.built-in.email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.built-in.account-deleted.subject` |  | Single-line subject without template variables. |
-| `email.built-in.account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
-| `email.built-in.account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.custom.<name>.overrides` |  | Your own email, under a name of yours ([email.md](../features/email.md)): the built-in one that it replaces, for the apps that use it (apps.&lt;name&gt;.emails). Not written: a new email, which your code sends. One of: `verification`, `password-reset`, `email-login`, `account-exists`, `email-change`. |
+| `email.built-in.ub-verification.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-verification.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-verification.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-verification.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-password-reset.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-password-reset.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-reset.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-reset.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-email-login.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-email-login.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
+| `email.built-in.ub-email-login.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
+| `email.built-in.ub-email-login.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-passkey-added.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
+| `email.built-in.ub-passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
+| `email.built-in.ub-passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-provider-linked.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-provider-linked.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
+| `email.built-in.ub-provider-linked.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
+| `email.built-in.ub-provider-linked.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-two-factor-enabled.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-enabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-two-factor-disabled.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-two-factor-disabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-disabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-disabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-recovery-code-used.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
+| `email.built-in.ub-recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
+| `email.built-in.ub-recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-account-exists.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-account-exists.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-exists.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-exists.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-password-changed.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-password-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-email-change.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
+| `email.built-in.ub-email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
+| `email.built-in.ub-email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-account-deleted.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.custom.<name>.overrides` |  | Your own email, under a name of yours ([email.md](../features/email.md)): the built-in one that it replaces, for the apps that use it (apps.&lt;name&gt;.emails). Not written: a new email, which your code sends. One of: `ub-verification`, `ub-password-reset`, `ub-email-login`, `ub-account-exists`, `ub-email-change`. |
 | `email.custom.<name>.app` |  | Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one. |
 | `email.custom.<name>.subject` |  | Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}. |
 | `email.custom.<name>.text` |  | Your own email's plain text. |

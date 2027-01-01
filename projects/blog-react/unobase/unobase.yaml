@@ -49,8 +49,8 @@ auth:
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, a deployment sends no email
 #   from: blog-react <no-reply@example.com>
-#   auth:
-#     verification:
+#   built-in:
+#     ub-verification:
 #       subject: Welcome to blog-react
 #       text: "Confirm your address at {{ link }}"
 #       html-file: emails/verification.html   # or use html: | for inline HTML

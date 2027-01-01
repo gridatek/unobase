@@ -1,7 +1,7 @@
 /**
  * A project's emails (docs/features/email.md), a template each. Two kinds, apart as their rules differ: Unobase's,
- * `email.built-in.<name>`, with known names and variables and a default text, where an app may have its version of what its
- * users ask for; the builder's, `email.custom.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
+ * `email.built-in.<name>`, with known names and variables and a default text, where an app may use one of the builder's for
+ * what its users ask for; the builder's, `email.custom.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
  */
 import type { UnobaseConfig } from './config.ts';
 import { frontendNamed } from './frontends.ts';
@@ -9,20 +9,26 @@ import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 import { completeTranslations, parentLocale, type Translations, writtenLocale } from './translations.ts';
 
-/** Unobase's, with their variables. The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
+/** What the names of Unobase's start with, and the builder's don't: each says whose it is. */
+const OURS = 'ub-';
+
+/** A name for one of the builder's. */
+export const CUSTOM_EMAIL_NAME = new RegExp(`^(?!${OURS})[a-z][a-z0-9-]*$`);
+
+/** Unobase's, with their variables. Each is a kind of ub.send_auth_email, with dashes in place of underscores: `password_reset`. */
 export const BUILT_IN_EMAILS = {
-  verification: ['to', 'link'],
-  'password-reset': ['to', 'link'],
-  'email-login': ['to', 'link', 'code'],
-  'passkey-added': ['to', 'link', 'passkeyName'],
-  'provider-linked': ['to', 'link', 'providerName'],
-  'two-factor-enabled': ['to', 'link'],
-  'two-factor-disabled': ['to', 'link'],
-  'recovery-code-used': ['to', 'link', 'codesLeft'],
-  'account-exists': ['to', 'link'],
-  'password-changed': ['to', 'link'],
-  'email-change': ['to', 'link', 'newEmail'],
-  'account-deleted': ['to', 'link'],
+  'ub-verification': ['to', 'link'],
+  'ub-password-reset': ['to', 'link'],
+  'ub-email-login': ['to', 'link', 'code'],
+  'ub-passkey-added': ['to', 'link', 'passkeyName'],
+  'ub-provider-linked': ['to', 'link', 'providerName'],
+  'ub-two-factor-enabled': ['to', 'link'],
+  'ub-two-factor-disabled': ['to', 'link'],
+  'ub-recovery-code-used': ['to', 'link', 'codesLeft'],
+  'ub-account-exists': ['to', 'link'],
+  'ub-password-changed': ['to', 'link'],
+  'ub-email-change': ['to', 'link', 'newEmail'],
+  'ub-account-deleted': ['to', 'link'],
 } as const;
 
 export type BuiltInEmail = keyof typeof BUILT_IN_EMAILS;
@@ -31,7 +37,7 @@ export type BuiltInEmail = keyof typeof BUILT_IN_EMAILS;
 export const GIVEN = ['to', 'appUrl'] as const;
 
 /** Of them, what a user asks for: the app they ask from may use one of the builder's instead. The others are notices, the same for every app. */
-export const ASKED_EMAILS = ['verification', 'password-reset', 'email-login', 'account-exists', 'email-change'] as const satisfies readonly BuiltInEmail[];
+export const ASKED_EMAILS = ['ub-verification', 'ub-password-reset', 'ub-email-login', 'ub-account-exists', 'ub-email-change'] as const satisfies readonly BuiltInEmail[];
 
 export interface EmailTemplate {
   subject?: string;
@@ -171,6 +177,7 @@ export function readEmailTemplates(
   const custom: Record<string, CustomTemplate> = {};
   for (const name of namesUnder(settings, 'email.custom')) {
     const email = `email.custom.${name}`;
+    if (name.startsWith(OURS)) problems.push(`${email}: a name of yours doesn't start with ${OURS}: Unobase's do, in email.built-in`);
     const template = read(email);
     if (!template) continue;
     const app = settings[`${email}.app`];
@@ -251,7 +258,7 @@ const addressOf = (config: EmailTexts, app?: unknown): string =>
 /**
  * A template with its values and its texts in this locale. A value is never read as a template.
  *
- * @param name its email, by its key in unobase.yaml: `email.built-in.verification`
+ * @param name its email, by its key in unobase.yaml: `email.built-in.ub-verification`
  */
 function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate, values: Values, locale: unknown): EmailTemplate {
   const written = writtenLocale(config, locale);
@@ -273,8 +280,11 @@ function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate
 /**
  * What the project changes in one of Unobase's emails, where the rest keeps the default text; or the builder's own email
  * that the app that asked for it uses in its place (null: no app did).
+ *
+ * @param kind as in SQL: `password_reset`
  */
-export function writeBuiltInEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
+export function writeBuiltInEmail(config: EmailTexts, to: string, kind: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
+  const name = OURS + kind.replaceAll('_', '-');
   const { builtIn, apps } = config.email;
   const used = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
   if (Object.hasOwn(used, name)) {
