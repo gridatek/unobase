@@ -116,7 +116,7 @@ export function readEmailTemplates(
     const text = settings[`${prefix}.text`] || '';
     const html = settings[`${prefix}.html`] || '';
     if (settings[`${prefix}.html-file`]) {
-      problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
+      problems.push(`${prefix}.html-file needs unobase build to embed the file`);
     }
     if (!subject && !text && !html && !(own && settings[`${prefix}.app`])) return undefined;
     // Its texts are measured below, in each locale: here, what is around them.

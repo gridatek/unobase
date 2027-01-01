@@ -72,7 +72,7 @@ export function translatedTexts(
 ): Texts {
   const written = writtenLocale(config, locale);
   if (written === '') {
-    throw new Error(`ub.texts(): the backend has no translations: a translations/ folder, then unobase backend-config (${DOCS}/features/translations.md)`);
+    throw new Error(`ub.texts(): the backend has no translations: a translations/ folder, then unobase build and unobase backend-config (${DOCS}/features/translations.md)`);
   }
   const parts = config.translations[written]!;
   if (!Object.hasOwn(parts, name)) {

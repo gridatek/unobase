@@ -169,7 +169,8 @@ projects/
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     └── backend/       (the app every request goes through — Node with @unobase/core and the features)
-        └── config.yaml    (its settings, written by unobase backend-config: not committed)
+        ├── config.yaml    (its settings, written by unobase backend-config: not committed)
+        └── content.yaml   (the emails and their texts, written by unobase build: not committed)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.

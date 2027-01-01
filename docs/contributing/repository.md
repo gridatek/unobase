@@ -31,7 +31,7 @@ projects/demo/                   Example project built with Unobase (a folder; e
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)
   ├── backend/                   The backend app (Hono), with @unobase/core and the features, and its
-  │                              config.yaml (written by backend-config)
+  │                              config.yaml (written by backend-config) and content.yaml (by unobase build)
   ├── frontend/                  Angular app
   └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/contributing/limits.md)
@@ -68,7 +68,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 ```bash
 npm ci
 npx nx run demo-unobase:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
-npx nx run demo-backend:serve      # backend-config, then the backend on http://localhost:10101
+npx nx run demo-backend:serve      # backend-config and unobase build, then the backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 

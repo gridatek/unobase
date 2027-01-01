@@ -246,6 +246,22 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   );
 });
 
+test("an environment cannot replace or clear an app's email, even with dotted keys", () => {
+  const key = 'apps.web.email.built-in.password-reset.html-file';
+  const shared = { project: 'shop', [key]: 'emails/reset.html' };
+  for (const value of ['emails/other.html', '']) {
+    const inline = { [key]: value };
+    const file = { apps: { web: { email: { 'built-in': { 'password-reset': { 'html-file': value } } } } } };
+    const errors = problems(() =>
+      checkProjectFile({ ...shared, environments: { local: inline } }, 'unobase.yaml', [{ file: 'unobase-staging.yml', data: file }]),
+    );
+    assert.deepEqual(errors.map((error) => error.split(': the same in every environment')[0]), [
+      `unobase.yaml: environments.local.${key}`,
+      `unobase-staging.yml: ${key}`,
+    ]);
+  }
+});
+
 test("unobase.yaml: the app's settings, every environment's; an environment's file changes what differs", () => {
   const files = (...list: [string, string][]) =>
     checkProjectFile(
@@ -563,7 +579,12 @@ test('the schema: every setting, by section', () => {
   const apps = block['properties'].apps;
   assert.deepEqual(apps.properties, {});
   assert.ok(new RegExp(apps.propertyNames.pattern).test('dashboard'));
-  assert.deepEqual(Object.keys(apps.additionalProperties.properties), 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, email'.split(', '));
+  const own = 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header'.split(', ');
+  assert.deepEqual(Object.keys(apps.additionalProperties.properties), own);
+  // The emails: the same in every environment, so in unobase.yaml only.
+  const shared = schema.properties as unknown as Record<string, any>;
+  assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'email']);
+  assert.deepEqual([shared['email'], block['properties'].email].map((email) => Object.keys(email.properties)), [['from', 'smtp', 'built-in', 'custom'], ['from', 'smtp']]);
   assert.equal(apps.additionalProperties.additionalProperties, false);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.
@@ -596,6 +617,37 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
       'db.pool-size must be a number of connections (1 to 1000), got: 0',
     ],
   );
+});
+
+test('content.yaml, beside config.yaml: the emails and the translations, which unobase build writes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-content-yaml-'));
+  try {
+    const [config, content] = [join(dir, 'config.yaml'), join(dir, 'content.yaml')];
+    writeFileSync(config, 'port: 3000\ncontent-file: content.yaml\n');
+    // Not silently the emails Unobase has by default.
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`${content}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
+    writeFileSync(
+      content,
+      'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\ntranslations:\n  en:\n    home:\n      title: ${AS_WRITTEN}\n',
+    );
+    assert.deepEqual(fileSettings(config, { SUBJECT: 'Order' }), {
+      port: '3000',
+      'email.custom.order.subject': 'Order',
+      'email.custom.order.text': 'Hello\n{{ order }}\n',
+      translations: '{"en":{"home":{"title":"${AS_WRITTEN}"}}}',
+    });
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`email.custom.order.subject: \${SUBJECT} is not set (${content})`]);
+    // Each in its file.
+    writeFileSync(content, 'port: 3000\nemail:\n  from: a@example.com\n');
+    assert.deepEqual(problems(() => fileSettings(config, {})), [
+      `${content}: port: unknown setting (the emails: frontends, email)`,
+      `${content}: email.from: unknown setting (email: built-in, custom)`,
+    ]);
+    writeFileSync(config, 'email:\n  custom:\n    order:\n      subject: Order\n');
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`${config}: email.custom: unknown setting (email: from, smtp)`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("config.yaml, the backend's own file (unobase backend-config): one environment's settings, its ${…} from the variables", () => {

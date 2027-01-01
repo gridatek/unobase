@@ -20,7 +20,7 @@
  * The catalog below lists every setting: the editor schema and the docs come from it. The backend's own file,
  * config.yaml, has the same keys but its app's, at the top ({@link BACKEND_SETTINGS}).
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
@@ -409,7 +409,7 @@ export const SETTINGS: readonly Setting[] = [
 
 /**
  * Keys the code gives, never unobase.yaml: the project's db/ folder (for the startup check), and its translations by
- * locale, as JSON (unobase backend-config puts the translations/ folder in config.yaml).
+ * locale, as JSON (unobase build puts the translations/ folder in content.yaml).
  */
 export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 
@@ -434,6 +434,13 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
       : [setting],
   ),
 ];
+
+/** One of an email's template, in unobase.yaml or in the backend's files. */
+export const isTemplateKey = (key: string): boolean => /(^|\.)email\.(built-in|custom)\./.test(key);
+
+/** The backend's two files: config.yaml, an environment's settings; content.yaml, the emails (with the translations). */
+export const CONFIG_SETTINGS: readonly Setting[] = BACKEND_SETTINGS.filter(({ key }) => !isTemplateKey(key));
+export const CONTENT_SETTINGS: readonly Setting[] = BACKEND_SETTINGS.filter(({ key }) => isTemplateKey(key));
 
 /** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
 export function withProjectKey(problem: string): string {
@@ -646,7 +653,12 @@ export function checkProjectFile(
       say('must be a map of settings (apps, db, auth…)');
       return;
     }
-    for (const problem of flatten(block).problems) say(problem, true);
+    const { variables, cleared, problems } = flatten(block);
+    for (const problem of problems) say(problem, true);
+    // The build writes the emails once, for every environment.
+    for (const key of [...Object.keys(variables), ...cleared].filter(isTemplateKey)) {
+      say(`${key}: the same in every environment: in ${CONFIG_FILE}, with a variable (\${NAME:default}) for a value that differs`, true);
+    }
     if (name !== 'local' && !empty(block['services'])) say("services: local only (this machine's services)", true);
     environments[name] = block;
     sources[name] = source;
@@ -708,8 +720,10 @@ function catalogOf(settings: readonly Setting[], top: string): Catalog {
 
 /** unobase.yaml's. */
 const PROJECT = catalogOf(SETTINGS, 'the sections');
-/** config.yaml's. */
+/** The backend's: every one, config.yaml's, content.yaml's. */
 const BACKEND = catalogOf(BACKEND_SETTINGS, 'the settings');
+const CONFIG = catalogOf(CONFIG_SETTINGS, 'the settings');
+const CONTENT = catalogOf(CONTENT_SETTINGS, 'the emails');
 
 /**
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
@@ -739,7 +753,7 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       } else if (
         /[\r\n]/.test(value) &&
         setting.key !== 'auth.providers.apple.private-key' &&
-        !/(^|\.)email\.(built-in|custom)\.[a-z0-9-]+\.(text|html)$/.test(path)
+        !(isTemplateKey(path) && /\.(text|html)$/.test(path))
       ) {
         problems.push(`${path}: one line only`);
       } else {
@@ -818,7 +832,8 @@ export function placeholders(project: ProjectFile, name: string): { name: string
  * An environment's settings, by key: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
  * what isn't written isn't set.
  *
- * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
+ * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings). An
+ *   email's are always: only the backend fills them in, when it starts.
  */
 export function environmentSettings(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
   const variables = asWritten(project, name);
@@ -830,6 +845,7 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
   const problems: string[] = [];
   if (env !== null) {
     for (const [variable, value] of Object.entries(variables)) {
+      if (isTemplateKey(variable)) continue;
       const resolved = resolvePlaceholders(value, env);
       variables[variable] = resolved.value;
       for (const ref of resolved.missing) {
@@ -845,21 +861,21 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
 const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
-/**
- * config.yaml's settings ({@link BACKEND_SETTINGS}): checked as an environment's block, `${…}` taken from `env`, a
- * relative storage folder from the file's folder. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
- * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
- */
-function configFileSettings(path: string, env: Env): Record<string, string> {
+/** A file of the backend's: its map, as written. */
+function readBackendFile(path: string, what: string): Record<string, unknown> {
   let data: unknown;
   try {
     data = parseProjectText(readFileSync(path, 'utf8'));
   } catch (e) {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
-  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (url, port, db, auth…)`]);
-  const { translations, ...settings } = data;
-  const { variables, problems } = flatten(settings, BACKEND);
+  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of ${what}`]);
+  return data;
+}
+
+/** Its values by key, checked as an environment's block, `${…}` taken from `env`. */
+function backendVariables(path: string, data: Record<string, unknown>, catalog: Catalog, env: Env): Record<string, string> {
+  const { variables, problems } = flatten(data, catalog);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];
   for (const [variable, value] of Object.entries(variables)) {
@@ -868,8 +884,29 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
     for (const ref of resolved.missing) missing.push(`${variable}: \${${ref}} is not set (${path})`);
   }
   if (missing.length > 0) throw new ConfigError(missing);
+  return variables;
+}
+
+/**
+ * config.yaml's settings ({@link CONFIG_SETTINGS}), a relative storage folder from the file's folder, and its
+ * `content-file`'s. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
+ * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
+ */
+function configFileSettings(path: string, env: Env): Record<string, string> {
+  const { 'content-file': content, ...settings } = readBackendFile(path, 'settings (url, port, db, auth…)');
+  const variables = backendVariables(path, settings, CONFIG, env);
   const storage = variables['storage.local.path'];
   if (storage) variables['storage.local.path'] = resolve(dirname(path), storage);
+  return typeof content === 'string' ? { ...variables, ...contentFileSettings(resolve(dirname(path), content), env) } : variables;
+}
+
+/** content.yaml's: the emails and the translations. Not there: the built-in emails would go out in place of the builder's. */
+function contentFileSettings(path: string, env: Env): Record<string, string> {
+  if (!existsSync(path)) {
+    throw new ConfigError([`${path}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
+  }
+  const { translations, ...emails } = readBackendFile(path, 'emails and translations');
+  const variables = backendVariables(path, emails, CONTENT, env);
   // Texts, not settings: a ${…} in one stays as written.
   if (translations !== undefined) variables['translations'] = JSON.stringify(translations);
   return variables;
@@ -890,7 +927,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
 
 /**
  * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
- * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
+ * environment's, its `${…}` from `env`, with the content.yaml beside it that it names, written by unobase build. The backend never reads unobase.yaml: the CLI does, and writes it this file.
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {
   const name = basename(path);
@@ -949,7 +986,7 @@ export function configSchema(): Record<string, unknown> {
     required: ['project'],
     properties: {
       // The app's settings: every setting but this machine's services.
-      ...(blockSchema(false)['properties'] as Record<string, unknown>),
+      ...(blockSchema(false, true)['properties'] as Record<string, unknown>),
       project: {
         description:
           "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
@@ -993,11 +1030,11 @@ export function environmentSchema(): Record<string, unknown> {
   });
 }
 
-/** An environment's block in the schema: every setting, the local services' only in local. */
-function blockSchema(local: boolean): Record<string, unknown> {
+/** An environment's block in the schema: every setting but the emails, the local services' only in local. */
+function blockSchema(local: boolean, emails = false): Record<string, unknown> {
   const section = (): Record<string, unknown> => ({ type: ['object', 'null'], additionalProperties: false, properties: {} });
   const block = section();
-  for (const setting of SETTINGS.filter((s) => local || !s.local)) {
+  for (const setting of SETTINGS.filter((s) => (local || !s.local) && (emails || !isTemplateKey(s.key)))) {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {

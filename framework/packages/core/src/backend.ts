@@ -132,6 +132,7 @@ export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
+   * The project's emails and translations are in the content.yaml beside it, which `unobase build` writes.
    * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
    * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
    * `backend/dist/main.js`), wherever it runs from.
