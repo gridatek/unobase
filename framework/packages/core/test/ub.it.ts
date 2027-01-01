@@ -317,7 +317,7 @@ test('ub.texts(): the texts of a page in the closest locale, with the values giv
   // A value is never read as a template, and one that isn't given shows.
   assert.equal(ub.texts('home', 'en', { name: '{{ name }} $&' }).title, 'Welcome {{ name }} $&');
   assert.equal(ub.texts('home', 'en').title, 'Welcome {{ name }}');
-  assert.match(message(() => ub.texts('hom', 'fr')), /ub\.texts\(\): no "hom" in translations\/ \(home, email\.custom\.ready\)/);
+  assert.match(message(() => ub.texts('hom', 'fr')), /ub\.texts\(\): no "hom" in emails\/translations\/ \(home, email\.custom\.ready\)/);
   // An email's, by where unobase.yaml has it: for a text that another renderer writes.
   assert.deepEqual(ub.texts('email.custom.ready', 'fr'), { locale: 'fr', subject: 'Prêt' });
   assert.match(message(() => other.texts('home', 'fr')), /ub\.texts\(\): .*translations\/ folder/);
