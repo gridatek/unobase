@@ -590,6 +590,7 @@ test("the builder's own emails and those an app uses: what is wrong is named", (
   for (const name of ['ub-password-changed', 'new-order', 'constructor']) {
     refused(overrides(name), {}, new RegExp(`email\\.custom\\.admin-reset\\.overrides must be one of ub-verification, ub-password-reset, ub-email-login, ub-account-exists, ub-email-change, got: ${name}`));
   }
+  refused({ reset: { overrides: 'ub-password-changed' } }, {}, /email\.custom\.reset\.subject is required[^]*email\.custom\.reset\.text is required[^]*email\.custom\.reset\.overrides must be one of/);
   refused(overrides('ub-password-reset', { html: '{{ link }} {{ code }}' }), {}, /email\.custom\.admin-reset needs "code", which ub-password-reset doesn't have \(to, link, appUrl\)/);
   refused(overrides('ub-password-reset', { app: 'dashboard' }), {}, /email\.custom\.admin-reset\.app: not with overrides, it opens the app that asks/);
   refused({}, { 'ub-password-reset': { subject: 'Hi' } }, /apps\.dashboard\.emails\.ub-password-reset: a value, not a map/);

@@ -98,6 +98,9 @@ export function readEmailTemplates(
   /** Unobase gives them to every email. */
   const given: readonly string[] = [...GIVEN, ...(locales.length > 0 ? ['locale'] : [])];
 
+  /** In unobase.yaml, a name may be a variable: the backend checks it, once it has its value. */
+  const isLater = (name: string): boolean => apps === 'apps' && name.includes('${');
+
   /**
    * The template at `prefix`, where `emails/translations/` has its texts too. Undefined: it has nothing.
    *
@@ -125,7 +128,7 @@ export function readEmailTemplates(
     if (settings[`${prefix}.html-file`]) {
       problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
     }
-    if (!subject && !text && !html && !(own && settings[`${prefix}.app`])) return undefined;
+    if (!subject && !text && !html && !(own && (settings[`${prefix}.app`] || settings[`${prefix}.overrides`]))) return undefined;
     // Its texts are measured below, in each locale: here, what is around them.
     if (subject && !(oneLine(subject.replace(TEXT, 'x')) && fits(subject.replace(TEXT, '')))) {
       problems.push(`${prefix}.subject must be a single line of 1 to 998 characters${own ? '' : ' without template variables'}`);
@@ -181,8 +184,7 @@ export function readEmailTemplates(
     const template = read(email);
     if (!template) continue;
     const app = settings[`${email}.app`];
-    // In unobase.yaml, it may be a variable: the backend checks it, once it has its value.
-    if (app && !app.includes('${') && !frontends.includes(app)) {
+    if (app && !isLater(app) && !frontends.includes(app)) {
       problems.push(`${email}.app must be one of the frontends (${frontends.join(', ') || 'none'}), got: ${app}`);
     }
     /** The values of these parts of it, and of their texts in every locale. */
@@ -197,7 +199,7 @@ export function readEmailTemplates(
     custom[name] = { ...template, ...(overrides && { overrides }), ...(app && { app }), subject, text, values, subjectValues: valuesOf(subject) };
     if (!overrides) continue;
     if (app) problems.push(`${email}.app: not with overrides, it opens the app that asks`);
-    if (overrides.includes('${')) continue;
+    if (isLater(overrides)) continue;
     const overridden = ASKED_EMAILS.find((each) => each === overrides);
     if (!overridden) {
       problems.push(`${email}.overrides must be one of ${ASKED_EMAILS.join(', ')}, got: ${overrides}`);
@@ -216,14 +218,13 @@ export function readEmailTemplates(
       const name = settings[key];
       if (!name) continue;
       used[email] = name;
-      // As an email's `app`: a variable is the backend's to check.
-      if (name.includes('${')) continue;
+      if (isLater(name)) continue;
       if (!Object.hasOwn(custom, name)) {
         problems.push(`${key}: no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
         continue;
       }
       const { overrides } = custom[name]!;
-      if (overrides !== email && !overrides?.includes('${')) {
+      if (overrides !== email && !(overrides && isLater(overrides))) {
         problems.push(`${key}: email.custom.${name} must have overrides: ${email}${overrides ? `, got: ${overrides}` : ''}`);
       }
     }
