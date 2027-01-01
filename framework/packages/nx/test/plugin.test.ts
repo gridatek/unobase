@@ -65,7 +65,7 @@ test("types and types-check when unobase.yaml has types.out; target names from t
   assert.equal(billing.targets['types-check'].options.command, 'unobase types --check');
 });
 
-test("build: cached by what is in the Unobase folder, with the content.yaml it writes for each environment", async () => {
+test("build caches only translations/ for each environment", async () => {
   const build = async (yaml: string, files: Record<string, string> = {}) => {
     write('apps/mail/unobase/unobase.yaml', `project: mail\n${yaml}`);
     for (const [name, text] of Object.entries(files)) write(`apps/mail/unobase/${name}`, text);
@@ -82,7 +82,7 @@ test("build: cached by what is in the Unobase folder, with the content.yaml it w
     inputs: ['{projectRoot}/**/*'],
     options: { command: 'unobase build', cwd: 'apps/mail/unobase' },
   });
-  assert.deepEqual(outputs, ['{workspaceRoot}/apps/mail/build/content.yaml', '{workspaceRoot}/dist/mail/content.yaml', '{workspaceRoot}/apps/mail/content.yaml']);
+  assert.deepEqual(outputs, ['{workspaceRoot}/apps/mail/build/translations', '{workspaceRoot}/dist/mail/translations', '{workspaceRoot}/apps/mail/translations']);
   // A folder Nx can't know, or none: no target, rather than one that restores nothing.
   assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ${OUT:..}\n' }), undefined);
   assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ../../../../elsewhere\n' }), undefined);

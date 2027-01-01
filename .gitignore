@@ -53,8 +53,8 @@ Thumbs.db
 # Written by unobase backend-config and unobase build (nx serve writes them first)
 projects/*/backend/config.yaml
 projects/blog*/api/config.yaml
-projects/*/backend/content.yaml
-projects/blog*/api/content.yaml
+projects/*/backend/translations/
+projects/blog*/api/translations/
 
 # React Router's build, and its types of each page
 projects/blog-react/build/

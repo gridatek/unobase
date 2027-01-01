@@ -619,32 +619,27 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
   );
 });
 
-test('content.yaml, beside config.yaml: the emails and the translations, which unobase build writes', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ub-content-yaml-'));
+test('config.yaml includes email templates and loads texts from translations/', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-assets-'));
   try {
-    const [config, content] = [join(dir, 'config.yaml'), join(dir, 'content.yaml')];
-    writeFileSync(config, 'port: 3000\ncontent-file: content.yaml\n');
-    // Not silently the emails Unobase has by default.
-    assert.deepEqual(problems(() => fileSettings(config, {})), [`${content}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
-    writeFileSync(
-      content,
-      'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\ntranslations:\n  en:\n    home:\n      title: ${AS_WRITTEN}\n',
-    );
+    const config = join(dir, 'config.yaml');
+    const email = 'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\n';
+    writeFileSync(config, email);
+    assert.equal(fileSettings(config, { SUBJECT: 'Order' })['email.custom.order.subject'], 'Order');
+    const folder = join(dir, 'translations');
+    writeFileSync(config, 'port: 3000\ntranslations-dir: translations\n' + email);
+    assert.deepEqual(problems(() => fileSettings(config, { SUBJECT: 'Order' })), [`${folder} is missing. Run npx unobase build in the Unobase folder.`]);
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'en.json'), '{');
+    assert.match(problems(() => fileSettings(config, { SUBJECT: 'Order' }))[0]!, /translations\/en\.json: not valid JSON/);
+    writeFileSync(join(folder, 'en.json'), '{"home":{"title":"${AS_WRITTEN}"}}');
     assert.deepEqual(fileSettings(config, { SUBJECT: 'Order' }), {
       port: '3000',
       'email.custom.order.subject': 'Order',
       'email.custom.order.text': 'Hello\n{{ order }}\n',
       translations: '{"en":{"home":{"title":"${AS_WRITTEN}"}}}',
     });
-    assert.deepEqual(problems(() => fileSettings(config, {})), [`email.custom.order.subject: \${SUBJECT} is not set (${content})`]);
-    // Each in its file.
-    writeFileSync(content, 'port: 3000\nemail:\n  from: a@example.com\n');
-    assert.deepEqual(problems(() => fileSettings(config, {})), [
-      `${content}: port: unknown setting (the emails: frontends, email)`,
-      `${content}: email.from: unknown setting (email: built-in, custom)`,
-    ]);
-    writeFileSync(config, 'email:\n  custom:\n    order:\n      subject: Order\n');
-    assert.deepEqual(problems(() => fileSettings(config, {})), [`${config}: email.custom: unknown setting (email: from, smtp)`]);
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`email.custom.order.subject: \${SUBJECT} is not set (${config})`]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

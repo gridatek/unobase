@@ -409,7 +409,7 @@ export const SETTINGS: readonly Setting[] = [
 
 /**
  * Keys the code gives, never unobase.yaml: the project's db/ folder (for the startup check), and its translations by
- * locale, as JSON (unobase build puts the translations/ folder in content.yaml).
+ * locale, as JSON read from translations/.
  */
 export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 
@@ -438,12 +438,14 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
 /** One of an email's template, in unobase.yaml or in the backend's files. */
 export const isTemplateKey = (key: string): boolean => /(^|\.)email\.(built-in|custom)\./.test(key);
 
-/** The backend's two files: config.yaml, an environment's settings; content.yaml, the emails (with the translations). */
-export const CONFIG_SETTINGS: readonly Setting[] = BACKEND_SETTINGS.filter(({ key }) => !isTemplateKey(key));
-export const CONTENT_SETTINGS: readonly Setting[] = BACKEND_SETTINGS.filter(({ key }) => isTemplateKey(key));
-
-/** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
+/**
+ * A problem of the backend, with what to change: the key in unobase.yaml of a setting that is its app's there. For a text,
+ * the command too: the backend reads a copy of translations/, which can be older than the builder's file.
+ */
 export function withProjectKey(problem: string): string {
+  if (/\btranslations\/\S+\.json\b/.test(problem)) {
+    return `${problem}. This is the backend's copy: after a change, run npx unobase build in the Unobase folder`;
+  }
   const frontend = /^frontends(\.\S+?)(?=:? )/.exec(problem);
   if (frontend) return `${problem} (apps${frontend[1]} in ${CONFIG_FILE})`;
   if (problem.startsWith('main-frontend ')) return `${problem} (main: true in its app, in ${CONFIG_FILE})`;
@@ -720,10 +722,7 @@ function catalogOf(settings: readonly Setting[], top: string): Catalog {
 
 /** unobase.yaml's. */
 const PROJECT = catalogOf(SETTINGS, 'the sections');
-/** The backend's: every one, config.yaml's, content.yaml's. */
 const BACKEND = catalogOf(BACKEND_SETTINGS, 'the settings');
-const CONFIG = catalogOf(CONFIG_SETTINGS, 'the settings');
-const CONTENT = catalogOf(CONTENT_SETTINGS, 'the emails');
 
 /**
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
@@ -861,21 +860,17 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
 const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
-/** A file of the backend's: its map, as written. */
-function readBackendFile(path: string, what: string): Record<string, unknown> {
+/** Resolve settings and email templates together. Locale files are relative to config.yaml. */
+function configFileSettings(path: string, env: Env): Record<string, string> {
   let data: unknown;
   try {
     data = parseProjectText(readFileSync(path, 'utf8'));
   } catch (e) {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
-  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of ${what}`]);
-  return data;
-}
-
-/** Its values by key, checked as an environment's block, `${…}` taken from `env`. */
-function backendVariables(path: string, data: Record<string, unknown>, catalog: Catalog, env: Env): Record<string, string> {
-  const { variables, problems } = flatten(data, catalog);
+  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (url, port, db, auth…)`]);
+  const { 'translations-dir': translations, ...settings } = data;
+  const { variables, problems } = flatten(settings, BACKEND);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];
   for (const [variable, value] of Object.entries(variables)) {
@@ -884,32 +879,36 @@ function backendVariables(path: string, data: Record<string, unknown>, catalog: 
     for (const ref of resolved.missing) missing.push(`${variable}: \${${ref}} is not set (${path})`);
   }
   if (missing.length > 0) throw new ConfigError(missing);
-  return variables;
-}
-
-/**
- * config.yaml's settings ({@link CONFIG_SETTINGS}), a relative storage folder from the file's folder, and its
- * `content-file`'s. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
- * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
- */
-function configFileSettings(path: string, env: Env): Record<string, string> {
-  const { 'content-file': content, ...settings } = readBackendFile(path, 'settings (url, port, db, auth…)');
-  const variables = backendVariables(path, settings, CONFIG, env);
   const storage = variables['storage.local.path'];
   if (storage) variables['storage.local.path'] = resolve(dirname(path), storage);
-  return typeof content === 'string' ? { ...variables, ...contentFileSettings(resolve(dirname(path), content), env) } : variables;
+  if (translations !== undefined) {
+    if (typeof translations !== 'string' || !translations) throw new ConfigError([`${path}: translations-dir must be a path`]);
+    const folder = resolve(dirname(path), translations);
+    if (!existsSync(folder)) throw new ConfigError([`${folder} is missing. Run npx unobase build in the Unobase folder.`]);
+    const locales = readTranslationFiles(folder);
+    if (Object.keys(locales).length) variables['translations'] = JSON.stringify(locales);
+  }
+  return variables;
 }
 
-/** content.yaml's: the emails and the translations. Not there: the built-in emails would go out in place of the builder's. */
-function contentFileSettings(path: string, env: Env): Record<string, string> {
-  if (!existsSync(path)) {
-    throw new ConfigError([`${path}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
+/** Only top-level locale files belong to Unobase. Other files are available to the app. */
+export function readTranslationFiles(folder: string): Record<string, unknown> {
+  try {
+    const files = readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+      .map((entry) => entry.name).sort();
+    return Object.fromEntries(files.map((file) => {
+      const text = readFileSync(join(folder, file), 'utf8');
+      try {
+        return [file.slice(0, -'.json'.length), JSON.parse(text)];
+      } catch (error) {
+        throw new ConfigError([`translations/${file}: not valid JSON (${(error as Error).message})`]);
+      }
+    }));
+  } catch (error) {
+    if (error instanceof ConfigError) throw error;
+    throw new ConfigError([(error as Error).message]);
   }
-  const { translations, ...emails } = readBackendFile(path, 'emails and translations');
-  const variables = backendVariables(path, emails, CONTENT, env);
-  // Texts, not settings: a ${…} in one stays as written.
-  if (translations !== undefined) variables['translations'] = JSON.stringify(translations);
-  return variables;
 }
 
 /** The only variables the framework reads from the environment, besides the files' `${…}`. */
@@ -927,7 +926,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
 
 /**
  * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
- * environment's, its `${…}` from `env`, with the content.yaml beside it that it names, written by unobase build. The backend never reads unobase.yaml: the CLI does, and writes it this file.
+ * environment's, its `${…}` from `env`, with email templates and the translation files from unobase build.
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {
   const name = basename(path);

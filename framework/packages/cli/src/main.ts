@@ -43,10 +43,9 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml in its app's config-dir: an environment's settings
-                        (default local), \${…} as written
-  build                 Write the backend's content.yaml, with your app's build: your emails (email.built-in,
-                        email.custom) and translations/, the same for every environment, in the config-dir of each
+                        Write config.yaml with the environment's settings and email templates, including HTML.
+                        Defaults to local and keeps \${…} for the backend to resolve at startup.
+  build                 Check templates and copy translations/ to each backend config-dir.
   frontend-config [--env <name>]
                         Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)

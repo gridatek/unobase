@@ -53,6 +53,20 @@ export const authClient = createAuthClient({
 });
 ```
 
+## Reuse the folder in your app
+
+Run `npx unobase build` in `unobase/`. It copies the entire `translations/` folder beside the backend’s [`config.yaml`](../get-started/backend.md#its-emails-and-translations), preserving file names, subfolders and file contents. Your app can use the JSON directly, with or without email templates.
+
+For example, from `backend/src/main.ts` you can read the original French texts with Node.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const french = JSON.parse(await readFile(new URL('../translations/fr.json', import.meta.url), 'utf8'));
+```
+
+Unobase checks the top-level `<locale>.json` files. Put files for another library in a subfolder such as `translations/client/` to use that library’s own format. Edit the source folder in `unobase/` and rebuild to refresh the copies.
+
 ## The emails
 
 ```text
@@ -100,7 +114,7 @@ email:
       html-file: emails/verification.html
 ```
 
-- **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase build` and restart the backend: it puts the templates and the texts in the backend's [`content.yaml`](../get-started/backend.md#its-emails-and-translations-contentyaml). For your first file, run `npx unobase backend-config` too, so that `config.yaml` names it.
+- **To add a language,** add its file, e.g. `translations/es.json`. Run `npx unobase build` and restart the backend. When you first add the folder, run `npx unobase backend-config` too so that `config.yaml` names it.
 - **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
 - **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.

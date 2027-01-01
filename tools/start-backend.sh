@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts a project's backend on this machine (CI, the E2E jobs), as `nx serve` does: `unobase backend-config` writes
-# its config.yaml (the local environment's settings) and `unobase build` its content.yaml (its emails and translations,
-# if it has some), then the backend reads them, in the background, then waits for its health endpoint. Its log: $RUNNER_TEMP/<name>.log (else /tmp).
+# config.yaml with email templates and `unobase build` copies translations/ when present.
+# Start the backend in the background and wait for its health endpoint. Logs go to $RUNNER_TEMP/<name>.log (else /tmp).
 #
 #   tools/start-backend.sh <project folder> [backend folder, default backend] [name, default <project>-backend]
 set -euo pipefail
