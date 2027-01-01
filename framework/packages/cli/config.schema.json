@@ -1190,8 +1190,15 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
+              "overrides": {
+                "description": "Your own email, under a name of yours (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.",
+                "anyOf": [
+                  { "enum": ["verification", "password-reset", "email-login", "account-exists", "email-change"] },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
               "app": {
-                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
+                "description": "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
                 "type": ["string", "number", "boolean"]
               },
               "subject": {

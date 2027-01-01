@@ -443,7 +443,7 @@ test("the builder's own emails, with the app that each opens, and the one that a
   set(file, ['email', 'built-in'], { 'password-reset': { subject: 'Your password' } });
   set(file, ['email', 'custom'], {
     'new-order': { app: 'dashboard', subject: 'Order {{ order }}', text: 'See it: {{ appUrl }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
-    'admin-reset': { subject: 'Dashboard password', text: 'Choose one: {{ link }}', 'html-file': 'emails/admin-reset.html' },
+    'admin-reset': { overrides: 'password-reset', subject: 'Dashboard password', text: 'Choose one: {{ link }}', 'html-file': 'emails/admin-reset.html' },
   });
   // Only its name: what it says is under email.
   set(file, ['apps', 'dashboard', 'emails'], { 'password-reset': 'admin-reset' });
@@ -456,7 +456,7 @@ test("the builder's own emails, with the app that each opens, and the one that a
       text: 'See it: {{ appUrl }}/orders/{{ order }}',
       html: '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n',
     },
-    'admin-reset': { subject: 'Dashboard password', text: 'Choose one: {{ link }}', html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' },
+    'admin-reset': { overrides: 'password-reset', subject: 'Dashboard password', text: 'Choose one: {{ link }}', html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' },
   });
   assert.deepEqual(frontends, {
     web: { url: 'https://app.example.com' },
@@ -485,14 +485,14 @@ test("the app that an email opens, from a variable: the backend checks it, once 
 
 test('the email that an app uses, from a variable: the backend checks it, once it has its value', () => {
   const { folder, file } = shopWithDashboard('variableemails');
-  set(file, ['email', 'custom'], { reset: { subject: 'Reset', text: '{{ link }}' }, order: { subject: 'Order', text: '{{ order }}' } });
+  set(file, ['email', 'custom'], { reset: { overrides: 'password-reset', subject: 'Reset', text: '{{ link }}' }, order: { subject: 'Order', text: '{{ order }}' } });
   set(file, ['apps', 'dashboard', 'emails'], { 'password-reset': '${RESET_EMAIL:reset}' });
   const { config, settings } = built(folder);
   assert.equal(config.frontends.dashboard.emails['password-reset'], '${RESET_EMAIL:reset}');
   for (const [env, wrong] of [
     [{}, []],
     [{ RESET_EMAIL: 'rest' }, ['frontends.dashboard.emails.password-reset: no "rest" in email.custom (reset, order)']],
-    [{ RESET_EMAIL: 'order' }, ['frontends.dashboard.emails.password-reset: order needs "order", which this email doesn\'t have (to, link, appUrl)']],
+    [{ RESET_EMAIL: 'order' }, ['frontends.dashboard.emails.password-reset: email.custom.order must have overrides: password-reset']],
   ] as const) {
     const problems: string[] = [];
     readEmailTemplates(settings(env), problems);
@@ -528,6 +528,7 @@ test('one server for the pages and the API: an email may say that app, which the
   set(file, ['email', 'custom'], { order: { subject: 'Order', text: '{{ appUrl }}' } });
   assert.equal(built(folder).config.frontends, undefined);
   // Nor does the app say an email, until it does.
+  set(file, ['email', 'custom', 'order', 'overrides'], 'password-reset');
   set(file, ['apps', server!, 'emails'], { 'password-reset': 'order' });
   const { config } = built(folder);
   assert.deepEqual(config.frontends, { [server!]: { url: config.url, emails: { 'password-reset': 'order' } } });
@@ -535,7 +536,7 @@ test('one server for the pages and the API: an email may say that app, which the
 
 test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
   const { folder, file } = shopWithDashboard('constructormail');
-  const own = { subject: 'Hi', text: 'Hello' };
+  const own = { overrides: 'password-reset', subject: 'Hi', text: 'Hello' };
   const emails = { 'password-reset': 'constructor' };
   set(file, ['email', 'custom'], { constructor: own });
   set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', emails });
@@ -568,7 +569,7 @@ test("the builder's own emails and those an app uses: what is wrong is named", (
   }
   refused({ 'new-order': { app: 'dashboard' } }, {}, /email\.custom\.new-order\.subject is required/);
   refused({ 'new-order': { ...own, text: '{{ order' } }, {}, /email\.custom\.new-order\.text: invalid email template/);
-  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.custom\.new-order\.body: unknown setting \(email\.custom\.new-order: app, subject, text, html, html-file\)/);
+  refused({ 'new-order': { ...own, body: 'Hi' } }, {}, /email\.custom\.new-order\.body: unknown setting \(email\.custom\.new-order: overrides, app, subject, text, html, html-file\)/);
   // Too long whatever its values are.
   refused({ 'new-order': { ...own, subject: `${'a'.repeat(999)}{{ order }}` } }, {}, /email\.custom\.new-order\.subject must be a single line of 1 to 998 characters/);
   refused({ NewOrder: own }, {}, /email\.custom\.NewOrder: .*lowercase letters, digits and dashes/);
@@ -576,14 +577,19 @@ test("the builder's own emails and those an app uses: what is wrong is named", (
   for (const name of ['password-changed', 'new-order']) {
     refused({ 'new-order': own }, { [name]: 'new-order' }, new RegExp(`apps\\.dashboard\\.emails\\.${name}: unknown setting \\(apps\\.dashboard\\.emails: verification, password-reset, email-login, account-exists, email-change\\)`));
   }
-  // An app gives a name, of an email that is there and needs only what this one has.
+  // An app gives a name, of an email that is there and overrides this one.
   refused({ 'new-order': own }, { 'password-reset': 'admin-reset' }, /apps\.dashboard\.emails\.password-reset: no "admin-reset" in email\.custom \(new-order\)/);
   refused({}, { 'password-reset': 'constructor' }, /apps\.dashboard\.emails\.password-reset: no "constructor" in email\.custom \(none\)/);
-  refused(
-    { 'admin-reset': { subject: 'Hi', text: '{{ link }} {{ code }}' } },
-    { 'password-reset': 'admin-reset' },
-    /apps\.dashboard\.emails\.password-reset: admin-reset needs "code", which this email doesn't have \(to, link, appUrl\)/,
-  );
+  const used = { 'password-reset': 'admin-reset' };
+  const overrides = (name: string, more = {}) => ({ 'admin-reset': { overrides: name, subject: 'Hi', text: '{{ link }}', ...more } });
+  refused({ 'admin-reset': { subject: 'Hi', text: '{{ link }}' } }, used, /apps\.dashboard\.emails\.password-reset: email\.custom\.admin-reset must have overrides: password-reset$/m);
+  refused(overrides('verification'), used, /apps\.dashboard\.emails\.password-reset: email\.custom\.admin-reset must have overrides: password-reset, got: verification/);
+  // An override, used or not: one of those a user asks for, with what it has, which opens the app that asks.
+  for (const name of ['password-changed', 'new-order', 'constructor']) {
+    refused(overrides(name), {}, new RegExp(`email\\.custom\\.admin-reset\\.overrides must be one of verification, password-reset, email-login, account-exists, email-change, got: ${name}`));
+  }
+  refused(overrides('password-reset', { html: '{{ link }} {{ code }}' }), {}, /email\.custom\.admin-reset needs "code", which password-reset doesn't have \(to, link, appUrl\)/);
+  refused(overrides('password-reset', { app: 'dashboard' }), {}, /email\.custom\.admin-reset\.app: not with overrides, it opens the app that asks/);
   refused({}, { 'password-reset': { subject: 'Hi' } }, /apps\.dashboard\.emails\.password-reset: a value, not a map/);
 });
 

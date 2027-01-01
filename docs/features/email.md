@@ -73,7 +73,7 @@ A [SQL hook](../auth/authentication.md#email-texts) that returns a subject suppl
 
 ## Custom emails
 
-Those that your code sends: a template each, under a name of yours, in `email.custom`. They are apart from the built-in ones, so a name that Unobase takes one day is never yours:
+Those that your code sends: a template each, under a name of yours, in `email.custom`. With a line `overrides`, it isn't a new email: it [replaces a built-in one, for some apps](#a-different-email-for-each-app). They are apart from the built-in ones, so a name that Unobase takes one day is never yours:
 
 ```yaml
 # unobase/unobase.yaml
@@ -124,7 +124,7 @@ const authClient = createAuthClient(client.authOptions);
 await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' }); // the dashboard's page
 ```
 
-Where only the address differs, there is nothing to write: `{{ link }}` and `{{ appUrl }}` are the app they asked from. For another email, write it under `email.custom`, as [any of yours](#custom-emails), and give its name to the app:
+Where only the address differs, there is nothing to write: `{{ link }}` and `{{ appUrl }}` are the app they asked from. For another email, write it under `email.custom`, say which one it `overrides`, and give its name to the app:
 
 ```yaml
 email:
@@ -133,6 +133,7 @@ email:
       html-file: emails/password-reset.html
   custom:
     admin-password-reset:
+      overrides: password-reset            # without this line, a new email
       subject: Your dashboard password
       text: "Choose a new password: {{ link }}"
       html-file: emails/admin-password-reset.html
@@ -146,7 +147,9 @@ apps:
 ```
 
 - **It is sent as you wrote it:** nothing comes from `email.built-in.password-reset`. Its [texts in several languages](translations.md#the-emails) are its own too, under `email.custom.admin-password-reset`.
-- **Its variables** are those of the email it replaces, in [the list](#built-in-emails): `{{ link }}`, and `{{ code }}` for `email-login`. One that it doesn't have is refused, and so is a name that isn't in `email.custom`.
+- **`overrides` alone changes nothing:** only the apps that name the email use it. To change one for every app, write it in `email.built-in`.
+- **Its variables** are those of the email it overrides, in [the list](#built-in-emails): `{{ link }}`, and `{{ code }}` for `email-login`. Another one is refused. It has no `app`: it opens the one that asks.
+- **An override is Unobase's to send,** and a new email your code's: `ub.sendTemplate` refuses the first, an app's `emails` the second.
 - **What a user asks for** is the app's: the emails with a * in [the list](#built-in-emails). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
 - **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.
 - **Nothing is guessed.** An app that gives no name is the `main` one. A name that isn't a frontend's is refused: `400 UNKNOWN_APP`.

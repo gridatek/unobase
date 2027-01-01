@@ -364,7 +364,8 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.built-in.account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
 | `email.built-in.account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
 | `email.built-in.account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.custom.<name>.app` |  | Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template ([email.md](../features/email.md)): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one. |
+| `email.custom.<name>.overrides` |  | Your own email, under a name of yours ([email.md](../features/email.md)): the built-in one that it replaces, for the apps that use it (apps.&lt;name&gt;.emails). Not written: a new email, which your code sends. One of: `verification`, `password-reset`, `email-login`, `account-exists`, `email-change`. |
+| `email.custom.<name>.app` |  | Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one. |
 | `email.custom.<name>.subject` |  | Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}. |
 | `email.custom.<name>.text` |  | Your own email's plain text. |
 | `email.custom.<name>.html` |  | Your own email's HTML, written here. |

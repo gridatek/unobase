@@ -44,6 +44,8 @@ export type EmailTemplates = Readonly<Record<string, EmailTemplate>>;
 
 /** One of the builder's: complete, there is no default text. */
 export interface CustomTemplate extends EmailTemplate {
+  /** The one of Unobase's that it replaces, for the apps that use it. Undefined: a new email, which the builder's code sends. */
+  overrides?: string;
   /** The frontend that it opens, by its name: `{{ appUrl }}` is its address. Undefined: the main one. */
   app?: string;
   subject: string;
@@ -183,7 +185,21 @@ export function readEmailTemplates(
       return [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
     };
     const { subject = '', text = '', html = '' } = template;
-    custom[name] = { ...template, ...(app && { app }), subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
+    const values = valuesOf(subject + text + html);
+    const overrides = settings[`${email}.overrides`];
+    custom[name] = { ...template, ...(overrides && { overrides }), ...(app && { app }), subject, text, values, subjectValues: valuesOf(subject) };
+    if (!overrides) continue;
+    if (app) problems.push(`${email}.app: not with overrides, it opens the app that asks`);
+    if (overrides.includes('${')) continue;
+    const overridden = ASKED_EMAILS.find((each) => each === overrides);
+    if (!overridden) {
+      problems.push(`${email}.overrides must be one of ${ASKED_EMAILS.join(', ')}, got: ${overrides}`);
+      continue;
+    }
+    const has: readonly string[] = [...new Set([...BUILT_IN_EMAILS[overridden], ...GIVEN])];
+    for (const value of values.filter((one) => !has.includes(one))) {
+      problems.push(`${email} needs "${value}", which ${overrides} doesn't have (${has.join(', ')})`);
+    }
   }
   const ofApps: Record<string, Record<string, string>> = {};
   for (const app of namesUnder(settings, apps)) {
@@ -199,9 +215,9 @@ export function readEmailTemplates(
         problems.push(`${key}: no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
         continue;
       }
-      const values: readonly string[] = BUILT_IN_EMAILS[email];
-      for (const value of custom[name]!.values.filter((one) => !values.includes(one))) {
-        problems.push(`${key}: ${name} needs "${value}", which this email doesn't have (${[...new Set([...values, ...GIVEN])].join(', ')})`);
+      const { overrides } = custom[name]!;
+      if (overrides !== email && !overrides?.includes('${')) {
+        problems.push(`${key}: email.custom.${name} must have overrides: ${email}${overrides ? `, got: ${overrides}` : ''}`);
       }
     }
     if (Object.keys(used).length > 0) ofApps[app] = used;
@@ -261,22 +277,34 @@ function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate
 export function writeBuiltInEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
   const { builtIn, apps } = config.email;
   const used = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
-  if (Object.hasOwn(used, name)) return writeCustomEmail(config, to, used[name]!, values, locale, app);
+  if (Object.hasOwn(used, name)) {
+    const own = used[name]!;
+    checkValues(own, config.email.custom[own]!, values);
+    return writeOwnEmail(config, to, own, values, locale, app);
+  }
   if (!Object.hasOwn(builtIn, name)) return {};
   return writeTemplate(config, `email.built-in.${name}`, builtIn[name]!, { ...values, to, appUrl: addressOf(config, app) }, locale);
 }
 
 /**
- * The builder's own email of this name (`ub.send_template()`), if it can be written with these values, whoever reads it: an
+ * The builder's new email of this name (`ub.send_template()`), if it can be written with these values, whoever reads it: an
  * error names what is wrong. `ub.sendTemplate()` asks before the job is there; the job asks too, as SQL doesn't know the
  * templates.
  */
-export function checkCustomEmail(config: EmailTexts, name: string, values: Values): CustomTemplate {
+export function checkCustomEmail(config: EmailTexts, name: string, values: Values): void {
   const { custom } = config.email;
   if (!Object.hasOwn(custom, name)) {
-    throw new Error(`no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
+    const sent = Object.keys(custom).filter((each) => !custom[each]!.overrides);
+    throw new Error(`no "${name}" in email.custom (${sent.join(', ') || 'none'})`);
   }
   const template = custom[name]!;
+  if (template.overrides) {
+    throw new Error(`"${name}" overrides ${template.overrides}: Unobase sends it, when a user asks from an app that uses it`);
+  }
+  checkValues(name, template, values);
+}
+
+function checkValues(name: string, template: CustomTemplate, values: Values): void {
   for (const key of template.values) {
     const value = Object.hasOwn(values, key) ? values[key] : undefined;
     if (typeof value !== 'string' && !Number.isFinite(value)) throw new Error(`${name} needs "${key}", a text or a number`);
@@ -285,13 +313,18 @@ export function checkCustomEmail(config: EmailTexts, name: string, values: Value
       throw new Error(`${name} needs "${key}" on one line: it is in the subject`);
     }
   }
-  return template;
 }
 
-/** It, to this address: the finished message. It opens `app`, the one that asked for it, or the one it names. */
-export function writeCustomEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown, app?: unknown): CustomMessage {
-  const template = checkCustomEmail(config, name, values);
-  const message = writeTemplate(config, `email.custom.${name}`, template, { ...values, to, appUrl: addressOf(config, app ?? template.app) }, locale) as CustomMessage;
+/** It, to this address: the finished message. */
+export function writeCustomEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): CustomMessage {
+  checkCustomEmail(config, name, values);
+  return writeOwnEmail(config, to, name, values, locale, config.email.custom[name]!.app);
+}
+
+/** One of `email.custom`, new or an override, which opens this app. */
+function writeOwnEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown, app: unknown): CustomMessage {
+  const template = config.email.custom[name]!;
+  const message = writeTemplate(config, `email.custom.${name}`, template, { ...values, to, appUrl: addressOf(config, app) }, locale) as CustomMessage;
   if (message.subject.trim() === '' || !isShort(message.subject)) throw new Error(`${name}: its subject must have 1 to 998 characters`);
   return message;
 }

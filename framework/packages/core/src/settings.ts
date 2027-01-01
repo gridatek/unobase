@@ -347,7 +347,8 @@ export const SETTINGS: readonly Setting[] = [
   }),
 
   ...(Object.keys(BUILT_IN_EMAILS) as BuiltInEmail[]).flatMap(builtInEmail),
-  s(`${EACH_CUSTOM_EMAIL}.app`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
+  s(`${EACH_CUSTOM_EMAIL}.overrides`, 'string', 'Your own email, under a name of yours (docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.', { values: ASKED_EMAILS }),
+  s(`${EACH_CUSTOM_EMAIL}.app`, 'string', "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
   s(`${EACH_CUSTOM_EMAIL}.subject`, 'string', "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}."),
   s(`${EACH_CUSTOM_EMAIL}.text`, 'string', "Your own email's plain text."),
   s(`${EACH_CUSTOM_EMAIL}.html`, 'string', "Your own email's HTML, written here."),

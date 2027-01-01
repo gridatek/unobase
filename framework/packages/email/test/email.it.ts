@@ -405,6 +405,7 @@ const OWN = {
   // The name of one of Unobase's: another email.
   'email.custom.email-login.subject': '{{ t.subject }}',
   'email.custom.email-login.text': 'For {{ name }}',
+  'email.custom.admin-login.overrides': 'email-login',
   'email.custom.admin-login.subject': '{{ t.subject }}',
   'email.custom.admin-login.text': '{{ code }} for {{ to }}, at {{ appUrl }}: {{ link }}',
   'email.built-in.email-login.subject': '{{ t.subject }}',
@@ -490,8 +491,10 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   // English, the default: what only the French text needs is asked for too, as the sender doesn't know who reads which.
   const reader = await newUser();
   for (const [template, values, problem] of [
-    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login, admin-login)'],
-    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login, admin-login)'],
+    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login)'],
+    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login)'],
+    // An override is Unobase's to send, whatever its values.
+    ['admin-login', { code: '001234', link: 'https://example.com' }, '"admin-login" overrides email-login: Unobase sends it, when a user asks from an app that uses it'],
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
