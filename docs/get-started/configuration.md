@@ -233,7 +233,7 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 │   ├── unobase-local.yaml  (committed: what differs on this machine)
 │   ├── compose.yaml    (optional: its own services)
 │   ├── emails/         (optional: the emails' HTML)
-│   ├── translations/   (optional: app and email texts, one file per locale)
+│   │   └── translations/  (optional: app and email texts, one file per locale)
 │   └── db/
 ├── frontend/
 └── backend/
@@ -246,7 +246,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 <!-- settings-table:start -->
 | Key | Required | What |
 |---|---|---|
-| `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with a translations/ folder. |
+| `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with an emails/translations/ folder. |
 | `apps.<name>.type` | Yes | What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names ([configuration.md](../get-started/configuration.md)). One of: `frontend`, `backend`, `fullstack`. |
 | `apps.<name>.url` | Yes | Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. |
 | `apps.<name>.main` |  | With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to. |

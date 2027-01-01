@@ -45,7 +45,7 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   backend-config [--env <name>]
                         Write config.yaml with the environment's settings and email templates, including HTML.
                         Defaults to local and keeps \${…} for the backend to resolve at startup.
-  build                 Check templates and copy translations/ to each backend config-dir.
+  build                 Check templates and copy emails/translations/ to each backend config-dir.
   frontend-config [--env <name>]
                         Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)

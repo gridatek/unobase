@@ -148,8 +148,8 @@ test('config.yaml combines email settings and templates, while translations/ sta
   const file = join(folder, 'unobase.yaml');
   const { config: without } = built(folder);
   assert.equal(without['translations-dir'], undefined);
-  mkdirSync(join(folder, 'translations'));
-  writeFileSync(join(folder, 'translations', 'en.json'), JSON.stringify({ home: { title: 'Welcome' } }));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
+  writeFileSync(join(folder, 'emails', 'translations', 'en.json'), JSON.stringify({ home: { title: 'Welcome' } }));
   set(file, ['email', 'built-in'], { verification: { subject: 'Hi' } });
   set(file, ['email', 'custom'], { order: { subject: 'Order', text: 'From ${SHOP:Acme}' } });
   const { config, settings } = built(folder);
@@ -175,7 +175,7 @@ test('config.yaml combines email settings and templates, while translations/ sta
   assert.deepEqual(JSON.parse(pages.settings()['translations']!), { en: { home: { title: 'Welcome' } } });
 
   // Even an existing config.yaml that still names translations/ must not load stale texts.
-  rmSync(join(folder, 'translations'), { recursive: true });
+  rmSync(join(folder, 'emails', 'translations'), { recursive: true });
   const removed = unobase(folder, ['build']);
   assert.equal(removed.status, 0, removed.stderr);
   assert.ok(!existsSync(join(folder, '..', 'translations', 'en.json')));
@@ -186,7 +186,7 @@ test('config.yaml combines email settings and templates, while translations/ sta
 
 test('translations alone keep their bytes and subfolders, and rebuilds remove stale locales', () => {
   const folder = project('pages');
-  const source = join(folder, 'translations');
+  const source = join(folder, 'emails', 'translations');
   const out = join(folder, '..', 'translations');
   mkdirSync(join(source, 'client'), { recursive: true });
   const json = '{ "home": { "title": "Welcome" } }\n';
@@ -206,9 +206,9 @@ test('translations alone keep their bytes and subfolders, and rebuilds remove st
 
 test('a translations folder owned by the app stops the build before any output changes', () => {
   const folder = project('conflict');
-  const source = join(folder, 'translations');
+  const source = join(folder, 'emails', 'translations');
   const out = join(folder, '..', 'translations');
-  mkdirSync(source);
+  mkdirSync(source, { recursive: true });
   mkdirSync(out);
   writeFileSync(join(source, 'en.json'), '{}');
   writeFileSync(join(out, 'en.json'), 'keep');
@@ -221,8 +221,8 @@ test('a translations folder owned by the app stops the build before any output c
 
 test("unobase build: unobase.yaml's own folder too, for the environments without one of theirs", () => {
   const folder = project('sharedfolder');
-  mkdirSync(join(folder, 'translations'));
-  writeFileSync(join(folder, 'translations', 'en.json'), '{}');
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
+  writeFileSync(join(folder, 'emails', 'translations', 'en.json'), '{}');
   const file = join(folder, 'unobase.yaml');
   rmSync(join(folder, 'unobase-local.yaml'));
   set(file, ['apps', 'web', 'config-dir'], '../backend');
@@ -290,9 +290,9 @@ test('unobase build copies translations to every environment without writing con
   const folder = project('everyenv');
   const file = join(folder, 'unobase.yaml');
   const at = (path: string) => join(folder, '..', path, 'translations', 'en.json');
-  mkdirSync(join(folder, 'translations'));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   const text = '{"home":{"title":"Hi"}}';
-  writeFileSync(join(folder, 'translations', 'en.json'), text);
+  writeFileSync(join(folder, 'emails', 'translations', 'en.json'), text);
   const written = unobase(folder, ['build']);
   assert.equal(written.status, 0, written.stderr);
   assert.deepEqual(written.stdout.trim().split('\n').sort(), ['Wrote ../build/translations', 'Wrote ../translations']);
@@ -337,10 +337,10 @@ test('one build serves local, staging and production even when staging has anoth
     app: 'web', subject: '{{ t.subject }}', text: '{{ appUrl }}/orders/{{ id }}', 'html-file': 'order.html',
   });
   writeFileSync(join(folder, 'order.html'), '<a href="{{ appUrl }}/orders/{{ id }}">{{ t.subject }}</a>');
-  mkdirSync(join(folder, 'translations'));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   const subjects = { en: 'Order', fr: 'Commande' };
   for (const [locale, subject] of Object.entries(subjects)) {
-    writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject } } } }));
+    writeFileSync(join(folder, 'emails', 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject } } } }));
   }
 
   const environments = [
@@ -350,13 +350,13 @@ test('one build serves local, staging and production even when staging has anoth
   ] as const;
   const result = unobase(folder, ['build']);
   assert.equal(result.status, 0, result.stderr);
-  const text = readFileSync(join(folder, 'translations/en.json'), 'utf8');
+  const text = readFileSync(join(folder, 'emails/translations/en.json'), 'utf8');
   for (const [name, dir, url] of environments) {
     const written = unobase(folder, ['backend-config', '--env', name]);
     assert.equal(written.status, 0, written.stderr);
     for (const locale of Object.keys(subjects)) {
       const file = join('translations', locale + '.json');
-      assert.deepEqual(readFileSync(join(folder, dir, file)), readFileSync(join(folder, file)), name);
+      assert.deepEqual(readFileSync(join(folder, dir, file)), readFileSync(join(folder, 'emails', file)), name);
     }
     const settings = fileSettings(join(folder, dir, 'config.yaml'), { PARITY_DB_APP_PASSWORD: 'test', PARITY_AUTH_SECRET: 'a'.repeat(32) });
     const config = loadConfig({ ...settings, UB_ENV: name });
@@ -370,11 +370,11 @@ test('one build serves local, staging and production even when staging has anoth
   }
 
   // A change that fails validation in staging must leave all three copies intact.
-  writeFileSync(join(folder, 'translations/en.json'), text.replace('Order', 'Changed'));
+  writeFileSync(join(folder, 'emails/translations/en.json'), text.replace('Order', 'Changed'));
   set(file, ['environments', 'staging', 'default-locale'], 'de');
   const refused = unobase(folder, ['build']);
   assert.equal(refused.status, 1, refused.stdout);
-  assert.match(refused.stderr, /environments\.staging.*translations\/de\.json/);
+  assert.match(refused.stderr, /environments\.staging.*emails\/translations\/de\.json/);
   for (const [name, dir] of environments) assert.equal(readFileSync(join(folder, dir, 'translations/en.json'), 'utf8'), text, name);
 });
 
@@ -560,12 +560,12 @@ const builtIn = (emails: object) => ({ email: { 'built-in': emails } });
 
 test('unobase build copies translations/ unchanged, including regional overrides', () => {
   const folder = project('letters-fr');
-  const text = (file: string, texts: object) => writeFileSync(join(folder, 'translations', file), JSON.stringify(texts));
-  mkdirSync(join(folder, 'translations'));
+  const text = (file: string, texts: object) => writeFileSync(join(folder, 'emails', 'translations', file), JSON.stringify(texts));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   text('en.json', builtIn({ verification: { subject: 'Confirm', button: 'Yes: ${NOT_A_VARIABLE}' } }));
   text('fr.json', builtIn({ verification: { subject: 'Confirmez', button: 'Oui' } }));
   text('fr-CA.json', builtIn({ verification: { button: 'Certain' } }));
-  writeFileSync(join(folder, 'translations', 'README.md'), 'For the translators');
+  writeFileSync(join(folder, 'emails', 'translations', 'README.md'), 'For the translators');
   set(join(folder, 'unobase.yaml'), ['email', 'built-in', 'verification'], {
     subject: '{{ t.subject }}',
     text: '{{ t.button }} {{ link }}',
@@ -583,14 +583,14 @@ test('unobase build copies translations/ unchanged, including regional overrides
 test('unobase build refuses a missing text, a file that is no locale, and an email in two languages', () => {
   const folder = project('badletters');
   const file = join(folder, 'unobase.yaml');
-  const translations = join(folder, 'translations');
+  const translations = join(folder, 'emails', 'translations');
   const template = { subject: '{{ t.subject }}', text: '{{ t.button }} {{ link }}' };
   const french = { subject: 'Confirmez', button: 'Oui' };
   const en = builtIn({ verification: { subject: 'Confirm', button: 'Yes' } });
   const fr = builtIn({ verification: french });
   const refused = (problem: RegExp, files: Record<string, unknown>, verification: object = template, locale = 'en') => {
     rmSync(translations, { recursive: true, force: true });
-    mkdirSync(translations);
+    mkdirSync(translations, { recursive: true });
     for (const [name, texts] of Object.entries(files)) {
       writeFileSync(join(translations, name), typeof texts === 'string' ? texts : JSON.stringify(texts));
     }
@@ -604,31 +604,31 @@ test('unobase build refuses a missing text, a file that is no locale, and an ema
     assert.deepEqual(lines, [...new Set(lines)]);
     assert.ok((result.stderr.match(/verification\.button is missing/g) ?? []).length <= 1, result.stderr);
   };
-  refused(/translations\/fr\.json: email\.built-in\.verification\.button is missing/, { 'en.json': en, 'fr.json': builtIn({ verification: { subject: 'Confirmez' } }) });
+  refused(/emails\/translations\/fr\.json: email\.built-in\.verification\.button is missing/, { 'en.json': en, 'fr.json': builtIn({ verification: { subject: 'Confirmez' } }) });
   // Each kind of email has its place, as in unobase.yaml.
   for (const email of ['Hi', { verification: french }, { 'built-in': 'Hi' }]) {
-    refused(/translations\/fr\.json: email.* email\.built-in \(Unobase's\) or email\.custom \(yours\)/, { 'en.json': en, 'fr.json': { email } });
+    refused(/emails\/translations\/fr\.json: email.* email\.built-in \(Unobase's\) or email\.custom \(yours\)/, { 'en.json': en, 'fr.json': { email } });
   }
   // The backend's own pages: Unobase doesn't see which texts they use, so each file has them all.
   const home = { home: { title: 'Welcome' } };
-  refused(/translations\/fr\.json: home\.title is missing/, { 'en.json': { ...en, ...home }, 'fr.json': fr });
-  refused(/translations\/en\.json: home\.title is missing/, { 'en.json': en, 'fr.json': { ...fr, ...home } });
-  refused(/translations\/en\.json: home\.locale .*another name/, { 'en.json': { ...en, home: { locale: 'Language' } }, 'fr.json': fr });
-  refused(/translations\/fr\.json: email\.built-in\.verification\.subject.*one line/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, subject: 'a\nb' } }) });
-  refused(/translations\/fr\.json: email\.built-in\.verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: '{{ code }}' } }) });
-  refused(/translations\/fr\.json: email\.built-in\.verification\.button must be a text/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: ['Oui'] } }) });
-  refused(/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
-  refused(/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
+  refused(/emails\/translations\/fr\.json: home\.title is missing/, { 'en.json': { ...en, ...home }, 'fr.json': fr });
+  refused(/emails\/translations\/en\.json: home\.title is missing/, { 'en.json': en, 'fr.json': { ...fr, ...home } });
+  refused(/emails\/translations\/en\.json: home\.locale .*another name/, { 'en.json': { ...en, home: { locale: 'Language' } }, 'fr.json': fr });
+  refused(/emails\/translations\/fr\.json: email\.built-in\.verification\.subject.*one line/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, subject: 'a\nb' } }) });
+  refused(/emails\/translations\/fr\.json: email\.built-in\.verification\.button: unknown variable "code"/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: '{{ code }}' } }) });
+  refused(/emails\/translations\/fr\.json: email\.built-in\.verification\.button must be a text/, { 'en.json': en, 'fr.json': builtIn({ verification: { ...french, button: ['Oui'] } }) });
+  refused(/emails\/translations\/fr\.json: .*JSON/, { 'en.json': en, 'fr.json': '{ "verification": ' });
+  refused(/emails\/translations\/fr_FR\.json: .*fr-CA\.json/, { 'en.json': en, 'fr_FR.json': fr });
   // The built-in text and subject are in English.
   refused(/email\.built-in\.verification\.text/, { 'en.json': en, 'fr.json': fr }, { subject: '{{ t.subject }}', html: '{{ t.button }}' });
   refused(/email\.built-in\.verification\.subject/, { 'en.json': en, 'fr.json': fr }, { text: '{{ t.button }}' });
   refused(/default-locale is required/, { 'en.json': en, 'fr.json': fr }, template, '');
-  refused(/default-locale.*translations\/de\.json/, { 'en.json': en, 'fr.json': fr }, template, 'de');
+  refused(/default-locale.*emails\/translations\/de\.json/, { 'en.json': en, 'fr.json': fr }, template, 'de');
   refused(/default-locale must be a locale.*fr_FR/, { 'en.json': en, 'fr.json': fr }, template, 'fr_FR');
-  refused(/email\.built-in\.verification\.subject.*translations/, {});
+  refused(/email\.built-in\.verification\.subject.*emails\/translations\//, {});
   // Names that every JavaScript object has: missing as any other.
   for (const name of ['constructor', '__proto__']) {
-    const missing = (text: string) => new RegExp(`translations/fr\\.json: ${RegExp.escape(text)} is missing`);
+    const missing = (text: string) => new RegExp(`emails/translations/fr\\.json: ${RegExp.escape(text)} is missing`);
     refused(missing(`home.${name}`), { 'en.json': { ...en, home: { title: 'Hi', [name]: 'A' } }, 'fr.json': { ...fr, home: { title: 'Salut' } } });
     refused(missing(`${name}.title`), { 'en.json': { ...en, [name]: { title: 'A' } }, 'fr.json': fr });
     refused(missing(`email.built-in.verification.${name}`), { 'en.json': en, 'fr.json': fr }, { ...template, text: `{{ t.${name} }}` });
@@ -637,11 +637,11 @@ test('unobase build refuses a missing text, a file that is no locale, and an ema
 
 test("unobase build measures an email's subject with its texts in it, in each locale", () => {
   const folder = project('longletters');
-  mkdirSync(join(folder, 'translations'));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   const run = (subject: string, french: string) => {
     const texts = { 'en.json': { subject: 'Hi' }, 'fr.json': { subject: french }, 'fr-CA.json': {} };
     for (const [file, verification] of Object.entries(texts)) {
-      writeFileSync(join(folder, 'translations', file), JSON.stringify(builtIn({ verification })));
+      writeFileSync(join(folder, 'emails', 'translations', file), JSON.stringify(builtIn({ verification })));
     }
     set(join(folder, 'unobase.yaml'), ['email', 'built-in', 'verification'], { subject, text: '{{ link }}' });
     return unobase(folder, ['build']);
@@ -657,10 +657,10 @@ test("unobase build measures an email's subject with its texts in it, in each lo
 
 test("a subject of the builder's own email: its values aren't measured before they are known, in it or in its texts", () => {
   const folder = project('longvalues');
-  mkdirSync(join(folder, 'translations'));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   const run = (subject: string, french: string, english = 'Hi') => {
     for (const [locale, text] of [['en', english], ['fr', french]] as const) {
-      writeFileSync(join(folder, 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject: text } } } }));
+      writeFileSync(join(folder, 'emails', 'translations', `${locale}.json`), JSON.stringify({ email: { custom: { order: { subject: text } } } }));
     }
     set(join(folder, 'unobase.yaml'), ['email', 'custom'], { order: { subject, text: 'Hello' } });
     return unobase(folder, ['build']);
@@ -715,11 +715,11 @@ test('backend-config preserves mixed-case booleans and refuses typos', () => {
 test('a text that the backend\'s copy of translations/ misses: its error says to run unobase build', () => {
   const folder = project('oldcopy');
   const file = join(folder, 'unobase.yaml');
-  const texts = (values: object) => writeFileSync(join(folder, 'translations', 'en.json'), JSON.stringify(builtIn({ verification: values })));
+  const texts = (values: object) => writeFileSync(join(folder, 'emails', 'translations', 'en.json'), JSON.stringify(builtIn({ verification: values })));
   const template = (text: string) => set(file, ['email', 'built-in'], { verification: { subject: '{{ t.subject }}', text } });
   const start = () => loadConfig({ ...fileSettings(join(folder, '..', 'config.yaml'), { OLDCOPY_DB_APP_PASSWORD: 'test', OLDCOPY_AUTH_SECRET: 'a'.repeat(32) }), UB_ENV: 'local' });
   const copy = /run npx unobase build in the Unobase folder/;
-  mkdirSync(join(folder, 'translations'));
+  mkdirSync(join(folder, 'emails', 'translations'), { recursive: true });
   template('{{ link }}');
   texts({ subject: 'Confirm' });
   built(folder);
@@ -729,7 +729,7 @@ test('a text that the backend\'s copy of translations/ misses: its error says to
   template('{{ t.intro }} {{ link }}');
   texts({ subject: 'Confirm', intro: 'Hello' });
   assert.equal(unobase(folder, ['backend-config']).status, 0);
-  assert.throws(start, (error: Error) => /translations\/en\.json: email\.built-in\.verification\.intro is missing/.test(error.message) && copy.test(error.message));
+  assert.throws(start, (error: Error) => /emails\/translations\/en\.json: email\.built-in\.verification\.intro is missing/.test(error.message) && copy.test(error.message));
   assert.equal(unobase(folder, ['build']).status, 0);
   start();
 

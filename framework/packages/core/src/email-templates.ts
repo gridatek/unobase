@@ -93,7 +93,7 @@ export function readEmailTemplates(
   /**
    * The template at `prefix`, with what `base` has and it doesn't. Undefined: it has nothing.
    *
-   * @param name its email: where `translations/` has its texts, an app's version of it too
+   * @param name its email: where `emails/translations/` has its texts, an app's version of it too
    * @param variables those of one of Unobase's. Undefined: the builder's own, with any value.
    */
   const read = (prefix: string, name: string, variables?: readonly string[], base: EmailTemplate = {}): EmailTemplate | undefined => {
@@ -145,9 +145,9 @@ export function readEmailTemplates(
     }
     for (const [key, field] of used) {
       const nowhere = locales.every((locale) => translations[locale]![name]?.[key] === undefined);
-      if (locales.length === 0) problems.push(`${prefix}.${field}: {{ t.${key} }} needs a translations/ folder, one file per locale`);
+      if (locales.length === 0) problems.push(`${prefix}.${field}: {{ t.${key} }} needs an emails/translations/ folder, one file per locale`);
       for (const locale of locales) {
-        const where = `translations/${locale}.json: ${name}.${key}`;
+        const where = `emails/translations/${locale}.json: ${name}.${key}`;
         const value = translations[locale]![name]?.[key];
         if (value === undefined) {
           // In another file, or its language's: readTranslations() told it.

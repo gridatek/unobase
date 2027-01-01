@@ -1,5 +1,5 @@
 /**
- * The project's translations (docs/features/translations.md): `translations/<locale>.json` in the Unobase folder, one
+ * The project's translations (docs/features/translations.md): `emails/translations/<locale>.json` in the Unobase folder, one
  * file per locale, with the texts of each email, where unobase.yaml has its template (`email.built-in.verification`), and of
  * each page the backend writes, by name. The templates take them with `{{ t.<name> }}`.
  */
@@ -72,11 +72,11 @@ export function translatedTexts(
 ): Texts {
   const written = writtenLocale(config, locale);
   if (written === '') {
-    throw new Error(`ub.texts(): the backend has no translations: a translations/ folder, then unobase build and unobase backend-config (${DOCS}/features/translations.md)`);
+    throw new Error(`ub.texts(): the backend has no translations: an emails/translations/ folder, then unobase build and unobase backend-config (${DOCS}/features/translations.md)`);
   }
   const parts = config.translations[written]!;
   if (!Object.hasOwn(parts, name)) {
-    throw new Error(`ub.texts(): no "${name}" in translations/ (${Object.keys(parts).join(', ')})`);
+    throw new Error(`ub.texts(): no "${name}" in emails/translations/ (${Object.keys(parts).join(', ')})`);
   }
   const given: Record<string, unknown> = { ...values, locale: written };
   const texts = Object.entries(parts[name]!).map(([key, text]) => [
@@ -118,7 +118,7 @@ export function readTranslations(files: Record<string, unknown>, defaultLocale: 
   const translations: Record<string, Record<string, Record<string, string>>> = {};
   const before = problems.length;
   for (const [locale, parts] of Object.entries(files)) {
-    const file = `translations/${locale}.json`;
+    const file = `emails/translations/${locale}.json`;
     if (canonicalLocale(locale) !== locale) {
       problems.push(`${file}: a file is named like its locale, e.g. fr.json or fr-CA.json`);
       continue;
@@ -148,9 +148,9 @@ export function readTranslations(files: Record<string, unknown>, defaultLocale: 
   if (defaultLocale !== '' && canonicalLocale(defaultLocale) !== defaultLocale) {
     problems.push(`default-locale must be a locale, e.g. en or fr-CA, got: ${defaultLocale}`);
   } else if (locales.length > 0 && defaultLocale === '') {
-    problems.push('default-locale is required with a translations/ folder: the locale of the users who have none');
+    problems.push('default-locale is required with an emails/translations/ folder: the locale of the users who have none');
   } else if (locales.length > 0 && !closestLocale(defaultLocale, locales)) {
-    problems.push(`default-locale is ${defaultLocale}, but there is no translations/${defaultLocale}.json`);
+    problems.push(`default-locale is ${defaultLocale}, but there is no emails/translations/${defaultLocale}.json`);
   }
   return translations;
 }
@@ -164,7 +164,7 @@ function missingTexts(translations: Translations): string[] {
       for (const name of Object.keys(texts)) {
         for (const other of locales) {
           if (translations[other]![part]?.[name] === undefined && !parentLocale(other, locales)) {
-            missing.add(`translations/${other}.json: ${part}.${name} is missing`);
+            missing.add(`emails/translations/${other}.json: ${part}.${name} is missing`);
           }
         }
       }

@@ -1,10 +1,10 @@
-/** Validate templates in every environment and copy translations/ beside each backend's config.yaml. */
+/** Validate templates in every environment and copy emails/translations/ beside each backend's config.yaml. */
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 import { environmentSettings, readApps } from '@unobase/core/settings';
 
-import { checkContent, embedEmailHtml, forBackend, noFolder, TRANSLATIONS_DIR, translationFiles } from './backend-config.ts';
+import { checkContent, embedEmailHtml, forBackend, noFolder, TRANSLATIONS_DIR, translationFiles, translationsSource } from './backend-config.ts';
 import { CliError, type Project } from './project.ts';
 
 /** Only replace outputs marked by this command. */
@@ -17,7 +17,7 @@ export function build(project: Project, env: NodeJS.ProcessEnv = process.env): s
   const backends = environmentNames(project, shared).map((name) => ({ name, ...forBackend(project, name, env) }));
   const folders = [...new Set(backends.flatMap(({ folder }) => folder ?? []))];
   if (folders.length === 0) throw noFolder(backends.at(-1)!.name, backends.at(-1)!);
-  const source = join(project.unobase, TRANSLATIONS_DIR);
+  const source = translationsSource(project);
   checkSource(source);
   const translations = translationFiles(project);
   embedEmailHtml(project.unobase, shared);

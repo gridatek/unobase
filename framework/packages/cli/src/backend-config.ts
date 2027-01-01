@@ -4,7 +4,7 @@
  * One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend fills them in
  * at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables. The file is one app's: its
  * settings are at the top, without `apps` nor its name, then which frontend is the main one, and each by its name. The
- * email templates include their HTML. The build copies translations/ beside config.yaml (build.ts).
+ * email templates include their HTML. The build copies emails/translations/ beside config.yaml (build.ts).
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -44,7 +44,10 @@ const CLI_KEYS = new Set([
 /** Whether the backend's file has this setting of unobase.yaml's. */
 export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(catalogKey(key));
 
+/** The backend's copy, beside its config.yaml. */
 export const TRANSLATIONS_DIR = 'translations';
+/** The builder's, in the Unobase folder. */
+export const translationsSource = (project: Project): string => join(project.unobase, 'emails', 'translations');
 
 /** What the backend's files are written from: an environment's settings, its apps, and the files' folder, if it has one. */
 export function forBackend(project: Project, name: string, env: NodeJS.ProcessEnv) {
@@ -117,7 +120,7 @@ function settings(project: Project, name: string): Record<string, string> {
 
 /** Read the source locales to validate templates before writing any output. */
 export function translationFiles(project: Project): Record<string, unknown> | undefined {
-  const folder = join(project.unobase, TRANSLATIONS_DIR);
+  const folder = translationsSource(project);
   if (!existsSync(folder)) return;
   try {
     return readTranslationFiles(folder);

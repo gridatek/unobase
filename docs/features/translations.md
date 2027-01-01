@@ -6,8 +6,8 @@
 |---|---|---|
 | Your app's pages | You | In your app, with the library you like (i18next, Angular's own…) |
 | Errors | You | In your app, by the error's [`code`](../get-started/client.md): it doesn't change, the message is in English |
-| [Emails](#the-emails) | You | On the server, in `translations/`, one file per locale: nobody has the app open when they are sent |
-| [Pages your server writes](#pages-from-a-template-engine), with a template engine | You | On the server, in `translations/` too |
+| [Emails](#the-emails) | You | On the server, in `emails/translations/`, one file per locale: nobody has the app open when they are sent |
+| [Pages your server writes](#pages-from-a-template-engine), with a template engine | You | On the server, in `emails/translations/` too |
 | [Content](#content-a-blog-in-several-languages): a blog's posts, a shop's products | Your users, while the app runs | In the database, one row per locale |
 
 ## The app's locale
@@ -55,7 +55,7 @@ export const authClient = createAuthClient({
 
 ## Reuse the folder in your app
 
-Run `npx unobase build` in `unobase/`. It copies the entire `translations/` folder beside the backend’s [`config.yaml`](../get-started/backend.md#its-emails-and-translations), preserving file names, subfolders and file contents. Your app can use the JSON directly, with or without email templates.
+Run `npx unobase build` in `unobase/`. It copies the entire `emails/translations/` folder to `translations/`, beside the backend’s [`config.yaml`](../get-started/backend.md#its-emails-and-translations), preserving file names, subfolders and file contents. Your app can use the JSON directly, with or without email templates.
 
 For example, from `backend/src/main.ts` you can read the original French texts with Node.
 
@@ -65,18 +65,18 @@ import { readFile } from 'node:fs/promises';
 const french = JSON.parse(await readFile(new URL('../translations/fr.json', import.meta.url), 'utf8'));
 ```
 
-Unobase checks the top-level `<locale>.json` files. Put files for another library in a subfolder such as `translations/client/` to use that library’s own format. Edit the source folder in `unobase/` and rebuild to refresh the copies.
+Unobase checks the top-level `<locale>.json` files. Put files for another library in a subfolder such as `emails/translations/client/` to use that library’s own format. Edit the source folder in `unobase/` and rebuild to refresh the copies.
 
 ## The emails
 
 ```text
 unobase/
 ├── unobase.yaml
-├── emails/                the templates, once
-│   └── verification.html
-└── translations/          the texts, one file per locale
-    ├── en.json
-    └── fr.json
+└── emails/
+    ├── verification.html      the templates, once
+    └── translations/          the texts, one file per locale
+        ├── en.json
+        └── fr.json
 ```
 
 `{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.built-in.verification`:
@@ -114,9 +114,9 @@ email:
       html-file: emails/verification.html
 ```
 
-- **To add a language,** add its file, e.g. `translations/es.json`. Run `npx unobase build` and restart the backend. When you first add the folder, run `npx unobase backend-config` too so that `config.yaml` names it.
+- **To add a language,** add its file, e.g. `emails/translations/es.json`. Run `npx unobase build` and restart the backend. When you first add the folder, run `npx unobase backend-config` too so that `config.yaml` names it.
 - **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `emails/translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.
