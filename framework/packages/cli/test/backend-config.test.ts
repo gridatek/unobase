@@ -178,23 +178,44 @@ test('the emails and the translations go in content.yaml, which the build writes
   assert.deepEqual(Object.keys(built(folder).content), ['translations']);
 });
 
-test("unobase build --env: in that environment's folder, with what its file changes of an email", () => {
-  const folder = project('splitenv');
+test('unobase build is for every environment: in the folder of each, the same emails', () => {
+  const folder = project('everyenv');
   const file = join(folder, 'unobase.yaml');
-  set(file, ['email', 'built-in'], { verification: { subject: 'Hi' } });
-  set(file, ['apps', 'web', 'config-dir'], '../deploy');
-  writeFileSync(join(folder, 'unobase-staging.yaml'), 'email:\n  built-in:\n    verification:\n      subject: "[staging] Hi"\n');
-  for (const [name, subject] of [['production', 'Hi'], ['staging', '[staging] Hi']] as const) {
-    const written = unobase(folder, ['build', '--env', name]);
-    assert.equal(written.status, 0, written.stderr);
-    assert.match(written.stdout, /^Wrote \.\.\/deploy\/content\.yaml$/m);
-    const text = readFileSync(join(folder, '..', 'deploy', 'content.yaml'), 'utf8');
-    assert.match(text, new RegExp(`^# Written by unobase build from unobase/unobase\\.yaml \\(${name}\\)`));
-    assert.deepEqual(parse(text), { email: { 'built-in': { verification: { subject } } } });
+  const at = (path: string) => join(folder, '..', path, 'content.yaml');
+  set(file, ['email', 'built-in'], { verification: { subject: '${SHOP:Acme}: hi' } });
+  // As `unobase init` writes it: the build's folder, and the app's own on this machine.
+  const written = unobase(folder, ['build']);
+  assert.equal(written.status, 0, written.stderr);
+  assert.deepEqual(written.stdout.trim().split('\n').sort(), ['Wrote ../build/content.yaml', 'Wrote ../content.yaml']);
+  const text = readFileSync(at('build'), 'utf8');
+  assert.match(text, /^# Written by unobase build from unobase\/unobase\.yaml/);
+  assert.deepEqual(parse(text), { email: { 'built-in': { verification: { subject: '${SHOP:Acme}: hi' } } } });
+  assert.equal(readFileSync(at('.'), 'utf8'), text);
+  // No environment to choose, and none has an email of its own: a value that differs is a variable.
+  assert.match(unobase(folder, ['build', '--env', 'production']).stderr, /--env/);
+  const staging = join(folder, 'unobase-staging.yaml');
+  for (const email of ['built-in:\n    verification:\n      subject: Test', 'built-in:\n    verification:\n      subject:', 'custom:\n    order:\n      subject: Test']) {
+    writeFileSync(staging, `email:\n  ${email}\n`);
+    for (const command of ['build', 'backend-config']) {
+      const refused = unobase(folder, [command]);
+      assert.equal(refused.status, 1, refused.stdout);
+      assert.match(refused.stderr, /unobase-staging\.yaml: email\.(built-in\.verification|custom\.order)\.subject: the same in every environment: in unobase\.yaml, with a variable/);
+    }
   }
+  // An environment's own folder, one without a folder, then none with one.
+  writeFileSync(staging, 'apps:\n  web:\n    config-dir: ../staging\n');
+  assert.equal(unobase(folder, ['build']).status, 0);
+  assert.equal(readFileSync(at('staging'), 'utf8'), text);
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  doc.deleteIn(['apps', 'web', 'config-dir']);
+  writeFileSync(file, doc.toString());
+  assert.deepEqual(unobase(folder, ['build']).stdout.trim().split('\n').sort(), ['Wrote ../content.yaml', 'Wrote ../staging/content.yaml']);
+  rmSync(staging);
+  set(join(folder, 'unobase-local.yaml'), ['apps', 'web', 'config-dir'], '');
+  assert.match(unobase(folder, ['build']).stderr, /apps\.web\.config-dir is not set/);
 });
 
-test('unobase build embeds HTML from the Unobase folder and keeps multiline text and environment overrides', () => {
+test('unobase build embeds HTML from the Unobase folder and keeps multiline text', () => {
   const folder = project('letters');
   const file = join(folder, 'unobase.yaml');
   const html = '<h1>Acme</h1>\n<a href="{{ link }}">Verify</a>\n';
@@ -205,10 +226,9 @@ test('unobase build embeds HTML from the Unobase folder and keeps multiline text
     text: 'Hello {{ to }}\n\n{{ link }}',
     'html-file': 'emails/verify.html',
   });
-  set(join(folder, 'unobase-local.yaml'), ['email', 'built-in', 'verification', 'subject'], 'Preview');
   set(file, ['email', 'built-in', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
   const { content, settings } = built(folder);
-  assert.deepEqual(content.email['built-in'].verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
+  assert.deepEqual(content.email['built-in'].verification, { subject: 'Welcome', text: 'Hello {{ to }}\n\n{{ link }}', html });
   assert.equal(content.email['built-in']['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
   assert.equal(settings()['email.built-in.verification.html'], html);
 });

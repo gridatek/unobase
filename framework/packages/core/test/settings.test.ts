@@ -563,7 +563,12 @@ test('the schema: every setting, by section', () => {
   const apps = block['properties'].apps;
   assert.deepEqual(apps.properties, {});
   assert.ok(new RegExp(apps.propertyNames.pattern).test('dashboard'));
-  assert.deepEqual(Object.keys(apps.additionalProperties.properties), 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, email'.split(', '));
+  const own = 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header'.split(', ');
+  assert.deepEqual(Object.keys(apps.additionalProperties.properties), own);
+  // The emails: the same in every environment, so in unobase.yaml only.
+  const shared = schema.properties as unknown as Record<string, any>;
+  assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'email']);
+  assert.deepEqual([shared['email'], block['properties'].email].map((email) => Object.keys(email.properties)), [['from', 'smtp', 'built-in', 'custom'], ['from', 'smtp']]);
   assert.equal(apps.additionalProperties.additionalProperties, false);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.
@@ -604,9 +609,7 @@ test('content.yaml, beside config.yaml: the emails and the translations, which u
     const [config, content] = [join(dir, 'config.yaml'), join(dir, 'content.yaml')];
     writeFileSync(config, 'port: 3000\ncontent-file: content.yaml\n');
     // Not silently the emails Unobase has by default.
-    for (const [env, command] of [[{}, 'npx unobase build'], [{ UB_ENV: 'staging' }, 'npx unobase build --env staging']] as const) {
-      assert.deepEqual(problems(() => fileSettings(config, env)), [`${content}: not there, your emails and translations: ${command} in the Unobase folder writes it`]);
-    }
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`${content}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
     writeFileSync(
       content,
       'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\ntranslations:\n  en:\n    home:\n      title: ${AS_WRITTEN}\n',

@@ -195,7 +195,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
         run: |
           npm ci
           cd unobase
-          npx unobase build --env production
+          npx unobase build
           npx unobase backend-config --env production
       - name: Build and push the image
         run: |

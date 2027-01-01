@@ -222,7 +222,7 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`), and `content.yaml` if you have emails or translations (`unobase build --env production`), and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
+| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`), and `content.yaml` if you have emails or translations (`unobase build`), and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment's settings, then the variables its backend starts with and those `unobase migrate` runs with (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server; or when an address is still an example's (`example.com`, as `unobase init` writes them). So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 

@@ -653,7 +653,12 @@ export function checkProjectFile(
       say('must be a map of settings (apps, db, auth…)');
       return;
     }
-    for (const problem of flatten(block).problems) say(problem, true);
+    const { variables, cleared, problems } = flatten(block);
+    for (const problem of problems) say(problem, true);
+    // The build writes the emails once, for every environment.
+    for (const key of [...Object.keys(variables), ...cleared].filter(isTemplateKey)) {
+      say(`${key}: the same in every environment: in ${CONFIG_FILE}, with a variable (\${NAME:default}) for a value that differs`, true);
+    }
     if (name !== 'local' && !empty(block['services'])) say("services: local only (this machine's services)", true);
     environments[name] = block;
     sources[name] = source;
@@ -896,9 +901,7 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
 /** content.yaml's: the emails and the translations. Not there: the built-in emails would go out in place of the builder's. */
 function contentFileSettings(path: string, env: Env): Record<string, string> {
   if (!existsSync(path)) {
-    const environment = env['UB_ENV'] || 'local';
-    const command = `npx unobase build${environment === 'local' ? '' : ` --env ${environment}`}`;
-    throw new ConfigError([`${path}: not there, your emails and translations: ${command} in the Unobase folder writes it`]);
+    throw new ConfigError([`${path}: not there, your emails and translations: npx unobase build in the Unobase folder writes it`]);
   }
   const { translations, ...emails } = readBackendFile(path, 'emails and translations');
   const variables = backendVariables(path, emails, CONTENT, env);
@@ -981,7 +984,7 @@ export function configSchema(): Record<string, unknown> {
     required: ['project'],
     properties: {
       // The app's settings: every setting but this machine's services.
-      ...(blockSchema(false)['properties'] as Record<string, unknown>),
+      ...(blockSchema(false, true)['properties'] as Record<string, unknown>),
       project: {
         description:
           "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
@@ -1025,11 +1028,11 @@ export function environmentSchema(): Record<string, unknown> {
   });
 }
 
-/** An environment's block in the schema: every setting, the local services' only in local. */
-function blockSchema(local: boolean): Record<string, unknown> {
+/** An environment's block in the schema: every setting but the emails, the local services' only in local. */
+function blockSchema(local: boolean, emails = false): Record<string, unknown> {
   const section = (): Record<string, unknown> => ({ type: ['object', 'null'], additionalProperties: false, properties: {} });
   const block = section();
-  for (const setting of SETTINGS.filter((s) => local || !s.local)) {
+  for (const setting of SETTINGS.filter((s) => (local || !s.local) && (emails || !isTemplateKey(s.key)))) {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {

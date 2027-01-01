@@ -8,15 +8,40 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { CONTENT_SETTINGS, isTemplateKey, readEmailTemplates, readTranslations } from '@unobase/core/settings';
 
-import { byBackendKey, CONTENT_FILE, forBackend, hasContent, translationFiles, write } from './backend-config.ts';
+import { byBackendKey, CONTENT_FILE, forBackend, hasContent, noFolder, translationFiles, write } from './backend-config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
-/** Writes content.yaml; returns its path, or undefined when the project has neither emails nor translations of its own. */
-export function build(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const { variables, apps, folder } = forBackend(project, name, env);
-  if (!hasContent(project, variables)) return undefined;
-  embedEmailHtml(project.unobase, variables);
+/**
+ * Writes content.yaml for every environment, whose emails are the same: in the folder of each. Returns the files: none when
+ * the project has neither emails nor translations of its own.
+ */
+export function build(project: Project, env: NodeJS.ProcessEnv = process.env): string[] {
+  const { settings: shared, environments } = project.config;
+  // production may have nothing of its own to write: unobase.yaml's settings.
+  const names = new Set([...(Object.keys(shared).length > 0 ? ['production'] : []), ...Object.keys(environments)]);
+  const backends = [...names].map((name) => ({ name, ...forBackend(project, name, env) }));
+  if (!backends.some(({ variables }) => hasContent(project, variables))) return [];
+  const placed = backends.filter(({ folder }) => folder !== undefined);
+  if (placed.length === 0) throw noFolder(backends[0]!.name, backends[0]!);
+  // All of them checked before one is written.
   const translations = readTranslationFiles(project);
+  const files = new Map(placed.map(({ variables, apps, folder }) => [join(folder!, CONTENT_FILE), contentOf(project, variables, apps, translations)]));
+  return [...files].map(([file, settings]) =>
+    write(project, settings, CONTENT_SETTINGS, Object.keys(translations).length > 0 ? { translations } : {}, file, [
+      `# Written by unobase build from ${inFolder(project, project.config.file)}: the project's emails and translations, which the backend`,
+      '# reads with config.yaml, beside it. Change them in the Unobase folder, then write it again.',
+    ]),
+  );
+}
+
+/** The emails, checked, by the keys of the backend's file. */
+function contentOf(
+  project: Project,
+  variables: Record<string, string>,
+  apps: ReturnType<typeof forBackend>['apps'],
+  translations: Record<string, unknown>,
+): Record<string, string> {
+  embedEmailHtml(project.unobase, variables);
   const problems: string[] = [];
   const texts = readTranslations(translations, variables['default-locale'] ?? '', problems);
   readEmailTemplates(variables, problems, texts, 'apps', apps.pages);
@@ -30,10 +55,7 @@ export function build(project: Project, name = 'local', env: NodeJS.ProcessEnv =
       delete settings[key];
     }
   }
-  return write(project, settings, CONTENT_SETTINGS, Object.keys(translations).length > 0 ? { translations } : {}, join(folder, CONTENT_FILE), [
-    `# Written by unobase build from ${inFolder(project, project.config.file)} (${name}): the project's emails and translations,`,
-    "# which the backend reads with config.yaml, beside it. Change them in the Unobase folder, then write it again.",
-  ]);
+  return settings;
 }
 
 /** Each `html-file` as its `html`, so a deployment needs no other file. Never expand environment variables from a designer's file. */

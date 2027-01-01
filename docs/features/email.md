@@ -66,7 +66,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 ### Apply and preview changes
 
 1. Save any external `.html` file inside the Unobase folder. Paths are relative to `unobase.yaml`. Use the variables above in files. The CLI rejects environment references in external HTML.
-2. Run `npx unobase build` in that folder after editing YAML or HTML: it writes them all in the backend's [`content.yaml`](../get-started/backend.md#its-emails-and-translations-contentyaml), the HTML included, beside its `config.yaml`. For your first one, run `npx unobase backend-config` too, so that `config.yaml` names that file. A deployment does it in its build, with `--env production`.
+2. Run `npx unobase build` in that folder after editing YAML or HTML: it writes them all in the backend's [`content.yaml`](../get-started/backend.md#its-emails-and-translations-contentyaml), the HTML included, beside its `config.yaml`. For your first one, run `npx unobase backend-config` too, so that `config.yaml` names that file. A deployment does it in its build. An environment's own file (`unobase-staging.yaml`) can't change an email: for a value that differs, write a variable, `${NAME:default}`.
 3. Restart the email workers. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
 A [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message, with the same variables but `appUrl`: SQL has the app's name, not its address. Otherwise the worker fills in the configured fields at delivery time. The admin jobs list shows the subject queued by SQL.

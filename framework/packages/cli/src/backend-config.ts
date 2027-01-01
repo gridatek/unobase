@@ -45,30 +45,31 @@ export const isBackendKey = (key: string): boolean => !CLI_KEYS.has(catalogKey(k
 /** The file of the project's emails and translations, beside config.yaml, which names it (build.ts). */
 export const CONTENT_FILE = 'content.yaml';
 
-/** What the backend's files are written from: an environment's settings, its apps, and the files' folder. */
+/** What the backend's files are written from: an environment's settings, its apps, and the files' folder, if it has one. */
 export function forBackend(project: Project, name: string, env: NodeJS.ProcessEnv) {
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
   const apps = projectApps(variables, place);
-  const { server } = apps;
-  const key = `apps.${server}.config-dir`;
-  const written = variables[key];
-  if (!written) {
-    throw new CliError(
-      `${key} is not set for ${name}: where the backend's files go, from the Unobase folder. ` +
-        `In ${place}:\n  apps:\n    ${server}:\n      config-dir: ../backend`,
-    );
-  }
-  const dir = resolvePlaceholders(written, env);
+  const key = `apps.${apps.server}.config-dir`;
+  const dir = resolvePlaceholders(variables[key] ?? '', env);
   if (dir.missing.length > 0) {
     throw new CliError(`${key}: \${${dir.missing[0]}} is not set (${place})`);
   }
-  return { variables, place, apps, folder: resolve(project.unobase, dir.value) };
+  return { variables, place, apps, folder: dir.value === '' ? undefined : resolve(project.unobase, dir.value) };
 }
+
+/** No `config-dir`: what to write. */
+export const noFolder = (name: string, { place, apps: { server } }: ReturnType<typeof forBackend>): CliError =>
+  new CliError(
+    `apps.${server}.config-dir is not set for ${name}: where the backend's files go, from the Unobase folder. ` +
+      `In ${place}:\n  apps:\n    ${server}:\n      config-dir: ../backend`,
+  );
 
 /** Writes config.yaml, with the environment's settings; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
-  const { variables, place, apps, folder } = forBackend(project, name, env);
+  const backend = forBackend(project, name, env);
+  const { variables, place, apps, folder } = backend;
+  if (folder === undefined) throw noFolder(name, backend);
   if (name !== 'local') checkAddresses(variables, place);
   const content = hasContent(project, variables) ? { 'content-file': CONTENT_FILE } : {};
   const comment =

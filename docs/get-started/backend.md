@@ -101,7 +101,8 @@ backend/
 - **None of your own?** There is no `content.yaml`, and nothing to run: `unobase build` says so.
 - **`config.yaml` names it** (`content-file: content.yaml`), and the backend doesn't start without it: it would send the built-in emails in place of yours.
 - **After a change,** run `npx unobase build` again and restart the backend. Keep the file out of Git, as `config.yaml`.
-- **For a deployment,** `npx unobase build --env production` is a step of your build: `--env` says which environment's `config-dir` it goes in, and adds what its own file (`unobase-production.yaml`) changes of an email.
+- **Built once, for every environment:** your emails are the same in each, so an environment's own file can't change one. What differs is a variable, e.g. `subject: "${EMAIL_PREFIX:}Your new password"`, which the backend fills in at startup. The command writes the file in the `config-dir` of each environment: this machine's and your build's.
+- **For a deployment,** `npx unobase build` is a step of your build. With Nx, [it is cached](cli.md#nx).
 
 ### Its types, checked
 
