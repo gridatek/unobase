@@ -84,7 +84,7 @@ export function readApps(settings: Env, problems: string[]): Apps {
         }
       }
       if (!PAGES.includes(type as AppType)) {
-        const emails = Object.keys(settings).filter((key) => settings[key] && key.startsWith(`apps.${name}.email.`));
+        const emails = Object.keys(settings).filter((key) => settings[key] && key.startsWith(`apps.${name}.emails.`));
         problems.push(...emails.map((key) => `${key}: not for a ${type}`));
       }
       if (type === 'frontend' && settings[`apps.${name}.auth-client-id`] && settings['auth.mode'] === 'default') {

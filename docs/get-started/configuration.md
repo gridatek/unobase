@@ -165,7 +165,7 @@ apps:
 ```
 
 - **A new app is a few lines here:** the backend allows its address by itself ([CORS](../deploy/README.md#b-the-api-on-its-own-origin)), and `unobase frontend-config` writes its `config.json` in its `config-dir`, with the others'. What its users may do is not decided here: your [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way) and the [roles](../features/admin.md) say it, whatever the app they use.
-- **`main: true`** with several frontends, in one of them: the pages that logins and the links in emails go to (`/login`, `/reset-password`) are its own. What another app's users ask for goes back to it, as its `config.json` has its name: with [its own emails](../features/email.md#a-different-email-for-each-app) if you write some.
+- **`main: true`** with several frontends, in one of them: the pages that logins and the links in emails go to (`/login`, `/reset-password`) are its own. What another app's users ask for goes back to it, as its `config.json` has its name: with [other emails](../features/email.md#a-different-email-for-each-app) if you choose some.
 - **`url`** is what the browser shows. When the frontend's host forwards `/api`, the backend has the same one.
 - **A phone app** has no address: nothing to list for it. It is given its backend's ([how](frontend-and-backend-apart.md#the-frontend)).
 - **On this machine,** `unobase-local.yaml` has the addresses and the ports, app by app, under the same names.
@@ -256,7 +256,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `apps.<name>.max-body-size-kb` | When its type is backend or fullstack | The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `apps.<name>.function-timeout-seconds` | When its type is backend or fullstack | The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
 | `apps.<name>.client-address-header` |  | The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
-| `apps.<name>.email.built-in.<email>.*` |  | With several frontends, what this one's users ask for by email, where it differs from email.built-in ([email.md](../features/email.md)): verification, password-reset, email-login, account-exists, email-change. Each has the same subject, text, html and html-file. |
+| `apps.<name>.emails.<email>` |  | With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom ([email.md](../features/email.md)). For verification, password-reset, email-login, account-exists, email-change. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |

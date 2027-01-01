@@ -231,9 +231,9 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
       'unobase.yaml: environments.production.auth.passkeys: a section (enabled, rp-id, rp-name), not a value',
       'unobase.yaml: environments.production.storage.s3: a section (endpoint, region, bucket, public-bucket, access-key, secret-key, path-style, create-bucket), not a value',
       'unobase.yaml: environments.production.apps.web.url: one value, not a list',
-      'unobase.yaml: environments.production.apps.web.prot: unknown setting (apps.web: type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, email)',
+      'unobase.yaml: environments.production.apps.web.prot: unknown setting (apps.web: type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, emails)',
       "unobase.yaml: environments.production.apps.Dashboard: an app's name has lowercase letters, digits and dashes",
-      'unobase.yaml: environments.production.apps.api: a section (type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, email), not a value',
+      'unobase.yaml: environments.production.apps.api: a section (type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, emails), not a value',
       'unobase.yaml: environments.shared: an environment is named like its db/seeds/<name>/ folder (not shared)',
     ],
   );
@@ -246,12 +246,12 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   );
 });
 
-test("an environment cannot replace or clear an app's email, even with dotted keys", () => {
-  const key = 'apps.web.email.built-in.password-reset.html-file';
-  const shared = { project: 'shop', [key]: 'emails/reset.html' };
-  for (const value of ['emails/other.html', '']) {
+test("an environment cannot change or clear the email an app uses, even with dotted keys", () => {
+  const key = 'apps.web.emails.password-reset';
+  const shared = { project: 'shop', [key]: 'reset' };
+  for (const value of ['other', '']) {
     const inline = { [key]: value };
-    const file = { apps: { web: { email: { 'built-in': { 'password-reset': { 'html-file': value } } } } } };
+    const file = { apps: { web: { emails: { 'password-reset': value } } } };
     const errors = problems(() =>
       checkProjectFile({ ...shared, environments: { local: inline } }, 'unobase.yaml', [{ file: 'unobase-staging.yml', data: file }]),
     );
@@ -583,7 +583,7 @@ test('the schema: every setting, by section', () => {
   assert.deepEqual(Object.keys(apps.additionalProperties.properties), own);
   // The emails: the same in every environment, so in unobase.yaml only.
   const shared = schema.properties as unknown as Record<string, any>;
-  assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'email']);
+  assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'emails']);
   assert.deepEqual([shared['email'], block['properties'].email].map((email) => Object.keys(email.properties)), [['from', 'smtp', 'built-in', 'custom'], ['from', 'smtp']]);
   assert.equal(apps.additionalProperties.additionalProperties, false);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');

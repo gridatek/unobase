@@ -365,7 +365,7 @@ test("a template changes only what it has, and only the backend's own emails: a 
   );
 });
 
-/** The builder's own email, in two languages, and what a dashboard has for itself. */
+/** The builder's own emails, in two languages, and the one that a dashboard uses in place of Unobase's. */
 const OWN = {
   'default-locale': 'en',
   translations: JSON.stringify({
@@ -377,6 +377,7 @@ const OWN = {
           'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
           late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
           'email-login': { subject: 'Ours' },
+          'admin-login': { subject: 'Dashboard login' },
         },
       },
     },
@@ -388,6 +389,7 @@ const OWN = {
           // More values than in English.
           late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
           'email-login': { subject: 'Le nôtre' },
+          'admin-login': { subject: 'Connexion au tableau de bord' },
         },
       },
     },
@@ -403,12 +405,14 @@ const OWN = {
   // The name of one of Unobase's: another email.
   'email.custom.email-login.subject': '{{ t.subject }}',
   'email.custom.email-login.text': 'For {{ name }}',
+  'email.custom.admin-login.subject': '{{ t.subject }}',
+  'email.custom.admin-login.text': '{{ code }} for {{ to }}, at {{ appUrl }}: {{ link }}',
   'email.built-in.email-login.subject': '{{ t.subject }}',
   'email.built-in.email-login.text': 'Login code: {{ code }}',
   'email.built-in.email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
   'email.built-in.passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
   'frontends.dashboard.url': 'https://admin.example.com',
-  'frontends.dashboard.email.built-in.email-login.text': 'For the dashboard: {{ code }}',
+  'frontends.dashboard.emails.email-login': 'admin-login',
 };
 /** The main app's address, in the tests' database settings. */
 const MAIN = 'http://localhost:10100';
@@ -486,8 +490,8 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   // English, the default: what only the French text needs is asked for too, as the sender doesn't know who reads which.
   const reader = await newUser();
   for (const [template, values, problem] of [
-    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login)'],
-    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login)'],
+    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login, admin-login)'],
+    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login, admin-login)'],
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
@@ -509,19 +513,25 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   assert.equal((await queued(to)).length, 0);
 });
 
-test("an app's own version of an email changes only what it has, and {{ appUrl }} is the app that asked, or the main one", async (t) => {
+test('an app that names an email of the builder\'s: its users get that one, as it is written; {{ appUrl }} is the app that asked, or the main one', async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
-  for (const [app, text, url] of [
-    ['dashboard', 'For the dashboard: 001234', 'https://admin.example.com'],
-    ['web', 'Login code: 001234', MAIN],
-    [null, 'Login code: 001234', MAIN],
+  const ask = (to: string, app: string | null) =>
+    db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
+  // No HTML of its own: none, not the built-in email's.
+  const dashboard = (to: string) => ['', `001234 for ${to}, at https://admin.example.com: https://example.com`];
+  const builtIn = () => [`<a href="${MAIN}">001234</a>`, 'Login code: 001234'];
+  for (const [to, app, subject, rest] of [
+    [address(), 'dashboard', 'Dashboard login', dashboard],
+    [user.email, 'dashboard', 'Connexion au tableau de bord', dashboard],
+    [address(), 'web', 'Your code', builtIn],
+    [address(), null, 'Your code', builtIn],
   ] as const) {
-    const to = address();
-    await db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+    await ask(to, app);
     const [mail] = await inbox(to);
-    assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', `<a href="${url}">001234</a>`]);
-    assert.equal(mail!.Text.trim(), text);
+    assert.deepEqual([mail!.Subject, mail!.HTML.trim(), mail!.Text.trim()], [subject, ...rest(to)]);
   }
   // A notice is every app's.
   const to = address();

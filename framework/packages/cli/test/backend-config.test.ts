@@ -436,15 +436,17 @@ function shopWithDashboard(name: string): { folder: string; file: string } {
   return { folder, file };
 }
 
-test("the builder's own emails, with the app that each opens, and those that an app has for itself", () => {
+test("the builder's own emails, with the app that each opens, and the one that an app uses in place of a built-in one", () => {
   const { folder, file } = shopWithDashboard('ownmail');
   writeFileSync(join(folder, 'emails', 'new-order.html'), '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n');
   writeFileSync(join(folder, 'emails', 'admin-reset.html'), '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n');
   set(file, ['email', 'built-in'], { 'password-reset': { subject: 'Your password' } });
   set(file, ['email', 'custom'], {
     'new-order': { app: 'dashboard', subject: 'Order {{ order }}', text: 'See it: {{ appUrl }}/orders/{{ order }}', 'html-file': 'emails/new-order.html' },
+    'admin-reset': { subject: 'Dashboard password', text: 'Choose one: {{ link }}', 'html-file': 'emails/admin-reset.html' },
   });
-  set(file, ['apps', 'dashboard', 'email'], { 'built-in': { 'password-reset': { 'html-file': 'emails/admin-reset.html' } } });
+  // Only its name: what it says is under email.
+  set(file, ['apps', 'dashboard', 'emails'], { 'password-reset': 'admin-reset' });
   const { config: { frontends, email } } = built(folder);
   assert.deepEqual(email['built-in'], { 'password-reset': { subject: 'Your password' } });
   assert.deepEqual(email.custom, {
@@ -454,12 +456,13 @@ test("the builder's own emails, with the app that each opens, and those that an 
       text: 'See it: {{ appUrl }}/orders/{{ order }}',
       html: '<a href="{{ appUrl }}/orders/{{ order }}">Order {{ order }}</a>\n',
     },
+    'admin-reset': { subject: 'Dashboard password', text: 'Choose one: {{ link }}', html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' },
   });
   assert.deepEqual(frontends, {
     web: { url: 'https://app.example.com' },
     dashboard: {
       url: '${ADMIN_URL:https://admin.example.com}',
-      email: { 'built-in': { 'password-reset': { html: '<h1>Dashboard</h1><a href="{{ link }}">New password</a>\n' } } },
+      emails: { 'password-reset': 'admin-reset' },
     },
   });
 });
@@ -477,6 +480,23 @@ test("the app that an email opens, from a variable: the backend checks it, once 
     const problems: string[] = [];
     assert.equal(readEmailTemplates(settings(env), problems).custom['order']!.app, app);
     assert.deepEqual(problems.map((problem) => problem.replace('dashboard, web', 'web, dashboard')), wrong);
+  }
+});
+
+test('the email that an app uses, from a variable: the backend checks it, once it has its value', () => {
+  const { folder, file } = shopWithDashboard('variableemails');
+  set(file, ['email', 'custom'], { reset: { subject: 'Reset', text: '{{ link }}' }, order: { subject: 'Order', text: '{{ order }}' } });
+  set(file, ['apps', 'dashboard', 'emails'], { 'password-reset': '${RESET_EMAIL:reset}' });
+  const { config, settings } = built(folder);
+  assert.equal(config.frontends.dashboard.emails['password-reset'], '${RESET_EMAIL:reset}');
+  for (const [env, wrong] of [
+    [{}, []],
+    [{ RESET_EMAIL: 'rest' }, ['frontends.dashboard.emails.password-reset: no "rest" in email.custom (reset, order)']],
+    [{ RESET_EMAIL: 'order' }, ['frontends.dashboard.emails.password-reset: order needs "order", which this email doesn\'t have (to, link, appUrl)']],
+  ] as const) {
+    const problems: string[] = [];
+    readEmailTemplates(settings(env), problems);
+    assert.deepEqual(problems, wrong);
   }
 });
 
@@ -507,30 +527,34 @@ test('one server for the pages and the API: an email may say that app, which the
   // No email says it: no name in config.yaml.
   set(file, ['email', 'custom'], { order: { subject: 'Order', text: '{{ appUrl }}' } });
   assert.equal(built(folder).config.frontends, undefined);
+  // Nor does the app say an email, until it does.
+  set(file, ['apps', server!, 'emails'], { 'password-reset': 'order' });
+  const { config } = built(folder);
+  assert.deepEqual(config.frontends, { [server!]: { url: config.url, emails: { 'password-reset': 'order' } } });
 });
 
 test('a name that every JavaScript object has is a name as any other: of an email, of an app', () => {
   const { folder, file } = shopWithDashboard('constructormail');
   const own = { subject: 'Hi', text: 'Hello' };
-  const reset = { 'password-reset': { subject: 'Your password' } };
+  const emails = { 'password-reset': 'constructor' };
   set(file, ['email', 'custom'], { constructor: own });
-  set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', email: { 'built-in': reset } });
+  set(file, ['apps', 'constructor'], { type: 'frontend', url: 'https://build.example.com', emails });
   const { config: { frontends, email }, settings } = built(folder);
   assert.deepEqual(email.custom, { constructor: own });
-  assert.deepEqual(frontends['constructor'], { url: 'https://build.example.com', email: { 'built-in': reset } });
+  assert.deepEqual(frontends['constructor'], { url: 'https://build.example.com', emails });
   // As the backend reads it.
   const problems: string[] = [];
   const { apps, custom } = readEmailTemplates(settings(), problems);
-  assert.deepEqual([problems, Object.keys(custom), Object.entries(apps)], [[], ['constructor'], [['constructor', reset]]]);
+  assert.deepEqual([problems, Object.keys(custom), Object.entries(apps)], [[], ['constructor'], [['constructor', emails]]]);
 });
 
-test("the builder's own emails and an app's: what is wrong is named", () => {
+test("the builder's own emails and those an app uses: what is wrong is named", () => {
   const { folder, file } = shopWithDashboard('wrongmail');
   const own = { subject: 'Order', text: 'Order {{ order }}' };
   const refused = (custom: object, dashboard: object, problem: RegExp, builtIn = {}) => {
     set(file, ['email', 'custom'], custom);
     set(file, ['email', 'built-in'], builtIn);
-    set(file, ['apps', 'dashboard', 'email'], { 'built-in': dashboard });
+    set(file, ['apps', 'dashboard', 'emails'], dashboard);
     const { status, stderr } = unobase(folder, ['build']);
     assert.equal(status, 1, String(problem));
     assert.match(stderr, problem);
@@ -550,9 +574,17 @@ test("the builder's own emails and an app's: what is wrong is named", () => {
   refused({ NewOrder: own }, {}, /email\.custom\.NewOrder: .*lowercase letters, digits and dashes/);
   // A notice is the same for every app; the builder's own emails say their app themselves.
   for (const name of ['password-changed', 'new-order']) {
-    refused({}, { [name]: own }, new RegExp(`apps\\.dashboard\\.email\\.built-in\\.${name}: unknown setting \\(apps\\.dashboard\\.email\\.built-in: verification, password-reset, email-login, account-exists, email-change\\)`));
+    refused({ 'new-order': own }, { [name]: 'new-order' }, new RegExp(`apps\\.dashboard\\.emails\\.${name}: unknown setting \\(apps\\.dashboard\\.emails: verification, password-reset, email-login, account-exists, email-change\\)`));
   }
-  refused({}, { 'password-reset': { text: '{{ code }}' } }, /apps\.dashboard\.email\.built-in\.password-reset\.text: unknown variable "code"/);
+  // An app gives a name, of an email that is there and needs only what this one has.
+  refused({ 'new-order': own }, { 'password-reset': 'admin-reset' }, /apps\.dashboard\.emails\.password-reset: no "admin-reset" in email\.custom \(new-order\)/);
+  refused({}, { 'password-reset': 'constructor' }, /apps\.dashboard\.emails\.password-reset: no "constructor" in email\.custom \(none\)/);
+  refused(
+    { 'admin-reset': { subject: 'Hi', text: '{{ link }} {{ code }}' } },
+    { 'password-reset': 'admin-reset' },
+    /apps\.dashboard\.emails\.password-reset: admin-reset needs "code", which this email doesn't have \(to, link, appUrl\)/,
+  );
+  refused({}, { 'password-reset': { subject: 'Hi' } }, /apps\.dashboard\.emails\.password-reset: a value, not a map/);
 });
 
 /** A translation file with the texts of built-in emails, where unobase.yaml has their templates. */

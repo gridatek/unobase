@@ -61,7 +61,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 | `email-change` * | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
 | `account-deleted` | The frontend | — |
 
-\* What a user asks for: with several frontends, [each may have its own](#a-different-email-for-each-app), and its link and `{{ appUrl }}` are the one they asked from. The others are notices, of the [`main`](../get-started/configuration.md#the-apps) one.
+\* What a user asks for: with several frontends, [each may use another one](#a-different-email-for-each-app), and its link and `{{ appUrl }}` are the one they asked from. The others are notices, of the [`main`](../get-started/configuration.md#the-apps) one.
 
 ### Apply and preview changes
 
@@ -124,21 +124,29 @@ const authClient = createAuthClient(client.authOptions);
 await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' }); // the dashboard's page
 ```
 
-Its own emails are under that name, only where they differ from those above:
+Where only the address differs, there is nothing to write: `{{ link }}` and `{{ appUrl }}` are the app they asked from. For another email, write it under `email.custom`, as [any of yours](#custom-emails), and give its name to the app:
 
 ```yaml
+email:
+  built-in:
+    password-reset:                        # for every app
+      html-file: emails/password-reset.html
+  custom:
+    admin-password-reset:
+      subject: Your dashboard password
+      text: "Choose a new password: {{ link }}"
+      html-file: emails/admin-password-reset.html
+
 apps:
   dashboard:
     type: frontend
     url: https://admin.shop.com
-    email:
-      built-in:
-        password-reset:
-          html-file: emails/admin/password-reset.html
+    emails:
+      password-reset: admin-password-reset # its users get this one instead
 ```
 
-Where only the address differs, one template is enough: `{{ appUrl }}` in `email.built-in` is the app they asked from.
-
+- **It is sent as you wrote it:** nothing comes from `email.built-in.password-reset`. Its [texts in several languages](translations.md#the-emails) are its own too, under `email.custom.admin-password-reset`.
+- **Its variables** are those of the email it replaces, in [the list](#built-in-emails): `{{ link }}`, and `{{ code }}` for `email-login`. One that it doesn't have is refused, and so is a name that isn't in `email.custom`.
 - **What a user asks for** is the app's: the emails with a * in [the list](#built-in-emails). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
 - **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.
 - **Nothing is guessed.** An app that gives no name is the `main` one. A name that isn't a frontend's is refused: `400 UNKNOWN_APP`.

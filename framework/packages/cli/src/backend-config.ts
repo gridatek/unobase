@@ -99,7 +99,7 @@ function byBackendKey(variables: Record<string, string>, { server, pages, main }
     else if (key.startsWith(`apps.${server}.`)) own[key.slice(`apps.${server}.`.length)] = value;
   }
   // One server for the pages and the API: its own address, written already. Its name is needed when an email says it.
-  const said = Object.keys(variables).some((key) => key.startsWith(`apps.${server}.email.`) || /^email\.custom\.[^.]+\.app$/.test(key));
+  const said = Object.keys(variables).some((key) => key.startsWith(`apps.${server}.emails.`) || /^email\.custom\.[^.]+\.app$/.test(key));
   if (said || pages.some((name) => name !== server)) {
     own['main-frontend'] = main;
     for (const name of pages) own[`frontends.${name}.url`] = variables[`apps.${name}.url`] ?? '';
