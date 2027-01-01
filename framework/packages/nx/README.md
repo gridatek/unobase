@@ -1,6 +1,6 @@
 # @unobase/nx
 
-The Nx plugin of [Unobase](https://github.com/gridatek/unobase): each project's `unobase/` folder (the folder with its `unobase.yaml`) is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands: `up`, `down`, `migrate`, `db-reset`, `config`, `backend-config`; `types` and `types-check` when `unobase.yaml` says where the types go (`types.out`); `frontend-config` when it sets a frontend's `config-dir`. No `project.json` to write: Nx infers them.
+The Nx plugin of [Unobase](https://github.com/gridatek/unobase): each project's `unobase/` folder (the folder with its `unobase.yaml`) is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands: `up`, `down`, `migrate`, `db-reset`, `config`, `backend-config`, `build-content` (`unobase build`); `types` and `types-check` when `unobase.yaml` says where the types go (`types.out`); `frontend-config` when it sets a frontend's `config-dir`. No `project.json` to write: Nx infers them.
 
 ```bash
 npx nx add @unobase/nx                         # installs it, registers it in nx.json, adds @unobase/cli if missing

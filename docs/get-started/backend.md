@@ -79,13 +79,29 @@ db:
 # … the rest as in unobase.yaml
 ```
 
-It is the file of one app: its settings are at the top, without `apps` nor its name, then which [frontend](configuration.md#the-apps) has `main: true`, and each by its name: its address, and [its own emails](../features/email.md#a-different-email-for-each-app). One server for the pages and the API has no `frontends`: its own address.
+It is the file of one app: its settings are at the top, without `apps` nor its name, then which [frontend](configuration.md#the-apps) has `main: true`, and each by its name, with its address. One server for the pages and the API has no `frontends`: its own address.
 
 Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
 - **Settings in code:** `mountUnobase(app, { settings: { port: '8080' } })`, by key as in `config.yaml`, over the file's (`'db.pool-size'` for one in a section). A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
+
+### Its emails and translations: `content.yaml`
+
+Your [emails](../features/email.md) and [translations](../features/translations.md) aren't settings: they change with your code, not with the environment. The build moves them next to `config.yaml`:
+
+```text
+backend/
+├── config.yaml     the settings           ← unobase backend-config
+└── content.yaml    emails, translations   ← unobase build
+```
+
+- **What you write stays in `unobase/`:** `email.built-in` and `email.custom` in `unobase.yaml`, `emails/*.html`, `translations/*.json`. `npx unobase build`, in that folder, checks them and writes `content.yaml`, with the same keys.
+- **None of your own?** There is no `content.yaml`, and nothing to run: `unobase build` says so.
+- **`config.yaml` names it** (`content-file: content.yaml`), and the backend doesn't start without it: it would send the built-in emails in place of yours.
+- **After a change,** run `npx unobase build` again and restart the backend. Keep the file out of Git, as `config.yaml`.
+- **For a deployment,** `npx unobase build --env production` is a step of your build: `--env` says which environment's `config-dir` it goes in, and adds what its own file (`unobase-production.yaml`) changes of an email.
 
 ### Its types, checked
 
@@ -686,7 +702,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 1. **Read the [changelog](../../CHANGELOG.md)**, from your version to the new one: what to change in your SQL, your code and `unobase.yaml`.
 2. **Install every `@unobase/*` package at the new version, all at once**, the frontend's client too: they are released together, with one version. If one stays behind (0.12 beside 0.13), npm keeps two versions of `@unobase/core` and says nothing: `npm ls @unobase/core` should show only one.
 3. **`npx unobase migrate`:** the framework's new SQL, then yours. Before 1.0, a version may need a new database instead, and the changelog says so ([why](../database/migrations.md#the-frameworks-sql)): locally `npx unobase db-reset`, **which deletes the data** (the database and the files), then `npx unobase up`.
-4. **`npx unobase backend-config`, then `npx unobase types`**, your type check and your tests.
+4. **`npx unobase backend-config`, `npx unobase build`, then `npx unobase types`**, your type check and your tests.
 
 In production, your [deploy workflow](../deploy/README.md) migrates the database, then deploys the backend and the frontend.
 

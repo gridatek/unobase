@@ -11,6 +11,7 @@ import { DOCS } from '@unobase/core/settings';
 import { createFile, type FileKind } from './files.ts';
 import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { backendConfig } from './backend-config.ts';
+import { build } from './build.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { mcp } from './mcp.ts';
@@ -44,6 +45,8 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   backend-config [--env <name>]
                         Write the backend's config.yaml in its app's config-dir: an environment's settings
                         (default local), \${…} as written
+  build [--env <name>]  Write the backend's content.yaml beside its config.yaml, with your app's build: your emails
+                        (email.built-in, email.custom) and translations/
   frontend-config [--env <name>]
                         Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)
@@ -75,6 +78,7 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   types: { options: ['out', 'check'] },
   config: { options: ['env', 'format'] },
   'backend-config': { options: ['env'] },
+  build: { options: ['env'] },
   'frontend-config': { options: ['env'] },
   down: {},
   'db-reset': {},
@@ -174,6 +178,11 @@ async function main(argv: string[]): Promise<number> {
     case 'backend-config': {
       const file = backendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      return 0;
+    }
+    case 'build': {
+      const file = build(project(), values.env);
+      console.log(file ? `Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}` : 'Nothing to write: no email.built-in, email.custom nor translations/ here');
       return 0;
     }
     case 'frontend-config': {

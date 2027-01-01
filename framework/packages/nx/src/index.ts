@@ -23,6 +23,8 @@ export interface UnobaseNxOptions {
   dbResetTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
+  /** `unobase build`: not named `build`, which a workspace often caches (nx.json), without outputs to restore here. */
+  buildContentTargetName?: string;
   /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
   typesCheckTargetName?: string;
@@ -40,6 +42,7 @@ const TARGETS = {
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), the settings it reads"],
+  buildContent: ['unobase build', "Writes the backend's content.yaml, beside its config.yaml: the emails and the translations"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes each frontend's config.json in its app's config-dir"],
@@ -54,6 +57,7 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   dbReset: 'db-reset',
   config: 'config',
   backendConfig: 'backend-config',
+  buildContent: 'build-content',
   types: 'types',
   typesCheck: 'types-check',
   frontendConfig: 'frontend-config',
@@ -90,7 +94,7 @@ export function unobaseProject(
   const types = data['types'] as { out?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
-  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'config', 'backendConfig'];
+  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'config', 'backendConfig', 'buildContent'];
   const out = types?.out;
   if (typeof out === 'string' || (Array.isArray(out) && out.length > 0)) {
     keys.push('types', 'typesCheck');

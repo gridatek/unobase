@@ -598,6 +598,39 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
   );
 });
 
+test('content.yaml, beside config.yaml: the emails and the translations, which unobase build writes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-content-yaml-'));
+  try {
+    const [config, content] = [join(dir, 'config.yaml'), join(dir, 'content.yaml')];
+    writeFileSync(config, 'port: 3000\ncontent-file: content.yaml\n');
+    // Not silently the emails Unobase has by default.
+    for (const [env, command] of [[{}, 'npx unobase build'], [{ UB_ENV: 'staging' }, 'npx unobase build --env staging']] as const) {
+      assert.deepEqual(problems(() => fileSettings(config, env)), [`${content}: not there, your emails and translations: ${command} in the Unobase folder writes it`]);
+    }
+    writeFileSync(
+      content,
+      'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\ntranslations:\n  en:\n    home:\n      title: ${AS_WRITTEN}\n',
+    );
+    assert.deepEqual(fileSettings(config, { SUBJECT: 'Order' }), {
+      port: '3000',
+      'email.custom.order.subject': 'Order',
+      'email.custom.order.text': 'Hello\n{{ order }}\n',
+      translations: '{"en":{"home":{"title":"${AS_WRITTEN}"}}}',
+    });
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`email.custom.order.subject: \${SUBJECT} is not set (${content})`]);
+    // Each in its file.
+    writeFileSync(content, 'port: 3000\nemail:\n  from: a@example.com\n');
+    assert.deepEqual(problems(() => fileSettings(config, {})), [
+      `${content}: port: unknown setting (the emails: frontends, email)`,
+      `${content}: email.from: unknown setting (email: built-in, custom)`,
+    ]);
+    writeFileSync(config, 'email:\n  custom:\n    order:\n      subject: Order\n');
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`${config}: email.custom: unknown setting (email: from, smtp)`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("config.yaml, the backend's own file (unobase backend-config): one environment's settings, its ${…} from the variables", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-yaml-'));
   try {

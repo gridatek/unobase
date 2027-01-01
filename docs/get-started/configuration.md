@@ -216,13 +216,13 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 ### Who reads it
 
-**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without `apps` nor the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without `apps` nor the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`. Your emails and translations aren't in it: `unobase build` writes them in [`content.yaml`](backend.md#its-emails-and-translations-contentyaml), beside it.
 
 | Where | How it gets the settings |
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
+| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`), and `content.yaml` if you have emails or translations (`unobase build --env production`), and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment's settings, then the variables its backend starts with and those `unobase migrate` runs with (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server; or when an address is still an example's (`example.com`, as `unobase init` writes them). So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 

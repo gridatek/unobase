@@ -13,12 +13,14 @@ build/
   server/        what runs: the API, and the pages it renders
   client/        what the browser downloads (Angular: browser/)
   config.yaml    the settings, no secret
+  content.yaml   your emails and translations, if you have some
 ```
 
 ```bash
 npm run build
 cd unobase
-npx unobase backend-config --env production   # config.yaml, in the build: after it, a build can empty its folder
+npx unobase build --env production            # content.yaml, in the build: after it, a build can empty its folder
+npx unobase backend-config --env production   # config.yaml, there too
 UB_ENV=production npx unobase migrate         # the database, before the new version starts
 ```
 
@@ -29,7 +31,7 @@ node server/index.js    # Angular: server/server.mjs
 ```
 
 - **The server needs only Node.js:** no `npm install`, no source, no `unobase/` folder. The packages are in the build: Angular puts them there unless `externalDependencies` lists them, Vite with `noExternal: true` for the server (`vite.config.ts`). A package with a compiled part (`sharp`…) can't be: install that one on the server.
-- **Where `config.yaml` goes** is the app's `config-dir`, the build's folder here. The server finds it one folder above its main script, whichever folder it starts in.
+- **Where both files go** is the app's `config-dir`, the build's folder here. The server finds them one folder above its main script, whichever folder it starts in.
 - **Uploaded files stay out of this folder,** which each deployment replaces: a bucket, or with `storage.type: local` an absolute `storage.local.path` (`/var/lib/blog/files`).
 
 ## Guides
@@ -56,7 +58,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md), which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
 
-**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
+**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file, and the `content.yaml` beside it, which `npx unobase build --env production` writes when you have [emails or translations of your own](../get-started/backend.md#its-emails-and-translations-contentyaml). The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
 
 ## The frontend
 

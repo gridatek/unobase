@@ -26,7 +26,7 @@
           "UB_DEV_MODE": "true"
         }
       },
-      "dependsOn": ["react-unobase:backend-config"]
+      "dependsOn": ["react-unobase:backend-config", "react-unobase:build-content"]
     },
     "typecheck": {
       "executor": "nx:run-commands",
@@ -40,7 +40,7 @@
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["react-unobase:up", "react-unobase:backend-config"],
+      "dependsOn": ["react-unobase:up", "react-unobase:backend-config", "react-unobase:build-content"],
       "options": {
         "command": "node --watch src/main.ts",
         "cwd": "projects/react/backend",

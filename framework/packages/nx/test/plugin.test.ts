@@ -32,10 +32,12 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   const shop = found['apps/shop/unobase'];
   assert.equal(shop.name, 'shop-unobase');
   assert.deepEqual(shop.tags, ['project:shop', 'type:unobase']);
-  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'config', 'backend-config']);
+  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'config', 'backend-config', 'build-content']);
   assert.deepEqual(shop.targets.up.options, { command: 'unobase up', cwd: 'apps/shop/unobase' });
   // The backend reads only the config.yaml it writes: a backend's serve depends on it.
   assert.equal(shop.targets['backend-config'].options.command, 'unobase backend-config');
+  // Not named build: a workspace's nx.json often caches every build, and this one has no outputs to restore.
+  assert.equal(shop.targets['build-content'].options.command, 'unobase build');
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
   assert.equal(shop.targets.up.continuous, undefined);
   // Nothing cached: each one acts on the database or Docker.
@@ -58,6 +60,7 @@ test("types and types-check when unobase.yaml has types.out; target names from t
     'db-reset',
     'config',
     'backend-config',
+    'build-content',
     'db-types',
     'types-check',
   ]);

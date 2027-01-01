@@ -100,9 +100,9 @@ email:
       html-file: emails/verification.html
 ```
 
-- **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase backend-config` and restart the backend.
+- **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase build` and restart the backend: it puts the templates and the texts in the backend's [`content.yaml`](../get-started/backend.md#its-emails-and-translations-contentyaml). For your first file, run `npx unobase backend-config` too, so that `config.yaml` names it.
 - **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.

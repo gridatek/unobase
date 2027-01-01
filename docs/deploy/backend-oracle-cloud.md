@@ -189,11 +189,13 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # The settings the backend reads, production's, ${…} kept: no secret in the image.
-      - name: Write the backend's config.yaml
+      # What the backend reads: your emails and translations if you have some (content.yaml), and production's settings
+      # (config.yaml), ${…} kept: no secret in the image.
+      - name: Write the backend's content.yaml and config.yaml
         run: |
           npm ci
           cd unobase
+          npx unobase build --env production
           npx unobase backend-config --env production
       - name: Build and push the image
         run: |
