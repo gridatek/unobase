@@ -31,7 +31,7 @@ export interface FeatureContext extends CurrentUserFunctions, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
   /**
-   * The texts of `name` in `translations/` (docs/features/translations.md), for a page or an email the backend writes: in
+   * The texts of `name` in `emails/translations/` (docs/features/translations.md), for a page or an email the backend writes: in
    * this locale (`fr-CA`, then `fr`), else in `default-locale`. `values` replace their `{{ … }}`. They are texts: the
    * template engine escapes them.
    */
@@ -132,7 +132,7 @@ export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
-   * It includes email templates. `unobase build` copies translations/ beside it.
+   * It includes email templates. `unobase build` copies emails/translations/ beside it.
    * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
    * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
    * `backend/dist/main.js`), wherever it runs from.

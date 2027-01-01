@@ -61,7 +61,7 @@ auth:
 email:                             # a real SMTP server: its variables
   from: ${DEMO_EMAIL_FROM}
   built-in:
-    verification:                  # its texts: translations/ (docs/features/translations.md)
+    verification:                  # its texts: emails/translations/ (docs/features/translations.md)
       subject: "{{ t.subject }}"
       text: |
         {{ t.intro }}

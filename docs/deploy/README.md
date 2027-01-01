@@ -13,7 +13,7 @@ build/
   server/        what runs: the API, and the pages it renders
   client/        what the browser downloads (Angular: browser/)
   config.yaml    settings and email templates, including HTML
-  translations/  a copy of your translations folder, if present
+  translations/  a copy of your emails/translations folder, if present
 ```
 
 ```bash

@@ -224,7 +224,7 @@ A path is a page of the frontend, on another origin than the backend too. A link
 
 ### Email texts
 
-Change the [built-in emails](../features/email.md#built-in-emails) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup. With a `translations/` folder, each user gets them [in their language](../features/translations.md).
+Change the [built-in emails](../features/email.md#built-in-emails) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup. With an `emails/translations/` folder, each user gets them [in their language](../features/translations.md).
 
 Projects that render in SQL can define `ub.auth_email(kind, link, details)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind. If the function fails or returns no body, the default text is sent, and the backend's log has a warning.
 

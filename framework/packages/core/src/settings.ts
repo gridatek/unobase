@@ -150,7 +150,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'default-locale',
     'string',
-    "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with a translations/ folder.",
+    "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with an emails/translations/ folder.",
   ),
   s(
     'apps.<name>.type',
@@ -440,7 +440,7 @@ export const isTemplateKey = (key: string): boolean => /(^|\.)email\.(built-in|c
 
 /**
  * A problem of the backend, with what to change: the key in unobase.yaml of a setting that is its app's there. For a text,
- * the command too: the backend reads a copy of translations/, which can be older than the builder's file.
+ * the command too: the backend reads a copy of emails/translations/, which can be older than the builder's file.
  */
 export function withProjectKey(problem: string): string {
   if (/\btranslations\/\S+\.json\b/.test(problem)) {
@@ -902,7 +902,7 @@ export function readTranslationFiles(folder: string): Record<string, unknown> {
       try {
         return [file.slice(0, -'.json'.length), JSON.parse(text)];
       } catch (error) {
-        throw new ConfigError([`translations/${file}: not valid JSON (${(error as Error).message})`]);
+        throw new ConfigError([`emails/translations/${file}: not valid JSON (${(error as Error).message})`]);
       }
     }));
   } catch (error) {

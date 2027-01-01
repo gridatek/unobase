@@ -42,7 +42,7 @@ const TARGETS = {
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), including email templates"],
-  build: ['unobase build', "Checks email templates and copies translations/ beside the backend's config.yaml"],
+  build: ['unobase build', "Checks email templates and copies emails/translations/ beside the backend's config.yaml"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes each frontend's config.json in its app's config-dir"],
@@ -90,7 +90,7 @@ function buildOutputs(root: string, written: [string, string][]): string[] {
   const servers = new Set(written.filter(([key, value]) => key.endsWith('.type') && value !== 'frontend').map(([key]) => key.replace(/type$/, 'config-dir')));
   const folders = written.filter(([key]) => servers.has(key)).map(([, folder]) => folder);
   const files = [...new Set(folders.map((folder) => posix.join(root, folder, 'translations')))]
-    .filter((file) => file !== posix.join(root, 'translations'));
+    .filter((file) => file !== posix.join(root, 'emails/translations'));
   return folders.some((folder) => folder.includes('${') || posix.isAbsolute(folder)) || files.some((file) => file.startsWith('../')) ? [] : files;
 }
 

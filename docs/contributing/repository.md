@@ -26,7 +26,7 @@ projects/demo/                   Example project built with Unobase (a folder; e
   ├── unobase/                    Unobase configuration and SQL in one Nx project:
   │   ├── db/                    the project's SQL: migrations (with their policies), functions, seeds
   │   ├── emails/                the emails' HTML
-  │   ├── translations/          app and email texts, one file per locale
+  │   │   └── translations/      app and email texts, one file per locale
   │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)

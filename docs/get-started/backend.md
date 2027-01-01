@@ -94,7 +94,7 @@ Run `npx unobase backend-config` in `unobase/` to include your [email templates]
 ```text
 backend/
 ├── config.yaml     environment settings and email templates
-└── translations/   copied from unobase/translations/
+└── translations/   copied from unobase/emails/translations/
     ├── en.json
     └── fr.json
 ```
