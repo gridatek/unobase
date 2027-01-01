@@ -438,8 +438,14 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
 /** One of an email's template, in unobase.yaml or in the backend's files. */
 export const isTemplateKey = (key: string): boolean => /(^|\.)email\.(built-in|custom)\./.test(key);
 
-/** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
+/**
+ * A problem of the backend, with what to change: the key in unobase.yaml of a setting that is its app's there. For a text,
+ * the command too: the backend reads a copy of translations/, which can be older than the builder's file.
+ */
 export function withProjectKey(problem: string): string {
+  if (/\btranslations\/\S+\.json\b/.test(problem)) {
+    return `${problem}. This is the backend's copy: after a change, run npx unobase build in the Unobase folder`;
+  }
   const frontend = /^frontends(\.\S+?)(?=:? )/.exec(problem);
   if (frontend) return `${problem} (apps${frontend[1]} in ${CONFIG_FILE})`;
   if (problem.startsWith('main-frontend ')) return `${problem} (main: true in its app, in ${CONFIG_FILE})`;
@@ -864,9 +870,6 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   }
   if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (url, port, db, auth…)`]);
   const { 'translations-dir': translations, ...settings } = data;
-  if (Object.hasOwn(settings, 'content-file') || Object.hasOwn(settings, 'emails-file')) {
-    throw new ConfigError([`${path}: outdated email settings. Run npx unobase backend-config and npx unobase build in the Unobase folder.`]);
-  }
   const { variables, problems } = flatten(settings, BACKEND);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];

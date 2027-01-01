@@ -162,7 +162,6 @@ test('config.yaml combines email settings and templates, while translations/ sta
       custom: { order: { subject: 'Order', text: 'From ${SHOP:Acme}' } },
     },
   });
-  for (const name of ['content.yaml', 'emails.yaml']) assert.ok(!existsSync(join(folder, '..', name)));
   const read = settings({ SHOP: 'The shop' });
   assert.deepEqual(
     [read['port'], read['email.built-in.verification.subject'], read['email.custom.order.text'], JSON.parse(read['translations']!)],
@@ -196,7 +195,6 @@ test('translations alone keep their bytes and subfolders, and rebuilds remove st
   writeFileSync(join(source, 'client', 'messages.json'), '["Send"]');
   const { config, settings } = built(folder);
   assert.equal(config['translations-dir'], 'translations');
-  assert.ok(!existsSync(join(folder, '..', 'emails.yaml')));
   assert.equal(readFileSync(join(out, 'en.json'), 'utf8'), json);
   assert.equal(readFileSync(join(out, 'client', 'messages.json'), 'utf8'), '["Send"]');
   rmSync(join(source, 'fr.json'));
@@ -356,7 +354,6 @@ test('one build serves local, staging and production even when staging has anoth
   for (const [name, dir, url] of environments) {
     const written = unobase(folder, ['backend-config', '--env', name]);
     assert.equal(written.status, 0, written.stderr);
-    assert.ok(!existsSync(join(folder, dir, 'emails.yaml')), name);
     for (const locale of Object.keys(subjects)) {
       const file = join('translations', locale + '.json');
       assert.deepEqual(readFileSync(join(folder, dir, file)), readFileSync(join(folder, file)), name);
@@ -401,7 +398,6 @@ test('backend-config embeds HTML from the Unobase folder and keeps multiline tex
   writeFileSync(join(folder, 'emails', 'verify.html'), updated);
   assert.equal(unobase(folder, ['backend-config']).status, 0);
   assert.equal(settings()['email.built-in.verification.html'], updated);
-  assert.ok(!existsSync(join(folder, '..', 'emails.yaml')));
 });
 
 test('backend-config refuses missing, conflicting or out-of-project HTML before writing config.yaml', () => {
@@ -714,4 +710,32 @@ test('backend-config preserves mixed-case booleans and refuses typos', () => {
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /storage.s3.path-style must be true or false/);
   assert.equal(fileSettings(out, {})['storage.s3.path-style'], 'true');
+});
+
+test('a text that the backend\'s copy of translations/ misses: its error says to run unobase build', () => {
+  const folder = project('oldcopy');
+  const file = join(folder, 'unobase.yaml');
+  const texts = (values: object) => writeFileSync(join(folder, 'translations', 'en.json'), JSON.stringify(builtIn({ verification: values })));
+  const template = (text: string) => set(file, ['email', 'built-in'], { verification: { subject: '{{ t.subject }}', text } });
+  const start = () => loadConfig({ ...fileSettings(join(folder, '..', 'config.yaml'), { OLDCOPY_DB_APP_PASSWORD: 'test', OLDCOPY_AUTH_SECRET: 'a'.repeat(32) }), UB_ENV: 'local' });
+  const copy = /run npx unobase build in the Unobase folder/;
+  mkdirSync(join(folder, 'translations'));
+  template('{{ link }}');
+  texts({ subject: 'Confirm' });
+  built(folder);
+  start();
+
+  // A new text, in the template and in its file: only the template reaches the backend.
+  template('{{ t.intro }} {{ link }}');
+  texts({ subject: 'Confirm', intro: 'Hello' });
+  assert.equal(unobase(folder, ['backend-config']).status, 0);
+  assert.throws(start, (error: Error) => /translations\/en\.json: email\.built-in\.verification\.intro is missing/.test(error.message) && copy.test(error.message));
+  assert.equal(unobase(folder, ['build']).status, 0);
+  start();
+
+  // Missing in the builder's own file: the command that says so has no copy to update.
+  texts({ subject: 'Confirm' });
+  const refused = unobase(folder, ['build']);
+  assert.match(refused.stderr, /email\.built-in\.verification\.intro is missing/);
+  assert.doesNotMatch(refused.stderr, copy);
 });

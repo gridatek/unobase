@@ -623,8 +623,6 @@ test('config.yaml includes email templates and loads texts from translations/', 
   const dir = mkdtempSync(join(tmpdir(), 'ub-assets-'));
   try {
     const config = join(dir, 'config.yaml');
-    writeFileSync(config, 'content-file: content.yaml\n');
-    assert.match(problems(() => fileSettings(config, {}))[0]!, /unobase backend-config.*unobase build/);
     const email = 'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\n';
     writeFileSync(config, email);
     assert.equal(fileSettings(config, { SUBJECT: 'Order' })['email.custom.order.subject'], 'Order');
