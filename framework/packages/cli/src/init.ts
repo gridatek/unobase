@@ -259,7 +259,7 @@ auth:
 # email:                        # without smtp, a deployment sends no email
 #   from: ${p.name} <no-reply@example.com>
 #   built-in:
-#     verification:
+#     ub-verification:
 #       subject: Welcome to ${p.name}
 #       text: "Confirm your address at {{ link }}"
 #       html-file: emails/verification.html   # or use html: | for inline HTML

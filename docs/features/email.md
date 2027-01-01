@@ -4,7 +4,7 @@
 
 See also: [translations.md](translations.md) · [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
 
-An email has a template of one of two kinds: Unobase's, in `email.built-in`, which work without one, and yours, in `email.custom`.
+An email has a template of one of two kinds: Unobase's, in `email.built-in`, which work without one, and yours, in `email.custom`. The names of Unobase's start with `ub-`, and yours can't: a name says whose email it is.
 
 ## Built-in emails
 
@@ -18,7 +18,7 @@ To add HTML while keeping the default subject and plain text, set just `html-fil
 # unobase/unobase.yaml
 email:
   built-in:
-    verification:
+    ub-verification:
       html-file: emails/verification.html
 ```
 
@@ -34,7 +34,7 @@ For short messages, write HTML directly in YAML. This example replaces all three
 ```yaml
 email:
   built-in:
-    email-login:
+    ub-email-login:
       subject: Sign in to Acme
       text: |
         Your code is {{ code }}. It expires in 15 minutes.
@@ -48,20 +48,20 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 
 | Key under `email.built-in` | Destination of `{{ link }}` | Extra variable |
 | --- | --- | --- |
-| `verification` * | the backend, then the page asked for (`callbackURL`) | — |
-| `password-reset` * | the backend, then `/reset-password` | — |
-| `email-login` * | `/email-login` | `{{ code }}` including leading zeros |
-| `passkey-added` | The frontend | `{{ passkeyName }}` |
-| `provider-linked` | The frontend | `{{ providerName }}` |
-| `two-factor-enabled` | The frontend | — |
-| `two-factor-disabled` | The frontend | — |
-| `recovery-code-used` | The frontend | `{{ codesLeft }}` |
-| `account-exists` * | `/login` | — |
-| `password-changed` | The frontend | — |
-| `email-change` * | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
-| `account-deleted` | The frontend | — |
+| `ub-verification` * | the backend, then the page asked for (`callbackURL`) | — |
+| `ub-password-reset` * | the backend, then `/reset-password` | — |
+| `ub-email-login` * | `/email-login` | `{{ code }}` including leading zeros |
+| `ub-passkey-added` | The frontend | `{{ passkeyName }}` |
+| `ub-provider-linked` | The frontend | `{{ providerName }}` |
+| `ub-two-factor-enabled` | The frontend | — |
+| `ub-two-factor-disabled` | The frontend | — |
+| `ub-recovery-code-used` | The frontend | `{{ codesLeft }}` |
+| `ub-account-exists` * | `/login` | — |
+| `ub-password-changed` | The frontend | — |
+| `ub-email-change` * | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
+| `ub-account-deleted` | The frontend | — |
 
-\* What a user asks for: with several frontends, [each may have its own](#a-different-email-for-each-app), and its link and `{{ appUrl }}` are the one they asked from. The others are notices, of the [`main`](../get-started/configuration.md#the-apps) one.
+\* What a user asks for: with several frontends, [each may use another one](#a-different-email-for-each-app), and its link and `{{ appUrl }}` are the one they asked from. The others are notices, of the [`main`](../get-started/configuration.md#the-apps) one.
 
 ### Apply and preview changes
 
@@ -73,7 +73,7 @@ A [SQL hook](../auth/authentication.md#email-texts) that returns a subject suppl
 
 ## Custom emails
 
-Those that your code sends: a template each, under a name of yours, in `email.custom`. They are apart from the built-in ones, so a name that Unobase takes one day is never yours:
+Those that your code sends: a template each, under a name of yours, in `email.custom`. With a line `overrides`, it isn't a new email: it [replaces a built-in one, for some apps](#a-different-email-for-each-app). Any name that doesn't start with `ub-`:
 
 ```yaml
 # unobase/unobase.yaml
@@ -124,21 +124,32 @@ const authClient = createAuthClient(client.authOptions);
 await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' }); // the dashboard's page
 ```
 
-Its own emails are under that name, only where they differ from those above:
+Where only the address differs, there is nothing to write: `{{ link }}` and `{{ appUrl }}` are the app they asked from. For another email, write it under `email.custom`, say which one it `overrides`, and give its name to the app:
 
 ```yaml
+email:
+  built-in:
+    ub-password-reset:                     # for every app
+      html-file: emails/password-reset.html
+  custom:
+    admin-password-reset:
+      overrides: ub-password-reset         # without this line, a new email
+      subject: Your dashboard password
+      text: "Choose a new password: {{ link }}"
+      html-file: emails/admin-password-reset.html
+
 apps:
   dashboard:
     type: frontend
     url: https://admin.shop.com
-    email:
-      built-in:
-        password-reset:
-          html-file: emails/admin/password-reset.html
+    emails:                                # its users get this one instead
+      ub-password-reset: admin-password-reset
 ```
 
-Where only the address differs, one template is enough: `{{ appUrl }}` in `email.built-in` is the app they asked from.
-
+- **It is sent as you wrote it:** nothing comes from `email.built-in.ub-password-reset`. Its [texts in several languages](translations.md#the-emails) are its own too, under `email.custom.admin-password-reset`.
+- **`overrides` alone changes nothing:** only the apps that name the email use it. To change one for every app, write it in `email.built-in`.
+- **Its variables** are those of the email it overrides, in [the list](#built-in-emails): `{{ link }}`, and `{{ code }}` for `ub-email-login`. Another one is refused. It has no `app`: it opens the one that asks.
+- **An override is Unobase's to send,** and a new email your code's: `ub.sendTemplate` refuses the first, an app's `emails` the second.
 - **What a user asks for** is the app's: the emails with a * in [the list](#built-in-emails). Their link opens it, and a path (`/reset-password`) is one of its pages. An address of another frontend, written in full, still works. A login with a [provider](../auth/social-login.md) stays the app's that started it, its emails too.
 - **A notice is the same for every app,** and its link opens the [`main`](../get-started/configuration.md#the-apps) one: "your password was changed" may come from an admin, on a dashboard that the user never sees.
 - **Nothing is guessed.** An app that gives no name is the `main` one. A name that isn't a frontend's is refused: `400 UNKNOWN_APP`.

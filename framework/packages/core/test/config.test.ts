@@ -792,8 +792,31 @@ test('its own settings and its frontends, by name: main-frontend is the main one
   const both = loadConfig(one);
   assert.deepEqual([both.frontends, both.mainFrontend], [{}, null]);
   assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
-  assert.deepEqual(refused({ 'frontends.dashboard.email.built-in.verification.subject': 'Hi' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
+  const hello = { 'email.custom.hello.overrides': 'ub-verification', 'email.custom.hello.subject': 'Hi', 'email.custom.hello.text': 'Hello' };
+  assert.deepEqual(refused({ ...hello, 'frontends.dashboard.emails.ub-verification': 'hello' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
   assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
+});
+
+test('the email that an app uses is one of the builder\'s: the key of unobase.yaml said', () => {
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com', 'frontends.dashboard.emails.ub-verification': 'hello' };
+  assert.deepEqual(refused(dashboard), [
+    'frontends.dashboard.emails.ub-verification: no "hello" in email.custom (none) (apps.dashboard.emails.ub-verification in unobase.yaml)',
+  ]);
+});
+
+test('a name that an email or an app gives is checked at startup, where a variable written wrong is still there', () => {
+  const email = (name: string, more: object) => ({ [`email.custom.${name}.subject`]: 'Hi', [`email.custom.${name}.text`]: 'Hello', ...more });
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const hello = email('hello', { 'email.custom.hello.overrides': 'ub-verification' });
+  assert.deepEqual(refused({ ...dashboard, ...hello, 'frontends.dashboard.emails.ub-verification': '${HELLO-EMAIL}' }), [
+    'frontends.dashboard.emails.ub-verification: no "${HELLO-EMAIL}" in email.custom (hello) (apps.dashboard.emails.ub-verification in unobase.yaml)',
+  ]);
+  assert.deepEqual(refused(email('hello', { 'email.custom.hello.overrides': '${HELLO-KIND}' })), [
+    'email.custom.hello.overrides must be one of ub-verification, ub-password-reset, ub-email-login, ub-account-exists, ub-email-change, got: ${HELLO-KIND}',
+  ]);
+  assert.deepEqual(refused({ ...dashboard, ...email('order', { 'email.custom.order.app': '${MAIL-APP}' }) }), [
+    'email.custom.order.app must be one of the frontends (web, dashboard), got: ${MAIL-APP}',
+  ]);
 });
 
 test("an email of the builder's opens the main app, or the one it names", () => {

@@ -79,7 +79,7 @@ unobase/
         └── fr.json
 ```
 
-`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.built-in.verification`:
+`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.built-in.ub-verification`:
 
 ```html
 <!-- unobase/emails/verification.html -->
@@ -94,7 +94,7 @@ unobase/
 {
   "email": {
     "built-in": {
-      "verification": {
+      "ub-verification": {
         "subject": "Confirmez votre adresse",
         "intro": "Confirmez que {{ to }} est bien votre adresse.",
         "button": "Confirmer mon adresse"
@@ -108,15 +108,15 @@ unobase/
 # unobase/unobase.yaml
 email:
   built-in:
-    verification:
+    ub-verification:
       subject: "{{ t.subject }}"
       text: "{{ t.intro }} {{ link }}"
       html-file: emails/verification.html
 ```
 
 - **To add a language,** add its file, e.g. `emails/translations/es.json`. Run `npx unobase build` and restart the backend. When you first add the folder, run `npx unobase backend-config` too so that `config.yaml` names it.
-- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [An app's own version](email.md#a-different-email-for-each-app) of an email takes them from the same place. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `emails/translations/fr.json: email.built-in.verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [The email that an app uses instead](email.md#a-different-email-for-each-app) has its own, under `email.custom`. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
+- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `emails/translations/fr.json: email.built-in.ub-verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.

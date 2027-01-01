@@ -1,7 +1,7 @@
 /**
  * A project's emails (docs/features/email.md), a template each. Two kinds, apart as their rules differ: Unobase's,
- * `email.built-in.<name>`, with known names and variables and a default text, where an app may have its version of what its
- * users ask for; the builder's, `email.custom.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
+ * `email.built-in.<name>`, with known names and variables and a default text, where an app may use one of the builder's for
+ * what its users ask for; the builder's, `email.custom.<name>`, sent with `ub.send_template()`, whose names and values are theirs.
  */
 import type { UnobaseConfig } from './config.ts';
 import { frontendNamed } from './frontends.ts';
@@ -9,20 +9,26 @@ import { namesUnder } from './names.ts';
 import type { Env } from './settings.ts';
 import { completeTranslations, parentLocale, type Translations, writtenLocale } from './translations.ts';
 
-/** Unobase's, with their variables. The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
+/** What the names of Unobase's start with, and the builder's don't: each says whose it is. */
+const OURS = 'ub-';
+
+/** A name for one of the builder's. */
+export const CUSTOM_EMAIL_NAME = new RegExp(`^(?!${OURS})[a-z][a-z0-9-]*$`);
+
+/** Unobase's, with their variables. Each is a kind of ub.send_auth_email, with dashes in place of underscores: `password_reset`. */
 export const BUILT_IN_EMAILS = {
-  verification: ['to', 'link'],
-  'password-reset': ['to', 'link'],
-  'email-login': ['to', 'link', 'code'],
-  'passkey-added': ['to', 'link', 'passkeyName'],
-  'provider-linked': ['to', 'link', 'providerName'],
-  'two-factor-enabled': ['to', 'link'],
-  'two-factor-disabled': ['to', 'link'],
-  'recovery-code-used': ['to', 'link', 'codesLeft'],
-  'account-exists': ['to', 'link'],
-  'password-changed': ['to', 'link'],
-  'email-change': ['to', 'link', 'newEmail'],
-  'account-deleted': ['to', 'link'],
+  'ub-verification': ['to', 'link'],
+  'ub-password-reset': ['to', 'link'],
+  'ub-email-login': ['to', 'link', 'code'],
+  'ub-passkey-added': ['to', 'link', 'passkeyName'],
+  'ub-provider-linked': ['to', 'link', 'providerName'],
+  'ub-two-factor-enabled': ['to', 'link'],
+  'ub-two-factor-disabled': ['to', 'link'],
+  'ub-recovery-code-used': ['to', 'link', 'codesLeft'],
+  'ub-account-exists': ['to', 'link'],
+  'ub-password-changed': ['to', 'link'],
+  'ub-email-change': ['to', 'link', 'newEmail'],
+  'ub-account-deleted': ['to', 'link'],
 } as const;
 
 export type BuiltInEmail = keyof typeof BUILT_IN_EMAILS;
@@ -30,8 +36,8 @@ export type BuiltInEmail = keyof typeof BUILT_IN_EMAILS;
 /** What every email has besides: `appUrl` is the address of the app it opens, the one the user asked from for {@link ASKED_EMAILS}. */
 export const GIVEN = ['to', 'appUrl'] as const;
 
-/** Of them, what a user asks for: the app they ask from may have its own. The others are notices, the same for every app. */
-export const ASKED_EMAILS = ['verification', 'password-reset', 'email-login', 'account-exists', 'email-change'] as const satisfies readonly BuiltInEmail[];
+/** Of them, what a user asks for: the app they ask from may use one of the builder's instead. The others are notices, the same for every app. */
+export const ASKED_EMAILS = ['ub-verification', 'ub-password-reset', 'ub-email-login', 'ub-account-exists', 'ub-email-change'] as const satisfies readonly BuiltInEmail[];
 
 export interface EmailTemplate {
   subject?: string;
@@ -44,6 +50,8 @@ export type EmailTemplates = Readonly<Record<string, EmailTemplate>>;
 
 /** One of the builder's: complete, there is no default text. */
 export interface CustomTemplate extends EmailTemplate {
+  /** The one of Unobase's that it replaces, for the apps that use it. Undefined: a new email, which the builder's code sends. */
+  overrides?: string;
   /** The frontend that it opens, by its name: `{{ appUrl }}` is its address. Undefined: the main one. */
   app?: string;
   subject: string;
@@ -57,8 +65,8 @@ export interface CustomTemplate extends EmailTemplate {
 export interface ProjectEmails {
   /** `email.built-in`: what the project changes in Unobase's. */
   builtIn: EmailTemplates;
-  /** What an app has of these for itself, by its name, completed with the ones above. */
-  apps: Readonly<Record<string, EmailTemplates>>;
+  /** The emails that an app uses in place of Unobase's, by the app's name: Unobase's name, then the one in `custom`. */
+  apps: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** `email.custom`: the builder's. */
   custom: Readonly<Record<string, CustomTemplate>>;
 }
@@ -74,7 +82,7 @@ const isLine = (value: string): boolean => value.trim() !== '' && !/[\r\n]/.test
  * Check the templates before the worker takes its first job, and that each locale has their texts. Omitted parts keep the
  * queued defaults.
  *
- * @param apps where an app's own are: `frontends.<name>` in the backend's settings, `apps.<name>` in unobase.yaml's
+ * @param apps where an app says those it uses: `frontends.<name>` in the backend's settings, `apps.<name>` in unobase.yaml's
  * @param frontends their names. None: one server for the pages and the API, which is the only app and has no name here.
  */
 export function readEmailTemplates(
@@ -90,13 +98,15 @@ export function readEmailTemplates(
   /** Unobase gives them to every email. */
   const given: readonly string[] = [...GIVEN, ...(locales.length > 0 ? ['locale'] : [])];
 
+  /** In unobase.yaml, a name may be a variable: the backend checks it, once it has its value. */
+  const isLater = (name: string): boolean => apps === 'apps' && name.includes('${');
+
   /**
-   * The template at `prefix`, with what `base` has and it doesn't. Undefined: it has nothing.
+   * The template at `prefix`, where `emails/translations/` has its texts too. Undefined: it has nothing.
    *
-   * @param name its email: where `emails/translations/` has its texts, an app's version of it too
    * @param variables those of one of Unobase's. Undefined: the builder's own, with any value.
    */
-  const read = (prefix: string, name: string, variables?: readonly string[], base: EmailTemplate = {}): EmailTemplate | undefined => {
+  const read = (prefix: string, variables?: readonly string[]): EmailTemplate | undefined => {
     const own = variables === undefined;
     /** `source`'s variables are known and its braces closed; `{{ t.… }}` only in a template. */
     const check = (where: string, source: string, texts: boolean) => {
@@ -118,14 +128,14 @@ export function readEmailTemplates(
     if (settings[`${prefix}.html-file`]) {
       problems.push(`${prefix}.html-file needs unobase backend-config to embed the file`);
     }
-    if (!subject && !text && !html && !(own && settings[`${prefix}.app`])) return undefined;
+    if (!subject && !text && !html && !(own && (settings[`${prefix}.app`] || settings[`${prefix}.overrides`]))) return undefined;
     // Its texts are measured below, in each locale: here, what is around them.
     if (subject && !(oneLine(subject.replace(TEXT, 'x')) && fits(subject.replace(TEXT, '')))) {
       problems.push(`${prefix}.subject must be a single line of 1 to 998 characters${own ? '' : ' without template variables'}`);
     }
     if (text) check(`${prefix}.text`, text, true);
     if (html) check(`${prefix}.html`, html, true);
-    const template: EmailTemplate = { ...base, ...(subject && { subject }), ...(text && { text }), ...(html && { html }) };
+    const template: EmailTemplate = { ...(subject && { subject }), ...(text && { text }), ...(html && { html }) };
 
     const used = new Map<string, string>();
     for (const [field, value] of Object.entries({ html, text, subject })) {
@@ -140,15 +150,15 @@ export function readEmailTemplates(
       }
     }
     if (used.size > 0) {
-      const long = locales.filter((locale) => !fits(subject.replace(TEXT, (_, key: string) => complete[locale]![name]?.[key] ?? '')));
+      const long = locales.filter((locale) => !fits(subject.replace(TEXT, (_, key: string) => complete[locale]![prefix]?.[key] ?? '')));
       if (long.length > 0) problems.push(`${prefix}.subject has more than 998 characters with its texts in ${long.join(', ')}`);
     }
     for (const [key, field] of used) {
-      const nowhere = locales.every((locale) => translations[locale]![name]?.[key] === undefined);
+      const nowhere = locales.every((locale) => translations[locale]![prefix]?.[key] === undefined);
       if (locales.length === 0) problems.push(`${prefix}.${field}: {{ t.${key} }} needs an emails/translations/ folder, one file per locale`);
       for (const locale of locales) {
-        const where = `emails/translations/${locale}.json: ${name}.${key}`;
-        const value = translations[locale]![name]?.[key];
+        const where = `emails/translations/${locale}.json: ${prefix}.${key}`;
+        const value = translations[locale]![prefix]?.[key];
         if (value === undefined) {
           // In another file, or its language's: readTranslations() told it.
           if (nowhere && !parentLocale(locale, locales)) problems.push(`${where} is missing (${prefix}.${field})`);
@@ -164,17 +174,17 @@ export function readEmailTemplates(
 
   const builtIn: Record<string, EmailTemplate> = {};
   for (const [name, variables] of Object.entries(BUILT_IN_EMAILS)) {
-    const template = read(`email.built-in.${name}`, `email.built-in.${name}`, variables);
+    const template = read(`email.built-in.${name}`, variables);
     if (template) builtIn[name] = template;
   }
   const custom: Record<string, CustomTemplate> = {};
   for (const name of namesUnder(settings, 'email.custom')) {
     const email = `email.custom.${name}`;
-    const template = read(email, email);
+    if (name.startsWith(OURS)) problems.push(`${email}: a name of yours doesn't start with ${OURS}: Unobase's do, in email.built-in`);
+    const template = read(email);
     if (!template) continue;
     const app = settings[`${email}.app`];
-    // In unobase.yaml, it may be a variable: the backend checks it, once it has its value.
-    if (app && !app.includes('${') && !frontends.includes(app)) {
+    if (app && !isLater(app) && !frontends.includes(app)) {
       problems.push(`${email}.app must be one of the frontends (${frontends.join(', ') || 'none'}), got: ${app}`);
     }
     /** The values of these parts of it, and of their texts in every locale. */
@@ -184,16 +194,41 @@ export function readEmailTemplates(
       return [...new Set(used)].filter((key) => !key.startsWith('t.') && !given.includes(key));
     };
     const { subject = '', text = '', html = '' } = template;
-    custom[name] = { ...template, ...(app && { app }), subject, text, values: valuesOf(subject + text + html), subjectValues: valuesOf(subject) };
-  }
-  const ofApps: Record<string, Record<string, EmailTemplate>> = {};
-  for (const app of namesUnder(settings, apps)) {
-    const own: Record<string, EmailTemplate> = {};
-    for (const name of ASKED_EMAILS) {
-      const template = read(`${apps}.${app}.email.built-in.${name}`, `email.built-in.${name}`, BUILT_IN_EMAILS[name], builtIn[name]);
-      if (template) own[name] = template;
+    const values = valuesOf(subject + text + html);
+    const overrides = settings[`${email}.overrides`];
+    custom[name] = { ...template, ...(overrides && { overrides }), ...(app && { app }), subject, text, values, subjectValues: valuesOf(subject) };
+    if (!overrides) continue;
+    if (app) problems.push(`${email}.app: not with overrides, it opens the app that asks`);
+    if (isLater(overrides)) continue;
+    const overridden = ASKED_EMAILS.find((each) => each === overrides);
+    if (!overridden) {
+      problems.push(`${email}.overrides must be one of ${ASKED_EMAILS.join(', ')}, got: ${overrides}`);
+      continue;
     }
-    if (Object.keys(own).length > 0) ofApps[app] = own;
+    const has: readonly string[] = [...new Set([...BUILT_IN_EMAILS[overridden], ...GIVEN])];
+    for (const value of values.filter((one) => !has.includes(one))) {
+      problems.push(`${email} needs "${value}", which ${overrides} doesn't have (${has.join(', ')})`);
+    }
+  }
+  const ofApps: Record<string, Record<string, string>> = {};
+  for (const app of namesUnder(settings, apps)) {
+    const used: Record<string, string> = {};
+    for (const email of ASKED_EMAILS) {
+      const key = `${apps}.${app}.emails.${email}`;
+      const name = settings[key];
+      if (!name) continue;
+      used[email] = name;
+      if (isLater(name)) continue;
+      if (!Object.hasOwn(custom, name)) {
+        problems.push(`${key}: no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
+        continue;
+      }
+      const { overrides } = custom[name]!;
+      if (overrides !== email && !(overrides && isLater(overrides))) {
+        problems.push(`${key}: email.custom.${name} must have overrides: ${email}${overrides ? `, got: ${overrides}` : ''}`);
+      }
+    }
+    if (Object.keys(used).length > 0) ofApps[app] = used;
   }
   return { builtIn, apps: ofApps, custom };
 }
@@ -224,7 +259,7 @@ const addressOf = (config: EmailTexts, app?: unknown): string =>
 /**
  * A template with its values and its texts in this locale. A value is never read as a template.
  *
- * @param name its email, by its key in unobase.yaml: `email.built-in.verification`
+ * @param name its email, by its key in unobase.yaml: `email.built-in.ub-verification`
  */
 function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate, values: Values, locale: unknown): EmailTemplate {
   const written = writtenLocale(config, locale);
@@ -244,28 +279,43 @@ function writeTemplate(config: EmailTexts, name: string, template: EmailTemplate
 }
 
 /**
- * What the project changes in one of Unobase's emails, for the app that asked for it (null: none did). The rest keeps the
- * default text.
+ * What the project changes in one of Unobase's emails, where the rest keeps the default text; or the builder's own email
+ * that the app that asked for it uses in its place (null: no app did).
+ *
+ * @param kind as in SQL: `password_reset`
  */
-export function writeBuiltInEmail(config: EmailTexts, name: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
+export function writeBuiltInEmail(config: EmailTexts, to: string, kind: string, values: Values, locale: unknown, app: unknown): EmailTemplate {
+  const name = OURS + kind.replaceAll('_', '-');
   const { builtIn, apps } = config.email;
-  const ofApp = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
-  const from = Object.hasOwn(ofApp, name) ? ofApp : builtIn;
-  if (!Object.hasOwn(from, name)) return {};
-  return writeTemplate(config, `email.built-in.${name}`, from[name]!, { ...values, appUrl: addressOf(config, app) }, locale);
+  const used = typeof app === 'string' && Object.hasOwn(apps, app) ? apps[app]! : {};
+  if (Object.hasOwn(used, name)) {
+    const own = used[name]!;
+    checkValues(own, config.email.custom[own]!, values);
+    return writeOwnEmail(config, to, own, values, locale, app);
+  }
+  if (!Object.hasOwn(builtIn, name)) return {};
+  return writeTemplate(config, `email.built-in.${name}`, builtIn[name]!, { ...values, to, appUrl: addressOf(config, app) }, locale);
 }
 
 /**
- * The builder's own email of this name (`ub.send_template()`), if it can be written with these values, whoever reads it: an
+ * The builder's new email of this name (`ub.send_template()`), if it can be written with these values, whoever reads it: an
  * error names what is wrong. `ub.sendTemplate()` asks before the job is there; the job asks too, as SQL doesn't know the
  * templates.
  */
-export function checkCustomEmail(config: EmailTexts, name: string, values: Values): CustomTemplate {
+export function checkCustomEmail(config: EmailTexts, name: string, values: Values): void {
   const { custom } = config.email;
   if (!Object.hasOwn(custom, name)) {
-    throw new Error(`no "${name}" in email.custom (${Object.keys(custom).join(', ') || 'none'})`);
+    const sent = Object.keys(custom).filter((each) => !custom[each]!.overrides);
+    throw new Error(`no "${name}" in email.custom (${sent.join(', ') || 'none'})`);
   }
   const template = custom[name]!;
+  if (template.overrides) {
+    throw new Error(`"${name}" overrides ${template.overrides}: Unobase sends it, when a user asks from an app that uses it`);
+  }
+  checkValues(name, template, values);
+}
+
+function checkValues(name: string, template: CustomTemplate, values: Values): void {
   for (const key of template.values) {
     const value = Object.hasOwn(values, key) ? values[key] : undefined;
     if (typeof value !== 'string' && !Number.isFinite(value)) throw new Error(`${name} needs "${key}", a text or a number`);
@@ -274,13 +324,18 @@ export function checkCustomEmail(config: EmailTexts, name: string, values: Value
       throw new Error(`${name} needs "${key}" on one line: it is in the subject`);
     }
   }
-  return template;
 }
 
 /** It, to this address: the finished message. */
 export function writeCustomEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown): CustomMessage {
-  const template = checkCustomEmail(config, name, values);
-  const message = writeTemplate(config, `email.custom.${name}`, template, { ...values, to, appUrl: addressOf(config, template.app) }, locale) as CustomMessage;
+  checkCustomEmail(config, name, values);
+  return writeOwnEmail(config, to, name, values, locale, config.email.custom[name]!.app);
+}
+
+/** One of `email.custom`, new or an override, which opens this app. */
+function writeOwnEmail(config: EmailTexts, to: string, name: string, values: Values, locale: unknown, app: unknown): CustomMessage {
+  const template = config.email.custom[name]!;
+  const message = writeTemplate(config, `email.custom.${name}`, template, { ...values, to, appUrl: addressOf(config, app) }, locale) as CustomMessage;
   if (message.subject.trim() === '' || !isShort(message.subject)) throw new Error(`${name}: its subject must have 1 to 998 characters`);
   return message;
 }

@@ -36,8 +36,8 @@ test('what is missing or in the wrong app is named', () => {
     'apps.api.main: not for a backend',
     'apps.api.auth-client-id: not for a backend',
   ]);
-  assert.deepEqual(refused({ ...WEB, ...API, 'apps.api.email.built-in.password-reset.text': 'Hi' }), [
-    'apps.api.email.built-in.password-reset.text: not for a backend',
+  assert.deepEqual(refused({ ...WEB, ...API, 'apps.api.emails.ub-password-reset': 'admin-reset' }), [
+    'apps.api.emails.ub-password-reset: not for a backend',
   ]);
   assert.deepEqual(refused({ ...WEB, ...API, 'apps.web.auth-client-id': 'shop' }), ['apps.web.auth-client-id needs auth.mode: external']);
   assert.deepEqual(refused({ ...WEB, ...API, 'apps.web.auth-client-id': 'shop', 'auth.mode': 'external' }), []);

@@ -132,31 +132,31 @@ test('built-in emails with a template render in the worker, including SQL-only n
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.built-in.verification.subject': 'Welcome',
-      'email.built-in.verification.text': '{{to}}',
-      'email.built-in.verification.html': '<a href="{{ link }}">Verify</a>',
-      'email.built-in.password-reset.subject': 'Reset',
-      'email.built-in.password-reset.text': '{{ link }}',
-      'email.built-in.email-login.subject': 'Sign in',
-      'email.built-in.email-login.text': '{{ code }} or {{ link }}',
-      'email.built-in.passkey-added.subject': 'New passkey',
-      'email.built-in.passkey-added.text': '{{ passkeyName }}',
-      'email.built-in.provider-linked.subject': 'New login provider',
-      'email.built-in.provider-linked.text': '{{ providerName }}',
-      'email.built-in.two-factor-enabled.subject': 'Enabled',
-      'email.built-in.two-factor-enabled.text': '{{ link }}',
-      'email.built-in.two-factor-disabled.subject': 'Disabled',
-      'email.built-in.two-factor-disabled.text': '{{ link }}',
-      'email.built-in.recovery-code-used.subject': 'Recovery',
-      'email.built-in.recovery-code-used.text': '{{ codesLeft }} left',
-      'email.built-in.account-exists.subject': 'Exists',
-      'email.built-in.account-exists.text': '{{ link }}',
-      'email.built-in.password-changed.subject': 'Changed',
-      'email.built-in.password-changed.text': '{{ link }}',
-      'email.built-in.email-change.subject': 'New address',
-      'email.built-in.email-change.text': '{{ to }} to {{ newEmail }}',
-      'email.built-in.account-deleted.subject': 'Deleted',
-      'email.built-in.account-deleted.text': '{{ link }}',
+      'email.built-in.ub-verification.subject': 'Welcome',
+      'email.built-in.ub-verification.text': '{{to}}',
+      'email.built-in.ub-verification.html': '<a href="{{ link }}">Verify</a>',
+      'email.built-in.ub-password-reset.subject': 'Reset',
+      'email.built-in.ub-password-reset.text': '{{ link }}',
+      'email.built-in.ub-email-login.subject': 'Sign in',
+      'email.built-in.ub-email-login.text': '{{ code }} or {{ link }}',
+      'email.built-in.ub-passkey-added.subject': 'New passkey',
+      'email.built-in.ub-passkey-added.text': '{{ passkeyName }}',
+      'email.built-in.ub-provider-linked.subject': 'New login provider',
+      'email.built-in.ub-provider-linked.text': '{{ providerName }}',
+      'email.built-in.ub-two-factor-enabled.subject': 'Enabled',
+      'email.built-in.ub-two-factor-enabled.text': '{{ link }}',
+      'email.built-in.ub-two-factor-disabled.subject': 'Disabled',
+      'email.built-in.ub-two-factor-disabled.text': '{{ link }}',
+      'email.built-in.ub-recovery-code-used.subject': 'Recovery',
+      'email.built-in.ub-recovery-code-used.text': '{{ codesLeft }} left',
+      'email.built-in.ub-account-exists.subject': 'Exists',
+      'email.built-in.ub-account-exists.text': '{{ link }}',
+      'email.built-in.ub-password-changed.subject': 'Changed',
+      'email.built-in.ub-password-changed.text': '{{ link }}',
+      'email.built-in.ub-email-change.subject': 'New address',
+      'email.built-in.ub-email-change.text': '{{ to }} to {{ newEmail }}',
+      'email.built-in.ub-account-deleted.subject': 'Deleted',
+      'email.built-in.ub-account-deleted.text': '{{ link }}',
     },
     features: [auth(), jobs(), email()],
   });
@@ -225,25 +225,25 @@ const TRANSLATED = {
   'default-locale': 'en',
   translations: JSON.stringify({
     en: builtIn({
-      verification: { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
-      'email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
-      'account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
+      'ub-verification': { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
+      'ub-email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
+      'ub-account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
     }),
     fr: builtIn({
-      verification: { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
-      'email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
-      'account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
+      'ub-verification': { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
+      'ub-email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
+      'ub-account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
     }),
     // Only what differs from fr.
-    'fr-CA': builtIn({ verification: { button: 'Oui, certain' } }),
+    'fr-CA': builtIn({ 'ub-verification': { button: 'Oui, certain' } }),
   }),
-  'email.built-in.verification.subject': '{{ t.subject }}',
-  'email.built-in.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
-  'email.built-in.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
-  'email.built-in.email-login.subject': '{{ t.subject }}',
-  'email.built-in.email-login.text': '{{ t.code }}',
-  'email.built-in.account-deleted.subject': '{{ t.subject }}',
-  'email.built-in.account-deleted.text': '{{ t.intro }}',
+  'email.built-in.ub-verification.subject': '{{ t.subject }}',
+  'email.built-in.ub-verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
+  'email.built-in.ub-verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
+  'email.built-in.ub-email-login.subject': '{{ t.subject }}',
+  'email.built-in.ub-email-login.text': '{{ t.code }}',
+  'email.built-in.ub-account-deleted.subject': '{{ t.subject }}',
+  'email.built-in.ub-account-deleted.text': '{{ t.intro }}',
 };
 
 test("an authentication email is in the user's locale: one template, a file of texts per locale", async (t) => {
@@ -336,8 +336,8 @@ test("a template changes only what it has, and only the backend's own emails: a 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.built-in.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
-      'email.built-in.two-factor-enabled.subject': 'Hello',
+      'email.built-in.ub-passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+      'email.built-in.ub-two-factor-enabled.subject': 'Hello',
     },
     features: [auth(), jobs(), email()],
   });
@@ -365,29 +365,31 @@ test("a template changes only what it has, and only the backend's own emails: a 
   );
 });
 
-/** The builder's own email, in two languages, and what a dashboard has for itself. */
+/** The builder's own emails, in two languages, and the one that a dashboard uses in place of Unobase's. */
 const OWN = {
   'default-locale': 'en',
   translations: JSON.stringify({
     en: {
       email: {
         // One name, two emails: each has its texts.
-        'built-in': { 'email-login': { subject: 'Your code' } },
+        'built-in': { 'ub-email-login': { subject: 'Your code' } },
         custom: {
           'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
           late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
           'email-login': { subject: 'Ours' },
+          'admin-login': { subject: 'Dashboard login' },
         },
       },
     },
     fr: {
       email: {
-        'built-in': { 'email-login': { subject: 'Votre code' } },
+        'built-in': { 'ub-email-login': { subject: 'Votre code' } },
         custom: {
           'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
           // More values than in English.
           late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
           'email-login': { subject: 'Le nôtre' },
+          'admin-login': { subject: 'Connexion au tableau de bord' },
         },
       },
     },
@@ -403,12 +405,15 @@ const OWN = {
   // The name of one of Unobase's: another email.
   'email.custom.email-login.subject': '{{ t.subject }}',
   'email.custom.email-login.text': 'For {{ name }}',
-  'email.built-in.email-login.subject': '{{ t.subject }}',
-  'email.built-in.email-login.text': 'Login code: {{ code }}',
-  'email.built-in.email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
-  'email.built-in.passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
+  'email.custom.admin-login.overrides': 'ub-email-login',
+  'email.custom.admin-login.subject': '{{ t.subject }}',
+  'email.custom.admin-login.text': '{{ code }} for {{ to }}, at {{ appUrl }}: {{ link }}',
+  'email.built-in.ub-email-login.subject': '{{ t.subject }}',
+  'email.built-in.ub-email-login.text': 'Login code: {{ code }}',
+  'email.built-in.ub-email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
+  'email.built-in.ub-passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
   'frontends.dashboard.url': 'https://admin.example.com',
-  'frontends.dashboard.email.built-in.email-login.text': 'For the dashboard: {{ code }}',
+  'frontends.dashboard.emails.ub-email-login': 'admin-login',
 };
 /** The main app's address, in the tests' database settings. */
 const MAIN = 'http://localhost:10100';
@@ -487,7 +492,9 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   const reader = await newUser();
   for (const [template, values, problem] of [
     ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login)'],
-    ['verification', {}, 'no "verification" in email.custom (new-order, late, hello, email-login)'],
+    ['ub-verification', {}, 'no "ub-verification" in email.custom (new-order, late, hello, email-login)'],
+    // An override is Unobase's to send, whatever its values.
+    ['admin-login', { code: '001234', link: 'https://example.com' }, '"admin-login" overrides ub-email-login: Unobase sends it, when a user asks from an app that uses it'],
     ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
     ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
     ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
@@ -509,19 +516,25 @@ test('a wrong name or value: the same rule in Node, at once, and in SQL, by the 
   assert.equal((await queued(to)).length, 0);
 });
 
-test("an app's own version of an email changes only what it has, and {{ appUrl }} is the app that asked, or the main one", async (t) => {
+test('an app that names an email of the builder\'s: its users get that one, as it is written; {{ appUrl }} is the app that asked, or the main one', async (t) => {
   const server = await withOwnEmails();
   t.after(() => server.close());
-  for (const [app, text, url] of [
-    ['dashboard', 'For the dashboard: 001234', 'https://admin.example.com'],
-    ['web', 'Login code: 001234', MAIN],
-    [null, 'Login code: 001234', MAIN],
+  const ask = (to: string, app: string | null) =>
+    db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
+  // No HTML of its own: none, not the built-in email's.
+  const dashboard = (to: string) => ['', `001234 for ${to}, at https://admin.example.com: https://example.com`];
+  const builtIn = () => [`<a href="${MAIN}">001234</a>`, 'Login code: 001234'];
+  for (const [to, app, subject, rest] of [
+    [address(), 'dashboard', 'Dashboard login', dashboard],
+    [user.email, 'dashboard', 'Connexion au tableau de bord', dashboard],
+    [address(), 'web', 'Your code', builtIn],
+    [address(), null, 'Your code', builtIn],
   ] as const) {
-    const to = address();
-    await db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+    await ask(to, app);
     const [mail] = await inbox(to);
-    assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Your code', `<a href="${url}">001234</a>`]);
-    assert.equal(mail!.Text.trim(), text);
+    assert.deepEqual([mail!.Subject, mail!.HTML.trim(), mail!.Text.trim()], [subject, ...rest(to)]);
   }
   // A notice is every app's.
   const to = address();

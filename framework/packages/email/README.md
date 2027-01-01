@@ -21,7 +21,7 @@ Change the [built-in emails](https://github.com/gridatek/unobase/blob/main/docs/
 ```yaml
 email:
   built-in:
-    verification:
+    ub-verification:
       html: |
         <p>Welcome to Acme!</p>
         <a href="{{ link }}">Confirm your address</a>

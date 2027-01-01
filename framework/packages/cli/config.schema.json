@@ -65,125 +65,29 @@
             "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
             "type": ["string", "number", "boolean"]
           },
-          "email": {
+          "emails": {
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
-              "built-in": {
-                "type": ["object", "null"],
-                "additionalProperties": false,
-                "properties": {
-                  "verification": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "password-reset": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "email-login": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "account-exists": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "email-change": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  }
-                }
+              "ub-verification": {
+                "description": "The email that this app's users get in place of email.built-in.ub-verification: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-password-reset": {
+                "description": "The email that this app's users get in place of email.built-in.ub-password-reset: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-email-login": {
+                "description": "The email that this app's users get in place of email.built-in.ub-email-login: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-account-exists": {
+                "description": "The email that this app's users get in place of email.built-in.ub-account-exists: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-email-change": {
+                "description": "The email that this app's users get in place of email.built-in.ub-email-change: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
               }
             }
           }
@@ -1014,7 +918,7 @@
           "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {
-            "verification": {
+            "ub-verification": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1036,7 +940,7 @@
                 }
               }
             },
-            "password-reset": {
+            "ub-password-reset": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1058,7 +962,7 @@
                 }
               }
             },
-            "email-login": {
+            "ub-email-login": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1080,7 +984,7 @@
                 }
               }
             },
-            "passkey-added": {
+            "ub-passkey-added": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1102,7 +1006,7 @@
                 }
               }
             },
-            "provider-linked": {
+            "ub-provider-linked": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1124,7 +1028,7 @@
                 }
               }
             },
-            "two-factor-enabled": {
+            "ub-two-factor-enabled": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1146,7 +1050,7 @@
                 }
               }
             },
-            "two-factor-disabled": {
+            "ub-two-factor-disabled": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1168,7 +1072,7 @@
                 }
               }
             },
-            "recovery-code-used": {
+            "ub-recovery-code-used": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1190,7 +1094,7 @@
                 }
               }
             },
-            "account-exists": {
+            "ub-account-exists": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1212,7 +1116,7 @@
                 }
               }
             },
-            "password-changed": {
+            "ub-password-changed": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1234,7 +1138,7 @@
                 }
               }
             },
-            "email-change": {
+            "ub-email-change": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1256,7 +1160,7 @@
                 }
               }
             },
-            "account-deleted": {
+            "ub-account-deleted": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1286,8 +1190,23 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
+              "overrides": {
+                "description": "Your own email, under a name of yours (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ub-verification",
+                      "ub-password-reset",
+                      "ub-email-login",
+                      "ub-account-exists",
+                      "ub-email-change"
+                    ]
+                  },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
               "app": {
-                "description": "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
+                "description": "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
                 "type": ["string", "number", "boolean"]
               },
               "subject": {
@@ -1306,7 +1225,7 @@
             }
           },
           "properties": {},
-          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
+          "propertyNames": { "pattern": "^(?!ub-)[a-z][a-z0-9-]*$" }
         }
       }
     },

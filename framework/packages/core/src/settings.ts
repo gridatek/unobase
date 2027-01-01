@@ -27,7 +27,7 @@ import { parse } from 'yaml';
 
 import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_CUSTOM_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { ASKED_EMAILS, BUILT_IN_EMAILS, type BuiltInEmail, GIVEN } from './email-templates.ts';
+import { ASKED_EMAILS, BUILT_IN_EMAILS, type BuiltInEmail, CUSTOM_EMAIL_NAME, GIVEN } from './email-templates.ts';
 import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
@@ -133,9 +133,9 @@ const SMTP = { required: written('email.smtp.host') };
 const PUSH = { required: written('push.public-key') };
 const S3 = { required: is('storage.type', 's3') };
 
-/** One of Unobase's emails, for every app (`email`) or for one. */
-function builtInEmail(section: string, name: BuiltInEmail): Setting[] {
-  const prefix = `${section}.built-in.${name}`;
+/** One of Unobase's emails. */
+function builtInEmail(name: BuiltInEmail): Setting[] {
+  const prefix = `email.built-in.${name}`;
   const fields = [...new Set([...BUILT_IN_EMAILS[name], ...GIVEN])].map((v) => `{{ ${v} }}`).join(', ');
   return [
     s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
@@ -144,6 +144,10 @@ function builtInEmail(section: string, name: BuiltInEmail): Setting[] {
     s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
   ];
 }
+
+/** The emails that an app uses in place of Unobase's: a name each, of one in `email.custom`. */
+const usedEmails = (app: string): Setting[] =>
+  ASKED_EMAILS.map((name) => s(`${app}.emails.${name}`, 'string', `The email that this app's users get in place of email.built-in.${name}: its name in email.custom (docs/features/email.md).`));
 
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
@@ -202,11 +206,11 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
   ),
-  ...ASKED_EMAILS.flatMap((name) => builtInEmail(`${EACH_APP}.email`, name)).map((setting) => ({
+  ...usedEmails(EACH_APP).map((setting) => ({
     ...setting,
     family: {
-      key: `${EACH_APP}.email.built-in.<email>.*`,
-      description: `With several frontends, what this one's users ask for by email, where it differs from email.built-in (docs/features/email.md): ${ASKED_EMAILS.join(', ')}. Each has the same subject, text, html and html-file.`,
+      key: `${EACH_APP}.emails.<email>`,
+      description: `With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom (docs/features/email.md). For ${ASKED_EMAILS.join(', ')}.`,
     },
   })),
   s(
@@ -342,8 +346,9 @@ export const SETTINGS: readonly Setting[] = [
     values: ['starttls', 'tls', 'none'],
   }),
 
-  ...(Object.keys(BUILT_IN_EMAILS) as BuiltInEmail[]).flatMap((name) => builtInEmail('email', name)),
-  s(`${EACH_CUSTOM_EMAIL}.app`, 'string', "Your own email, under a name of yours, sent with ub.sendTemplate or ub.send_template (docs/features/email.md): the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
+  ...(Object.keys(BUILT_IN_EMAILS) as BuiltInEmail[]).flatMap(builtInEmail),
+  s(`${EACH_CUSTOM_EMAIL}.overrides`, 'string', 'Your own email, under a name of yours (docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.', { values: ASKED_EMAILS }),
+  s(`${EACH_CUSTOM_EMAIL}.app`, 'string', "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
   s(`${EACH_CUSTOM_EMAIL}.subject`, 'string', "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}."),
   s(`${EACH_CUSTOM_EMAIL}.text`, 'string', "Your own email's plain text."),
   s(`${EACH_CUSTOM_EMAIL}.html`, 'string', "Your own email's HTML, written here."),
@@ -427,7 +432,7 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
   }),
   s('main-frontend', 'string', 'The name of the main one, where the links in emails go and the logins that have no other page to go back to: the app with main: true.'),
   s(`${EACH_FRONTEND}.url`, 'string', "A frontend's address, by the app's name: its pages may call it. None written: its own, one server for the pages and the API.", ALWAYS),
-  ...ASKED_EMAILS.flatMap((name) => builtInEmail(`${EACH_FRONTEND}.email`, name)),
+  ...usedEmails(EACH_FRONTEND),
   ...SETTINGS.filter((setting) => !isEachApp(setting)).flatMap((setting) =>
     setting.key === 'auth.external.client-id'
       ? [setting, s('auth.external.other-client-ids', 'list', "The frontends' own clients at the login server: a back-channel logout of theirs counts too.")]
@@ -435,8 +440,8 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
   ),
 ];
 
-/** One of an email's template, in unobase.yaml or in the backend's files. */
-export const isTemplateKey = (key: string): boolean => /(^|\.)email\.(built-in|custom)\./.test(key);
+/** One of an email's template, or the email that an app uses: in unobase.yaml or in the backend's file. */
+export const isTemplateKey = (key: string): boolean => /^email\.(built-in|custom)\.|^(apps|frontends)\.[^.]+\.emails\./.test(key);
 
 /**
  * A problem of the backend, with what to change: the key in unobase.yaml of a setting that is its app's there. For a text,
@@ -1037,9 +1042,10 @@ function blockSchema(local: boolean, emails = false): Record<string, unknown> {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {
-      // An app: the same settings, whatever its name.
+      // An app, or an email of the builder's: the same settings, whatever its name.
       if (part === '<name>') {
-        node['propertyNames'] = { pattern: APP_NAME.source };
+        const names = setting.key.startsWith(EACH_CUSTOM_EMAIL) ? CUSTOM_EMAIL_NAME : APP_NAME;
+        node['propertyNames'] = { pattern: names.source };
         node = (node['additionalProperties'] ||= section()) as Record<string, unknown>;
         continue;
       }

@@ -1,11 +1,11 @@
 /**
  * The project's translations (docs/features/translations.md): `emails/translations/<locale>.json` in the Unobase folder, one
- * file per locale, with the texts of each email, where unobase.yaml has its template (`email.built-in.verification`), and of
+ * file per locale, with the texts of each email, where unobase.yaml has its template (`email.built-in.ub-verification`), and of
  * each page the backend writes, by name. The templates take them with `{{ t.<name> }}`.
  */
 import { DOCS } from './docs.ts';
 
-/** The texts by locale, then by email (`email.built-in.verification`) or page (`home`), then by name. */
+/** The texts by locale, then by email (`email.built-in.ub-verification`) or page (`home`), then by name. */
 export type Translations = Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>;
 
 /** The longest locale BCP 47 asks to accept. */
