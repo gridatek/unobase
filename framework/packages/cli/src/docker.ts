@@ -64,6 +64,12 @@ export function createVolume(project: Project): void {
   docker('volume', 'create', ...labels, `${project.name}_postgres-data`);
 }
 
+/**
+ * How long a port that nothing in Docker has is waited for, in milliseconds. Docker Desktop lets go of a port up to 0.6
+ * seconds after the service that had it: without this, `up` right after `db-reset` is refused.
+ */
+const PORT_WAIT = 3000;
+
 /** Refuses the ports another program or another project's services have, each with its setting. */
 export function checkPorts(project: Project, ports: number[]): void {
   const label = (name: string) => `{{.Label "com.docker.compose.project${name}"}}`;
@@ -74,7 +80,7 @@ export function checkPorts(project: Project, ports: number[]): void {
       for (let port = Number(first); port <= Number(last ?? first); port++) holders.set(port, { name, folder });
     }
   }
-  const others = new Set(portsInUse(ports.filter((port) => !holders.has(port))));
+  const others = new Set(portsInUse(ports.filter((port) => !holders.has(port)), PORT_WAIT));
   const taken = new Map<string, string[]>();
   const stop = new Set<string>();
   for (const port of [...ports].sort((a, b) => a - b)) {

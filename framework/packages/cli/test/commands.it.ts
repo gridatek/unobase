@@ -12,6 +12,8 @@ import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { ownAuthority } from '../../testing/src/tls.ts';
+import { checkPorts } from '../src/docker.ts';
+import { findProject } from '../src/project.ts';
 
 const MAIN = resolve(import.meta.dirname, '../src/main.ts');
 /** On a developer's machine, no project of theirs has this name. */
@@ -220,6 +222,17 @@ describe('up, migrate and db-reset', () => {
     for (const list of [['ps', '-aq'], ['volume', 'ls', '-q']]) {
       assert.equal(docker(...list, '--filter', `label=com.docker.compose.project=${MARKET}`), '');
     }
+  });
+
+  test('a port let go a moment later is waited for: Docker Desktop has them a little longer than the services it stopped', async () => {
+    const market = findProject(project('leaving', MARKET));
+    const port = Number(market.env['services.mailpit']);
+    const leaving = `require('node:net').createServer().listen(${port}, () => {
+      console.log('listening');
+      setTimeout(() => process.exit(), 1500);
+    })`;
+    await once(spawn(process.execPath, ['-e', leaving]).stdout, 'data');
+    checkPorts(market, [port]);
   });
 
   test('a migration edited, deleted or numbered too low after others ran: what to do, not "run repair"', () => {
