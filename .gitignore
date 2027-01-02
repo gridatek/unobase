@@ -56,9 +56,9 @@ projects/blog*/api/config.yaml
 projects/*/backend/translations/
 projects/blog*/api/translations/
 
-# React Router's build, and its types of each page
+# TanStack Start build and temporary files
 projects/blog-react/build/
-.react-router/
+.tanstack/
 
 # The example projects' config.json: written by unobase frontend-config (nx serve and nx build run it first)
 projects/*/frontend/public/config.json

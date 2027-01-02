@@ -1,16 +1,16 @@
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useLocation } from '@tanstack/react-router';
 
 import { Form, type Written } from './form';
 
 /** Where the email's link leads: with a token, or without one when the link is no longer good. */
 export default function ResetPasswordPage() {
-  const token = useSearchParams()[0].get('token');
+  const token = new URLSearchParams(useLocation().searchStr).get('token');
   const navigate = useNavigate();
 
   async function save({ newPassword }: Written) {
     const { answered, authClient } = await import('./clients');
     await answered(authClient.resetPassword({ token: token!, newPassword }));
-    await navigate('/login');
+    await navigate({ to: '/login' });
   }
 
   return (

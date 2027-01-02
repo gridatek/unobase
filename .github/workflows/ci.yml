@@ -437,7 +437,7 @@ jobs:
           - name: React, Better Auth UI's own pages on Unobase's endpoints
             project: react
             ports: 106
-            built: dist/projects/react/frontend
+            built: dist/projects/react/frontend/client
           - name: The dashboard of a project and its environments
             project: dashboard
             ports: 107

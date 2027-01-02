@@ -69,120 +69,113 @@ The server sees them at once, in development. A function's file always has its c
 
 ## The pages
 
-`unobase types` writes the TypeScript types of the tables and the functions, from the database:
+Generate the new database types. Keep `npm run dev` running so TanStack Router picks up the new files.
 
 ```bash
-npx unobase types         # api/types.ts
+npx unobase types         # src/types.ts
 cd ..
 ```
 
-```ts
-// app/routes.ts
-import { index, route, type RouteConfig } from '@react-router/dev/routes';
-
-export default [
-  index('routes/home.tsx'),
-  route('login', 'routes/login.tsx'),
-  route('notes', 'routes/notes.tsx'),
-] satisfies RouteConfig;
-```
-
-**A login,** which makes accounts too:
+Create a login page. The form calls Better Auth on the same origin. Once the browser has the session cookie, a fresh request loads the notes.
 
 ```tsx
-// app/routes/login.tsx
-import { Form, redirect } from 'react-router';
+// src/routes/login.tsx
+import { createFileRoute } from '@tanstack/react-router';
+import { useState } from 'react';
+import { getClient } from '../data';
 
-import { apiContext } from '../api-context';
-import type { Route } from './+types/login';
+export const Route = createFileRoute('/login')({ component: Login });
 
-/** What the form sends goes to Better Auth's endpoints. Their cookie goes back with the answer. */
-export async function action({ request, context }: Route.ActionArgs) {
-  const form = await request.formData();
-  const [email, password] = [String(form.get('email')), String(form.get('password'))];
-  const client = context.get(apiContext);
-  try {
-    if (form.get('button') === 'sign-up') await client.post('/api/auth/sign-up/email', { name: email, email, password });
-    else await client.post('/api/auth/sign-in/email', { email, password });
-  } catch (error) {
-    return (error as Error).message;
+function Login() {
+  const [problem, setProblem] = useState('');
+
+  async function submit(form: FormData) {
+    const email = String(form.get('email'));
+    const password = String(form.get('password'));
+    const client = await getClient();
+    try {
+      if (form.get('button') === 'sign-up') {
+        await client.post('/api/auth/sign-up/email', { name: email, email, password });
+      } else {
+        await client.post('/api/auth/sign-in/email', { email, password });
+      }
+      window.location.assign('/notes');
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Login failed');
+    }
   }
-  throw redirect('/notes');
-}
 
-export default function Login({ actionData: problem }: Route.ComponentProps) {
   return (
-    <Form method="post">
+    <form action={submit}>
       <h1>Log in</h1>
       <input name="email" type="email" aria-label="Email" autoComplete="username" required />
       <input name="password" type="password" aria-label="Password" autoComplete="current-password" required />
-      <button name="button" value="sign-in">
-        Log in
-      </button>
-      <button name="button" value="sign-up">
-        Make an account
-      </button>
+      <button name="button" value="sign-in">Log in</button>
+      <button name="button" value="sign-up">Make an account</button>
       {problem && <p role="alert">{problem}</p>}
-    </Form>
+    </form>
   );
 }
 ```
 
-**The notes.** A visitor is sent to the login:
+The notes loader redirects visitors to `/login` if the API returns 401. After adding a note, `router.invalidate()` runs the loader again.
 
 ```tsx
-// app/routes/notes.tsx
+// src/routes/notes.tsx
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { UnobaseError } from '@unobase/client';
-import { Form, redirect } from 'react-router';
+import { useState } from 'react';
+import { getClient } from '../data';
 
-import { apiContext } from '../api-context';
-import type { Route } from './+types/notes';
+export const Route = createFileRoute('/notes')({
+  loader: async ({ context }) => {
+    try {
+      return await context.queryClient.fetchQuery({
+        queryKey: ['notes'],
+        queryFn: async () => (await getClient()).rpc('list_my_notes'),
+      });
+    } catch (error) {
+      if (error instanceof UnobaseError && error.status === 401) throw redirect({ to: '/login' });
+      throw error;
+    }
+  },
+  component: Notes,
+});
 
-export async function loader({ context }: Route.LoaderArgs) {
-  try {
-    return await context.get(apiContext).rpc('list_my_notes');
-  } catch (error) {
-    if (error instanceof UnobaseError && error.status === 401) throw redirect('/login');
-    throw error;
+function Notes() {
+  const notes = Route.useLoaderData();
+  const router = useRouter();
+  const [problem, setProblem] = useState('');
+
+  async function add(form: FormData) {
+    setProblem('');
+    try {
+      await (await getClient()).rpc('create_note', { text: String(form.get('text')) });
+      await router.invalidate();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this note');
+    }
   }
-}
 
-/** What the form sends. The page then reads the notes again. */
-export async function action({ request, context }: Route.ActionArgs) {
-  const text = String((await request.formData()).get('text'));
-  await context.get(apiContext).rpc('create_note', { text });
-}
-
-export default function Notes({ loaderData: notes }: Route.ComponentProps) {
   return (
     <>
       <h1>My notes</h1>
-      <Form method="post">
+      <form action={add}>
         <input name="text" aria-label="A new note" required />
         <button>Add</button>
-      </Form>
+        {problem && <p role="alert">{problem}</p>}
+      </form>
       {notes.map((note) => (
-        <p key={note.id}>
-          {note.created_at.slice(0, 10)}: {note.text}
-        </p>
+        <p key={note.id}>{note.created_at.slice(0, 10)} — {note.text}</p>
       ))}
     </>
   );
 }
 ```
 
-Open **http://localhost:10100/notes**: make an account, then write a note. The server does it all, so the pages work before their JavaScript has loaded.
+Open **http://localhost:10100/notes**, make an account and write a note. Reload the page to see the server render your saved notes. [Better Auth's client](client.md#logging-in-better-auths-client) also supports password resets, passkeys and social login.
 
-- **From the browser,** `createClient().rpc('list_my_notes')` calls the same functions, with the session's cookie ([client.md](client.md)).
-- **Better Auth's own client** has the rest of the accounts: a forgotten password, passkeys, Google ([client.md](client.md#logging-in-better-auths-client)). [`projects/blog-react`](../../projects/blog-react) shows it in an app like this one.
-
-A wrong name or argument is an error in your editor, and here:
-
-```bash
-npm run typecheck
-```
-
-After each change of the SQL: `npx unobase migrate`, then `npx unobase types`.
+Run `npm run typecheck` to check function names and arguments. After changing SQL, run `npx unobase migrate` and `npx unobase types` in `unobase/`.
 
 ## In the database
 
@@ -202,7 +195,7 @@ cd ..
 
 ## Next
 
-- **Files, events, jobs, emails:** a feature each, added to the list in `api/index.ts` ([features](backend.md#features)). The emails of the accounts, such as a forgotten password, need `jobs()` and `email()`; locally they are all in Mailpit, whose address `unobase up` prints.
+- **Files, events, jobs, emails:** a feature each, added to the list in `src/api.server.ts` ([features](backend.md#features)). The emails of the accounts, such as a forgotten password, need `jobs()` and `email()`; locally they are all in Mailpit, whose address `unobase up` prints.
 - **Something SQL isn't made for:** a route of your own ([custom endpoints](backend.md#custom-endpoints)).
 - **An admin's pages:** [admin.md](../features/admin.md).
 - **Your own server:** [deployment](../deploy/README.md).

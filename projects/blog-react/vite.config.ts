@@ -1,36 +1,35 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-
 import { getRequestListener } from '@hono/node-server';
-import { reactRouter } from '@react-router/dev/vite';
-import { defineConfig, type Plugin } from 'vite';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig, isRunnableDevEnvironment, type Plugin } from 'vite';
 
-/** In development too, server.ts answers: the API and the pages. Vite only has the browser's files. */
-const server: Plugin = {
-  name: 'server.ts',
+// Handle API requests before Vite resolves /api/posts to the source file api/posts.ts.
+const apiRoutes: Plugin = {
+  name: 'blog-api',
   configureServer(vite) {
-    const answer = async (request: IncomingMessage, response: ServerResponse, next: (error?: unknown) => void) => {
+    vite.middlewares.use(async (request, response, next) => {
+      if (!request.url?.startsWith('/api/')) return next();
       try {
-        const { app } = (await vite.ssrLoadModule('./server.ts')) as typeof import('./server');
-        await getRequestListener(app.fetch)(request, response);
+        const { ssr } = vite.environments;
+        if (!isRunnableDevEnvironment(ssr)) return next();
+        const { api } = (await ssr.runner.import('/api/index.ts')) as typeof import('./api');
+        await getRequestListener(api.fetch)(request, response);
       } catch (error) {
         next(error);
       }
-    };
-    // Before Vite, which would send the file api/posts.ts for /api/posts.
-    vite.middlewares.use((request, response, next) => (request.url?.startsWith('/api/') ? answer(request, response, next) : next()));
-    return () => vite.middlewares.use(answer);
+    });
   },
 };
 
 export default defineConfig(({ command }) => ({
-  plugins: [server, reactRouter()],
+  plugins: [apiRoutes, tanstackStart({ srcDirectory: 'app', server: { entry: '../server.ts' } }), react()],
+  build: { outDir: 'build' },
   environments: {
     ssr: {
-      build: { rollupOptions: { input: './server.ts' } },
-      resolve:
-        command === 'build'
-          ? { noExternal: true } // the packages too: the build needs only Node
-          : { external: ['@unobase/admin', '@unobase/auth', '@unobase/core', '@unobase/email', '@unobase/hono', '@unobase/jobs'] }, // as Node finds them: TypeScript here, not compiled
+      build: { rolldownOptions: { output: { entryFileNames: 'index.js' } } },
+      resolve: command === 'build'
+        ? { noExternal: true } // The deployed folder includes the packages.
+        : { external: ['@unobase/admin', '@unobase/auth', '@unobase/core', '@unobase/email', '@unobase/hono', '@unobase/jobs'] },
     },
   },
 }));

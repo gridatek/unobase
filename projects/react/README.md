@@ -1,8 +1,10 @@
 # react
 
-A React app on Unobase, with **[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)**'s login,
+A TanStack Start app on Unobase, with **[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)**'s login,
 settings, organization and admin pages, unchanged: Unobase serves [Better Auth's own endpoints](../../docs/auth/better-auth.md), so what is made for Better
-Auth works on it. An example project.
+Auth works on it.
+
+TanStack Start builds this example in SPA mode. TanStack Router reads the routes in `frontend/src/routes/`, and TanStack Query shares the session between screens. Serve `dist/projects/react/frontend/client/` with an `index.html` fallback and forward `/api` to the backend.
 
 - **Its accounts:** sign up, log in, a forgotten password, a passkey, two-factor, and the settings (name, email, password,
   devices, deleting the account) are Better Auth UI's (`frontend/src/main.tsx`, its plugins; `app.tsx`, its pages at

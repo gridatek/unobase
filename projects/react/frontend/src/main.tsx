@@ -1,5 +1,3 @@
-import './styles.css';
-
 import { AuthProvider } from '@better-auth-ui/heroui';
 import { adminPlugin } from '@better-auth-ui/heroui/plugins/admin';
 import { organizationPlugin } from '@better-auth-ui/heroui/plugins/organization';
@@ -10,8 +8,7 @@ import { usernamePlugin } from '@better-auth-ui/heroui/plugins/username';
 import { Toast } from '@heroui/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { SocialProvider } from 'better-auth/social-providers';
-import { createRoot } from 'react-dom/client';
-import { BrowserRouter, useMatch, useNavigate } from 'react-router';
+import { useNavigate, useParams } from '@tanstack/react-router';
 
 import { App } from './app';
 import { authClient, unobase } from './clients';
@@ -24,7 +21,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 50
 function Root() {
   const navigate = useNavigate();
   // The organization is the one of the address; null: the user's own account.
-  const slug = useMatch('/organization/:slug/*')?.params.slug ?? null;
+  const slug = useParams({ strict: false }).slug ?? null;
   // The login providers that are on (docs/auth/social-login.md): Better Auth UI has the names and icons of the built-in ones.
   const { data: config } = useQuery({ queryKey: ['auth-config'], queryFn: () => unobase.authConfig(), staleTime: Infinity });
   const providers = config?.mode === 'default' ? config.providers : [];
@@ -37,7 +34,7 @@ function Root() {
       socialProviders={providers.map(({ id, name }) => (id === 'oidc' ? { id, label: name } : (id as SocialProvider)))}
       // The backend tells which way to log in is the last: a passkey counts too.
       allowUnlinkingAllAccounts
-      navigate={({ to, replace }) => void navigate(to, { replace: replace ?? false })}
+      navigate={({ to, replace }) => void navigate({ href: to, replace: replace ?? false })}
       plugins={[
         twoFactorPlugin({ allowPasswordless: true }),
         passkeyPlugin(),
@@ -58,10 +55,10 @@ function Root() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
+export default function Providers() {
+  return (
+    <QueryClientProvider client={queryClient}>
       <Root />
-    </BrowserRouter>
-  </QueryClientProvider>,
-);
+    </QueryClientProvider>
+  );
+}

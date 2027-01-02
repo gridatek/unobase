@@ -1,17 +1,7 @@
 import { useState } from 'react';
-import { redirect } from 'react-router';
 
-import type { Route } from './+types/team-page';
-import { callApi } from './call-api.server';
 import { Form, type Written } from './form';
 import { useUser } from './use-user';
-
-/** A visitor logs in first. */
-export async function loader({ request }: Route.LoaderArgs) {
-  const { data: session } = await callApi<object | null>(request, '/api/auth/get-session');
-  if (!session) throw redirect('/login');
-  return null;
-}
 
 /** For admins, who make the accounts of those who write or run the blog; the API checks it too. */
 export default function TeamPage() {

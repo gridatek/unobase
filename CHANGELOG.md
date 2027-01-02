@@ -4,6 +4,8 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
+- The [React quick start](README.md#quick-start) and both React examples now use TanStack Start, TanStack Router and TanStack Query. The blog still renders on the server. The Better Auth UI example builds its static files in `dist/projects/react/frontend/client/`.
+
 **Run `unobase migrate` before starting the updated backend.** The new [storage](docs/features/storage.md) migration adds logical buckets, temporary uploads and thumbnail paths. Existing `storage()` calls keep working. Install `sharp` in backends that enable image processing.
 
 **[Your apps](docs/get-started/configuration.md#the-apps) are one list in `unobase.yaml`,** `apps`, each with a name and a type: a frontend, the backend, or one server for both. A dashboard is one more app: the backend allows its address, and `unobase frontend-config` writes its `config.json` with the others'. It takes the place of `frontend`, `backend`, `cors-origins` and `auth.external.other-client-ids`: write your apps there, then run `unobase backend-config` and `unobase frontend-config`. `unobase init` writes one app, one server for the pages and the API. The backend's own file, [`config.yaml`](docs/get-started/backend.md#its-settings-configyaml), has its settings at the top, without `apps` nor its name; in code, `settings: { port: '8080' }`.

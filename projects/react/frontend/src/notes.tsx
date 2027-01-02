@@ -1,7 +1,7 @@
 import { useSession } from '@better-auth-ui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 
 import { authClient, unobase } from './clients';
 
@@ -13,7 +13,7 @@ export function MyNotes() {
     return (
       <main>
         <p>
-          <Link to="/auth/sign-in" className="underline">
+          <Link to="/auth/$path" params={{ path: 'sign-in' }} className="underline">
             Log in
           </Link>{' '}
           to see your notes.

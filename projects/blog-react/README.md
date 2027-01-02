@@ -1,17 +1,16 @@
 # blog-react
 
 The [blog](../blog) again, in React: its pages and its API are **one Node.js app**, with one server, one address and one
-command. An example project, rendered on the server (SSR) by React Router.
+command. An example project, rendered on the server (SSR) by TanStack Start.
 
 ```
 server.ts   the only server: /api goes to the API, the rest to the pages
 api/        the backend: Hono with Unobase
-app/        the frontend: React
+app/        React pages, TanStack Router routes and TanStack Query data loaders
 unobase/    the SQL and the settings
 ```
 
-- **A page's `loader` runs on the server** and calls the API in the same process, as whoever asks for the page
-  (`app/call-api.server.ts`).
+- **TanStack Router** loads each page through TanStack Query (`app/queries.ts`). Each server request gets its own cache and calls Hono in process with the visitor's cookies (`app/call-api.server.ts`).
 - **The server sends the whole page,** with its title and a 404 when there is none. The browser then takes over, and asks only for
   the next page's data.
 - **Reading is open to everyone, writing is for authors,** and an author changes only their own posts. `api/index.ts` lists the routes
@@ -19,7 +18,7 @@ unobase/    the SQL and the settings
 - **Anyone makes an account, to read. An admin makes the team's,** at `/team`: authors, who write, and other admins. They get an email
   with a link to choose their password. Accounts, logins and new passwords are Better Auth's.
 - **The server knows who is logged in:** it calls the API with the visitor's cookies, so "Hello Ada" is in the page it sends
-  (`app/root.tsx`).
+  (`app/routes/__root.tsx`).
 - **Types are shared directly:** the pages import `Post` from `api/posts.ts`. Only types: what both run goes outside `api/`, whose
   addresses are the API's in development.
 

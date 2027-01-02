@@ -16,7 +16,7 @@ await running.blog?.close();
 export const api = new Hono();
 // Its settings, which `unobase backend-config` writes from unobase/. Built: the config.yaml beside the build's server/.
 export const ub = (running.blog = await mountUnobase(api, {
-  config: import.meta.env.PROD ? undefined : 'projects/blog-react/api/config.yaml',
+  config: import.meta.env.PROD ? undefined : 'api/config.yaml',
   features: [auth(), jobs(), email(), admin()], // the emails leave as jobs; admins make accounts
   publicRoutes: ['/api/posts', '/api/posts/:slug'], // to read; writing needs a login
 }));
