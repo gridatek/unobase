@@ -6,10 +6,11 @@
  */
 export { createRuntime, createUnobase, type DescribedEndpoints, NO_SESSIONS } from './backend.ts';
 export { ConfigError, type ExternalAuthSettings, type LoginProviders, loadConfig, MEDIA_RANGE } from './config.ts';
-export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
+export { type EmailTexts, writeBuiltInEmail, writeCustomEmail } from './email-templates.ts';
+export { type Frontend, frontendNamed } from './frontends.ts';
 export { OAUTH_PROVIDERS, oauthProviders } from './login-providers.ts';
 export { addHeaders, handleNode, mountRuntime, nodeMiddleware } from './request.ts';
-export { hasRoleOrThrow, getCurrentUserOrThrow, runAsCaller, sqlOptions } from './context.ts';
+export { hasRoleOrThrow, getCurrentUserOrThrow, READ_TABLES_ROLE, runAsCaller, sqlOptions } from './context.ts';
 export { openCors } from './cors.ts';
 export { connectionProblem } from './connection.ts';
 export { DOCS, OWN_AUTHORITY } from './docs.ts';
@@ -28,7 +29,7 @@ export { checkOptions } from './options.ts';
 export { observe, traceFunction, traceJob } from './telemetry.ts';
 export { requestState, runAs } from './running.ts';
 export { browserLocale, canonicalLocale, writtenLocale } from './translations.ts';
-export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions } from './migrations/check.ts';
+export { blockedByHistory, columnsWithoutTimeZone, FRAMEWORK_SQL, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, viewsPastPolicies } from './migrations/check.ts';
 export { expectedDateTime } from './date-times.ts';
 export { callerState, type FoundSession, type Sessions } from './sessions.ts';
 export { clientAddress } from './address.ts';

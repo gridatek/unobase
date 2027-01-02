@@ -19,7 +19,7 @@ const ub = await mountUnobase(app, {
       plugins: [
         organization({
           sendInvitationEmail: async ({ id, email }) => {
-            await ub.sendEmail(email, 'Join us', `https://app.example.com/join/${id}`);
+            await ub.sendTemplate(email, 'invitation', { id }); // yours, in unobase.yaml: docs/features/email.md
           },
         }),
       ],

@@ -1,0 +1,92 @@
+{
+  "name": "dashboard-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/dashboard/frontend/src",
+  "tags": ["project:dashboard", "type:frontend"],
+  "targets": {
+    "build": {
+      "dependsOn": [
+        "^build",
+        "dashboard-unobase:frontend-config",
+        "shop-unobase:frontend-config",
+        "helpdesk-unobase:frontend-config"
+      ],
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/dashboard/frontend",
+        "browser": "projects/dashboard/frontend/src/main.ts",
+        "tsConfig": "projects/dashboard/frontend/tsconfig.app.json",
+        "assets": [{ "glob": "**/*", "input": "projects/dashboard/frontend/public" }],
+        "styles": ["projects/dashboard/frontend/src/styles.css"]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [{ "type": "initial", "maximumWarning": "1500kb", "maximumError": "2mb" }],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        },
+        "shop": {
+          "outputHashing": "all",
+          "outputPath": "dist/projects/dashboard/shop",
+          "fileReplacements": [
+            {
+              "replace": "projects/dashboard/frontend/src/app/environments.ts",
+              "with": "projects/dashboard/frontend/src/app/environments.shop.ts"
+            }
+          ],
+          "assets": [
+            { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
+            { "glob": "config.json", "input": "projects/shop/dashboard" }
+          ]
+        },
+        "helpdesk": {
+          "outputHashing": "all",
+          "outputPath": "dist/projects/dashboard/helpdesk",
+          "fileReplacements": [
+            {
+              "replace": "projects/dashboard/frontend/src/app/environments.ts",
+              "with": "projects/dashboard/frontend/src/app/environments.helpdesk.ts"
+            }
+          ],
+          "assets": [
+            { "glob": "favicon.ico", "input": "projects/dashboard/frontend/public" },
+            { "glob": "config.json", "input": "projects/helpdesk/dashboard" }
+          ]
+        }
+      }
+    },
+    "serve": {
+      "dependsOn": [
+        "^build",
+        "dashboard-unobase:frontend-config",
+        "shop-unobase:frontend-config",
+        "helpdesk-unobase:frontend-config"
+      ],
+      "continuous": true,
+      "readyWhen": { "signal": true },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": { "port": 10700 },
+      "configurations": {
+        "production": {
+          "buildTarget": "dashboard-frontend:build:production",
+          "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
+        },
+        "development": {
+          "buildTarget": "dashboard-frontend:build:development",
+          "proxyConfig": "projects/dashboard/frontend/proxy.conf.json"
+        },
+        "shop": { "buildTarget": "dashboard-frontend:build:shop", "port": 10308 },
+        "helpdesk": { "buildTarget": "dashboard-frontend:build:helpdesk", "port": 10408 }
+      }
+    }
+  }
+}

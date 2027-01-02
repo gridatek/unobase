@@ -18,7 +18,7 @@ Write SQL functions, get a typed API, and add authentication, storage, realtime 
 - **Background jobs and email:** enqueued from SQL in the same transaction, retried, scheduled; emails over SMTP.
 - **Migrations:** your SQL files, numbered for you, applied with Flyway after the framework's own.
 - **A typed client and OpenAPI:** `@unobase/client` for your frontend, TypeScript types generated from your database, Swagger UI in dev mode.
-- **The admin's routes:** users and roles, jobs, emails and files of a project, for admin pages of your own ([an Angular example](projects/angular)).
+- **The admin's routes:** users and roles, jobs, emails and files of a project, for admin pages of your own, or [a dashboard to copy](projects/dashboard), for a project and its environments.
 - **One command for local development:** `unobase up` starts PostgreSQL, storage and a mail catcher in Docker, and migrates.
 
 ## Quick start
@@ -211,7 +211,7 @@ const server: Plugin = {
 
 export default defineConfig(({ command }) => ({
   plugins: [server, tailwindcss(), reactRouter()],
-  server: { port: 10100 }, // frontend.url, in unobase/unobase-local.yaml
+  server: { port: 10100 }, // apps.web.port, in unobase/unobase-local.yaml
   resolve: { tsconfigPaths: true },
   environments: {
     ssr: {
@@ -222,19 +222,10 @@ export default defineConfig(({ command }) => ({
 }));
 ```
 
-**The settings:** change these lines, and add the ones that aren't there.
-
-```yaml
-# unobase/unobase-local.yaml
-backend:
-  port: 10100              # one server: the port of the page
-  config-dir: ..           # this machine's config.yaml: in my-app/
-```
+**The settings:** `unobase init` wrote them for this app, one server for the pages and the API. Add where the types go, and what stays out of Git:
 
 ```yaml
 # unobase/unobase.yaml
-backend:
-  config-dir: ../build     # a deployment's: in the build
 types:
   out: ../api/types.ts     # the types of your database, for the API and the pages
 ```
@@ -245,6 +236,7 @@ node_modules/
 .react-router/
 build/
 config.yaml
+/translations/
 .env
 ```
 

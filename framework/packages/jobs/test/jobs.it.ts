@@ -5,7 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { connect } from 'node:net';
+import { createServer } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 import { APP_PASSWORD, APP_USER, type Database, start, startDatabase } from '@unobase/testing';
@@ -29,6 +30,13 @@ before(async () => {
         RAISE EXCEPTION 'test_fails always fails';
     END
     $$`;
+  await database.owner`
+    CREATE FUNCTION ub.job_test_never_ends(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
+    BEGIN
+        UPDATE public.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
+        PERFORM pg_sleep(30);
+    END
+    $$`;
 });
 
 after(async () => {
@@ -45,7 +53,7 @@ afterEach(async () => {
 });
 
 function worker(options: Partial<JobWorkerOptions> = {}, pool: Db = db): JobWorker {
-  const w = new JobWorker(pool, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100, ...options });
+  const w = new JobWorker(pool, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, timeoutSeconds: 60, retentionDays: 7, pollMs: 100, scheduleMs: 100, ...options });
   workers.push(w);
   return w;
 }
@@ -253,6 +261,118 @@ test("a SQL handler gets the payload as it was enqueued: JavaScript would round 
   assert.equal((await job(row!.id)).last_error, '{"id": 9007199254740993, "amount": 12345678901234567.80}');
 });
 
+const OVER = 'Stopped after 0.5 s, its time limit (jobs.timeout-seconds)';
+/** The queries of the tests that would still run: stopped with their job. */
+const sleeping = async () =>
+  (await database.owner<{ n: number }[]>`
+    SELECT CAST(count(*) AS integer) AS n FROM pg_stat_activity WHERE state = 'active' AND query ~ 'pg_sleep|never_ends' AND pid <> pg_backend_pid()`)[0]!.n;
+
+test('a handler that never ends: at its time limit the attempt fails, to be tried again, and its place goes to the next job', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const given: Job[] = [];
+  const w = worker({ concurrency: 1, timeoutSeconds: 0.5 })
+    .handle('hangs', (j) => {
+      given.push(j);
+      return new Promise(() => {});
+    })
+    .handle('next_one', (j) => void given.push(j));
+  const id = await enqueue('hangs');
+  const next = await enqueue('next_one');
+  await w.start();
+  await waitFor('the next job', async () => (await job(next)).status === 'done');
+  assert.deepEqual({ ...(await job(id)) }, { status: 'pending', attempts: 1, last_error: OVER });
+  assert.match(String(warn.mock.calls[0]!.arguments[0]), new RegExp(`^Unobase: job hangs #${id} failed \\(attempt 1 of 5, .*\\): ${OVER.replace(/[.()]/g, '\\$&')}$`));
+
+  await database.owner`UPDATE ub.jobs SET run_at = now() WHERE id = ${id}`; // skip the 5 s wait
+  await waitFor('the second attempt', async () => (await job(id)).attempts === 2 && (await job(id)).status === 'pending');
+  await new Promise((r) => setTimeout(r, 600)); // past the limit of the one that ended in time
+  assert.deepEqual(given.map((j) => [j.kind, j.signal.aborted]), [['hangs', true], ['next_one', false], ['hangs', true]]);
+});
+
+test('job.signal stops what a handler calls', async () => {
+  // A service that takes the call and never answers.
+  let left = 0;
+  const service = createServer((_, response) => void response.on('close', () => left++)).listen(0, '127.0.0.1');
+  await new Promise((r) => service.once('listening', r));
+  try {
+    let error: unknown;
+    const w = worker({ timeoutSeconds: 0.5 }).handle('calls_out', async (j) => {
+      await fetch(`http://127.0.0.1:${(service.address() as AddressInfo).port}`, { signal: j.signal }).catch((e: unknown) => {
+        error = e;
+        throw e;
+      });
+    });
+    await w.start();
+    const id = await enqueue('calls_out');
+    await waitFor('the end of the call', async () => left === 1 && (await job(id)).status === 'pending');
+    assert.equal((error as Error).message, OVER);
+    assert.equal((await job(id)).last_error, OVER);
+  } finally {
+    service.closeAllConnections();
+    service.close();
+  }
+});
+
+test("at the limit, a handler's query stops by itself, and what it still does with ub.db.transaction is refused", async () => {
+  const errors: string[] = [];
+  const attempt = (work: Promise<unknown>) => work.then(() => errors.push('none'), (e: Error) => errors.push(e.message));
+  const w = worker({ timeoutSeconds: 0.5 }).handle('goes_on', async () => {
+    await attempt(db.transaction((sql) => sql`SELECT pg_sleep(30)`));
+    await attempt(db.transaction((sql) => sql`SELECT ub.enqueue_job('too_late')`));
+  });
+  await w.start();
+  const id = await enqueue('goes_on');
+  await waitFor('the handler', async () => errors.length === 2);
+  assert.deepEqual(errors, [OVER, OVER]);
+  assert.equal(await sleeping(), 0);
+  const [row] = await database.owner`SELECT count(*) AS late FROM ub.jobs WHERE kind = 'too_late'`;
+  assert.equal(Number(row!.late), 0);
+  await waitFor('the failure', async () => (await job(id)).status === 'pending');
+});
+
+test('at the limit, a transaction that waits for something else than a query is undone, and gives its connection back', async () => {
+  const pool = database.pool(APP_USER, APP_PASSWORD, 1);
+  const small = dbFor(pool);
+  try {
+    let goOn!: () => Promise<unknown>;
+    const w = worker({ concurrency: 1, timeoutSeconds: 0.5 }, small)
+      .handle('holds_one', () =>
+        small.transaction(async (sql) => {
+          goOn = () => sql`SELECT ub.enqueue_job('undone')`;
+          await goOn();
+          // One inside it, in its savepoint, that never ends.
+          await small.transaction(() => new Promise(() => {}));
+        }),
+      )
+      .handle('next_one', () => {});
+    const id = await enqueue('holds_one');
+    const next = await enqueue('next_one');
+    await w.start();
+    await waitFor('the next job', async () => (await job(next)).status === 'done');
+    assert.deepEqual({ ...(await job(id)) }, { status: 'pending', attempts: 1, last_error: OVER });
+    await assert.rejects(goOn());
+    const [row] = await database.owner`SELECT count(*) AS n FROM ub.jobs WHERE kind = 'undone'`;
+    assert.equal(Number(row!.n), 0);
+  } finally {
+    await Promise.all(workers.splice(0).map((w) => w.stop()));
+    await pool.end({ timeout: 1 });
+  }
+});
+
+test('a SQL handler has the same limit: stopped, its changes undone, its place free', async () => {
+  const project = await createProject(await newUser(), 'as it was');
+  await database.owner`DELETE FROM ub.jobs`; // the demo's own jobs
+  const w = worker({ concurrency: 1, timeoutSeconds: 0.5 }).handle('next_one', () => {});
+  const id = await enqueue('test_never_ends', { id: project.id });
+  const next = await enqueue('next_one');
+  await w.start();
+  await waitFor('the next job', async () => (await job(next)).status === 'done');
+  assert.deepEqual({ ...(await job(id)) }, { status: 'pending', attempts: 1, last_error: OVER });
+  await waitFor('its query to stop', async () => (await sleeping()) === 0);
+  const [row] = await database.owner`SELECT name FROM public.projects WHERE id = ${project.id}`;
+  assert.equal(row!.name, 'as it was');
+});
+
 test('a job longer than its lease runs once: the lease is extended while it runs', async () => {
   let runs = 0;
   const w = worker({ leaseSeconds: 1 }).handle('long', async () => {
@@ -303,6 +423,17 @@ test('no more jobs at once than the concurrency', async () => {
 
   await waitFor('all jobs', async () => done === 10);
   assert.equal(most, 3);
+});
+
+test('with two places free, handlers start in claim order even when the urgent job is newer', async () => {
+  const ran: string[] = [];
+  const run = (j: Job) => void ran.push(j.kind);
+  const w = worker({ concurrency: 2 }).handle('notify', run).handle('login_code', run);
+  await enqueue('notify');
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job('login_code', urgent => true)`);
+  await w.start();
+  await waitFor('both jobs', async () => ran.length === 2);
+  assert.deepEqual(ran, ['login_code', 'notify']);
 });
 
 test('one place: what someone waits for goes first, then the kinds take turns, whatever waited longer', async () => {
@@ -439,7 +570,7 @@ test('jobs.concurrency=0: this instance runs nothing', async () => {
 test("the builder's handlers go to the feature: jobs({ handlers }), no backend.jobs to reach", async () => {
   const got: Job[] = [];
   const server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    env: { ...database.env(), port: '0', 'jobs.concurrency': '1' },
     features: [jobs({ handlers: { feature_handler: (j) => void got.push(j) } })],
   });
   try {
@@ -464,7 +595,7 @@ test('jobs() refuses an option it does not know: ignored, the handlers would nev
 test("a handler gets ub too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {
   const got: { kind: string; same: boolean; port: number }[] = [];
   const server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    env: { ...database.env(), port: '0', 'jobs.concurrency': '1' },
     features: [
       jobs({
         handlers: {

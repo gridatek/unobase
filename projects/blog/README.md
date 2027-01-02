@@ -46,7 +46,7 @@ cp projects/blog/api/config.yaml dist/projects/blog/
 node dist/projects/blog/server/server.mjs
 ```
 
-**On your domain,** set `frontend.url` and `backend.url` in `unobase/unobase.yaml`: Angular refuses to render for another address.
+**On your domain,** set `apps.web.url` in `unobase/unobase.yaml`: Angular refuses to render for another address.
 
 **To send its emails,** the link to choose a password, write your mail server in `unobase/unobase.yaml` (`email`): without one, none is sent.
 

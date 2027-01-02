@@ -8,15 +8,18 @@
 
 project: accounts
 
-frontend:
-  url: https://accounts.company.com
-  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
-backend:
-  url: https://accounts.company.com
-  port: ${PORT:3000}
-  max-body-size-kb: 1024
-  function-timeout-seconds: 30
-  config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+apps:
+  web:
+    type: frontend
+    url: https://accounts.company.com
+    config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
+  api:
+    type: backend
+    url: https://accounts.company.com
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 db:
   host: db.company.com
   port: 5432
@@ -59,4 +62,5 @@ realtime:
   retention-hours: 24
 jobs:
   concurrency: 2
+  timeout-seconds: 900
   retention-days: 7

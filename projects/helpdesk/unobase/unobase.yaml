@@ -7,15 +7,23 @@
 
 project: helpdesk
 
-frontend:
-  url: https://helpdesk.company.com
-  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
-backend:
-  url: https://helpdesk.company.com
-  port: ${PORT:3000}
-  max-body-size-kb: 1024
-  function-timeout-seconds: 30
-  config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+apps:
+  web:
+    type: frontend
+    url: https://helpdesk.company.com
+    main: true                     # the links in emails go here, not to the dashboard
+    config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
+  api:
+    type: backend
+    url: https://helpdesk.company.com
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+  dashboard:                         # projects/dashboard, for its admins
+    type: frontend
+    url: https://admin.helpdesk.company.com
+    config-dir: ../dashboard
 db:
   host: db.company.com
   port: 5432
@@ -52,4 +60,5 @@ realtime:
   retention-hours: 24
 jobs:
   concurrency: 2
+  timeout-seconds: 900
   retention-days: 7

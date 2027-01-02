@@ -22,7 +22,10 @@ $$;
 -- A mistake in it (an error, no body) is a warning in the backend's log, and the default is sent: what the email tells
 -- of is done already.
 -- details: the template's other values (code, passkeyName, providerName, codesLeft, newEmail); the hook gets the address in
--- "to" too. "locale" is the user's, found by their address unless given (docs/features/translations.md).
+-- "to" too. "locale" is the user's, found by their address unless given (docs/features/translations.md). "app": in the emails
+-- a user asks for, the frontend they ask from, by its name (docs/features/email.md); it may have its own template. Always
+-- given, null for none: with a default, a call without it would match these functions' former version too, which a backend
+-- being replaced still calls.
 -- valid_for: how long the link or the code works.
 -- Urgent: someone waits for it, before a newsletter's thousands.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
@@ -64,8 +67,8 @@ END
 $$;
 
 -- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
--- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours. The text fits a new address too.
-CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
+-- confirms the address, then goes to the frontend. Valid 24 hours. The text fits a new address too.
+CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -77,12 +80,12 @@ AS $$
         format(E'Hello,\n\nPlease confirm your email address by opening this link:\n\n%s\n\n'
                'The link is valid for 24 hours. If you didn''t ask for it, you can ignore this email.', link),
         -- By the user: a new address isn't theirs yet.
-        jsonb_build_object('locale', ub.user_locale(user_id)), '24 hours')
+        jsonb_build_object('locale', ub.user_locale(user_id), 'app', app), '24 hours')
 $$;
 
--- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
--- (frontend.url). Valid 1 hour.
-CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text)
+-- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page.
+-- Valid 1 hour.
+CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -94,13 +97,14 @@ AS $$
         format(E'Hello,\n\nTo choose a new password, open this link:\n\n%s\n\n'
                'The link is valid for 1 hour. If you didn''t ask for it, you can ignore this email: your password '
                'stays the same.', link),
-        valid_for => '1 hour')
+        jsonb_build_object('app', app), '1 hour')
 $$;
 
 -- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
--- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once. locale: for an address without an
+-- /email-login page, which sends the same code. Valid 15 minutes, once. locale: for an address without an
 -- account, the browser's.
-CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text, locale text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_email_login_email(
+    recipient text, link text, code text, locale text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -112,11 +116,11 @@ AS $$
         format(E'Hello,\n\nYour login code is %s\n\nOr open this link to log in:\n\n%s\n\n'
                'The code and the link are valid for 15 minutes, once. If you didn''t ask for them, you can ignore '
                'this email.', code, link),
-        jsonb_build_object('code', code, 'locale', locale), '15 minutes')
+        jsonb_build_object('code', code, 'locale', locale, 'app', app), '15 minutes')
 $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
--- one silently. link: the frontend (frontend.url), where the passkeys are listed and removed.
+-- one silently. link: the frontend, where the passkeys are listed and removed.
 CREATE OR REPLACE FUNCTION ub.send_passkey_added_email(recipient text, link text, passkey_name text)
 RETURNS bigint
 LANGUAGE sql
@@ -132,7 +136,7 @@ AS $$
 $$;
 
 -- Sent by the backend when a login provider is linked to an account (docs/auth/social-login.md), by a login or from the
--- settings. link: the frontend (frontend.url), where the ways to log in are listed and removed.
+-- settings. link: the frontend, where the ways to log in are listed and removed.
 CREATE OR REPLACE FUNCTION ub.send_provider_linked_email(recipient text, link text, provider_name text)
 RETURNS bigint
 LANGUAGE sql
@@ -194,7 +198,7 @@ $$;
 
 -- Sent instead of the verification email when someone signs up with the address of an account, and the backend requires
 -- confirmed addresses (docs/auth/authentication.md): the page doesn't say that it exists. link: the frontend's login page.
-CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text)
+CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -205,7 +209,8 @@ AS $$
         'You already have an account',
         format(E'Hello,\n\nSomeone just used this email address for a new account, but you already have one. If it was '
                'you, log in, or choose a new password if you forgot yours:\n\n%s\n\nIf it wasn''t you, you can ignore '
-               'this email.', link))
+               'this email.', link),
+        jsonb_build_object('app', app))
 $$;
 
 -- Sent when the user changes their password, or sets a first one (docs/auth/account.md), or an admin sets it
@@ -225,7 +230,7 @@ $$;
 
 -- Sent to the user's address when they ask for another (docs/auth/account.md): the link allows it, then the new address gets
 -- a verification email. Valid 24 hours.
-CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text, new_email text)
+CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text, new_email text, app text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -237,7 +242,7 @@ AS $$
         format(E'Hello,\n\nTo change the email address of your account to %s, open this link:\n\n%s\n\nThen confirm the new '
                'address with the email we send there. The link is valid for 24 hours. If you didn''t ask for it, change '
                'your password: someone is logged in to your account.', new_email, link),
-        jsonb_build_object('newEmail', new_email), '24 hours')
+        jsonb_build_object('newEmail', new_email, 'app', app), '24 hours')
 $$;
 
 -- Sent once the user deleted their account (docs/auth/account.md), or an admin did (docs/features/admin.md). locale: the

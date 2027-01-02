@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { columnsWithoutTimeZone, DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { columnsWithoutTimeZone, DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, tablesWithoutRowSecurity, uncalledFunctions, verifyDatabase, viewsPastPolicies } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -518,6 +518,75 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         ALTER EXTENSION plpgsql DROP TABLE public.of_an_extension;
         DROP SCHEMA billing, closed CASCADE;
         DROP TABLE public.open, public.locked, public.of_another_app, public.of_an_extension CASCADE`);
+    }
+  });
+
+  test("the views that read past their tables' policies are reported, as requests read them: no other", async () => {
+    assert.deepEqual(await viewsPastPolicies(db.app), []);
+    // No policy lets anybody read these rows: whoever sees one reads past the policies.
+    const locked = (table: string) => `
+      CREATE TABLE ${table} (id int);
+      INSERT INTO ${table} VALUES (1);
+      ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`;
+    await db.owner.unsafe(`
+      CREATE SCHEMA report;
+      CREATE ROLE sales_owner NOLOGIN;
+      ${['public.sales', 'public."Refunds"', 'public.forced', 'public.theirs'].map(locked).join('')}
+      CREATE TABLE public.open (id int);
+      INSERT INTO public.open VALUES (1);
+
+      CREATE VIEW report."Totals" AS SELECT id FROM public.sales JOIN public."Refunds" USING (id);
+      CREATE VIEW public.in_a_condition AS SELECT id FROM public.open WHERE id IN (SELECT id FROM public.sales);
+      CREATE VIEW public.safe WITH (security_invoker = true) AS SELECT id FROM public.sales;
+      CREATE VIEW public.over_safe AS SELECT id FROM public.safe;
+      CREATE VIEW public.over_totals AS SELECT id FROM report."Totals";
+      CREATE VIEW public.their_own AS SELECT id FROM public.theirs;
+
+      CREATE VIEW public.safe_too WITH (security_invoker = on) AS SELECT id FROM public.safe;
+      CREATE VIEW public.meant WITH (security_invoker = false) AS SELECT id FROM public.sales;
+      CREATE VIEW public.over_meant AS SELECT id FROM public.meant;
+      CREATE VIEW public.of_open AS SELECT id FROM public.open;
+      CREATE VIEW public.of_forced AS SELECT id FROM public.forced;
+      CREATE VIEW public.of_others AS SELECT id FROM public.sales;
+      CREATE VIEW public.unreached AS SELECT id FROM public.sales;
+      CREATE VIEW public.of_an_extension AS SELECT id FROM public.sales;
+      ALTER EXTENSION plpgsql ADD VIEW public.of_an_extension;
+
+      -- The policies stop an account that doesn't own the table, and its owner too with FORCE.
+      ALTER TABLE public.forced FORCE ROW LEVEL SECURITY;
+      ALTER TABLE public.forced OWNER TO sales_owner;
+      ALTER TABLE public.theirs OWNER TO sales_owner;
+      ALTER VIEW public.of_forced OWNER TO sales_owner;
+      ALTER VIEW public.their_own OWNER TO sales_owner;
+      ALTER VIEW public.of_others OWNER TO sales_owner;
+      GRANT SELECT ON public.sales TO sales_owner;
+      GRANT USAGE ON SCHEMA report TO ub_caller;
+      GRANT SELECT ON report."Totals", public.in_a_condition, public.safe, public.over_safe, public.over_totals, public.their_own, public.safe_too,
+        public.meant, public.over_meant, public.of_open, public.of_forced, public.of_others, public.of_an_extension,
+        public.sales, public."Refunds", public.open TO ub_caller`);
+    try {
+      const past = {
+        'public.in_a_condition': 'public.sales',
+        'public.their_own': 'public.theirs',
+        'report."Totals"': 'public."Refunds", public.sales',
+      };
+      assert.deepEqual(await viewsPastPolicies(db.app), Object.entries(past).map(([view, tables]) => `${view} (${tables})`));
+      const rows = (view: string) => db.owner.begin(async (sql) => {
+        await sql`SET LOCAL ROLE ub_caller`;
+        return (await sql.unsafe(`SELECT id FROM ${view}`)).length;
+      });
+      for (const view of Object.keys(past)) assert.equal(await rows(view), 1, view);
+      for (const view of ['public.safe', 'public.over_safe', 'public.safe_too', 'public.of_forced', 'public.of_others']) assert.equal(await rows(view), 0, view);
+      // Through report."Totals", the one to change.
+      assert.equal(await rows('public.over_totals'), 1);
+      await db.owner.unsafe('ALTER VIEW report."Totals" SET (security_invoker = true)');
+      assert.equal(await rows('public.over_totals'), 0);
+    } finally {
+      await db.owner.unsafe(`
+        ALTER EXTENSION plpgsql DROP VIEW public.of_an_extension;
+        DROP SCHEMA report CASCADE;
+        DROP TABLE public.sales, public."Refunds", public.forced, public.theirs, public.open CASCADE;
+        DROP ROLE sales_owner`);
     }
   });
 

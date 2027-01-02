@@ -47,8 +47,8 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      'backend.port': String(port),
-      'backend.url': base,
+      port: String(port),
+      url: base,
       'auth.login-server': 'true',
       'auth.two-factor.enabled': 'true',
       'auth.two-factor.issuer': 'Accounts',
@@ -395,7 +395,7 @@ describe('the login server', () => {
       });
       assert.equal(response.status, 400, logoutToken.slice(0, 20));
     }
-    // Over backend.max-body-size-kb: here, and at the login server's own endpoint.
+    // Over max-body-size-kb: here, and at the login server's own endpoint.
     for (const url of [`http://localhost:${app.port}/api/auth/backchannel-logout`, `${base}/api/auth/oauth2/token`]) {
       const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ logout_token: 'x'.repeat(1024 * 1024) }) });
       assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [413, 'payload_too_large'], url);

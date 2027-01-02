@@ -82,7 +82,7 @@ services:
   backend:
     image: ghcr.io/<owner>/<repository>-backend:latest
     restart: unless-stopped
-    stop_grace_period: 40s   # the requests in progress end first: a SQL function has 30 seconds (backend.function-timeout-seconds)
+    stop_grace_period: 40s   # the requests in progress end first: a SQL function has 30 seconds (function-timeout-seconds)
     env_file: backend.env
     volumes:
       - storage:/app/unobase/data/storage   # files on the VM's disk, only with storage.type: local
@@ -105,11 +105,12 @@ The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.
 
 ```yaml
 # unobase/unobase.yaml
-frontend:
-  url: https://app.example.com
-backend:
-  url: https://app.example.com   # the frontend's: Cloudflare forwards /api
-  client-address-header: cf-connecting-ip   # the browser's address, through the tunnel: else all your users share one limit
+apps:
+  web:
+    url: https://app.example.com
+  api:
+    url: https://app.example.com   # the frontend's: Cloudflare forwards /api
+    client-address-header: cf-connecting-ip   # the browser's address, through the tunnel: else all your users share one limit
 auth:
   secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
 
@@ -188,11 +189,12 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # The settings the backend reads, production's, ${…} kept: no secret in the image.
-      - name: Write the backend's config.yaml
+      # Keep the ${…} placeholders in config.yaml so the image contains no secrets.
+      - name: Prepare config.yaml and translations/ for the backend
         run: |
           npm ci
           cd unobase
+          npx unobase build
           npx unobase backend-config --env production
       - name: Build and push the image
         run: |
