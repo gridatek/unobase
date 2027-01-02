@@ -76,7 +76,11 @@ before(async () => {
       const call = async (name: string, args: unknown[]) => (await functions[name]!(...args)) ?? null;
       app.post('/api/open/:name', async (c) => c.json(await call(c.req.param('name'), await c.req.json())));
       app.post('/api/call/:name', async (c) => c.json(await call(c.req.param('name'), await c.req.json())));
-      app.get('/api/other', (c) => c.json(message(() => other.getCurrentUser())));
+      app.get('/api/other', (c) => {
+        assert.ok(ub.requestId());
+        assert.equal(other.requestId(), null);
+        return c.json(message(() => other.getCurrentUser()));
+      });
       app.get('/api/caller', async (c) => {
         await wait(Math.random() * 30);
         const [row] = await ub.db.transaction((sql) => sql`SELECT ub.user_id() AS id`);

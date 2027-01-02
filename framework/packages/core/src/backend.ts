@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,7 +19,7 @@ import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type Texts, translatedTexts } from './translations.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
-import { describeRequest, hideAddress, loadOpenTelemetry, recordingErrors } from './telemetry.ts';
+import { describeRequest, hideAddress, loadOpenTelemetry, numberRequest, recordingErrors } from './telemetry.ts';
 import { callerState, type Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -336,6 +337,9 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     const signal = reads ? request.signal : undefined;
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
     const run = <T>(work: () => T): T => runAsCaller(db, c.state, limits, work);
+    c.state.requestId = requestNumber(c.req.header('X-Request-Id'));
+    c.header('X-Request-Id', c.state.requestId);
+    numberRequest(c.state.requestId);
     // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).
     const response = await run(() => backend.app.dispatch(c, recordingErrors(onError)));
     if (response) describeRequest(c);
@@ -377,6 +381,11 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   };
 
   return Object.assign(backend, { handle, start, stop, close });
+}
+
+/** A number for a request: the one its proxy gave, if it can go in a line of the log, else a new one. Short: people copy it. */
+function requestNumber(given = ''): string {
+  return /^[\w.:+/=-]{8,128}$/.test(given) ? given : randomUUID().slice(-12);
 }
 
 /** Unique names, and what each feature needs comes before it. */

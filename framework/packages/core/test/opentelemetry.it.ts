@@ -141,6 +141,14 @@ test('a call: the request has the function\'s name, and the function its own tim
   assert.ok((await count('http.server.request.duration', { 'http.route': '/api/rpc/total', 'http.response.status_code': 200 })) > 0);
 });
 
+test("the request's number leads to its trace", async () => {
+  const response = await call(2);
+  assert.equal((await span('POST /api/rpc/total')).attributes['unobase.request.id'], response.headers.get('X-Request-Id'));
+  spans.reset();
+  await fetch(url('/shop/total'), { headers: { 'X-Request-Id': 'from-the-proxy' } });
+  assert.ok(spans.getFinishedSpans().concat(await span('GET')).some((one) => one.attributes['unobase.request.id'] === 'from-the-proxy'));
+});
+
 test('ub.db.fn in a route of the project: the function too', async () => {
   assert.equal(await (await fetch(url('/shop/total'))).json(), 2);
   assert.equal((await span('fn.total')).attributes['db.stored_procedure.name'], 'fn.total');

@@ -101,9 +101,11 @@ export function rpcRoutes(
       if (e.code === '57014' && e.routine === 'ProcessInterrupts') {
         const time = `${timeoutSeconds} second${timeoutSeconds === 1 ? '' : 's'}`;
         console.warn(
-          `Unobase: fn.${name} took more than ${time} (function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
+          `Unobase: fn.${name} (request ${c.state.requestId}) took more than ${time} (function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
         );
-        throw new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
+        const late = new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
+        late.logged = true;
+        throw late;
       }
       throw e;
     }

@@ -49,7 +49,8 @@ export function addHeaders(headers: Headers, response: ProjectResponse): void {
     const own = response.get(name);
     if (name === 'set-cookie') response.append(name, value);
     else if (name === 'vary') response.set(name, mergeVary(own, value));
-    else if (!own || name.startsWith('access-control-')) response.set(name, value);
+    // The request's number is the log's, not another one that a middleware of the project made.
+    else if (!own || name.startsWith('access-control-') || name === 'x-request-id') response.set(name, value);
   }
 }
 

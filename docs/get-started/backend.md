@@ -371,6 +371,26 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/api/rp
 
 A constraint's error also has its name, `{"error": "conflict", "message": …, "constraint": "projects_name_key"}`, so a frontend can say which value is taken without reading the message ([client.md](client.md)). Name the constraints it checks: `name text CONSTRAINT projects_name_key UNIQUE`. Not null has none: PostgreSQL only names the column, in the message. Its `DETAIL` is never sent: it may hold the whole row.
 
+### The error a user tells you about: `requestId`
+
+In production, a bug answers `Internal error` and nothing else, on purpose: the cause is in the log. So that you find the line of the user who writes to you, each request has a number, in its answer and in the log:
+
+```text
+Unobase: POST /api/rpc/place_order failed (request 6f1b2f3e9a04): PostgresError: …
+```
+
+The app shows it ([`requestId`](client.md#something-went-wrong-requestid)), and you search the log for it.
+
+- **Every answer** has it in the `X-Request-Id` header, your routes' too. The body has it in `requestId` only when the log says more than the answer: a 500, or a 504.
+- **In your own lines:** `ub.requestId()`, in a route and in what it calls. It is null in a job and in a script, so a logger can always ask.
+
+  ```ts
+  console.warn(`No stock left for ${product} (request ${ub.requestId()})`);
+  ```
+- **Your proxy's number** is used when it sends one in `X-Request-Id`: 8 to 128 letters, digits and `. _ : + / = -`. Any client can send one too, so it helps to search, and proves nothing.
+- **In NestJS,** your bugs are logged and answered by Nest: put `ub.requestId()` in your logger. The answer has the header.
+- **With [OpenTelemetry](../deploy/opentelemetry.md),** the request's span has it, `unobase.request.id`: the number leads to the trace.
+
 ### Custom endpoints
 
 The [native startup](#native-startup) examples use the same request API as the demo in `projects/demo/backend/src/main.ts`. After installing the Hono middleware, add application routes in Hono.
@@ -411,6 +431,7 @@ app.get('/api/project-stats', async (c) => {
 | `ub.is_authenticated()`, `ub.is_anonymous()` | `ub.isAuthenticated()`, `ub.isAnonymous()` |
 | `ub.has_role('admin')`, `ub.has_role_or_throw('admin')` | `ub.hasRole('admin')`, `ub.hasRoleOrThrow('admin')` |
 | `ub.two_factor()` | `ub.twoFactor()` |
+| | `ub.requestId()`: the request's number, for your lines in the log ([above](#the-error-a-user-tells-you-about-requestid)) |
 | `ub.claim_upload(id, bucket, application_owned)`, `ub.public_path(id)`, `ub.thumbnail_path(id)` | `ub.claimUpload(id, bucket, applicationOwned)`, `ub.publicPath(id)`, `ub.thumbnailPath(id)` ([storage](../features/storage.md#logical-buckets)) |
 | `ub.temporary_url(id, seconds)` | `ub.temporaryUrl(id, seconds)` ([links to private files](../features/storage.md#temporary-links)) |
 | `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
