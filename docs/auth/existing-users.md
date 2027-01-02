@@ -47,7 +47,7 @@ auth({
 It is called for the hashes that aren't Unobase's, until each is replaced. It answers `true` or `false`, and you write what your app did: argon2 with its package, a secret added to the password (Devise's `pepper`)…
 
 - **A few at a time,** as [every password](../deploy/README.md#under-load), so that logins don't slow the other calls. The `bcrypt` package works beside them. It has compiled code, which an app [built into one folder](../deploy/README.md#one-folder-the-pages-and-the-api-together) can't take: use `bcryptjs` there, the same line, which stops the other calls for the time of a check (less than a tenth of a second, more with a higher cost).
-- **A refused login takes a second,** while you have this function. bcrypt and Unobase's own hash don't take the same time: the answer would tell who has an account.
+- **A refused password login waits until the next whole second** from the start of the request. This reduces timing differences between password checks. Slow checks or a busy server can still take several seconds.
 
 ## 3. Later
 
@@ -65,7 +65,7 @@ DELETE FROM ub.accounts WHERE provider_id = 'credential' AND password !~ '^[0-9a
 
 ## From Supabase
 
-Its users are in another database: `psql` copies them through two files. Their ids stay, so your tables' do too.
+Its users are in another database. `psql` copies them through two files, keeping their ids. Use a private working directory outside your repository. The files contain personal data and password hashes.
 
 ```bash
 psql "$SUPABASE_URL" -c "\copy (SELECT id, coalesce(raw_user_meta_data ->> 'full_name', raw_user_meta_data ->> 'name', ''), lower(email), email_confirmed_at IS NOT NULL, created_at FROM auth.users WHERE email <> '' AND deleted_at IS NULL AND NOT is_sso_user) TO users.csv CSV"

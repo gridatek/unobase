@@ -137,10 +137,10 @@ jobs:
       # Public files (profile pictures, docs/features/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
-      # CORS (tests/api/cors.spec.ts): in the S3 jobs the frontend's own origin, allowed by itself (frontend.url, another
-      # origin than backend.url); elsewhere another frontend, which this run lists in cors-origins.
+      # CORS (tests/api/cors.spec.ts): in the S3 jobs the frontend's own origin (another than the backend's);
+      # elsewhere another frontend's, which this run adds to the project's apps.
       E2E_CORS_ORIGIN: "${{ matrix.storage == 's3' && 'http://localhost:10100' || 'http://localhost:10199' }}"
-      E2E_CORS_ORIGINS: "${{ matrix.storage == 's3' && '' || '[http://localhost:10199]' }}"
+      E2E_CORS_APP: "${{ matrix.storage == 's3' && '' || '{ type: frontend, url: http://localhost:10199 }' }}"
       # Mailpit catches the emails the backend sends (docs/features/email.md); the tests read them through its API.
       E2E_MAILPIT_URL: http://localhost:10105
       # Keycloak, the demo's login provider (docs/auth/social-login.md); the tests create its users through its admin API.
@@ -171,8 +171,8 @@ jobs:
           npx nx build demo-frontend
           # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
           # Keycloak as the login provider ("Continue with Keycloak").
-          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend.url=$E2E_BACKEND_URL \
-            storage.public-url=$E2E_STORAGE_URL "cors-origins=$E2E_CORS_ORIGINS" \
+          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} apps.api.url=$E2E_BACKEND_URL \
+            storage.public-url=$E2E_STORAGE_URL apps.web.main=true "apps.other=$E2E_CORS_APP" \
             auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
@@ -329,7 +329,7 @@ jobs:
         run: npx unobase db-reset
 
   e2e-company:
-    name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
+    name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk, a partner and the dashboards)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -355,9 +355,9 @@ jobs:
           tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/api/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/api/auth"'
 
-      - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
+      - name: Start the shop, the helpdesk, the partner and the meta dashboard, in external mode, logging in at accounts
         run: |
-          for p in shop helpdesk partner; do
+          for p in shop helpdesk partner meta-dashboard; do
             (cd projects/$p/unobase && npx unobase up)
             tools/start-backend.sh projects/$p
           done
@@ -368,27 +368,39 @@ jobs:
           # The partner, an app of another company (not trusted on accounts).
           curl -fsS http://localhost:10501/api/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/api/auth","clientId":"partner","audience":"http://localhost:10501"'
 
-      - name: Build and serve the four frontends, each calling its backend
+      - name: Build and serve their frontends, each calling its backend
         run: |
-          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
-          for p in accounts:2 shop:3 helpdesk:4 partner:5; do
-            name=${p%%:*}; n=${p##*:}
-            (BACKEND_URL=http://localhost:10${n}01 \
-              nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
+          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend,meta-dashboard-frontend
+          for p in accounts:102 shop:103 helpdesk:104 partner:105 meta-dashboard:111; do
+            name=${p%%:*}; ports=${p##*:}
+            (BACKEND_URL=http://localhost:${ports}01 \
+              nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser ${ports}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
           done
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:11100/ && break; sleep 1; done
+        env:
+          NX_DAEMON: 'false'
+
+      - name: Build and serve the dashboards of the shop and the helpdesk (projects/dashboard, with each one's settings)
+        run: |
+          for p in shop:3 helpdesk:4; do
+            name=${p%%:*}; n=${p##*:}
+            npx nx build dashboard-frontend --configuration=$name
+            (BACKEND_URL=http://localhost:10${n}01 \
+              nohup node tools/serve-frontend.ts dist/projects/dashboard/$name/browser 10${n}08 > "$RUNNER_TEMP/$name-dashboard-frontend.log" 2>&1 &)
+          done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10408/ && break; sleep 1; done
         env:
           NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the databases' tables, types and functions
-        run: npx nx run-many -t types-check -p shop-frontend,helpdesk-frontend,partner-frontend
+        run: npx nx run-many -t types-check -p shop-frontend,helpdesk-frontend,partner-frontend,meta-dashboard-unobase
         env:
           NX_DAEMON: 'false'
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Log in, order, each app's own roles, live status, tickets and their channels, back-channel logout across apps, the consent page, the partner's admin
+      - name: Log in, order, each app's own roles, live status, tickets and their channels, back-channel logout across apps, the consent page, the partner's admin, the dashboards
         run: npx nx run company-e2e:e2e
         env:
           CI: 'true'
@@ -398,7 +410,7 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/*-backend.log "$RUNNER_TEMP"/*-frontend.log
-          for p in accounts shop helpdesk partner; do (cd projects/$p/unobase && npx unobase compose logs --no-color); done
+          for p in accounts shop helpdesk partner meta-dashboard; do (cd projects/$p/unobase && npx unobase compose logs --no-color); done
 
       - name: Upload Playwright report
         if: always()
@@ -411,7 +423,7 @@ jobs:
 
       - name: Stop the services
         if: always()
-        run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
+        run: for p in meta-dashboard partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
   # An app in each framework: its accounts, its pages and its admin.
   e2e-apps:
@@ -426,10 +438,10 @@ jobs:
             project: react
             ports: 106
             built: dist/projects/react/frontend
-          - name: Angular, its own admin pages on semantic components
-            project: angular
+          - name: The dashboard of a project and its environments
+            project: dashboard
             ports: 107
-            built: dist/projects/angular/frontend/browser
+            built: dist/projects/dashboard/frontend/browser
           - name: A game, its guests who play and its visitors who watch
             project: game
             ports: 108
@@ -543,6 +555,8 @@ jobs:
           # unobase init makes no folder: it writes in the one it runs in.
           mkdir -p projects/ci-app/unobase
           (cd projects/ci-app/unobase && npx unobase init)
+          # Its server is in backend/, which reads its config.yaml there.
+          node tools/set-local.ts projects/ci-app apps.web.config-dir=../backend
           # Hono with every feature, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
@@ -557,8 +571,8 @@ jobs:
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
-          # The next free ports (the example projects have the first ones): backend.port in its unobase-local.yaml.
-          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          # The next free ports (the example projects have the first ones): its app's port in its unobase-local.yaml.
+          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           echo "backend: $base"
           token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
@@ -593,10 +607,10 @@ jobs:
       - name: The same backend with only the rpc feature, on the same database
         run: |
           set -euo pipefail
-          # Its own port: backend.port a ${NAME} of the project's, the first backend's by default; the rest is the
+          # Its own port: a ${NAME} of the project's, the first backend's by default; the rest is the
           # project's configuration, from unobase.yaml, in the config.yaml backend-config writes (the backend reads it).
-          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
-          node tools/set-local.ts projects/ci-app "backend.port=\${CI_APP_BACKEND_PORT:$main}"
+          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
+          node tools/set-local.ts projects/ci-app "apps.web.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
           (cd projects/ci-app/unobase && npx unobase backend-config)
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
@@ -743,6 +757,8 @@ jobs:
           # unobase init wrote unobase/ only: the builder's package.json is theirs.
           jq -e '.name == "my-app" and (.workspaces == null)' package.json
           cp "$GITHUB_WORKSPACE/tools/builder-backend.ts" backend/src/main.ts
+          # The server is in backend/, which reads its config.yaml there.
+          node "$GITHUB_WORKSPACE/tools/set-local.ts" . apps.web.config-dir=../backend
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         working-directory: ${{ runner.temp }}/my-app
@@ -770,7 +786,7 @@ jobs:
         working-directory: ${{ runner.temp }}/my-app
         run: |
           set -euo pipefail
-          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           token=$(curl -fsS -o /dev/null -w '%header{set-auth-token}' -X POST $base/api/auth/sign-up/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
           curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | jq -e '.user.email == "first@example.com"'
@@ -794,7 +810,7 @@ jobs:
           "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" backend/src/main.ts --bundle --platform=node --format=esm --outfile="$folder/server/index.mjs" \
             --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
           cp backend/config.yaml "$folder/"
-          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["apps.web.port"]')
           (cd "$folder" && UB_DEV_MODE=true nohup node server/index.mjs > "$RUNNER_TEMP/one-folder-backend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null $base/api/health && break; sleep 1; done
           curl -fsS $base/api/openapi.json | jq -e '.paths | has("/api/rpc/hello") and has("/api/storage/files") and has("/api/admin/overview")'

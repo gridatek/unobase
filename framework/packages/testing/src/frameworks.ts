@@ -107,12 +107,13 @@ export function frameworkTests(
     server = await serveApp({
       settings: {
         ...db.env(),
-        'backend.port': '0',
-        'backend.max-body-size-kb': '80',
-        'backend.function-timeout-seconds': '3',
+        port: '0',
+        'max-body-size-kb': '80',
+        'function-timeout-seconds': '3',
         'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
-        'cors-origins': ORIGIN,
+        'frontends.web.url': 'http://localhost:10100',
+        'frontends.dashboard.url': ORIGIN,
       },
       features: [auth(), rpc(), storage(), realtime()],
       publicRoutes: ['/custom/open/:name', '/custom/who'],
@@ -234,7 +235,7 @@ export function frameworkTests(
     const numbers = Array.from({ length: 50 }, (_, i) => i);
     const answers = await Promise.all(numbers.map(async (n) => (await json(await echo(`{"a":[${n}]}`))).body.a[0]));
     assert.deepEqual(answers, numbers);
-    // Over backend.max-body-size-kb: only the framework's own limit counts.
+    // Over max-body-size-kb: only the framework's own limit counts.
     for (const chunked of [false, true]) {
       const imported = await send('/custom/import', 'text', 200 * 1024, { chunked });
       assert.deepEqual(imported, { status: 200, body: { length: 200 * 1024 - 11 } }, `chunked: ${chunked}`);
@@ -249,7 +250,7 @@ export function frameworkTests(
     assert.equal((await echo('{"a":[1]}')).status, 200);
   });
 
-  test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, logins`, async () => {
+  test(`${framework}: a body over max-body-size-kb is refused: SQL functions, logins`, async () => {
     const max = 80 * 1024;
     const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
     for (const chunked of [false, true]) {
@@ -336,7 +337,7 @@ export function frameworkTests(
     const response = await call('/custom/work/10', { method: 'POST' });
     assert.equal(response.status, 504);
     assert.equal((await json(response)).error, 'timeout');
-    assert.match(warned.mock.calls.map((c) => String(c.arguments[0])).join('\n'), /fn\.work.*backend\.function-timeout-seconds/s);
+    assert.match(warned.mock.calls.map((c) => String(c.arguments[0])).join('\n'), /fn\.work.*\(function-timeout-seconds/s);
   });
 
   test(`${framework}: a transaction in another one is the same: many at once don't wait for each other for ever`, async () => {

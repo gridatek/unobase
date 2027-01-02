@@ -27,7 +27,7 @@ async function projects(files: string[], options?: UnobaseNxOptions) {
 
 test('each unobase.yaml: <project>-unobase, its targets the unobase commands in its folder', async () => {
   assert.equal(createNodes[0], '**/unobase.{yaml,yml}');
-  write('apps/shop/unobase/unobase.yaml', 'project: shop\nfrontend.url: https://shop.example.com\n');
+  write('apps/shop/unobase/unobase.yaml', 'project: shop\napps.web.url: https://shop.example.com\n');
   const found = await projects(['apps/shop/unobase/unobase.yaml']);
   const shop = found['apps/shop/unobase'];
   assert.equal(shop.name, 'shop-unobase');
@@ -38,7 +38,7 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   assert.equal(shop.targets['backend-config'].options.command, 'unobase backend-config');
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
   assert.equal(shop.targets.up.continuous, undefined);
-  // Nothing cached: each one acts on the database or Docker.
+  // None cached: each one acts on the database or Docker, or writes a file that the environment changes.
   assert.ok(Object.values(shop.targets).every((target: any) => target.cache === undefined));
   assert.equal(shop.targets.migrate.metadata.technologies[0], 'unobase');
 });
@@ -65,16 +65,40 @@ test("types and types-check when unobase.yaml has types.out; target names from t
   assert.equal(billing.targets['types-check'].options.command, 'unobase types --check');
 });
 
-test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's config.json, in the Unobase folder", async () => {
-  write('apps/notes/unobase/unobase.yaml', 'project: notes\nfrontend:\n  url: https://notes.example.com\n  config-dir: ../frontend/public\n');
+test("build caches only translations/ for each environment", async () => {
+  const build = async (yaml: string, files: Record<string, string> = {}) => {
+    write('apps/mail/unobase/unobase.yaml', `project: mail\n${yaml}`);
+    for (const [name, text] of Object.entries(files)) write(`apps/mail/unobase/${name}`, text);
+    return (await projects(['apps/mail/unobase/unobase.yaml']))['apps/mail/unobase'].targets.build;
+  };
+  const web = 'apps:\n  web:\n    type: fullstack\n    config-dir: ../build\n  admin:\n    type: frontend\n    config-dir: ../admin\n';
+  const { executor, cache, inputs, outputs, options } = await build(`${web}environments:\n  staging:\n    apps:\n      web:\n        config-dir: ../../../dist/mail\n`, {
+    'unobase-local.yaml': 'apps.web.config-dir: ..\n',
+    'unobase-test.yaml': 'db:\n  name: test\n',
+  });
+  assert.deepEqual({ executor, cache, inputs, options }, {
+    executor: 'nx:run-commands',
+    cache: true,
+    inputs: ['{projectRoot}/**/*'],
+    options: { command: 'unobase build', cwd: 'apps/mail/unobase' },
+  });
+  assert.deepEqual(outputs, ['{workspaceRoot}/apps/mail/build/translations', '{workspaceRoot}/dist/mail/translations', '{workspaceRoot}/apps/mail/translations']);
+  // A folder Nx can't know, or none: no target, rather than one that restores nothing.
+  assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ${OUT:..}\n' }), undefined);
+  assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ../../../../elsewhere\n' }), undefined);
+  assert.equal(await build('apps:\n  web:\n    type: fullstack\n', { 'unobase-local.yaml': '' }), undefined);
+});
+
+test("frontend-config when a frontend has a config-dir: its config.json, in the Unobase folder", async () => {
+  write('apps/notes/unobase/unobase.yaml', 'project: notes\napps:\n  api:\n    type: backend\n    config-dir: ../backend\n  web:\n    type: frontend\n    config-dir: ../frontend/public\n');
   const notes = (await projects(['apps/notes/unobase/unobase.yaml']))['apps/notes/unobase'];
   assert.deepEqual(notes.targets['frontend-config'].options, { command: 'unobase frontend-config', cwd: 'apps/notes/unobase' });
   assert.equal(notes.targets['frontend-config'].continuous, undefined);
   // Its name from the options, as the others'.
   const renamed = await projects(['apps/notes/unobase/unobase.yaml'], { frontendConfigTargetName: 'write-config' });
   assert.ok(renamed['apps/notes/unobase'].targets['write-config']);
-  // Without config-dir: no target (unobase frontend-config would refuse).
-  write('apps/plain/unobase/unobase.yaml', 'project: plain\nfrontend:\n  url: https://plain.example.com\n');
+  // Without config-dir, or with a backend's or a fullstack app's only: no target (unobase frontend-config would refuse).
+  write('apps/plain/unobase/unobase.yaml', 'project: plain\napps:\n  api:\n    type: backend\n    config-dir: ../backend\n  web:\n    type: frontend\n    url: https://plain.example.com\n  blog:\n    type: fullstack\n    config-dir: ../build\n');
   const plain = (await projects(['apps/plain/unobase/unobase.yaml']))['apps/plain/unobase'];
   assert.equal(plain.targets['frontend-config'], undefined);
 });
@@ -144,7 +168,7 @@ test('unobaseInit: the folder made, then unobase init in it', () => {
     writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
     unobaseInit(workspace, 'packages/shop/unobase', 'packages/shop/unobase', { name: 'shop', basePort: '10700' });
     assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8'), /^project: shop$/m);
-    assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10701/);
+    assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10700/);
     assert.ok(existsSync(join(workspace, 'packages/shop/unobase/db')));
     // The project named after its folder, the one above.
     unobaseInit(workspace, 'packages/blog/database', 'database', {});
@@ -214,18 +238,18 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
   assert.ok(!tree.exists('apps-old'));
 });
 
-test('a dotted frontend.config-dir gives the same target as nested YAML', async () => {
-  write('store/db/unobase.yaml', 'project: store\nfrontend.config-dir: ../pages\n');
+test('dotted keys give the same target as nested YAML', async () => {
+  write('store/db/unobase.yaml', 'project: store\napps.web.type: frontend\napps.web.config-dir: ../pages\n');
   const found = await projects(['store/db/unobase.yaml']);
   assert.equal(found['store/db'].targets['frontend-config'].options.command, 'unobase frontend-config');
 });
 
 test('frontend-config also sees inline environments and their own YAML files', async () => {
-  write('inline/unobase.yaml', 'project: inline\nenvironments:\n  local:\n    frontend.config-dir: ../public\n');
-  write('separate/unobase.yml', 'project: separate\n');
-  write('separate/unobase-local.yaml', 'frontend.config-dir:\n');
-  write('separate/unobase-staging.yml', 'frontend:\n  config-dir: ../public\n');
-  write('empty/unobase.yaml', 'project: empty\nfrontend.config-dir:\n');
+  write('inline/unobase.yaml', 'project: inline\napps.web:\n  type: frontend\nenvironments:\n  local:\n    apps:\n      web.config-dir: ../public\n');
+  write('separate/unobase.yml', 'project: separate\napps:\n  web:\n    type: frontend\n');
+  write('separate/unobase-local.yaml', 'apps.web.config-dir:\n');
+  write('separate/unobase-staging.yml', 'apps:\n  web:\n    config-dir: ../public\n');
+  write('empty/unobase.yaml', 'project: empty\napps:\n  web:\n    type: frontend\n    config-dir:\n');
   const found = await projects(['inline/unobase.yaml', 'separate/unobase.yml', 'empty/unobase.yaml']);
   for (const root of ['inline', 'separate']) {
     assert.deepEqual(found[root].targets['frontend-config'].options, { command: 'unobase frontend-config', cwd: root });

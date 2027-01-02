@@ -12,16 +12,15 @@ default-locale: en             # the whole app's, when a user has none (https://
 types:
   out: ../api/types.ts
 
-frontend:
-  url: https://blog-react.example.com                # replace the example.com addresses
-  # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json
-backend:
-  url: https://blog-react.example.com
-  port: ${PORT:3000}                # the platform's PORT, if it gives one
-  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
-  function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
-  config-dir: ../build               # the build's folder: unobase backend-config writes its config.yaml there
-  # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
+apps:
+  web:
+    type: fullstack                  # one server for the pages and the API
+    url: https://blog-react.example.com                # replace the example.com addresses
+    port: ${PORT:3000}                # the platform's PORT, if it gives one
+    max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
+    function-timeout-seconds: 30       # how long a query may run, in /api/rpc and your routes; longer work: a background job
+    config-dir: ../build               # the build's folder: unobase backend-config writes its config.yaml there
+    # client-address-header: cf-connecting-ip   # behind a proxy: the header with the visitor's address (Cloudflare: this one)
 db:
   host: db.example.com
   port: 5432
@@ -50,8 +49,8 @@ auth:
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, a deployment sends no email
 #   from: blog-react <no-reply@example.com>
-#   templates:
-#     verification:
+#   built-in:
+#     ub-verification:
 #       subject: Welcome to blog-react
 #       text: "Confirm your address at {{ link }}"
 #       html-file: emails/verification.html   # or use html: | for inline HTML
@@ -70,4 +69,5 @@ realtime:
   retention-hours: 24          # saved messages kept for apps that come back
 jobs:
   concurrency: 2               # jobs run at once by each backend
+  timeout-seconds: 900         # a job that takes longer is stopped, and tried again
   retention-days: 7            # done and failed jobs kept

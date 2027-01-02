@@ -34,7 +34,7 @@ before(async () => {
   db = await startDatabase();
   guide = await readFile(new URL('../../../../docs/auth/existing-users.md', import.meta.url), 'utf8');
   server = await start({
-    env: { ...db.env(), 'frontend.url': APP },
+    env: { ...db.env(), 'frontends.web.url': APP },
     features: [
       auth({
         verifyOldPassword: async ({ hash, password }) => {
@@ -126,12 +126,14 @@ test("the guide's commands for Supabase: its users keep their ids and their pass
 test("at the first right password, the hash becomes Better Auth's: the project's function isn't asked again", async () => {
   const old = await bcrypt.hash(PASSWORD, 10);
   const email = await broughtOver(old);
+  const other = await broughtOver(old);
   checked = [];
   assert.deepEqual(await logIn(email, 'not this one'), WRONG);
   assert.equal(await hashOf(email), old);
   // Two at the same moment.
   for (const { user } of await Promise.all([logIn(email), logIn(email)])) assert.equal(user?.email, email);
   assert.match(await hashOf(email), OWN);
+  assert.equal(await hashOf(other), old, 'only the account that logged in is upgraded');
   const asked = checked.length;
   assert.equal((await logIn(email)).user?.email, email);
   assert.deepEqual(await logIn(email, 'not this one'), WRONG);

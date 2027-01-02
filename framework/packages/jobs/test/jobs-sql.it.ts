@@ -244,6 +244,64 @@ test('claim takes due jobs of the given kinds or with a SQL handler, oldest firs
   assert.deepEqual(await claim(['mine']), [], 'nothing else is due');
 });
 
+test('an urgent job goes before those that waited longer, at each of its attempts', async () => {
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.enqueue_job('mail', '{"n": 1}') FROM generate_series(1, 3)`;
+    await sql`SELECT ub.enqueue_job('other', run_at => now() - interval '1 hour')`;
+    await sql`SELECT ub.enqueue_job('mail', '{"n": "later"}', urgent => true, run_at => now() + interval '1 hour')`;
+  });
+  // A request can say it too: someone waits for the answer.
+  await db.asUser(null, (sql) => sql`SELECT ub.enqueue_job('mail', '{"n": "code"}', urgent => true)`);
+
+  const [first] = await claim(['mail', 'other'], 1);
+  assert.deepEqual([first!.payload, first!.run_as], [{ n: 'code' }, 'anonymous']);
+  await db.asSystem((sql) => sql`SELECT ub.fail_job(${first!.id}, 1, 'the mail server is away')`);
+  assert.equal((await claim(['mail', 'other'], 1))[0]!.kind, 'other', 'not before its retry time');
+  await database.owner`UPDATE ub.jobs SET run_at = now() WHERE id = ${first!.id}`;
+  assert.deepEqual((await claim(['mail', 'other'], 1)).map((j) => [j.id, j.attempts]), [[first!.id, 2]]);
+  assert.deepEqual((await claim(['mail', 'other'])).map((j) => j.payload), [{ n: 1 }, { n: 1 }, { n: 1 }]);
+});
+
+test('a unique key: a waiting job becomes urgent when it is enqueued again as urgent, and stays so', async () => {
+  const enqueue = (urgent: boolean) =>
+    db.asSystem(async (sql) => (await sql<{ id: string }[]>`SELECT ub.enqueue_job('report', unique_key => 'report:1', urgent => ${urgent}) AS id`)[0]!.id);
+  await db.asSystem((sql) => sql`SELECT ub.enqueue_job('other', run_at => now() - interval '1 hour')`);
+  const id = await enqueue(false);
+  assert.equal(await enqueue(true), id);
+  assert.equal(await enqueue(false), id);
+  assert.deepEqual((await claim(['report', 'other'], 1)).map((j) => j.id), [id]);
+});
+
+test('several kinds wait: each has its turn, however many jobs the others have; one alone has every place', async () => {
+  const add = (kind: string, n: number) => db.asSystem((sql) => sql`SELECT ub.enqueue_job(${kind}) FROM generate_series(1, ${n}::integer)`);
+  const kinds = ['push', 'report', 'import'];
+  const take = async (howMany: number, recent: string[] = []) => {
+    const taken = await worker.asSystem((sql) => sql<JobRow[]>`SELECT * FROM ub.claim_jobs(${kinds}, ${howMany}, 300, ${recent})`);
+    return taken.map((j) => j.kind).sort();
+  };
+  const finish = (kind: string) =>
+    database.owner`UPDATE ub.jobs SET status = 'done', finished_at = now() WHERE id = (SELECT id FROM ub.jobs WHERE status = 'running' AND kind = ${kind} LIMIT 1)`;
+
+  await add('push', 20);
+  assert.deepEqual(await take(3), ['push', 'push', 'push'], 'alone');
+  await add('report', 5);
+  await finish('push');
+  assert.deepEqual(await take(2), ['report', 'report'], 'the one that has the fewest places');
+  await finish('push');
+  await finish('push');
+  await finish('report');
+  assert.deepEqual(await take(2), ['push', 'push'], 'one report runs, no push');
+
+  // As many running of each, or a single place: the kind this instance took the longest ago, one it never took first.
+  await database.owner`UPDATE ub.jobs SET status = 'done', finished_at = now() WHERE status = 'running'`;
+  await add('import', 1);
+  assert.deepEqual(await take(1, ['push', 'report']), ['import']);
+  await finish('import');
+  assert.deepEqual(await take(1, ['push', 'report', 'import']), ['push']);
+  await finish('push');
+  assert.deepEqual(await take(1, ['report', 'import', 'push']), ['report']);
+});
+
 test('two instances claiming at once never take the same job', async () => {
   await db.asSystem(
     (sql) => sql`SELECT ub.enqueue_job('mine', jsonb_build_object('n', n)) FROM generate_series(1, 20) n`,

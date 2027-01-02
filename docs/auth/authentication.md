@@ -196,13 +196,13 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
   - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also give the token in the **`set-auth-token` header**, for clients that send **`Authorization: Bearer <token>`** (mobile and others). It is signed, as the cookie is. The `token` in the JSON answers, here and in `get-session` or `list-sessions`, isn't: it names the session, for `revoke-session`, and gets a 401, so a script in the page can't take the session away. The session lasts 30 days after its last use, and so does the cookie.
   - **`rememberMe: false`** at the login: the session ends with the browser, and after a day at most. That is in Better Auth's cookies: with a Bearer token, it lasts as the others.
-- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
+- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not one of your [apps](../get-started/configuration.md#the-apps)' gets `403 INVALID_ORIGIN`; outside `/api/auth`, its session cookie is ignored ([deployment.md](../deploy/README.md#b-the-api-on-its-own-origin)). Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 
-Both are emails with a link: it opens the backend, which checks it and goes on to a page of your **frontend** (`frontend.url`).
+Both are emails with a link: it opens the backend, which checks it and goes on to a page of your **frontend** (with several, [the app that asks](../features/email.md#a-different-email-for-each-app), by its name).
 
 ```ts
 // The address is confirmed, then the browser is at /welcome (default: /)
@@ -224,13 +224,13 @@ A path is a page of the frontend, on another origin than the backend too. A link
 
 ### Email texts
 
-Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup. With a `translations/` folder, each user gets them [in their language](../features/translations.md).
+Change the [built-in emails](../features/email.md#built-in-emails) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup. With an `emails/translations/` folder, each user gets them [in their language](../features/translations.md).
 
 Projects that render in SQL can define `ub.auth_email(kind, link, details)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind. If the function fails or returns no body, the default text is sent, and the backend's log has a warning.
 
 The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `provider_linked`, `two_factor_enabled`, `two_factor_disabled`, `recovery_code_used`, `account_exists`, `password_changed`, `email_change` and `account_deleted`.
 
-`details` has the [templates' variables](../features/email.md#authentication-email-templates) as JSON: `to` and `locale` ([the user's](../features/translations.md#the-users-locale), null if your app never said) for all kinds, `code` for `email_login`, `passkeyName` for `passkey_added`, `providerName` for `provider_linked`, `codesLeft` for `recovery_code_used` and `newEmail` for `email_change`.
+`details` has the [templates' variables](../features/email.md#built-in-emails) as JSON: `to` and `locale` ([the user's](../features/translations.md#the-users-locale), null if your app never said) for all kinds, `code` for `email_login`, `passkeyName` for `passkey_added`, `providerName` for `provider_linked`, `codesLeft` for `recovery_code_used` and `newEmail` for `email_change`. For what a user asks for, `app` is [the app they asked from](../features/email.md#a-different-email-for-each-app), by its name.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
@@ -286,7 +286,7 @@ Tested in `framework/packages/auth/test/signup-rule.it.ts`.
 
 App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.users.role`, Better Auth's own field (`admin,user`). A new user has one, `user`, Better Auth's default. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
 
-- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, from your app's pages ([admin.md](../features/admin.md#the-users)). Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
+- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, from your app's pages ([admin.md](../features/admin.md#the-users)), but for `read_tables`, which opens [every table](../features/admin.md#the-tables). Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
 
   ```sql
   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';

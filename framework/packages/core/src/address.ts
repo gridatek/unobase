@@ -21,7 +21,7 @@ export function addressForLimits(header: string, log: (line: string) => void): (
     if (proxy) {
       said = true;
       log(
-        `warning: a proxy passes the requests on (${proxy}), and backend.client-address-header isn't set: all the visitors ` +
+        `warning: a proxy passes the requests on (${proxy}), and client-address-header isn't set: all the visitors ` +
           `share the limits of one address (${DOCS}/auth/login-server.md#limits-per-address)`,
       );
     }
@@ -31,7 +31,7 @@ export function addressForLimits(header: string, log: (line: string) => void): (
 
 /**
  * The browser's address (docs/auth/login-server.md, "Limits per address"): behind a proxy, the header it names
- * (`backend.client-address-header`; a list such as X-Forwarded-For: its last address, the one the proxy added). Without
+ * (`client-address-header`; a list such as X-Forwarded-For: its last address, the one the proxy added). Without
  * that header, or with no address in it (the backend reached without its proxy): the connection's, each its own count
  * rather than one shared by all of them. '' when unknown.
  */

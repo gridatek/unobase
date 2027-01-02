@@ -9,7 +9,7 @@ browser ──> https://app.example.com        the Worker: the frontend's files
             https://app.example.com/api ──> the Worker ──> https://api.example.com, the backend (its tunnel)
 ```
 
-The browser knows one address, as with the dev server on your machine: the session cookie works as it is, without CORS ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). `frontend.url` and `backend.url` are both `https://app.example.com`.
+The browser knows one address, as with the dev server on your machine: the session cookie works as it is, without CORS ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). The frontend and the backend have the same `url`, `https://app.example.com`.
 
 ## 1. The Worker
 
@@ -56,7 +56,7 @@ export default {
 
 ## 2. `config.json`
 
-The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (`frontend.config-dir`, uncommented on that page). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
+The app reads the backend's address at startup from `config.json` ([deployment.md](README.md#the-frontend)), in `frontend/public` (its app's `config-dir`, written on that page). The deploy job writes production's there with `npx unobase frontend-config --env production`, then builds: the build has it with the rest of `public/`.
 
 So that a change applies on the next page load, a `_headers` file, copied into the build with the rest of `public/`, turns caching off for it:
 
@@ -87,7 +87,7 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
         with:
           node-version: 26
       - run: npm ci   # the unobase command
-      - name: This environment's config.json, from unobase.yaml (backend.url, storage.public-url)
+      - name: This environment's config.json, from unobase.yaml (the backend's url, storage.public-url)
         working-directory: unobase
         run: npx unobase frontend-config --env production
       - name: The frontend's build
@@ -111,4 +111,4 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
 
 Open `https://app.example.com` and log in. In the browser's developer tools, every call goes to `https://app.example.com/api/…`.
 
-- **Without a Worker's code**, the frontend can call `https://api.example.com` directly: [the API on its own origin](README.md#b-the-api-on-its-own-origin), with `backend.url: https://api.example.com`.
+- **Without a Worker's code**, the frontend can call `https://api.example.com` directly: [the API on its own origin](README.md#b-the-api-on-its-own-origin), with `url: https://api.example.com` for the backend.

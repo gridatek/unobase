@@ -101,7 +101,7 @@ The backend answers as browsers expect of a server of files, for private files a
 
 - **Parts of a file** (`Range`: `206`, or `416` past its end): `<video>` and `<audio>` can go to any moment, and a download that was cut goes on where it stopped. Only that part is read from the storage. Several parts in one request: the whole file.
 - **An `ETag`:** a file the browser still has isn't sent again (`304`). The backend still checks first that the user may read it, and that the storage has it.
-- **From an app on another origin** ([`cors-origins`](../deploy/README.md#b-the-api-on-its-own-origin)), `fetch` can send `Range`, `If-Range` and `If-None-Match`, and read `ETag`, `Content-Range` and `Accept-Ranges`: enough to go on with a download.
+- **From an app [on another origin](../deploy/README.md#b-the-api-on-its-own-origin)**, `fetch` can send `Range`, `If-Range` and `If-None-Match`, and read `ETag`, `Content-Range` and `Accept-Ranges`: enough to go on with a download.
 
 A public bucket does this itself.
 
@@ -129,7 +129,7 @@ $$;
 - **Whoever has the link has the file,** as with a key: choose a short time, and don't put it in a log. It can't be withdrawn alone. It stops at its time, or when the file is deleted. To stop them all at once: `UPDATE ub.storage_key SET key = DEFAULT`.
 - **Save the file's id, never the link.** Ask for a new one each time you show the file.
 - **It downloads the file, under its name.** `<img>`, `<video>` and `<audio>` show it all the same.
-- **The address is the backend's** (`backend.url`), on local disk and on S3.
+- **The address is the backend's** (its `url`), on local disk and on S3.
 
 Tested in `framework/packages/storage/test/temporary-urls.it.ts`.
 
@@ -304,7 +304,7 @@ const profile = await client.rpc('set_avatar', { file_id: picture.id });
 
 Public uploads and file listings also include `url`, plus `thumbnailUrl` when a thumbnail exists. Private files omit both fields. Use `client.storage.download(id)` for those, or [a temporary link](#temporary-links).
 
-Store the file ID and generate URLs when reading. Set `storage.public-url` to the public bucket or CDN base URL and regenerate the backend configuration with `unobase backend-config`. By default the backend uses `<backend.url>/api/storage/public/<path>`. Changing the domain needs no database updates.
+Store the file ID and generate URLs when reading. Set `storage.public-url` to the public bucket or CDN base URL and regenerate the backend configuration with `unobase backend-config`. By default the backend uses `<its url>/api/storage/public/<path>`. Changing the domain needs no database updates.
 
 If you need the object keys, `ub.public_path(id)` and `ub.thumbnail_path(id)` still return paths. A client with a path can use `client.storage.publicUrl(path)` with its own `storageUrl`.
 

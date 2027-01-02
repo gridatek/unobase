@@ -53,7 +53,7 @@ export interface Db {
    * Runs `work` as the request's caller: `ub.user_id()` is the logged-in user, null for a visitor. In a job, as who it runs
    * as. Inside another one, it is part of it. Elsewhere (a script, the startup) nobody is calling: `asSystem`.
    *
-   * In a request, each query runs `backend.function-timeout-seconds` at most (a 504), and a request that only reads (GET,
+   * In a request, each query runs `function-timeout-seconds` at most (a 504), and a request that only reads (GET,
    * QUERY) is stopped when its caller leaves.
    */
   transaction<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;

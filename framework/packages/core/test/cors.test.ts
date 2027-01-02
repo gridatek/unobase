@@ -6,44 +6,23 @@ import { test } from 'node:test';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 
-import { ConfigError, loadConfig } from '../../core/src/config.ts';
-import { isOrigin } from '../../core/src/cors.ts';
+import { loadConfig } from '../../core/src/config.ts';
 
-test('origins: scheme://host[:port], as browsers send them', () => {
-  for (const origin of ['https://app.example.com', 'http://localhost:10100', 'https://example.com:8443']) {
-    assert.ok(isOrigin(origin), origin);
-  }
-  for (const value of [
-    '*',
-    'app.example.com',
-    'https://app.example.com/',
-    'https://a.com/x',
-    'http://a.com:80',
-    'ftp://a.com',
-    'https://A.com',
-  ]) {
-    assert.ok(!isOrigin(value), value);
-  }
-});
-
-test('cors-origins: comma-separated, frontend.url only when not written, every bad entry reported', () => {
-  // frontend.url on another origin than backend.url: allowed without cors-origins.
-  const base = { ...TEST_SETTINGS, 'frontend.url': 'http://a.com' };
-  assert.deepEqual(loadConfig(base).cors.origins, ['http://a.com']);
-  assert.deepEqual(loadConfig({ ...base, 'cors-origins': ' https://a.com , http://localhost:10100,' }).cors.origins, [
-    'https://a.com',
-    'http://localhost:10100',
-    'http://a.com',
+test("every frontend's origin is allowed, once; not the backend's own", () => {
+  const api = { ...TEST_SETTINGS, url: 'https://api.example.com' };
+  assert.deepEqual(loadConfig(api).cors.origins, ['https://app.example.com']);
+  assert.deepEqual(loadConfig({ ...api, 'frontends.web.url': 'https://app.example.com', 'frontends.dashboard.url': 'https://admin.example.com' }).cors.origins, [
+    'https://app.example.com',
+    'https://admin.example.com',
   ]);
-  assert.throws(
-    () => loadConfig({ ...base, 'cors-origins': 'https://a.com/,*' }),
-    (e: unknown) => {
-      assert.ok(e instanceof ConfigError);
-      assert.deepEqual(e.problems, [
-        'cors-origins: "https://a.com/" is not an origin (scheme://host[:port], no path or trailing slash)',
-        'cors-origins: "*" is not an origin (scheme://host[:port], no path or trailing slash)',
-      ]);
-      return true;
-    },
+  // An origin has no path: two apps of one address are one.
+  assert.deepEqual(
+    loadConfig({ ...api, 'frontends.web.url': 'https://example.com/app', 'frontends.dashboard.url': 'https://example.com/admin' }).cors.origins,
+    ['https://example.com'],
   );
+  // As browsers send it: lowercase, without the usual port.
+  assert.deepEqual(loadConfig({ ...api, 'frontends.web.url': 'https://App.example.com:443' }).cors.origins, ['https://app.example.com']);
+  // The backend's address (its host forwards /api, or it is one server for both): nothing to allow for that one.
+  assert.deepEqual(loadConfig(TEST_SETTINGS).cors.origins, []);
+  assert.deepEqual(loadConfig({ ...TEST_SETTINGS, 'frontends.web.url': 'https://app.example.com', 'frontends.dashboard.url': 'https://admin.example.com' }).cors.origins, ['https://admin.example.com']);
 });

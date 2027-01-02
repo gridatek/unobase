@@ -2,17 +2,17 @@ import { createPrivateKey } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
+import { type ProjectEmails, readEmailTemplates } from './email-templates.ts';
+import { namesUnder } from './names.ts';
 import { completeTranslations, readTranslations, type Translations } from './translations.ts';
 import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
-import { isOrigin } from './cors.ts';
 import { DOCS } from './docs.ts';
-import { BODY_SIZE_KB, booleanSetting, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS } from './settings.ts';
+import { BODY_SIZE_KB, booleanSetting, ConfigError, type Env, ENVIRONMENT_NAME, FUNCTION_TIMEOUT_SECONDS, withProjectKey } from './settings.ts';
 
 export { ConfigError, type Env } from './settings.ts';
 
 /**
- * Unobase settings (docs/get-started/configuration.md), by key, as unobase.yaml writes them (src/settings.ts).
+ * The backend's settings (docs/get-started/configuration.md), by key, as its config.yaml has them (src/settings.ts).
  * createUnobase gives the file's; from the environment, only UB_ENV and UB_DEV_MODE.
  */
 export type { LoginProviders } from './login-providers.ts';
@@ -28,11 +28,11 @@ export type Environment = string;
 
 /** Passkeys' settings (docs/auth/passwordless.md, "The app's identity"). */
 interface Passkeys {
-  /** `auth.passkeys.rp-id`: the domain passkeys belong to, the host of frontend.url or a parent. */
+  /** `auth.passkeys.rp-id`: the domain passkeys belong to, the host of the frontend's url or a parent. */
   rpId: string;
   /** `auth.passkeys.rp-name`: the app's name the device shows. */
   rpName: string;
-  /** The origins a passkey may be used from: frontend.url and the cors-origins on the RP ID's domain. */
+  /** The origins a passkey may be used from: the frontends' on the RP ID's domain. */
   origins: string[];
 }
 
@@ -64,8 +64,8 @@ export interface ExternalAuthSettings {
   /** `auth.external.client-id`: the frontend's public client at the login server, given to it by `GET /api/auth/config`. */
   clientId: string;
   /**
-   * `auth.external.other-client-ids`: this app's other clients at the login server (an admin page of its own), whose
-   * logouts the backend hears of too.
+   * `auth.external.other-client-ids`: the frontends' own clients at the login server (`apps.<name>.auth-client-id` in
+   * unobase.yaml: a dashboard's), whose logouts the backend hears of too.
    */
   otherClientIds: string[];
   /**
@@ -89,24 +89,29 @@ export interface UnobaseConfig {
   devMode: boolean;
   /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>` (none in production). */
   environment: Environment;
-  /** `backend.port`: HTTP port. */
+  /** `port`: HTTP port. */
   port: number;
-  /** `backend.max-body-size-kb`: the largest body of the framework's routes, from 1 to 102400 KB. */
+  /** `max-body-size-kb`: the largest body of the framework's routes, from 1 to 102400 KB. */
   maxBodySizeKb: number;
-  /** `backend.function-timeout-seconds`: how long a SQL function called at `/api/rpc` may run, from 1 to 3600 seconds. */
+  /** `function-timeout-seconds`: how long a SQL function called at `/api/rpc` may run, from 1 to 3600 seconds. */
   functionTimeoutSeconds: number;
   /**
-   * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`: the pages logins and the links in emails go to
-   * (`/login`, `/reset-password`, docs/auth/authentication.md). Required.
+   * The main frontend's address, e.g. `https://app.example.com`: the pages logins and the links in emails go to (`/login`,
+   * `/reset-password`, docs/auth/authentication.md), but for another app's users. Without `frontends`, one server for
+   * both: `url`.
    */
   appUrl: string;
+  /** The frontends' addresses by their name. Empty: one server for the pages and the API. */
+  frontends: Readonly<Record<string, string>>;
+  /** The main one's name: {@link appUrl} is its address. Null: one server for the pages and the API. */
+  mainFrontend: string | null;
   /**
-   * `backend.url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
-   * docs/auth/social-login.md) and the links in emails open: `frontend.url`'s when the frontend forwards `/api`.
+   * `url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
+   * docs/auth/social-login.md) and the links in emails open: the frontend's when it forwards `/api`.
    */
   backendUrl: string;
   /**
-   * `backend.client-address-header`, lowercase: behind a proxy, the header where it puts the browser's address, for the
+   * `client-address-header`, lowercase: behind a proxy, the header where it puts the browser's address, for the
    * limits per address (docs/auth/login-server.md, "Limits per address"). '': the connection's address.
    */
   clientAddressHeader: string;
@@ -178,8 +183,8 @@ export interface UnobaseConfig {
   warnings: string[];
   cors: {
     /**
-     * The origins allowed to call the API with the session cookie (docs/deploy/README.md): `cors-origins`', then
-     * `frontend.url`'s when it differs from `backend.url`'s. Empty: all on its origin.
+     * The origins allowed to call the API with the session cookie (docs/deploy/README.md): the frontends', but the
+     * backend's own. Empty: all on its origin.
      */
     origins: string[];
   };
@@ -201,11 +206,12 @@ export interface UnobaseConfig {
   jobs: {
     /** `jobs.concurrency`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). */
     concurrency: number;
+    /** `jobs.timeout-seconds`: how long an attempt may take, from 1 to 86400 seconds (docs/features/jobs.md). */
+    timeoutSeconds: number;
     /** `jobs.retention-days`: done and failed jobs are deleted after this many days (docs/features/jobs.md). */
     retentionDays: number;
   };
-  email: {
-    templates?: EmailTemplates;
+  email: ProjectEmails & {
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
     from: string;
     /** `email.smtp.*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
@@ -262,7 +268,7 @@ function isAppleKey(pem: string): boolean {
   }
 }
 
-/** An http(s) URL without a trailing slash, query or fragment, as in frontend.url. */
+/** An http(s) URL without a trailing slash, query or fragment, as an app's `url`. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
 
 /** External mode's settings (docs/auth/external-auth.md); the other auth.* settings are default mode's. */
@@ -293,7 +299,7 @@ export function devModeWarning(config: Pick<UnobaseConfig, 'devMode' | 'environm
 
 /**
  * Reads the configuration. It has no values of its own: each comes from `settings` or `defaults`, by key
- * (`backend.port`), and a setting the backend needs that neither has is a problem, named. A feature switch not written
+ * (`db.port`), and a setting the backend needs that neither has is a problem, named. A feature switch not written
  * is off; an optional setting not written is not used.
  *
  * @param settings by key, with `UB_ENV` and `UB_DEV_MODE` (the environment's, the only variables read). An empty
@@ -307,6 +313,8 @@ export function loadConfig(
   options: { auth?: boolean } = {},
 ): UnobaseConfig {
   const problems: string[] = [];
+  /** For what has the builder's names in it: `settings` over `defaults`, an empty one counts as unset. */
+  const all: Env = { ...defaults, ...Object.fromEntries(Object.entries(settings).filter(([, value]) => value)) };
 
   const get = (name: string, fallback?: string): string => {
     const value = settings[name] || defaults[name] || fallback;
@@ -356,14 +364,6 @@ export function loadConfig(
   const flag = (name: string): boolean => (optional(name) === '' ? false : bool(name));
 
   const devMode = bool('UB_DEV_MODE', 'false');
-  const corsOrigins = list('cors-origins');
-  for (const origin of corsOrigins) {
-    if (!isOrigin(origin)) {
-      problems.push(
-        `cors-origins: "${origin}" is not an origin (scheme://host[:port], no path or trailing slash)`,
-      );
-    }
-  }
   const environment = get('UB_ENV', 'local');
   // Not given (the backend's config.yaml): unknown, so neither the seeds folder nor the database is checked.
   const dbLocation = optional('db.location') === '' ? '' : resolve(get('db.location'));
@@ -398,31 +398,31 @@ export function loadConfig(
     problems.push('storage.s3.public-bucket must be another bucket than storage.s3.bucket: anyone can read what is in it');
   }
 
-  const appUrl = get('frontend.url');
-  if (appUrl && !APP_URL.test(appUrl)) {
-    problems.push(
-      `frontend.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${appUrl}`,
-    );
-  }
-
-  const backendUrl = get('backend.url');
-  if (backendUrl && !APP_URL.test(backendUrl)) {
-    problems.push(`backend.url must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
-  }
+  const address = (value: string, wrong: string): string => {
+    if (!value || APP_URL.test(value)) return value;
+    problems.push(`${wrong} without a trailing slash, e.g. https://app.example.com, got: ${value}`);
+    return '';
+  };
+  const backendUrl = address(get('url'), 'url must be an http(s) URL');
+  const names = namesUnder(all, 'frontends');
+  const byName = Object.fromEntries(names.map((name) => [name, address(get(`frontends.${name}.url`), `frontends.${name}.url must be an http(s) URL`)]));
+  // None: one server for the pages and the API.
+  const pages = names.length === 0 ? [backendUrl] : Object.values(byName);
+  const main = optional('main-frontend') || (names.length === 1 ? names[0]! : '');
+  if (main === '' && names.length > 1) problems.push(`main-frontend is required with several frontends: ${names.join(', ')}`);
+  if (main !== '' && !names.includes(main)) problems.push(`main-frontend must be one of the frontends (${names.join(', ') || 'none'}), got: ${main}`);
+  const mainFrontend = main || null;
+  const appUrl = mainFrontend === null ? backendUrl : (byName[mainFrontend] ?? '');
 
   const storageUrl = optional('storage.public-url').replace(/\/+$/, '');
   if (optional('storage.public-url') && !APP_URL.test(storageUrl)) {
     problems.push('storage.public-url must be an http(s) URL without a query string or fragment');
   }
 
-  // The frontend on another origin than this API calls it: its origin allowed, as a cors-origins frontend's
-  // (cors-origins: other frontends only).
-  const origins = [...corsOrigins];
-  if (appUrl && APP_URL.test(appUrl)) {
-    const origin = new URL(appUrl).origin;
-    const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
-    if (origin !== own && !origins.includes(origin)) origins.push(origin);
-  }
+  // Each frontend's origin. Those on another origin than this API call it: allowed (CORS).
+  const own = backendUrl && new URL(backendUrl).origin;
+  const frontends = [...new Set(pages.filter((page) => page !== '').map((page) => new URL(page).origin))];
+  const origins = frontends.filter((origin) => origin !== own);
 
   // A provider is on when any of its settings is set; then all of them are required (docs/auth/social-login.md).
   const provider = <K extends string>(prefix: string, keys: readonly K[]): Record<K, string> | undefined => {
@@ -495,21 +495,18 @@ export function loadConfig(
   }
 
   let passkeys: Passkeys | null = null;
-  if (!external && flag('auth.passkeys.enabled') && APP_URL.test(appUrl)) {
+  if (!external && flag('auth.passkeys.enabled') && appUrl) {
     const appHost = new URL(appUrl).hostname;
     const rpId = get('auth.passkeys.rp-id').toLowerCase();
     // A passkey works on its domain and the subdomains: the RP ID is the app's host or a parent domain of it.
     const onDomain = (host: string) => host === rpId || host.endsWith(`.${rpId}`);
     if (rpId && !onDomain(appHost)) {
       problems.push(
-        `auth.passkeys.rp-id must be the host of frontend.url or a parent domain of it, got: ${rpId}`,
+        `auth.passkeys.rp-id must be the host of ${appUrl} or a parent domain of it, got: ${rpId}`,
       );
     }
-    const origins = [
-      appUrl,
-      ...corsOrigins.filter((o) => o !== appUrl && isOrigin(o) && onDomain(new URL(o).hostname)),
-    ];
-    passkeys = { rpId, rpName: get('auth.passkeys.rp-name'), origins };
+    const allowed = frontends.filter((origin) => onDomain(new URL(origin).hostname));
+    passkeys = { rpId, rpName: get('auth.passkeys.rp-name'), origins: allowed };
   }
 
   let twoFactor: TwoFactor | null = null;
@@ -585,9 +582,9 @@ export function loadConfig(
     token: perMinute('token'),
     userinfo: perMinute('userinfo'),
   };
-  const clientAddressHeader = optional('backend.client-address-header').toLowerCase();
+  const clientAddressHeader = optional('client-address-header').toLowerCase();
   if (clientAddressHeader && !/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(clientAddressHeader)) {
-    problems.push(`backend.client-address-header must be a header name, e.g. x-real-ip, got: ${optional('backend.client-address-header')}`);
+    problems.push(`client-address-header must be a header name, e.g. x-real-ip, got: ${clientAddressHeader}`);
   }
 
   const dbSsl = get('db.ssl');
@@ -611,22 +608,24 @@ export function loadConfig(
   }
   const defaultLocale = optional('default-locale');
   const translations = readTranslations(JSON.parse(optional('translations') || '{}'), defaultLocale, problems);
-  const templates = readEmailTemplates(optional, problems, translations);
+  const emails = readEmailTemplates(all, problems, translations);
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
     devMode,
     environment,
-    port: int('backend.port'),
-    maxBodySizeKb: range('backend.max-body-size-kb', undefined, BODY_SIZE_KB.minimum, BODY_SIZE_KB.maximum, 'a number of KB'),
+    port: int('port'),
+    maxBodySizeKb: range('max-body-size-kb', undefined, BODY_SIZE_KB.minimum, BODY_SIZE_KB.maximum, 'a number of KB'),
     functionTimeoutSeconds: range(
-      'backend.function-timeout-seconds',
+      'function-timeout-seconds',
       undefined,
       FUNCTION_TIMEOUT_SECONDS.minimum,
       FUNCTION_TIMEOUT_SECONDS.maximum,
       'a number of seconds',
     ),
     appUrl,
+    frontends: byName,
+    mainFrontend,
     backendUrl,
     clientAddressHeader,
     db: {
@@ -664,13 +663,14 @@ export function loadConfig(
     push,
     jobs: {
       concurrency: range('jobs.concurrency', undefined, 0, 100, 'a number of jobs'),
+      timeoutSeconds: range('jobs.timeout-seconds', undefined, 1, 86_400, 'a number of seconds'),
       retentionDays: range('jobs.retention-days', undefined, 1, 3650, 'a number of days'),
     },
     defaultLocale,
     translations: completeTranslations(translations),
     email: {
       from: emailFrom,
-      ...(Object.keys(templates).length > 0 && { templates }),
+      ...emails,
       smtp: {
         host: smtpHost,
         port: smtpHost ? int('email.smtp.port') : 0, // no server: not used
@@ -699,7 +699,7 @@ export function loadConfig(
   };
 
   if (problems.length > 0) {
-    throw new ConfigError(problems);
+    throw new ConfigError(problems.map(withProjectKey));
   }
   return config;
 }

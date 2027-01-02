@@ -141,7 +141,7 @@ Then run `unobase types`: `client.rpc` and `ub.db.fn` no longer know the name, a
 | `@method get` | `app.get('/api/projects', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | Your framework's limit ([one route with a larger body](backend.md#request-handling)) |
 | `@rate-limit 5/minute` | `await ub.rateLimitOrThrow('contact', 5, 'minute')`, first in the route |
-| At most `backend.function-timeout-seconds` | The same, for each query of `ub.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
+| At most the backend's `function-timeout-seconds` | The same, for each query of `ub.db.transaction`. A `GET` is stopped when its caller leaves, a `POST` goes on ([why](backend.md#how-long-a-function-may-run)) |
 | One call, one transaction | One `ub.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.two_factor()` | `ub.twoFactor()` |
 | `ub.send_email(…)`, `ub.enqueue_job(…)`, `ub.publish(…)`, `ub.broadcast(…)`… | `ub.sendEmail(…)`, `ub.enqueueJob(…)`, `ub.publish(…)`, `ub.broadcast(…)`… ([below](#events-jobs-and-emails)) |
@@ -187,6 +187,6 @@ CREATE POLICY backend_reads ON public.projects FOR SELECT USING (NOT ub.is_authe
 
 ## Authentication emails
 
-Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `ub.auth_email` return no row for that kind.
+Move one email at a time to [templates in `unobase.yaml`](../features/email.md#built-in-emails). When the worker has the template, have `ub.auth_email` return no row for that kind.
 
 The routes of this page are tested: `framework/packages/core/test/sql-to-node.it.ts` (Hono) and `framework/packages/nestjs/test/native.it.ts` (the others).

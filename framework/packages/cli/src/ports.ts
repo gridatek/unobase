@@ -1,6 +1,6 @@
 /**
  * A project's ports on this machine (docs/get-started/configuration.md, "Ports"): written one by one in its local environment,
- * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
+ * unobase-local.yaml (its apps', the database's, the services'), and changed there by the
  * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10307), or the
  * one --base-port gives (its first port).
  *
@@ -61,11 +61,14 @@ export function parseBlock(value: string): number {
   return block;
 }
 
-/** The ports a project uses on this machine: its frontend's (frontend.url), the backend's, and its services'. */
+/** The ports a project uses on this machine: its apps' (their addresses here, the port the backend listens on), and its services'. */
 export function projectPorts(settings: Record<string, string>): number[] {
-  const ports = [urlPort(settings['frontend.url']), urlPort(settings['storage.s3.endpoint'])];
+  const ports = [urlPort(settings['storage.s3.endpoint'])];
+  for (const [key, value] of Object.entries(settings)) {
+    if (/^apps\.[^.]+\.url$/.test(key) && isLocal(value)) ports.push(urlPort(value));
+    if (/^apps\.[^.]+\.port$/.test(key)) ports.push(Number(value));
+  }
   for (const variable of [
-    'backend.port',
     'db.port',
     'services.s3-console',
     'services.mailpit',
@@ -77,6 +80,9 @@ export function projectPorts(settings: Record<string, string>): number[] {
   }
   return [...new Set(ports.filter((port): port is number => port !== undefined && port > 0))];
 }
+
+/** Whether an app's address is on this machine: another's (a deployed one) takes no port here. */
+const isLocal = (url: string): boolean => URL.canParse(url) && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname);
 
 /** The ports of the projects in `projectsDir` (the repository's projects/), but `except`'s: port → its folder. */
 export function repositoryPorts(projectsDir: string, except?: string): Map<number, string> {

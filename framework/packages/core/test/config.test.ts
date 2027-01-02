@@ -58,8 +58,8 @@ test('every value from the settings: none in the code', () => {
 
 test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_DEV_MODE); empty counts as unset", () => {
   const config = loadConfig(
-    { ...REQUIRED, 'backend.port': '10101', 'db.port': '', UB_ENV: 'staging' },
-    { 'backend.port': '9999', 'db.port': '10102', 'db.location': '../db' },
+    { ...REQUIRED, port: '10101', 'db.port': '', UB_ENV: 'staging' },
+    { port: '9999', 'db.port': '10102', 'db.location': '../db' },
   );
   assert.equal(config.port, 10101);
   assert.equal(config.db.port, 10102);
@@ -133,18 +133,20 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
   }
 });
 
-test('background jobs: concurrency and retention, with their limits', () => {
-  assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, retentionDays: 7 });
-  assert.deepEqual(loadConfig({ ...REQUIRED, 'jobs.concurrency': '0', 'jobs.retention-days': '30' }).jobs, {
+test('background jobs: concurrency, time limit and retention, with their limits', () => {
+  assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, timeoutSeconds: 900, retentionDays: 7 });
+  assert.deepEqual(loadConfig({ ...REQUIRED, 'jobs.concurrency': '0', 'jobs.timeout-seconds': '3600', 'jobs.retention-days': '30' }).jobs, {
     concurrency: 0,
+    timeoutSeconds: 3600,
     retentionDays: 30,
   });
   assert.throws(
-    () => loadConfig({ ...REQUIRED, 'jobs.concurrency': '-1', 'jobs.retention-days': '0' }),
+    () => loadConfig({ ...REQUIRED, 'jobs.concurrency': '-1', 'jobs.timeout-seconds': '0', 'jobs.retention-days': '0' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'jobs.concurrency must be a number of jobs (0 to 100), got: -1',
+        'jobs.timeout-seconds must be a number of seconds (1 to 86400), got: 0',
         'jobs.retention-days must be a number of days (1 to 3650), got: 0',
       ]);
       return true;
@@ -153,8 +155,10 @@ test('background jobs: concurrency and retention, with their limits', () => {
 });
 
 test('email: logged without an SMTP server; with one, a sender is required', () => {
+  const NO_TEMPLATES = { builtIn: {}, apps: {}, custom: {} };
   // No server: none of its settings is used, nor required.
   assert.deepEqual(loadConfig(REQUIRED).email, {
+    ...NO_TEMPLATES,
     from: '',
     smtp: { host: '', port: 0, username: '', password: '', security: '' },
   });
@@ -179,6 +183,7 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
     'email.from': 'App <no-reply@example.com>',
   };
   assert.deepEqual(loadConfig(smtp).email, {
+    ...NO_TEMPLATES,
     from: 'App <no-reply@example.com>',
     smtp: { host: 'smtp.example.com', port: 465, username: 'me', password: 'pw', security: 'tls' },
   });
@@ -222,29 +227,29 @@ test('email: security none with a login only on this machine: elsewhere it sends
   assert.equal(server('smtp.example.com', 'starttls').email.smtp.security, 'starttls');
 });
 
-test('backend.function-timeout-seconds: from 1 second to an hour', () => {
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': '3600' }).functionTimeoutSeconds, 3600);
+test('function-timeout-seconds: from 1 second to an hour', () => {
+  assert.equal(loadConfig({ ...REQUIRED, 'function-timeout-seconds': '3600' }).functionTimeoutSeconds, 3600);
   for (const value of ['0', '3601', '1.5', '30s']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'backend.function-timeout-seconds': value }),
-      new RegExp(`backend\\.function-timeout-seconds must be a number of seconds \\(1 to 3600\\), got: ${value}`),
+      () => loadConfig({ ...REQUIRED, 'function-timeout-seconds': value }),
+      new RegExp(`  - function-timeout-seconds must be a number of seconds \\(1 to 3600\\), got: ${value}`),
     );
   }
 });
 
-test('backend.max-body-size-kb: from 1 KB to 100 MB', () => {
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.max-body-size-kb': '102400' }).maxBodySizeKb, 102400);
+test('max-body-size-kb: from 1 KB to 100 MB', () => {
+  assert.equal(loadConfig({ ...REQUIRED, 'max-body-size-kb': '102400' }).maxBodySizeKb, 102400);
   for (const value of ['0', '102401', '1.5', '1mb']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'backend.max-body-size-kb': value }),
-      new RegExp(`backend\\.max-body-size-kb must be a number of KB \\(1 to 102400\\), got: ${value}`),
+      () => loadConfig({ ...REQUIRED, 'max-body-size-kb': value }),
+      new RegExp(`  - max-body-size-kb must be a number of KB \\(1 to 102400\\), got: ${value}`),
     );
   }
 });
 
 test('storage: upload limits, and the public bucket', () => {
   const written = loadConfig(REQUIRED).storage;
-  assert.equal(written.publicUrl, REQUIRED['backend.url'] + '/api/storage/public');
+  assert.equal(written.publicUrl, REQUIRED['url'] + '/api/storage/public');
   assert.equal(loadConfig({ ...REQUIRED, 'storage.public-url': 'https://cdn.example.com/files/' }).storage.publicUrl,
     'https://cdn.example.com/files');
   assert.throws(() => loadConfig({ ...REQUIRED, 'storage.public-url': 'not-a-url' }), /storage\.public-url/);
@@ -324,16 +329,15 @@ test('every problem is listed at once: each value not given, named (the code has
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'storage.type must be local or s3, got: ftp',
-        'frontend.url is required',
-        'backend.url is required',
+        'url is required (apps.<name>.url in unobase.yaml)',
         'auth.mode is required',
         'auth.password-login is required',
         'auth.secret is required',
         'auth.rate-limit.enabled is required',
         'db.ssl is required',
-        'backend.port is required',
-        'backend.max-body-size-kb is required',
-        'backend.function-timeout-seconds is required',
+        'port is required (apps.<name>.port in unobase.yaml)',
+        'max-body-size-kb is required (apps.<name>.max-body-size-kb in unobase.yaml)',
+        'function-timeout-seconds is required (apps.<name>.function-timeout-seconds in unobase.yaml)',
         'db.host is required',
         'db.port must be a port number, got: abc',
         'db.name is required',
@@ -343,6 +347,7 @@ test('every problem is listed at once: each value not given, named (the code has
         'auth.cookie-secure must be true or false, got: yes',
         'realtime.retention-hours is required',
         'jobs.concurrency is required',
+        'jobs.timeout-seconds is required',
         'jobs.retention-days is required',
         'storage.max-file-size-mb is required',
       ]);
@@ -386,15 +391,15 @@ test('s3 storage requires its bucket and keys', () => {
 
 test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
   for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
-    assert.equal(loadConfig({ ...REQUIRED, 'frontend.url': url }).appUrl, url);
+    assert.equal(loadConfig({ ...REQUIRED, 'frontends.web.url': url }).appUrl, url);
   }
   for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, 'frontend.url': url }),
+      () => loadConfig({ ...REQUIRED, 'frontends.web.url': url }),
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
-          `frontend.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
+          `frontends.web.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url} (apps.web.url in unobase.yaml)`,
         ]);
         return true;
       },
@@ -411,7 +416,7 @@ test('login providers: on when their settings are set, all of them required; pas
   const appleKey = pem('ec');
   const config = loadConfig({
     ...REQUIRED,
-    'backend.url': 'https://api.example.com',
+    url: 'https://api.example.com',
     'auth.providers.google.client-id': 'g-id',
     'auth.providers.google.client-secret': 'g-secret',
     'auth.providers.microsoft.client-id': 'm-id',
@@ -447,14 +452,14 @@ test('login providers: on when their settings are set, all of them required; pas
     () =>
       loadConfig({
         ...REQUIRED,
-        'backend.url': 'https://api.example.com/',
+        url: 'https://api.example.com/',
         'auth.providers.github.client-id': 'id',
         'auth.providers.oidc.issuer': 'https://sso.example.com/',
       }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'backend.url must be an http(s) URL without a trailing slash, got: https://api.example.com/',
+        'url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: https://api.example.com/ (apps.<name>.url in unobase.yaml)',
         'auth.providers.github.client-secret is required',
         'auth.providers.oidc.client-id is required',
         'auth.providers.oidc.client-secret is required',
@@ -515,13 +520,15 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
     rpName: 'App',
     origins: ['https://app.example.com'],
   });
-  // A parent domain: the passkeys work on its subdomains, so the CORS origins under it are accepted, the others not.
+  // A parent domain: the passkeys work on its subdomains, so the frontends under it are accepted, the others not.
   const parent = loadConfig({
     ...REQUIRED,
     'auth.passkeys.enabled': 'true',
     'auth.passkeys.rp-id': 'Example.com',
     'auth.passkeys.rp-name': 'Example',
-    'cors-origins': 'https://admin.example.com,https://other.dev,https://app.example.com',
+    'frontends.web.url': 'https://app.example.com',
+    'frontends.dashboard.url': 'https://admin.example.com',
+    'frontends.kiosk.url': 'https://other.dev',
   }).auth.passkeys;
   assert.deepEqual(parent, {
     rpId: 'example.com',
@@ -534,7 +541,7 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
       (e: unknown) =>
         e instanceof ConfigError &&
         e.problems[0] ===
-          `auth.passkeys.rp-id must be the host of frontend.url or a parent domain of it, got: ${rpId}`,
+          `auth.passkeys.rp-id must be the host of https://app.example.com or a parent domain of it, got: ${rpId}`,
     );
   }
 });
@@ -698,14 +705,14 @@ test('auth.rate-limit: as written, whatever NODE_ENV; each endpoint a minute, wr
   }
 });
 
-test("backend.client-address-header: the header where the proxy in front puts the browser's address", () => {
+test("a backend's client-address-header: the header where the proxy in front puts the browser's address", () => {
   assert.equal(loadConfig(REQUIRED).clientAddressHeader, '');
-  assert.equal(loadConfig({ ...REQUIRED, 'backend.client-address-header': 'CF-Connecting-IP' }).clientAddressHeader, 'cf-connecting-ip');
+  assert.equal(loadConfig({ ...REQUIRED, 'client-address-header': 'CF-Connecting-IP' }).clientAddressHeader, 'cf-connecting-ip');
   assert.throws(
-    () => loadConfig({ ...REQUIRED, 'backend.client-address-header': 'x real ip' }),
+    () => loadConfig({ ...REQUIRED, 'client-address-header': 'x real ip' }),
     (e: unknown) =>
       e instanceof ConfigError &&
-      e.problems.includes('backend.client-address-header must be a header name, e.g. x-real-ip, got: x real ip'),
+      e.problems.includes('client-address-header must be a header name, e.g. x-real-ip, got: x real ip (apps.<name>.client-address-header in unobase.yaml)'),
   );
 });
 
@@ -760,23 +767,74 @@ test("createUnobase's publicRoutes: paths of the project's own routes, as they w
   }
 });
 
-test('frontend.url on another origin than backend.url may call the API (CORS): no cors-origins to write', () => {
-  const api = { ...REQUIRED, 'backend.url': 'https://api.example.com' };
-  assert.deepEqual(loadConfig({ ...api, 'frontend.url': 'https://app.example.com' }).cors.origins, [
-    'https://app.example.com',
+/** What loadConfig refuses, with these settings over a valid project's. */
+const refused = (settings: Record<string, string>): readonly string[] => {
+  try {
+    loadConfig({ ...REQUIRED, ...settings });
+  } catch (e) {
+    if (e instanceof ConfigError) return e.problems;
+    throw e;
+  }
+  return [];
+};
+
+test('its own settings and its frontends, by name: main-frontend is the main one, whatever their order', () => {
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const apart = loadConfig({ ...REQUIRED, url: 'https://api.example.com', port: '4000', ...dashboard });
+  assert.deepEqual(apart.frontends, { web: 'https://app.example.com', dashboard: 'https://admin.example.com' });
+  assert.deepEqual([apart.backendUrl, apart.port, apart.mainFrontend, apart.appUrl], ['https://api.example.com', 4000, 'web', 'https://app.example.com']);
+  const { 'main-frontend': _main, ...unsaid } = REQUIRED;
+  assert.equal(loadConfig({ ...dashboard, ...REQUIRED }).appUrl, 'https://app.example.com');
+  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, 'main-frontend': 'dashboard' }).appUrl, 'https://admin.example.com');
+  // One: it is the main one. Several: it is said, not guessed.
+  assert.equal(loadConfig(unsaid).mainFrontend, 'web');
+  assert.deepEqual(refused({ ...dashboard, 'main-frontend': '' }), ['main-frontend is required with several frontends: web, dashboard (main: true in its app, in unobase.yaml)']);
+  assert.deepEqual(refused({ ...dashboard, 'main-frontend': 'shop' }), ['main-frontend must be one of the frontends (web, dashboard), got: shop (main: true in its app, in unobase.yaml)']);
+  // One server for the pages and the API: no other frontend, its own address.
+  const { 'frontends.web.url': _web, ...one } = unsaid;
+  const both = loadConfig(one);
+  assert.deepEqual([both.frontends, both.mainFrontend], [{}, null]);
+  assert.deepEqual([both.appUrl, both.backendUrl, both.cors.origins], ['https://app.example.com', 'https://app.example.com', []]);
+  const hello = { 'email.custom.hello.overrides': 'ub-verification', 'email.custom.hello.subject': 'Hi', 'email.custom.hello.text': 'Hello' };
+  assert.deepEqual(refused({ ...hello, 'frontends.dashboard.emails.ub-verification': 'hello' }), ['frontends.dashboard.url is required (apps.dashboard.url in unobase.yaml)']);
+  assert.deepEqual(refused({ 'auth.external.other-client-ids': 'shop-admin' }), ['auth.external.other-client-ids needs auth.mode: external']);
+});
+
+test('the email that an app uses is one of the builder\'s: the key of unobase.yaml said', () => {
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com', 'frontends.dashboard.emails.ub-verification': 'hello' };
+  assert.deepEqual(refused(dashboard), [
+    'frontends.dashboard.emails.ub-verification: no "hello" in email.custom (none) (apps.dashboard.emails.ub-verification in unobase.yaml)',
   ]);
-  // Its origin only (a path is no part of it), listed once, after cors-origins'.
-  assert.deepEqual(
-    loadConfig({ ...api, 'frontend.url': 'https://example.com/app', 'cors-origins': 'https://other.dev' }).cors.origins,
-    ['https://other.dev', 'https://example.com'],
-  );
-  assert.deepEqual(
-    loadConfig({ ...api, 'frontend.url': 'https://app.example.com', 'cors-origins': 'https://app.example.com' }).cors
-      .origins,
-    ['https://app.example.com'],
-  );
-  // The same origin (the platform routes the API paths to the backend): nothing to allow.
-  assert.deepEqual(loadConfig(REQUIRED).cors.origins, []);
+});
+
+test('a name that an email or an app gives is checked at startup, where a variable written wrong is still there', () => {
+  const email = (name: string, more: object) => ({ [`email.custom.${name}.subject`]: 'Hi', [`email.custom.${name}.text`]: 'Hello', ...more });
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const hello = email('hello', { 'email.custom.hello.overrides': 'ub-verification' });
+  assert.deepEqual(refused({ ...dashboard, ...hello, 'frontends.dashboard.emails.ub-verification': '${HELLO-EMAIL}' }), [
+    'frontends.dashboard.emails.ub-verification: no "${HELLO-EMAIL}" in email.custom (hello) (apps.dashboard.emails.ub-verification in unobase.yaml)',
+  ]);
+  assert.deepEqual(refused(email('hello', { 'email.custom.hello.overrides': '${HELLO-KIND}' })), [
+    'email.custom.hello.overrides must be one of ub-verification, ub-password-reset, ub-email-login, ub-account-exists, ub-email-change, got: ${HELLO-KIND}',
+  ]);
+  assert.deepEqual(refused({ ...dashboard, ...email('order', { 'email.custom.order.app': '${MAIL-APP}' }) }), [
+    'email.custom.order.app must be one of the frontends (web, dashboard), got: ${MAIL-APP}',
+  ]);
+});
+
+test("an email of the builder's opens the main app, or the one it names", () => {
+  const order = { 'email.custom.order.subject': 'Order', 'email.custom.order.text': '{{ appUrl }}/orders/{{ order }}' };
+  const dashboard = { 'frontends.dashboard.url': 'https://admin.example.com' };
+  const named = (app: string) => ({ ...order, 'email.custom.order.app': app });
+  const { app, values } = loadConfig({ ...REQUIRED, ...dashboard, ...named('dashboard') }).email.custom['order']!;
+  // Its address isn't asked of who sends it.
+  assert.deepEqual([app, values], ['dashboard', ['order']]);
+  assert.equal(loadConfig({ ...REQUIRED, ...dashboard, ...order }).email.custom['order']!.app, undefined);
+  assert.deepEqual(refused({ ...dashboard, ...named('shop') }), ['email.custom.order.app must be one of the frontends (web, dashboard), got: shop']);
+  // One server for the pages and the API: it has no name here, so none can be checked. unobase backend-config leaves it out.
+  const { 'frontends.web.url': _web, 'main-frontend': _main, ...one } = REQUIRED as Record<string, string>;
+  assert.equal(loadConfig({ ...one, ...order }).email.custom['order']!.app, undefined);
+  assert.throws(() => loadConfig({ ...one, ...named('web') }), /email\.custom\.order\.app must be one of the frontends \(none\), got: web/);
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {

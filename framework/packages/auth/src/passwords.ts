@@ -1,6 +1,9 @@
+import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context';
 import type { Db } from '@unobase/core';
 import { inTurn } from '@unobase/core/internal';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
+
+import { passwordLogin } from './rules.ts';
 
 /**
  * Better Auth's passwords, a few at a time. Each keeps one of Node's threads busy for a while (scrypt), and the
@@ -25,11 +28,16 @@ export function passwords(db: Db, verifyOld?: VerifyOldPassword) {
       if (!verifyOld || OWN_HASH.test(given.hash)) return turn(() => verifyPassword(given));
       // `true` alone: a mistake in the project's function must not let anyone in.
       if ((await turn(async () => verifyOld(given))) !== true) return false;
+      // Only upgrade the account being checked. Two imported accounts can share the same old hash.
+      const ctx = tryGetCurrentAuthEndpointContext();
+      const email = ctx && ((await passwordLogin(ctx)) ?? ctx.context.session?.user.email);
+      if (!email) return true;
       const own = await hash(given.password);
-      // By the old hash: nothing changes when another login, or a new password, replaced it meanwhile.
+      // The old hash must still match in case another login or password change finished first.
       await db.sql`
-        UPDATE ub.accounts SET password = ${own}, updated_at = now()
-        WHERE provider_id = 'credential' AND password = ${given.hash}`;
+        UPDATE ub.accounts a SET password = ${own}, updated_at = now()
+        FROM ub.users u WHERE u.id = a.user_id AND u.email = ${email.toLowerCase()}
+          AND a.provider_id = 'credential' AND a.password = ${given.hash}`;
       return true;
     },
   };

@@ -42,10 +42,7 @@ app.notFound(unobaseNotFoundHandler());
 
 /** Better Auth UI's page of the invitation: they log in there, or sign up with this address, then accept. */
 async function sendInvitationEmail(invitation: { id: string; email: string; organization: { name: string } }) {
-  const { name } = invitation.organization;
-  const link = `${ub.config.appUrl}/auth/accept-invitation?invitationId=${invitation.id}`;
-  const text = `You are invited to join ${name}:\n\n${link}`;
-  await ub.sendEmail(invitation.email, `Join ${name}`, text);
+  await ub.sendTemplate(invitation.email, 'invitation', { organization: invitation.organization.name, id: invitation.id });
 }
 
 const server = createServer(getRequestListener(app.fetch));

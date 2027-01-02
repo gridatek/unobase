@@ -16,7 +16,7 @@ The backend's authentication runs on **[Better Auth](https://better-auth.com)**,
 - Where its tables are: in `ub`, created by the framework's migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables reference `ub.users (id)`.
 - The request flow: the session gives the user, the backend sets `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
 - The settings, in `unobase.yaml`: a plugin is on or off there, no code to write.
-- The emails, sent from SQL with your [templates](../features/email.md#authentication-email-templates).
+- The emails, sent from SQL with your [templates](../features/email.md#built-in-emails).
 
 **Rejected:** our own implementation on libraries (much more work and security risk); Better Auth as a separate service (a sidecar: only useful for a backend not in Node); Supabase's auth server (its own schema and sessions, a Go service).
 
@@ -28,7 +28,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 |---|---|
 | Emails | One of each kind a minute per address, 5 an hour; a user is told of a new password, a new passkey, a login provider linked, two-factor on or off, a recovery code used, an account deleted |
 | Wrong passwords | 10 in a row lock the account's login by password for 15 minutes, the `username` and `phoneNumber` plugins' too ([authentication.md](authentication.md#endpoints-and-sessions)) |
-| Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
+| Links | A path (`callbackURL: '/welcome'`) is a page of the frontend, not of the backend |
 | A new account | Your [`ub.may_sign_up()`](authentication.md#who-may-sign-up) says who may have one (`SIGNUP_NOT_ALLOWED`) |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
 | A role | A lowercase word (`INVALID_ROLE`) |
@@ -69,7 +69,7 @@ Not served: the `emailOTP` plugin's codes for anything but logging in, registeri
 - **Browsers:** an httpOnly cookie with the session token, signed with `auth.secret`. **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>` (the client's token mode), the signed token only (`requireSignature`): the one a page's scripts can read in `get-session` opens nothing.
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as that user. Read from the database each time: a session that ended stops at once. When Better Auth extends it, once a day, the answer carries its cookies. Its own endpoints, under `/api/auth`, find the session themselves.
 - **Realtime:** the same check when the connection opens, and the `{"type": "auth"}` message for apps with a token ([realtime.md](../features/realtime.md)).
-- **CORS and cookies:** Better Auth's trusted origins = `frontend.url` and `cors-origins` (the backend's CORS origins); the cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `auth.cookie-secure` says so.
+- **CORS and cookies:** Better Auth's trusted origins = your [apps](../get-started/configuration.md#the-apps)' addresses (the backend's CORS origins); the cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `auth.cookie-secure` says so.
 
 ## Endpoints
 
@@ -83,7 +83,7 @@ In dev mode, the [API's documentation](../database/openapi.md#served-in-dev-mode
 
 ## Emails
 
-Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. [Custom templates](../features/email.md#authentication-email-templates) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
+Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. [Your templates of them](../features/email.md#built-in-emails) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
 
 ## Plugins
 
@@ -106,7 +106,7 @@ Any other plugin is the project's to add: [plugins.md](plugins.md).
 | `auth.secret` | **Required:** signs cookies and encrypts secrets (at least 32 characters). `unobase init` writes a made-up one for this machine in `unobase-local.yaml`, and `${<PROJECT>_AUTH_SECRET}` for the others. Losing it logs everyone out and breaks two-factor |
 | The other auth settings | `auth.require-verified-email`, `auth.cookie-secure`, … ([configuration.md](../get-started/configuration.md#every-setting)) |
 | Per plugin | On its page: `auth.providers.google.client-id`… ([social-login.md](social-login.md#providers)), `auth.passkeys.enabled`… ([passwordless.md](passwordless.md#settings-1)) |
-| `backend.url` | The API's public URL, where providers send users back: `frontend.url` when the frontend forwards `/api` |
+| The backend's `url` | The API's public URL, where providers send users back: the frontend's when it forwards `/api` |
 
 ## The client
 
