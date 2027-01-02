@@ -561,8 +561,8 @@ const passwordTries = (account: string): string => `password-tries:${hashToken(a
  * Whose password a request tries: the user's email, however the login names them, so that all their logins count together.
  * Nobody's: the name typed, counted the same, not to tell which have an account. Undefined: no login by password.
  */
-async function passwordLogin(ctx: GenericEndpointContext): Promise<string | undefined> {
-  const field = PASSWORD_LOGINS[ctx.path];
+export async function passwordLogin(ctx: { path?: string | undefined; body?: unknown; context: AuthContext }): Promise<string | undefined> {
+  const field = PASSWORD_LOGINS[ctx.path ?? ''];
   const typed = field && (ctx.body as Record<string, unknown> | undefined)?.[field];
   if (!field || typeof typed !== 'string') return undefined;
   if (field === 'email') return typed;

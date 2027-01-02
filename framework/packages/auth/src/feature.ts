@@ -1,12 +1,15 @@
+import { setTimeout as wait } from 'node:timers/promises';
+
 import { ApiError, type FeatureContext, type Feature } from '@unobase/core';
 import { checkOptions, clientAddress, type Context, DOCS, openCors } from '@unobase/core/internal';
 import type { BetterAuthPlugin } from 'better-auth';
 
 import { CLIENT_ADDRESS_HEADER } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
+import type { VerifyOldPassword } from './passwords.ts';
 import { checkPlugins } from './plugins.ts';
 import { authRoutes, withLoginCode } from './routes.ts';
-import { twoFactorRequired } from './rules.ts';
+import { PASSWORD_LOGINS, twoFactorRequired } from './rules.ts';
 import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
@@ -43,14 +46,23 @@ const DELETIONS = new Set(['/api/auth/delete-user', '/api/auth/delete-user/callb
 export interface AuthOptions {
   /** Better Auth's plugins, its own or anyone's (docs/auth/plugins.md): organizations, usernames, API keys… */
   plugins?: readonly BetterAuthPlugin[];
+  /**
+   * The users brought over from another app, with their passwords (docs/auth/existing-users.md): whether `password` is the one
+   * of `hash`, which isn't Better Auth's. It is asked until the first login, which replaces the hash.
+   */
+  verifyOldPassword?: VerifyOldPassword;
 }
+
+/** How long a refused login takes while there are passwords of another app, or a multiple of it. */
+const REFUSED_LOGIN_MS = 1000;
 
 /**
  * The auth feature (docs/auth/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
  * mode), and this app as a login server. It gives `backend.sessions`, which every request reads.
  */
 export function auth(options: AuthOptions = {}): Feature {
-  checkOptions('auth', options, { plugins: true });
+  checkOptions('auth', options, { plugins: true, verifyOldPassword: true });
+  const { verifyOldPassword } = options;
   const plugins = options.plugins ?? [];
   checkPlugins(plugins);
   return {
@@ -63,9 +75,10 @@ export function auth(options: AuthOptions = {}): Feature {
     setup(backend) {
       const { config, db, sessionEvents } = backend;
       const external = config.auth.external ? new ExternalAuth(db, config.auth.external) : null;
-      const service = external ? null : new AuthService(db, config, { plugins, admin: backend.features.has('admin') });
-      if (external && plugins.length > 0) {
-        backend.log("auth({ plugins }): off in external mode, the login server has the accounts");
+      const service = external ? null : new AuthService(db, config, { plugins, verifyOldPassword, admin: backend.features.has('admin') });
+      const off = [...(plugins.length > 0 ? ['plugins'] : []), ...(verifyOldPassword ? ['verifyOldPassword'] : [])];
+      if (external && off.length > 0) {
+        backend.log(`auth({ ${off.join(', ')} }): off in external mode, the login server has the accounts`);
       }
       backend.sessions = external ?? service!;
       backend.auth = service;
@@ -86,7 +99,7 @@ export function auth(options: AuthOptions = {}): Feature {
     before(backend) {
       const { app, auth, external } = backend;
       // Better Auth's endpoints find the session themselves: before the backend looks for it.
-      if (auth) betterAuthRoutes(backend, auth);
+      if (auth) betterAuthRoutes(backend, auth, verifyOldPassword !== undefined);
       // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
       if (external) {
         app.use('/api/auth/*', async (c, next) => {
@@ -161,8 +174,8 @@ function externalRoutes({ app, external }: FeatureContext): void {
   });
 }
 
-/** Default mode's: Better Auth's endpoints, and what it has none for. */
-function betterAuthRoutes(backend: FeatureContext, auth: AuthService): void {
+/** Default mode's: Better Auth's endpoints, and what it has none for. `oldPasswords`: some users may have the hash of another app. */
+function betterAuthRoutes(backend: FeatureContext, auth: AuthService, oldPasswords: boolean): void {
   const { app, config } = backend;
   // The request's headers for Better Auth, with the browser's address, for its limits: found here, whatever the browser
   // sent in that header.
@@ -183,6 +196,7 @@ function betterAuthRoutes(backend: FeatureContext, auth: AuthService): void {
   authRoutes(app, auth, config);
   // Everything else under /api/auth is Better Auth's (docs/auth/better-auth.md): its endpoints, its plugins' and the project's.
   app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/api/auth/*', async (c) => {
+    const began = performance.now();
     const headers = headersOf(c);
     // Read here, within the limit: Better Auth has none.
     const { url, method, signal } = c.req.raw;
@@ -197,6 +211,10 @@ function betterAuthRoutes(backend: FeatureContext, auth: AuthService): void {
       if (!DELETIONS.has(c.req.path) || (code !== '23503' && code !== '23001')) throw e;
       console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (${DOCS}/auth/account.md)`);
       return c.json({ code: 'ACCOUNT_IN_USE', message: 'The account cannot be deleted: some of its data must be kept' }, 409);
+    }
+    // The other app's hash takes another time than Better Auth's: the answer would tell whose it is, so who has an account.
+    if (oldPasswords && answer.status === 401 && c.req.path.slice('/api/auth'.length) in PASSWORD_LOGINS) {
+      await wait(REFUSED_LOGIN_MS - ((performance.now() - began) % REFUSED_LOGIN_MS));
     }
     const response = await withLoginCode(answer, auth, config);
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,

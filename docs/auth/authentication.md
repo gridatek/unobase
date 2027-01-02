@@ -18,7 +18,7 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 | Table | Purpose |
 |---|---|
 | `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), `role` (the [roles](#roles), e.g. `admin`), a [ban](../features/admin.md#the-users), dates |
-| `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
+| `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt, or [another app's](existing-users.md) until the first login); the login providers ([social-login.md](social-login.md)) |
 | `ub.sessions` | Logged-in sessions — allows logout |
 | `ub.verifications` | What works once and expires: password reset links, email login codes, logins in progress |
 | `ub.rate_limits` | Better Auth's rate limits and the wrong passwords per email, shared by every backend instance |
