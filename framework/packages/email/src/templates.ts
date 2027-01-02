@@ -1,43 +1,16 @@
-import type { UnobaseConfig } from '@unobase/core';
-import { EMAIL_PLACEHOLDER, type EmailTemplates, writtenLocale } from '@unobase/core/internal';
+import { type EmailTexts, writeBuiltInEmail, writeCustomEmail } from '@unobase/core/internal';
 
 import type { EmailMessage } from './mailer.ts';
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+/** One of Unobase's emails, with what the project changes in it. SQL hook results and ub.send_email's emails have no template data. */
+export function renderBuiltInEmail(message: EmailMessage, auth: unknown, config: EmailTexts): EmailMessage {
+  const { kind, link, locale, app, ...others } = (auth ?? {}) as Record<string, unknown>;
+  if (typeof kind !== 'string' || typeof link !== 'string') return message;
+  return { ...message, ...writeBuiltInEmail(config, message.to, kind, { ...others, link }, locale, app) };
 }
 
-/** What an email is written from: the templates, and the texts in each locale. */
-export type EmailTexts = Pick<UnobaseConfig, 'email' | 'defaultLocale' | 'translations'>;
-
-/** SQL hook results and ub.send_email's emails have no template data. Never interpolate the queued default or a substitution twice. */
-export function renderAuthEmail(message: EmailMessage, auth: unknown, config: EmailTexts): EmailMessage {
-  const { kind, link, locale, ...others } = (auth ?? {}) as Record<string, unknown>;
-  const templates = config.email.templates ?? {};
-  if (typeof kind !== 'string' || typeof link !== 'string') return message;
-  const name = kind.replaceAll('_', '-');
-  if (!Object.hasOwn(templates, name)) return message;
-  const template = templates[name as keyof EmailTemplates]!;
-  const written = writtenLocale(config, locale);
-  const texts = config.translations[written]?.[name] ?? {};
-  const values: Record<string, unknown> = { ...others, to: message.to, link, locale: written };
-  const render = (source: string, html: boolean): string =>
-    source.replace(EMAIL_PLACEHOLDER, (_, key: string) => {
-      const value = key.startsWith('t.') ? render(texts[key.slice(2)]!, false) : values[key];
-      if (typeof value !== 'string' && typeof value !== 'number') {
-        throw new Error(`Missing template variable "${key}" for email.templates.${name}`);
-      }
-      return html ? escapeHtml(String(value)) : String(value);
-    });
-  return {
-    ...message,
-    subject: template.subject ? render(template.subject, false) : message.subject,
-    text: template.text ? render(template.text, false) : message.text,
-    ...(template.html && { html: render(template.html, true) }),
-  };
+/** The builder's own email that `ub.send_template()` asked for. */
+export function renderCustomEmail(payload: unknown, config: EmailTexts): EmailMessage {
+  const { to, template, values, locale } = payload as { to: string; template: string; values?: Record<string, unknown>; locale?: string };
+  return { to, ...writeCustomEmail(config, to, template, values ?? {}, locale) };
 }

@@ -34,6 +34,8 @@ COMMENT ON COLUMN ub.jobs.claims
     IS 'How many times a backend took it. Never reset, unlike attempts: whoever has the last one has the job.';
 COMMENT ON COLUMN ub.jobs.locked_until
     IS 'While running: the lease, extended by its instance. After it, another instance takes the job again.';
+COMMENT ON COLUMN ub.jobs.urgent
+    IS 'Someone waits for it: it goes before the jobs that aren''t. The accounts'' emails are.';
 COMMENT ON COLUMN ub.jobs.unique_key
     IS 'At most one pending job and one running per key: the pending one starts after the running one.';
 

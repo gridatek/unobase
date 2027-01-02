@@ -32,9 +32,10 @@ export interface Project {
   configFile: string;
   /**
    * The local environment's settings as variables, as the backend gets them from the files, and the local services'
-   * ports: what Docker Compose and the migrations run with.
+   * ports: what Docker Compose and the migrations run with. Read when a command needs them: one that writes the apps'
+   * files keeps `${…}` as written, and runs where this machine's variables aren't.
    */
-  env: Record<string, string>;
+  readonly env: Record<string, string>;
 }
 
 const hasSettings = (dir: string) => CONFIG_FILES.some((name) => existsSync(join(dir, name)));
@@ -132,17 +133,28 @@ function load(dir: string, unobase: string): Project {
   const config = readConfig(unobase);
   const db = join(unobase, 'db');
   checkEnvironments(config, db);
-  const env = localSettings(config);
+  let env: Record<string, string> | undefined;
+  const project: Project = {
+    dir,
+    unobase,
+    db,
+    name: config.project,
+    config,
+    configFile: join(unobase, config.file),
+    get env() {
+      return (env ??= localSettings(config));
+    },
+  };
   const root = workspaceRoot(dir);
   if (root && resolve(dir).startsWith(resolve(root, 'projects'))) {
     checkRepositoryPorts(
       dir,
-      projectPorts(env),
+      projectPorts(project.env),
       join(root, 'projects'),
       environmentPlace(config, 'local', (file) => join(unobase, file)),
     );
   }
-  return { dir, unobase, db, name: config.project, config, configFile: join(unobase, config.file), env };
+  return project;
 }
 
 /** The Unobase repository's root (it has framework/packages/core) at or above `dir`; null elsewhere. */

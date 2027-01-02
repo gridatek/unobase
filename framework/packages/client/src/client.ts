@@ -165,6 +165,11 @@ export interface ClientOptions {
   /** Backend URL, e.g. `http://localhost:10101`. Default: same origin (`''`). */
   backendUrl?: string;
   /**
+   * This app's name in `unobase.yaml` (`apps.<name>`): `config.json` has it ({@link loadConfig}). What its users ask for by
+   * email opens it, with its own emails (docs/features/email.md). Default: the project's main frontend.
+   */
+  app?: string;
+  /**
    * Where public files are read from, e.g. `https://files.example.com` (the public bucket, or a CDN in front of it):
    * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<backendUrl>/api/storage/public`.
    */
@@ -176,8 +181,8 @@ export interface ClientOptions {
    * elsewhere (a script, a test), used as is, without login or refresh.
    */
   token?: string | null;
-  /** External mode: the frontend's client at the login server. Default: the backend's (`GET /api/auth/config`). */
-  clientId?: string;
+  /** External mode: the frontend's client at the login server, as in `config.json`. Default: the backend's (`GET /api/auth/config`). */
+  authClientId?: string;
   /**
    * External mode: where the login server sends the browser back, registered at the login server. Default: the
    * app's root, `<origin>/`; the client then goes back to the page that called {@link ExternalLogin.login}.
@@ -224,6 +229,7 @@ export class UnobaseClient<D = AnyDatabase> {
   readonly backendUrl: string;
   readonly storageUrl: string;
   readonly mode: AuthMode;
+  readonly #app: string | undefined;
   readonly #fetch: typeof fetch;
   #sessionToken: string | null;
   readonly #external: ExternalSession | null;
@@ -232,6 +238,7 @@ export class UnobaseClient<D = AnyDatabase> {
   constructor(options: ClientOptions = {}) {
     this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
     this.storageUrl = (options.storageUrl || `${this.backendUrl}/api/storage/public`).replace(/\/+$/, '');
+    this.#app = options.app;
     this.mode = options.auth ?? (inBrowser() ? 'cookie' : 'token');
     if (options.token && this.mode === 'cookie') {
       throw new Error("Unobase client: cookie mode, a browser's, doesn't send a token. To send this one: createClient({ auth: 'token', token })");
@@ -245,7 +252,7 @@ export class UnobaseClient<D = AnyDatabase> {
         ? new ExternalSession({
             backendUrl: this.backendUrl,
             fetch: this.#fetch,
-            clientId: options.clientId,
+            clientId: options.authClientId || undefined,
             redirectUri: options.redirectUri,
             token: options.token ?? null,
             session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),
@@ -337,6 +344,7 @@ export class UnobaseClient<D = AnyDatabase> {
       fetchOptions: {
         customFetchImpl: this.#fetch,
         credentials: this.#credentials,
+        ...(this.#app && { headers: { 'Unobase-App': this.#app } }),
         auth: { type: 'Bearer' as const, token: async () => (await this.#bearer()) ?? undefined },
         onRequest: (request: object): void => void this.#asked.set(request, this.#session),
         // Not onSuccess: the app's own runs before it, and may already call the backend.

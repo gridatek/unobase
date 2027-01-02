@@ -11,6 +11,7 @@ import { DOCS } from '@unobase/core/settings';
 import { createFile, type FileKind } from './files.ts';
 import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { backendConfig } from './backend-config.ts';
+import { build } from './build.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { mcp } from './mcp.ts';
@@ -18,6 +19,7 @@ import { command as pmCommand, projectPackageManager, readPackage, unobaseComman
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
+import { pull } from './pull.ts';
 import { composeAny, dbReset, down, configReport, migrate, up } from './tasks.ts';
 import { types } from './types.ts';
 
@@ -36,16 +38,20 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   migrate               Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file),
                         at UB_ENV's database (default local), with Flyway as migrate.runner says: download (its
                         command line, downloaded once for this machine) or docker (its image: Linux on arm64)
+  pull --env <name>     Replace this machine's database with a copy of an environment's (production), without its
+                        personal data: what takes its place is in unobase.yaml's pull. It only reads there, and asks
+                        first
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,
                         views, enums and SQL functions (unobase.yaml's types.out, or --out <file.ts>)
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml in backend.config-dir: an environment's settings (default
-                        local), \${…} as written
+                        Write config.yaml with the environment's settings and email templates, including HTML.
+                        Defaults to local and keeps \${…} for the backend to resolve at startup.
+  build                 Check templates and copy emails/translations/ to each backend config-dir.
   frontend-config [--env <name>]
-                        Write the frontend's config.json in frontend.config-dir: an environment's backendUrl,
+                        Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data: the database and the uploaded files
@@ -72,9 +78,11 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   init: { options: ['name', 'base-port'], arguments: true },
   up: {},
   migrate: {},
+  pull: { options: ['env'] },
   types: { options: ['out', 'check'] },
   config: { options: ['env', 'format'] },
   'backend-config': { options: ['env'] },
+  build: {},
   'frontend-config': { options: ['env'] },
   down: {},
   'db-reset': {},
@@ -155,6 +163,9 @@ async function main(argv: string[]): Promise<number> {
     case 'migrate':
       await migrate(project());
       return 0;
+    case 'pull':
+      await pull(project(), values.env);
+      return 0;
     case 'down':
       down(project());
       return 0;
@@ -176,9 +187,16 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }
+    case 'build': {
+      for (const file of build(project())) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
+      return 0;
+    }
     case 'frontend-config': {
-      const file = frontendConfig(project(), values.env);
-      console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      for (const file of frontendConfig(project(), values.env)) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
       return 0;
     }
     case 'init': {

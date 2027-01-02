@@ -207,6 +207,18 @@ test('an empty key and one over 255 characters are refused', async () => {
   assert.deepEqual(await orders(), ['book']);
 });
 
+test('an expired key can be reused even when the cleanup batch is full', async () => {
+  const key = randomUUID();
+  await order('book', { key });
+  await db.owner`UPDATE ub.call_answers SET created_at = now() - interval '25 hours'`;
+  await db.owner`
+    INSERT INTO ub.call_answers (user_id, key, call, created_at)
+    SELECT user_id, 'older-' || n, call, now() - interval '26 hours'
+    FROM ub.call_answers CROSS JOIN generate_series(1, 101) n`;
+  assert.equal((await order('pen', { key })).status, 200);
+  assert.deepEqual(await orders(), ['book', 'pen']);
+});
+
 test('kept a day, then deleted by the calls that follow; with its user too', async () => {
   const key = randomUUID();
   await order('book', { key });

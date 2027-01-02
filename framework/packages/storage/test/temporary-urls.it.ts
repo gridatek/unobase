@@ -34,7 +34,7 @@ before(async () => {
     CREATE FUNCTION fn.shared_link(file_id uuid) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path = pg_catalog AS $$ SELECT ub.temporary_url(file_id, 60) $$;`);
   server = await start({
-    env: { ...database.env(), 'backend.url': 'https://app.example.com', 'storage.local.path': dir },
+    env: { ...database.env(), url: 'https://app.example.com', 'storage.local.path': dir },
     configure: (app, unobase) => {
       ub = unobase;
       app.get('/api/links/:id', async (c) => c.json({ url: await ub.temporaryUrl(c.req.param('id'), 60) }));

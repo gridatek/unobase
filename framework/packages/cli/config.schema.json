@@ -8,68 +8,93 @@
   "required": ["project"],
   "properties": {
     "default-locale": {
-      "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with a translations/ folder.",
+      "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with an emails/translations/ folder.",
       "type": ["string", "number", "boolean"]
     },
-    "frontend": {
+    "apps": {
       "type": ["object", "null"],
-      "additionalProperties": false,
-      "properties": {
-        "url": {
-          "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
-          "type": ["string", "number", "boolean"]
-        },
-        "config-dir": {
-          "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
-          "type": ["string", "number", "boolean"]
-        },
-        "auth-client-id": {
-          "description": "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
-          "type": ["string", "number", "boolean"]
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "description": "What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md). Required.",
+            "anyOf": [{ "enum": ["frontend", "backend", "fullstack"] }, { "type": "string", "pattern": "\\$\\{" }]
+          },
+          "url": {
+            "description": "Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. Required.",
+            "type": ["string", "number", "boolean"]
+          },
+          "main": {
+            "description": "With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to.",
+            "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
+          },
+          "config-dir": {
+            "description": "Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder.",
+            "type": ["string", "number", "boolean"]
+          },
+          "auth-client-id": {
+            "description": "External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users.",
+            "type": ["string", "number", "boolean"]
+          },
+          "port": {
+            "description": "The backend's: the port it listens on, on its machine or in its container (url is its public address). Required when its type is backend or fullstack.",
+            "anyOf": [
+              { "type": "integer", "minimum": 0, "maximum": 65535 },
+              { "type": "string", "pattern": "^[0-9]+$" },
+              { "type": "string", "pattern": "\\$\\{" }
+            ]
+          },
+          "max-body-size-kb": {
+            "description": "The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required when its type is backend or fullstack.",
+            "anyOf": [
+              { "type": "integer", "minimum": 1, "maximum": 102400 },
+              { "type": "string", "pattern": "^[0-9]+$" },
+              { "type": "string", "pattern": "\\$\\{" }
+            ]
+          },
+          "function-timeout-seconds": {
+            "description": "The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required when its type is backend or fullstack.",
+            "anyOf": [
+              { "type": "integer", "minimum": 1, "maximum": 3600 },
+              { "type": "string", "pattern": "^[0-9]+$" },
+              { "type": "string", "pattern": "\\$\\{" }
+            ]
+          },
+          "client-address-header": {
+            "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
+            "type": ["string", "number", "boolean"]
+          },
+          "emails": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "ub-verification": {
+                "description": "The email that this app's users get in place of email.built-in.ub-verification: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-password-reset": {
+                "description": "The email that this app's users get in place of email.built-in.ub-password-reset: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-email-login": {
+                "description": "The email that this app's users get in place of email.built-in.ub-email-login: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-account-exists": {
+                "description": "The email that this app's users get in place of email.built-in.ub-account-exists: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              },
+              "ub-email-change": {
+                "description": "The email that this app's users get in place of email.built-in.ub-email-change: its name in email.custom (https://github.com/gridatek/unobase/blob/main/docs/features/email.md).",
+                "type": ["string", "number", "boolean"]
+              }
+            }
+          }
         }
-      }
-    },
-    "backend": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "properties": {
-        "url": {
-          "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. Required.",
-          "type": ["string", "number", "boolean"]
-        },
-        "port": {
-          "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
-          "anyOf": [
-            { "type": "integer", "minimum": 0, "maximum": 65535 },
-            { "type": "string", "pattern": "^[0-9]+$" },
-            { "type": "string", "pattern": "\\$\\{" }
-          ]
-        },
-        "max-body-size-kb": {
-          "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
-          "anyOf": [
-            { "type": "integer", "minimum": 1, "maximum": 102400 },
-            { "type": "string", "pattern": "^[0-9]+$" },
-            { "type": "string", "pattern": "\\$\\{" }
-          ]
-        },
-        "function-timeout-seconds": {
-          "description": "How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
-          "anyOf": [
-            { "type": "integer", "minimum": 1, "maximum": 3600 },
-            { "type": "string", "pattern": "^[0-9]+$" },
-            { "type": "string", "pattern": "\\$\\{" }
-          ]
-        },
-        "client-address-header": {
-          "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
-          "type": ["string", "number", "boolean"]
-        },
-        "config-dir": {
-          "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
-          "type": ["string", "number", "boolean"]
-        }
-      }
+      },
+      "properties": {},
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
     },
     "migrate": {
       "type": ["object", "null"],
@@ -80,11 +105,6 @@
           "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
         }
       }
-    },
-    "cors-origins": {
-      "description": "Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already.",
-      "type": "array",
-      "items": { "type": "string" }
     },
     "db": {
       "type": ["object", "null"],
@@ -227,7 +247,7 @@
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
-              "description": "The domain passkeys belong to: frontend.url's host or a parent domain. Required when auth.passkeys.enabled is true.",
+              "description": "The domain passkeys belong to: the host of the frontend's url or a parent domain. Required when auth.passkeys.enabled is true.",
               "type": ["string", "number", "boolean"]
             },
             "rp-name": {
@@ -274,11 +294,6 @@
             "client-id": {
               "description": "The frontend's public client at the login server. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
-            },
-            "other-client-ids": {
-              "description": "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
-              "type": "array",
-              "items": { "type": "string" }
             },
             "roles-claim": {
               "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",
@@ -899,11 +914,11 @@
             }
           }
         },
-        "templates": {
+        "built-in": {
           "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {
-            "verification": {
+            "ub-verification": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -912,11 +927,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -925,7 +940,7 @@
                 }
               }
             },
-            "password-reset": {
+            "ub-password-reset": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -934,11 +949,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -947,7 +962,7 @@
                 }
               }
             },
-            "email-login": {
+            "ub-email-login": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -956,11 +971,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -969,7 +984,7 @@
                 }
               }
             },
-            "passkey-added": {
+            "ub-passkey-added": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -978,11 +993,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -991,7 +1006,7 @@
                 }
               }
             },
-            "provider-linked": {
+            "ub-provider-linked": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1000,11 +1015,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1013,7 +1028,7 @@
                 }
               }
             },
-            "two-factor-enabled": {
+            "ub-two-factor-enabled": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1022,11 +1037,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1035,7 +1050,7 @@
                 }
               }
             },
-            "two-factor-disabled": {
+            "ub-two-factor-disabled": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1044,11 +1059,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1057,7 +1072,7 @@
                 }
               }
             },
-            "recovery-code-used": {
+            "ub-recovery-code-used": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1066,11 +1081,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1079,7 +1094,7 @@
                 }
               }
             },
-            "account-exists": {
+            "ub-account-exists": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1088,11 +1103,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1101,7 +1116,7 @@
                 }
               }
             },
-            "password-changed": {
+            "ub-password-changed": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1110,11 +1125,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1123,7 +1138,7 @@
                 }
               }
             },
-            "email-change": {
+            "ub-email-change": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1132,11 +1147,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1145,7 +1160,7 @@
                 }
               }
             },
-            "account-deleted": {
+            "ub-account-deleted": {
               "type": ["object", "null"],
               "additionalProperties": false,
               "properties": {
@@ -1154,11 +1169,11 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
+                  "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
+                  "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "html-file": {
@@ -1168,6 +1183,49 @@
               }
             }
           }
+        },
+        "custom": {
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "overrides": {
+                "description": "Your own email, under a name of yours (https://github.com/gridatek/unobase/blob/main/docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ub-verification",
+                      "ub-password-reset",
+                      "ub-email-login",
+                      "ub-account-exists",
+                      "ub-email-change"
+                    ]
+                  },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
+              "app": {
+                "description": "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one.",
+                "type": ["string", "number", "boolean"]
+              },
+              "subject": {
+                "description": "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}.",
+                "type": ["string", "number", "boolean"]
+              },
+              "text": { "description": "Your own email's plain text.", "type": ["string", "number", "boolean"] },
+              "html": {
+                "description": "Your own email's HTML, written here.",
+                "type": ["string", "number", "boolean"]
+              },
+              "html-file": {
+                "description": "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml.",
+                "type": ["string", "number", "boolean"]
+              }
+            }
+          },
+          "properties": {},
+          "propertyNames": { "pattern": "^(?!ub-)[a-z][a-z0-9-]*$" }
         }
       }
     },
@@ -1272,6 +1330,14 @@
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
+        "timeout-seconds": {
+          "description": "How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. Required.",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 86400 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
         "retention-days": {
           "description": "Done and failed jobs are deleted after this many days. Required.",
           "anyOf": [
@@ -1316,6 +1382,26 @@
         }
       }
     },
+    "pull": {
+      "description": "unobase pull: what takes the personal data's place when an environment's database is copied to this machine (https://github.com/gridatek/unobase/blob/main/docs/deploy/copy-production.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replace": {
+          "description": "By table (public.customers), then by column: the SQL that takes its place, run on the environment's server. A text is in single quotes ('Customer'), null for none, the column's own name to copy it as it is.",
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+          }
+        },
+        "empty": {
+          "description": "The tables whose rows are not copied (public.page_views).",
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        }
+      }
+    },
     "environments": {
       "description": "What each environment changes, over the app's settings above, if not in its own file next to this one (unobase-<name>.yaml). Named like its db/seeds/<name>/ folder.",
       "type": ["object", "null"],
@@ -1326,68 +1412,74 @@
           "additionalProperties": false,
           "properties": {
             "default-locale": {
-              "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with a translations/ folder.",
+              "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with an emails/translations/ folder.",
               "type": ["string", "number", "boolean"]
             },
-            "frontend": {
+            "apps": {
               "type": ["object", "null"],
-              "additionalProperties": false,
-              "properties": {
-                "url": {
-                  "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "config-dir": {
-                  "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "auth-client-id": {
-                  "description": "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
-                  "type": ["string", "number", "boolean"]
+              "additionalProperties": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "description": "What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md). Required.",
+                    "anyOf": [
+                      { "enum": ["frontend", "backend", "fullstack"] },
+                      { "type": "string", "pattern": "\\$\\{" }
+                    ]
+                  },
+                  "url": {
+                    "description": "Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. Required.",
+                    "type": ["string", "number", "boolean"]
+                  },
+                  "main": {
+                    "description": "With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to.",
+                    "anyOf": [
+                      { "type": "boolean" },
+                      { "enum": ["true", "false"] },
+                      { "type": "string", "pattern": "\\$\\{" }
+                    ]
+                  },
+                  "config-dir": {
+                    "description": "Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder.",
+                    "type": ["string", "number", "boolean"]
+                  },
+                  "auth-client-id": {
+                    "description": "External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users.",
+                    "type": ["string", "number", "boolean"]
+                  },
+                  "port": {
+                    "description": "The backend's: the port it listens on, on its machine or in its container (url is its public address). Required when its type is backend or fullstack.",
+                    "anyOf": [
+                      { "type": "integer", "minimum": 0, "maximum": 65535 },
+                      { "type": "string", "pattern": "^[0-9]+$" },
+                      { "type": "string", "pattern": "\\$\\{" }
+                    ]
+                  },
+                  "max-body-size-kb": {
+                    "description": "The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required when its type is backend or fullstack.",
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 102400 },
+                      { "type": "string", "pattern": "^[0-9]+$" },
+                      { "type": "string", "pattern": "\\$\\{" }
+                    ]
+                  },
+                  "function-timeout-seconds": {
+                    "description": "The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required when its type is backend or fullstack.",
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 3600 },
+                      { "type": "string", "pattern": "^[0-9]+$" },
+                      { "type": "string", "pattern": "\\$\\{" }
+                    ]
+                  },
+                  "client-address-header": {
+                    "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
+                    "type": ["string", "number", "boolean"]
+                  }
                 }
-              }
-            },
-            "backend": {
-              "type": ["object", "null"],
-              "additionalProperties": false,
-              "properties": {
-                "url": {
-                  "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. Required.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "port": {
-                  "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
-                  "anyOf": [
-                    { "type": "integer", "minimum": 0, "maximum": 65535 },
-                    { "type": "string", "pattern": "^[0-9]+$" },
-                    { "type": "string", "pattern": "\\$\\{" }
-                  ]
-                },
-                "max-body-size-kb": {
-                  "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
-                  "anyOf": [
-                    { "type": "integer", "minimum": 1, "maximum": 102400 },
-                    { "type": "string", "pattern": "^[0-9]+$" },
-                    { "type": "string", "pattern": "\\$\\{" }
-                  ]
-                },
-                "function-timeout-seconds": {
-                  "description": "How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
-                  "anyOf": [
-                    { "type": "integer", "minimum": 1, "maximum": 3600 },
-                    { "type": "string", "pattern": "^[0-9]+$" },
-                    { "type": "string", "pattern": "\\$\\{" }
-                  ]
-                },
-                "client-address-header": {
-                  "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "config-dir": {
-                  "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
-                  "type": ["string", "number", "boolean"]
-                }
-              }
+              },
+              "properties": {},
+              "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
             },
             "migrate": {
               "type": ["object", "null"],
@@ -1398,11 +1490,6 @@
                   "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
                 }
               }
-            },
-            "cors-origins": {
-              "description": "Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already.",
-              "type": "array",
-              "items": { "type": "string" }
             },
             "db": {
               "type": ["object", "null"],
@@ -1579,7 +1666,7 @@
                       ]
                     },
                     "rp-id": {
-                      "description": "The domain passkeys belong to: frontend.url's host or a parent domain. Required when auth.passkeys.enabled is true.",
+                      "description": "The domain passkeys belong to: the host of the frontend's url or a parent domain. Required when auth.passkeys.enabled is true.",
                       "type": ["string", "number", "boolean"]
                     },
                     "rp-name": {
@@ -1634,11 +1721,6 @@
                     "client-id": {
                       "description": "The frontend's public client at the login server. Required when auth.mode is external.",
                       "type": ["string", "number", "boolean"]
-                    },
-                    "other-client-ids": {
-                      "description": "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
-                      "type": "array",
-                      "items": { "type": "string" }
                     },
                     "roles-claim": {
                       "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",
@@ -2261,276 +2343,6 @@
                       "anyOf": [{ "enum": ["starttls", "tls", "none"] }, { "type": "string", "pattern": "\\$\\{" }]
                     }
                   }
-                },
-                "templates": {
-                  "type": ["object", "null"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "verification": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "password-reset": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "email-login": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "passkey-added": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "provider-linked": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "two-factor-enabled": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "two-factor-disabled": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "recovery-code-used": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "account-exists": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "password-changed": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "email-change": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "account-deleted": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    }
-                  }
                 }
               }
             },
@@ -2643,6 +2455,14 @@
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
                 },
+                "timeout-seconds": {
+                  "description": "How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. Required.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 86400 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
                 "retention-days": {
                   "description": "Done and failed jobs are deleted after this many days. Required.",
                   "anyOf": [
@@ -2717,68 +2537,71 @@
         "additionalProperties": false,
         "properties": {
           "default-locale": {
-            "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with a translations/ folder.",
+            "description": "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (https://github.com/gridatek/unobase/blob/main/docs/features/translations.md). Required with an emails/translations/ folder.",
             "type": ["string", "number", "boolean"]
           },
-          "frontend": {
+          "apps": {
             "type": ["object", "null"],
-            "additionalProperties": false,
-            "properties": {
-              "url": {
-                "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
-                "type": ["string", "number", "boolean"]
-              },
-              "config-dir": {
-                "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
-                "type": ["string", "number", "boolean"]
-              },
-              "auth-client-id": {
-                "description": "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
-                "type": ["string", "number", "boolean"]
+            "additionalProperties": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "description": "What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md). Required.",
+                  "anyOf": [{ "enum": ["frontend", "backend", "fullstack"] }, { "type": "string", "pattern": "\\$\\{" }]
+                },
+                "url": {
+                  "description": "Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. Required.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "main": {
+                  "description": "With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to.",
+                  "anyOf": [
+                    { "type": "boolean" },
+                    { "enum": ["true", "false"] },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
+                "config-dir": {
+                  "description": "Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "auth-client-id": {
+                  "description": "External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "port": {
+                  "description": "The backend's: the port it listens on, on its machine or in its container (url is its public address). Required when its type is backend or fullstack.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
+                "max-body-size-kb": {
+                  "description": "The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required when its type is backend or fullstack.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 102400 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
+                "function-timeout-seconds": {
+                  "description": "The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required when its type is backend or fullstack.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 3600 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
+                "client-address-header": {
+                  "description": "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
+                  "type": ["string", "number", "boolean"]
+                }
               }
-            }
-          },
-          "backend": {
-            "type": ["object", "null"],
-            "additionalProperties": false,
-            "properties": {
-              "url": {
-                "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. Required.",
-                "type": ["string", "number", "boolean"]
-              },
-              "port": {
-                "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
-                "anyOf": [
-                  { "type": "integer", "minimum": 0, "maximum": 65535 },
-                  { "type": "string", "pattern": "^[0-9]+$" },
-                  { "type": "string", "pattern": "\\$\\{" }
-                ]
-              },
-              "max-body-size-kb": {
-                "description": "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. Required.",
-                "anyOf": [
-                  { "type": "integer", "minimum": 1, "maximum": 102400 },
-                  { "type": "string", "pattern": "^[0-9]+$" },
-                  { "type": "string", "pattern": "\\$\\{" }
-                ]
-              },
-              "function-timeout-seconds": {
-                "description": "How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. Required.",
-                "anyOf": [
-                  { "type": "integer", "minimum": 1, "maximum": 3600 },
-                  { "type": "string", "pattern": "^[0-9]+$" },
-                  { "type": "string", "pattern": "\\$\\{" }
-                ]
-              },
-              "client-address-header": {
-                "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
-                "type": ["string", "number", "boolean"]
-              },
-              "config-dir": {
-                "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
-                "type": ["string", "number", "boolean"]
-              }
-            }
+            },
+            "properties": {},
+            "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }
           },
           "migrate": {
             "type": ["object", "null"],
@@ -2789,11 +2612,6 @@
                 "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
               }
             }
-          },
-          "cors-origins": {
-            "description": "Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already.",
-            "type": "array",
-            "items": { "type": "string" }
           },
           "db": {
             "type": ["object", "null"],
@@ -2967,7 +2785,7 @@
                     ]
                   },
                   "rp-id": {
-                    "description": "The domain passkeys belong to: frontend.url's host or a parent domain. Required when auth.passkeys.enabled is true.",
+                    "description": "The domain passkeys belong to: the host of the frontend's url or a parent domain. Required when auth.passkeys.enabled is true.",
                     "type": ["string", "number", "boolean"]
                   },
                   "rp-name": {
@@ -3022,11 +2840,6 @@
                   "client-id": {
                     "description": "The frontend's public client at the login server. Required when auth.mode is external.",
                     "type": ["string", "number", "boolean"]
-                  },
-                  "other-client-ids": {
-                    "description": "This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too.",
-                    "type": "array",
-                    "items": { "type": "string" }
                   },
                   "roles-claim": {
                     "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",
@@ -3649,276 +3462,6 @@
                     "anyOf": [{ "enum": ["starttls", "tls", "none"] }, { "type": "string", "pattern": "\\$\\{" }]
                   }
                 }
-              },
-              "templates": {
-                "type": ["object", "null"],
-                "additionalProperties": false,
-                "properties": {
-                  "verification": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "password-reset": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "email-login": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ code }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "passkey-added": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "provider-linked": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "two-factor-enabled": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "two-factor-disabled": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "recovery-code-used": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "account-exists": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "password-changed": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "email-change": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "account-deleted": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  }
-                }
               }
             }
           },
@@ -4027,6 +3570,14 @@
                 "description": "Jobs this instance runs at once. 0: none, and no schedules. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 0, "maximum": 100 },
+                  { "type": "string", "pattern": "^[0-9]+$" },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
+              "timeout-seconds": {
+                "description": "How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. Required.",
+                "anyOf": [
+                  { "type": "integer", "minimum": 1, "maximum": 86400 },
                   { "type": "string", "pattern": "^[0-9]+$" },
                   { "type": "string", "pattern": "\\$\\{" }
                 ]

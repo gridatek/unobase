@@ -7,6 +7,7 @@
   <url><loc>https://unobase.dev/docs/auth/account</loc></url>
   <url><loc>https://unobase.dev/docs/auth/plugins</loc></url>
   <url><loc>https://unobase.dev/docs/auth/better-auth</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/existing-users</loc></url>
   <url><loc>https://unobase.dev/docs/auth/external-auth</loc></url>
   <url><loc>https://unobase.dev/docs/auth/login-server</loc></url>
   <url><loc>https://unobase.dev/docs/auth/passwordless</loc></url>
@@ -25,6 +26,7 @@
   <url><loc>https://unobase.dev/docs/deploy</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/backend-oracle-cloud</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/backups</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/copy-production</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/email-provider</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/frontend-cloudflare</loc></url>
   <url><loc>https://unobase.dev/docs/deploy/hosted-postgres</loc></url>

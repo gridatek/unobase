@@ -122,7 +122,8 @@ unobase/                           (Nx workspace)
     │                               (a company's apps: one login server, its apps, an app of another company)
     ├── company-e2e/                (their E2E tests)
     ├── react/                      (a React app with Better Auth UI's login, settings, organization and admin pages)
-    └── angular/                    (an Angular app with settings and admin pages of its own, made with semantic components)
+    ├── dashboard/                  (the dashboard of a project and its environments, in Angular with semantic components)
+    └── meta-dashboard/             (the dashboards of several projects on one page)
 ```
 
 - **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).
@@ -150,6 +151,8 @@ Only `backend` is code: `unobase/db/`, the schema rules, passing the user to Pos
 
 There is **no central admin** for all projects, and no page in the framework. The admin feature gives a project's backend the routes; the pages are the project's own, managing only that project. See [admin.md](../features/admin.md).
 
+`projects/dashboard` has these pages, to copy, for one project and **its environments**. Each environment serves them itself, on its own backend, and the way from one to the other is a link: no backend answers another environment's pages, and no login opens two of them. Being an admin in staging gives nothing in production.
+
 ## Project structure
 
 Each project in `projects/` has the same layout:
@@ -162,11 +165,12 @@ projects/
     │   ├── unobase-local.yaml  (what differs on this machine)
     │   ├── db/            (SQL: migrations with their policies, functions, seeds)
     │   ├── emails/        (optional: the emails' HTML)
-    │   ├── translations/  (optional: their texts, one file per locale)
+    │   │   └── translations/  (optional: app and email texts, one file per locale)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     └── backend/       (the app every request goes through — Node with @unobase/core and the features)
-        └── config.yaml    (its settings, written by unobase backend-config: not committed)
+        ├── config.yaml    (settings and email templates from unobase backend-config)
+        └── translations/  (copied by unobase build)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.

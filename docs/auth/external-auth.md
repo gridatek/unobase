@@ -100,7 +100,7 @@ In both:
 
 **Back-channel logout: at once.** When the login server knows the app's `/api/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
-- The backend checks it: signed by the login server (its keys), issuer, audience one of the app's clients (`auth.external.client-id`, `auth.external.other-client-ids`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
+- The backend checks it: signed by the login server (its keys), issuer, audience one of the app's clients (`auth.external.client-id`, the frontends' `auth-client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
 - It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's realtime connections close. The client then tries its refresh token: refused, or answered with a token that no longer has a `sid` (a [Unobase login server](login-server.md#logging-out)), it calls `client.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/api/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
@@ -114,7 +114,7 @@ In both:
 | `auth.external.issuer` | `https://login.company.com/realms/company` | In external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
 | `auth.external.audience` | `shop-api` | In external mode: tokens made for another app are refused |
 | `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/api/auth/config`) | In external mode |
-| `auth.external.other-client-ids` | `[shop-admin]` | No: the app's other clients at the login server, such as its admin page's. Their users' [back-channel logout](#logging-out) comes to this backend too |
+| `apps.<name>.auth-client-id` | `shop-admin` | No: a frontend's own client at the login server, such as [the dashboard's](../get-started/configuration.md#the-apps). It goes in its `config.json`, and its users' [back-channel logout](#logging-out) comes to this backend too |
 | `auth.external.roles-claim` | `realm_access.roles` | No: not written, the app's own roles, in `ub.users.role` |
 | `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | In external mode: given to the frontend by `/api/auth/config`; must include `openid`, and `email` for the address the copy needs. Keycloak: `openid email profile` |
 
@@ -139,7 +139,7 @@ await client.external.logout();        // logs out of the login server: every ap
 - **The app's tabs share one login** (the tokens are in `localStorage`): a new tab is logged in, and logging out of one logs out of all. The others call `client.onLoggedOut`, also when another user logs in: from then on, the tab's calls are that user's, so don't leave the page of the one before. Show the login, or load the page again, for whoever is there: `client.onLoggedOut(() => location.reload())`.
 - **A call stays its user's:** refused (401), it is sent again with their new token, once. When another user logged in meanwhile, in another tab, it fails with the 401 instead: it is never sent as them.
 - The access token is refreshed 30 seconds before it expires, by one tab for all. A page load checks the login server's session with a refresh. A login server that can't be reached, or has too many requests (`429`), logs nobody out: the client tries again.
-- `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
+- `authClientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
 - Calls, storage and `client.realtime` don't change. Better Auth's client has nothing to do here: `client.external` replaces it. It is `null` in the other modes, and TypeScript knows it is there with `auth: 'external'` written in the options.
 
 In the demo, `main.ts` reads `/api/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](../deploy/README.md)).

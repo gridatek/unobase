@@ -1059,7 +1059,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '403':
+          description: '`forbidden`: logged in, without the admin role; or the read_tables role, which only SQL gives'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404':
           description: '`not_found`: no such user'
           content:
@@ -1207,6 +1211,61 @@ paths:
         '403': { $ref: '#/components/responses/AdminForbidden' }
         '504': { $ref: '#/components/responses/AdminTimeout' }
 
+  /api/admin/tables:
+    get:
+      tags: [admin]
+      operationId: adminTables
+      summary: The project's tables, by name; never the framework's. For an admin with the read_tables role too
+      responses:
+        '200':
+          description: The tables
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminTable' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminTablesForbidden' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
+
+  /api/admin/tables/{name}:
+    get:
+      tags: [admin]
+      operationId: adminTableRows
+      summary: The rows of a table, the last of its primary key first (100 at most). For an admin with the read_tables role too
+      parameters:
+        - { name: name, in: path, required: true, description: 'As the list writes it: public.orders', schema: { type: string } }
+        - name: as
+          in: query
+          description: "The rows that this user sees (their address), or a `visitor`: those its policies show them. Without it: everyone's"
+          schema: { type: string }
+        - name: after
+          in: query
+          description: 'The next ones: the `next` of the answer before, as it is'
+          schema: { type: string }
+      responses:
+        '200':
+          description: The rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTableRows' }
+        '400':
+          description: '`invalid_after`: not an answer''s `next`; as a user, also what a policy raises'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminTablesForbidden' }
+        '404':
+          description: '`not_found`: no such table of the project, or no user with this address'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: "`conflict`: everyone's rows can't be read, the table's policies hold its owner too (FORCE ROW LEVEL SECURITY)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504': { $ref: '#/components/responses/AdminTimeout' }
+
 components:
   securitySchemes:
     session:
@@ -1283,8 +1342,13 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    AdminTablesForbidden:
+      description: '`forbidden`: logged in, without the admin role or the read_tables role'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     AdminTimeout:
-      description: '`timeout`: a query took more than `backend.function-timeout-seconds`; it was stopped'
+      description: '`timeout`: a query took more than `function-timeout-seconds`; it was stopped'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1299,12 +1363,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`payload_too_large`: the request body is over `backend.max-body-size-kb`'
+      description: '`payload_too_large`: the request body is over `max-body-size-kb`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     FunctionTimeout:
-      description: '`timeout`: the function took more than `backend.function-timeout-seconds`; it was stopped, and changed nothing'
+      description: '`timeout`: the function took more than `function-timeout-seconds`; it was stopped, and changed nothing'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1445,6 +1509,7 @@ components:
         - http_error
         - image_bucket
         - internal_error
+        - invalid_after
         - invalid_body
         - invalid_id
         - invalid_input
@@ -1706,7 +1771,7 @@ components:
         lastError: { type: [string, 'null'] }
         email:
           type: [object, 'null']
-          description: "An email's recipient and subject (kind send_email). A job's payload isn't given: it may be large, or private"
+          description: "An email's recipient and subject (kind send_email); of `ub.send_template`, the template's name. A job's payload isn't given: it may be large, or private"
           properties:
             to: { type: string }
             subject: { type: string }
@@ -1725,6 +1790,37 @@ components:
         nextRunAt: { type: string, format: date-time }
         lastRunAt: { type: [string, 'null'], format: date-time }
       required: [name, cron, kind, payload, nextRunAt, lastRunAt]
+      additionalProperties: false
+
+    AdminTable:
+      type: object
+      properties:
+        name: { type: string, description: 'With its schema, and quotes where SQL needs them: public.orders' }
+        rows: { type: [number, 'null'], minimum: 0, description: 'About how many, by PostgreSQL''s own estimate. Null: none yet' }
+        rowLevelSecurity: { type: boolean, description: 'False: a user''s request can read all of its rows' }
+      required: [name, rows, rowLevelSecurity]
+      additionalProperties: false
+
+    AdminTableRows:
+      type: object
+      properties:
+        columns:
+          type: array
+          description: 'Those that may be read: as a user, none when no request may read the table'
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              type: { type: string, description: As PostgreSQL writes it }
+              key: { type: boolean, description: In the primary key }
+            required: [name, type, key]
+            additionalProperties: false
+        rows:
+          type: array
+          description: 'Each value as PostgreSQL writes it, in the order of the columns: cut after 1000 characters (…), and of binary data its size'
+          items: { type: array, items: { type: [string, 'null'] } }
+        next: { type: [string, 'null'], description: 'For the next ones: `after`. Null: these are the last, or the table has no primary key' }
+      required: [columns, rows, next]
       additionalProperties: false
 
     AdminFile:

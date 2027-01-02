@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# meta-dashboard (docs/get-started/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# ${…} variables (unobase config --env production lists them, docs/deploy/README.md): never a secret in this file.
+# An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
+# this machine).
+# The company's dashboards on one page: its users log in on accounts (projects/accounts, docs/auth/login-server.md).
+
+project: meta-dashboard
+
+# Where unobase types writes the project's TypeScript types (docs/database/types.md).
+types:
+  out: ../frontend/src/app/types.ts
+
+apps:
+  web:
+    type: frontend
+    url: https://dashboards.company.com
+    config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
+  api:
+    type: backend
+    url: https://dashboards.company.com
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+db:
+  host: db.company.com
+  port: 5432
+  name: meta_dashboard
+  app-user: meta_dashboard_app
+  app-password: ${META_DASHBOARD_DB_APP_PASSWORD}
+  migration-user: meta_dashboard_owner
+  migration-password: ${META_DASHBOARD_DB_MIGRATION_PASSWORD}
+  ssl: verify-full
+  pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once (docs/database/migrations.md)
+auth:
+  mode: external
+  external:
+    issuer: https://accounts.company.com/api/auth
+    audience: https://dashboards.company.com
+    client-id: meta-dashboard
+    scope: openid email profile offline_access
+storage:
+  type: local
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+realtime:
+  retention-hours: 24
+jobs:
+  concurrency: 2
+  timeout-seconds: 900
+  retention-days: 7

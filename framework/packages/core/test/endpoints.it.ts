@@ -669,7 +669,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
 
   before(async () => {
     cors = await start({
-      env: { ...db.env(), 'storage.local.path': storageDir, 'cors-origins': APP },
+      env: { ...db.env(), 'storage.local.path': storageDir, 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': APP },
     });
   });
 
@@ -725,7 +725,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     assert.equal(await create({ Origin: `http://localhost:${cors.port}` }), 200);
     assert.equal(await create({ Origin: APP }), 200);
     assert.equal(await create({}), 200);
-    // frontend.url, whose host forwards /api under another Host.
+    // The frontend's, whose host forwards /api under another Host.
     assert.equal(await create({ Origin: server.config.appUrl }, server.port), 200);
     assert.equal(await projects(), 4);
     // A token is chosen by who sends it, wherever the page is from.
@@ -741,7 +741,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     assert.equal(ok.status, 204);
     assert.equal(ok.headers.get('access-control-allow-origin'), APP);
     assert.equal(ok.headers.get('access-control-allow-methods'), 'GET, QUERY, POST, PUT, PATCH, DELETE');
-    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, Idempotency-Key, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
+    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, Idempotency-Key, If-None-Match, If-Range, Range, Tus-Resumable, Unobase-App, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
     assert.equal(ok.headers.get('access-control-max-age'), '3600');
 
     const refused = await preflight(OTHER);
@@ -850,7 +850,7 @@ describe('storage (local disk)', () => {
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.public, true);
-    assert.equal(stored.url, db.env()['backend.url'] + '/api/storage/public/' + stored.path);
+    assert.equal(stored.url, db.env()['url'] + '/api/storage/public/' + stored.path);
     assert.equal((await (await alice.api.get('/api/storage/files')).json()).files[0].url, stored.url);
     // In the public store (local storage: the public folder), not with the private files.
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));

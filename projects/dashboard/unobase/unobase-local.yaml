@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# dashboard on this machine (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
+# free ones, change any (two projects never share one).
+
+apps:
+  web:
+    url: http://localhost:10700        # your frontend
+  api:
+    url: http://localhost:10700    # the same: the frontend forwards /api
+    port: 10701
+db:
+  host: localhost
+  port: 10702
+  app-password: dashboard_app_local
+  migration-password: dashboard_owner_local
+  ssl: disable
+auth:
+  secret: dashboard_local_auth_secret_not_for_production
+  cookie-secure: false                      # plain HTTP here
+  rate-limit:
+    enabled: false                          # this machine's browsers share one address
+  passkeys:
+    rp-id: localhost
+email:
+  # Mailpit; a real SMTP server when its variables are set
+  from: ${DASHBOARD_EMAIL_FROM:Dashboard <no-reply@dashboard.localhost>}
+  smtp:
+    host: ${DASHBOARD_SMTP_HOST:localhost}
+    port: ${DASHBOARD_SMTP_PORT:10706}
+    username: ${DASHBOARD_SMTP_USERNAME:}
+    password: ${DASHBOARD_SMTP_PASSWORD:}
+    security: ${DASHBOARD_SMTP_SECURITY:none}
+storage:
+  s3:                                       # with type: s3, here: RustFS
+    endpoint: http://localhost:10703
+    region: us-east-1
+    bucket: dashboard
+    public-bucket: dashboard-public
+    access-key: dashboard_s3_local
+    secret-key: dashboard_s3_local_secret
+    path-style: true
+    create-bucket: true
+services:                                   # this machine's other services
+  s3-console: 10704
+  mailpit: 10705                      # its page, the emails
+  mailpit-smtp: 10706                 # its SMTP server, email.smtp.port here
+  keycloak: 10707

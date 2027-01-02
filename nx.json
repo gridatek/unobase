@@ -27,6 +27,12 @@
     "disabledTaskSyncGenerators": ["@nx/js:typescript-sync"]
   },
   "targetDefaults": {
+    "build": [
+      {
+        "filter": { "plugin": "@unobase/nx" },
+        "inputs": ["{projectRoot}/**/*", { "input": "default", "projects": ["cli", "core"] }]
+      }
+    ],
     "@angular/build:application": {
       "cache": true,
       "dependsOn": ["^build"],

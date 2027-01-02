@@ -240,7 +240,7 @@ describe('up, migrate and db-reset', () => {
     succeeds(shop, ['migrate']);
   });
 
-  test('migrate names the tables without row-level security, and the columns without a time zone, until a migration changes them', () => {
+  test('migrate names the tables without row-level security, the views that read past it, and the columns without a time zone, until a migration changes them', () => {
     const warnings = () => succeeds(shop, ['migrate']).split('\n').filter((line) => line.startsWith('unobase: warning: '));
     const [said, ...others] = warnings();
     assert.match(said ?? '', /^unobase: warning: public\.tags: no row-level security: .*FOR SELECT USING \(true\).*#policies/);
@@ -250,12 +250,14 @@ describe('up, migrate and db-reset', () => {
       CREATE POLICY everyone_reads ON public.tags FOR SELECT USING (true);
       ALTER TABLE public.tags ADD COLUMN at timestamp, ADD COLUMN times timestamp[], ADD COLUMN day date;
       INSERT INTO public.tags (at, times) VALUES ('2026-12-30 09:00', '{2026-12-30 09:00}');
+      CREATE VIEW public.tag_days AS SELECT id, day FROM public.tags;
     `);
-    const [zone, ...more] = warnings();
+    const [view, zone, ...more] = warnings();
+    assert.match(view ?? '', /^unobase: warning: public\.tag_days \(public\.tags\): .*WITH \(security_invoker = true\).*security_invoker = false.*#views/);
     assert.match(zone ?? '', /^unobase: warning: public\.tags\.at, public\.tags\.times: timestamp forgets the time zone: .*timestamptz.*the time zone its values are in.*dates\.md/);
     assert.deepEqual(more, []);
     // As docs/database/dates.md says.
-    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\n");
+    migration(shop, 'V5__tags_time_zone.sql', "SET LOCAL TimeZone = 'Pacific/Auckland';\nALTER TABLE public.tags ALTER COLUMN at TYPE timestamptz, ALTER COLUMN times TYPE timestamptz[];\nALTER VIEW public.tag_days SET (security_invoker = true);\n");
     assert.deepEqual(warnings(), []);
     const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-Atc'];
     const read = succeeds(shop, [...psql, "SELECT at = '2026-12-29T20:00Z' AND times = '{2026-12-29T20:00Z}' FROM public.tags WHERE at IS NOT NULL"]);
@@ -359,9 +361,9 @@ describe('up, migrate and db-reset', () => {
     const folder = deployed('deployed');
     const read = (...path: string[]) => readFileSync(join(folder, '..', ...path), 'utf8');
     succeeds(folder, ['backend-config']);
-    const local = read('backend', 'config.yaml');
+    const local = read('config.yaml');
     succeeds(folder, ['backend-config', '--env', 'production']);
-    const production = read('backend', 'config.yaml');
+    const production = read('build', 'config.yaml');
     assert.match(local, /url: http:\/\/localhost:/);
     assert.match(production, new RegExp(`url: https://${DEPLOYED}\\.unobase\\.test`));
     // The owner isn't bound by row-level security: the backend never needs its password, here neither.
@@ -371,7 +373,8 @@ describe('up, migrate and db-reset', () => {
     assert.equal(list('Its backend starts'), `PORT (default 3000), ${NAME}_DB_APP_PASSWORD, ${NAME}_AUTH_SECRET`);
     assert.equal(list('unobase migrate runs'), `${NAME}_DB_APP_PASSWORD, ${NAME}_DB_MIGRATION_PASSWORD`);
 
-    edit(folder, 'unobase.yaml', (text) => text.replace('# config-dir: ../frontend/public', 'config-dir: ../frontend/public'));
+    // Its pages elsewhere: a frontend, and the backend of one more address.
+    edit(folder, 'unobase.yaml', (text) => text.replace('type: fullstack', 'type: backend').replace('apps:\n', `apps:\n  site: { type: frontend, url: https://www.${DEPLOYED}.unobase.test, config-dir: ../frontend/public }\n`));
     for (const [environment, url] of [['local', /^http:\/\/localhost:/], ['production', /^https:/]] as const) {
       succeeds(folder, ['frontend-config', '--env', environment]);
       assert.match(JSON.parse(read('frontend', 'public', 'config.json')).backendUrl, url);
@@ -382,7 +385,7 @@ describe('up, migrate and db-reset', () => {
     const folder = project('examples', DEPLOYED);
     for (const command of ['config', 'backend-config']) {
       const said = refusal(folder, [command, '--env', 'production']);
-      for (const key of ['frontend.url', 'backend.url', 'db.host']) assert.match(said, new RegExp(`${key}: \\S*example\\.com`), command);
+      for (const key of ['apps.web.url', 'db.host']) assert.match(said, new RegExp(`${key}: \\S*example\\.com`), command);
       succeeds(folder, [command]);
     }
     assert.match(refusal(folder, ['migrate'], production()), /db\.host: db\.example\.com/);

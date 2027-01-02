@@ -120,11 +120,11 @@ await client.get('/api/project-stats', { signal: AbortSignal.timeout(5000) }); /
 Accounts and logins are [Better Auth's](../auth/better-auth.md), with its own client. `client.authOptions` puts both clients on one session:
 
 ```ts
-import { createClient } from '@unobase/client';
+import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client'; // or better-auth/react, /vue, /svelte, /solid
 import { twoFactorClient } from 'better-auth/client/plugins';
 
-export const client = createClient({ backendUrl });
+export const client = createClient(await loadConfig()); // config.json, below
 export const authClient = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
 
 await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Ada' });
@@ -141,12 +141,14 @@ await authClient.signOut();
 
 ## Runtime configuration (`config.json`)
 
-A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`**, in the Unobase folder, writes `config.json` from it, in the folder `frontend.config-dir` names ([cli.md](cli.md#running-a-project)). Run it before starting the frontend, and again after changing `unobase.yaml`; for a deployment, before the build, with `--env production`: the build has it with the rest of `public/`.
+A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`**, in the Unobase folder, writes `config.json` from it, in its [app](configuration.md#the-apps)'s `config-dir` ([cli.md](cli.md#running-a-project)). Run it before starting the frontend, and again after changing `unobase.yaml`; for a deployment, before the build, with `--env production`: the build has it with the rest of `public/`.
 
 ```yaml
 # unobase/unobase.yaml
-frontend:
-  config-dir: ../frontend/public
+apps:
+  web:
+    type: frontend
+    config-dir: ../frontend/public
 ```
 
 **Keep `config.json` out of Git** (`frontend/public/config.json` in `.gitignore`, as in [frontend and backend apart](frontend-and-backend-apart.md#the-backend)): it is generated, for one environment. Committed, it would be your machine's, and a deployment that doesn't write its own would send its users' browsers to `localhost`. Without the file, the app takes the page's own address.
@@ -155,26 +157,28 @@ frontend:
 
 ```yaml
 # unobase/unobase-production.yaml
-frontend:
-  config-dir: ../frontend/dist   # the build (Angular: ../frontend/dist/<project>/browser)
+apps:
+  web:
+    config-dir: ../frontend/dist   # the build (Angular: ../frontend/dist/<project>/browser)
 ```
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
 
-const { backendUrl, storageUrl, defaultLocale, devMode } = await loadConfig(); // /config.json
-const client = createClient({ backendUrl, storageUrl });
+const config = await loadConfig(); // /config.json
+const client = createClient(config);
 ```
 
 - The file is read at the site's root, whichever of the app's pages is opened, without caching. An app in a folder (`example.com/shop/`): where the page's `<base href>` says (Angular's `--base-href`), or at the address you give: `loadConfig(import.meta.env.BASE_URL + 'config.json')` with Vite. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, so the client calls the backend on the same origin and uses it for `client.storage.publicUrl(path)`. URLs returned by the API already use the backend's `storage.public-url` setting.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
+- `app`: this app's name in `unobase.yaml`, which the client sends with a login or a password reset: with several frontends, the links in the emails its users ask for open it, with [the emails it uses](../features/email.md#a-different-email-for-each-app). Without `config.json`: `createClient({ app: 'dashboard', backendUrl })`.
 - `defaultLocale`: the project's `default-locale`, for your pages to start in the same language as the emails ([translations.md](../features/translations.md)). Empty when it isn't written.
 - `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
-- Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and `frontend.url` set to the frontend's address (the backend allows its origin); across sites, use token mode.
+- Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the frontend among your [apps](configuration.md#the-apps) (the backend allows its address); across sites, use token mode.
 
 ### The dev server: its port and its proxy
 
-On your machine, the page and the API have one address, as in most deployments: `backend.url` is `frontend.url`'s, and the frontend's dev server forwards `/api` to the backend. Give it both ports of `unobase/unobase-local.yaml` (`frontend.url`, `backend.port`):
+On your machine, the page and the API have one address, as in most deployments: the backend's `url` is the frontend's, and the frontend's dev server forwards `/api` to the backend. Give it both ports of `unobase/unobase-local.yaml` (`apps.web.url`, `apps.api.port`):
 
 ```ts
 // Vite (React, Vue, Svelte…): vite.config.ts
@@ -189,8 +193,8 @@ export default defineConfig({
 ```
 
 - **`ws`** is for [realtime](../features/realtime.md#infrastructure).
-- **On another port,** the emails' links and the logins with a provider go to `frontend.url`, where nothing answers.
-- **Without a proxy,** write `backend.url: http://localhost:10101` in `unobase-local.yaml`, then run both `npx unobase frontend-config` and `npx unobase backend-config`, and restart the backend. It then takes calls from `frontend.url` only: from any other address, the browser says they are blocked by CORS.
+- **On another port,** the emails' links and the logins with a provider go to the frontend's `url`, where nothing answers.
+- **Without a proxy,** write `url: http://localhost:10101` under `api` in `unobase-local.yaml`, then run both `npx unobase frontend-config` and `npx unobase backend-config`, and restart the backend. It then takes calls from your frontends' `url` only: from any other address, the browser says they are blocked by CORS.
 
 ## Session: cookie or token
 

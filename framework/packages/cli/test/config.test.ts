@@ -96,7 +96,7 @@ test('environments and seeds folders: each has the other', () => {
     );
     checkEnvironments(config(`${base}environments:\n  staging:`), dir);
     // The app's settings in unobase.yaml: every seeds folder's environment runs with them.
-    checkEnvironments(config(`${base}frontend.url: https://shop.example.com\n`), dir);
+    checkEnvironments(config(`${base}apps.web.url: https://shop.example.com\n`), dir);
     assert.throws(
       () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
       /environments\.qa in unobase\.yaml, but no db\/seeds\/qa\/ folder next to it/,
@@ -128,8 +128,8 @@ test('unobase.yaml changed by commands: a new environment, its comments kept', (
     assert.match(text, /# Its environments\.\nenvironments:\n/);
     const updated = config(text);
     assert.deepEqual(Object.keys(updated.environments), ['local', 'qa']);
-    // backend: is a section (url, port, client-address-header, config-dir), not a value.
-    assert.throws(() => config('project: shop\nbackend: api\n'), /backend: a section \(url, port, max-body-size-kb, function-timeout-seconds, client-address-header, config-dir\), not a value/);
+    // storage.local is a section (path), not a value.
+    assert.throws(() => config('project: shop\nstorage:\n  local: data\n'), /storage\.local: a section \(path\), not a value/);
     // The environments in their own files: a new one too, with the environment files' schema.
     writeFileSync(
       file,

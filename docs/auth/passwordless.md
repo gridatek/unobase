@@ -45,7 +45,7 @@ The plugin's codes are for logging in only: a password is reset and an address c
 
 ### The email
 
-Use the [`email-login` template](../features/email.md#authentication-email-templates) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login`, and the code in its third argument: `details ->> 'code'`.
+Use the [`ub-email-login` template](../features/email.md#built-in-emails) to customize the message. The text and HTML support `{{ to }}`, `{{ link }}` and `{{ code }}`. The [SQL hook](authentication.md#email-texts) receives the kind `email_login`, and the code in its third argument: `details ->> 'code'`.
 
 ### Settings
 
@@ -84,7 +84,7 @@ await authClient.passkey.deletePasskey({ id });
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of `frontend.url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `frontend.url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
+A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of the frontend's `url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: your frontends' on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
@@ -95,12 +95,12 @@ A passkey's challenge is kept in a cookie between the two calls: use [cookie mod
 | Setting | |
 |---|---|
 | `auth.passkeys.enabled` | `true`: on, as in the demo. Not written: off |
-| `auth.passkeys.rp-id` | Required with passkeys: the host of `frontend.url`, or a parent domain |
+| `auth.passkeys.rp-id` | Required with passkeys: the host of the frontend's `url`, or a parent domain |
 | `auth.passkeys.rp-name` | Required with passkeys: the app's name the device shows |
 
 ## The demo
 
-"Email me a code" on its login page, the code form, and the `/email-login` page for the link; "Log in with a passkey" next to the providers, and a passkeys list in "Ways to log in" (add, rename, remove). `projects/angular` has passkeys on its login and settings pages, to copy.
+"Email me a code" on its login page, the code form, and the `/email-login` page for the link; "Log in with a passkey" next to the providers, and a passkeys list in "Ways to log in" (add, rename, remove). `projects/dashboard` has passkeys on its login and account pages, to copy.
 
 ## Tests
 

@@ -18,8 +18,11 @@ BEGIN
         SELECT user_id, key FROM ub.call_answers WHERE created_at < now() - interval '1 day'
         ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED);
     LOOP
-        INSERT INTO ub.call_answers (user_id, key, call) VALUES (ub.user_id(), take_call_key.key, take_call_key.call)
-        ON CONFLICT DO NOTHING;
+        -- This key can be expired even when a hundred older answers filled the cleanup batch.
+        INSERT INTO ub.call_answers AS old (user_id, key, call) VALUES (ub.user_id(), take_call_key.key, take_call_key.call)
+        ON CONFLICT (user_id, key) DO UPDATE
+            SET call = EXCLUDED.call, answer = NULL, created_at = now()
+            WHERE old.created_at < now() - interval '1 day';
         is_new := FOUND;
         EXIT WHEN is_new;
         SELECT kept.call = take_call_key.call, kept.answer INTO same, answer

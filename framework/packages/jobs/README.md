@@ -13,7 +13,7 @@ const ub = await createUnobase({
       handlers: {
         announce_order: async (job, ub) => {
           const [order] = await ub.db.transaction((sql) => sql`SELECT total FROM public.orders WHERE id = ${(job.payload as { id: string }).id}`);
-          await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
+          await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order), signal: job.signal });
         },
       },
     }),

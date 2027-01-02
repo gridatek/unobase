@@ -8,14 +8,15 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: the frontend's (`frontend.url`), the backend's, the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
+**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: your apps', the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
 
 ```yaml
 # unobase-local.yaml
-frontend:
-  url: http://localhost:10100       # the frontend
-backend:
-  port: 10101
+apps:
+  web:
+    url: http://localhost:10100       # the frontend
+  api:
+    port: 10101                       # the backend
 db:
   port: 10102
 email:
@@ -45,7 +46,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files. Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createUnobase({ settings: { 'backend.port': '0' } })`, tests).
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createUnobase({ settings: { 'db.pool-size': '20' } })`, tests). Only the backend's own have a shorter one there, `port` for `apps.api.port`: [its file](backend.md#its-settings-configyaml) is of one app.
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
 **`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.
@@ -63,13 +64,14 @@ unobase/
 project: shop
 default-locale: en
 
-frontend:
-  url: https://shop.company.com
-backend:
-  url: https://shop.company.com
-  port: ${PORT:3000}              # a default, in the file: the platform's PORT, else 3000
-  max-body-size-kb: 1024
-  function-timeout-seconds: 30
+apps:                             # your apps: next section
+  web:
+    type: fullstack
+    url: https://shop.company.com
+    port: ${PORT:3000}            # a default, in the file: the platform's PORT, else 3000
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../build
 db:
   host: db.company.com
   port: 5432
@@ -93,11 +95,11 @@ auth:
 ```yaml
 # yaml-language-server: $schema=../node_modules/@unobase/cli/environment.schema.json
 # unobase-local.yaml: on top of unobase.yaml
-frontend:
-  url: http://localhost:10300
-backend:
-  url: http://localhost:10300
-  port: 10301
+apps:
+  web:
+    url: http://localhost:10300
+    port: 10300
+    config-dir: ..
 db:
   host: localhost
   port: 10302
@@ -107,7 +109,7 @@ db:
 auth:
   external:
     issuer: http://localhost:10201/api/auth
-    audience: http://localhost:10301
+    audience: http://localhost:10300
 # … Mailpit, RustFS, services
 ```
 
@@ -121,13 +123,53 @@ auth:
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `types` | `unobase types`: `out`, a file or a list of files ([types.md](../database/types.md)); the flag `--out` wins |
-| `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
+| `pull` | `unobase pull`: `replace`, the SQL that takes each personal column's place in a copy of production on this machine, and `empty`, the tables left empty ([copy-production.md](../deploy/copy-production.md)) |
+| `apps`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
 - **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, check the paths written from it (`config-dir`, `types`, `storage.local.path`).
+
+### The apps
+
+`apps` lists the apps of your project: what your users open, the backend, a dashboard for your admins. You choose their names, and each has a `type`:
+
+| `type` | What it is |
+|---|---|
+| `fullstack` | One server for the pages and the API, as in the [quick start](../../README.md). `unobase init` writes this one |
+| `backend` | The API's server, [apart](frontend-and-backend-apart.md) from the frontends |
+| `frontend` | An app that calls the API: a website, a game, a dashboard |
+
+One backend for a project, `backend` or `fullstack`, and as many frontends as you like:
+
+```yaml
+# unobase.yaml
+apps:
+  web:
+    type: frontend
+    url: https://shop.com
+    main: true                          # the links in emails go here
+    config-dir: ../frontend/public
+  dashboard:
+    type: frontend
+    url: https://admin.shop.com
+    config-dir: ../dashboard/public
+  api:
+    type: backend
+    url: https://api.shop.com
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend
+```
+
+- **A new app is a few lines here:** the backend allows its address by itself ([CORS](../deploy/README.md#b-the-api-on-its-own-origin)), and `unobase frontend-config` writes its `config.json` in its `config-dir`, with the others'. What its users may do is not decided here: your [policies](../database/database-structure.md#policies-your-choice-and-the-recommended-way) and the [roles](../features/admin.md) say it, whatever the app they use.
+- **`main: true`** with several frontends, in one of them: the pages that logins and the links in emails go to (`/login`, `/reset-password`) are its own. What another app's users ask for goes back to it, as its `config.json` has its name: with [other emails](../features/email.md#a-different-email-for-each-app) if you choose some.
+- **`url`** is what the browser shows. When the frontend's host forwards `/api`, the backend has the same one.
+- **A phone app** has no address: nothing to list for it. It is given its backend's ([how](frontend-and-backend-apart.md#the-frontend)).
+- **On this machine,** `unobase-local.yaml` has the addresses and the ports, app by app, under the same names.
 
 ### Environments
 
@@ -137,10 +179,9 @@ auth:
 # unobase/unobase-staging.yaml
 db:
   host: staging-db.example.com
-frontend:
-  url: https://staging.example.com
-backend:
-  url: https://staging.example.com
+apps:
+  web:
+    url: https://staging.example.com
 ```
 
 The CLI defaults to `local`, which uses `unobase-local.yaml` for local ports, Docker services and Mailpit. From the `unobase/` folder, check the merged settings and see which environment variables the deployment needs.
@@ -176,13 +217,13 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 ### Who reads it
 
-**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept, without `apps` nor the migrations' account ([backend.md](backend.md#its-settings-configyaml)). `mountUnobase` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`. The file includes [email templates](backend.md#its-emails-and-translations) and `unobase build` copies `translations/` beside it.
 
 | Where | How it gets the settings |
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
+| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`), runs `unobase build` for `translations/`, and ships the outputs with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment's settings, then the variables its backend starts with and those `unobase migrate` runs with (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server; or when an address is still an example's (`example.com`, as `unobase init` writes them). So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 
@@ -193,7 +234,7 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 │   ├── unobase-local.yaml  (committed: what differs on this machine)
 │   ├── compose.yaml    (optional: its own services)
 │   ├── emails/         (optional: the emails' HTML)
-│   ├── translations/   (optional: their texts, one file per locale)
+│   │   └── translations/  (optional: app and email texts, one file per locale)
 │   └── db/
 ├── frontend/
 └── backend/
@@ -206,18 +247,18 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 <!-- settings-table:start -->
 | Key | Required | What |
 |---|---|---|
-| `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with a translations/ folder. |
-| `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
-| `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
-| `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
-| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. |
-| `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
-| `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
-| `backend.function-timeout-seconds` | Yes | How long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
-| `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
-| `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
+| `default-locale` |  | The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json ([translations.md](../features/translations.md)). Required with an emails/translations/ folder. |
+| `apps.<name>.type` | Yes | What the app is: frontend (pages), backend (the API) or fullstack (one server for both). A project has one backend, or one fullstack app, and as many frontends as it wants: its dashboard, a second site. You choose the names ([configuration.md](../get-started/configuration.md)). One of: `frontend`, `backend`, `fullstack`. |
+| `apps.<name>.url` | Yes | Its public address, e.g. https://app.example.com. A frontend's: its pages may call the API with the session cookie, and passkeys work there. The backend's: where login providers send users back; the frontend's own when its host forwards /api. |
+| `apps.<name>.main` |  | With several frontends: true in the one where the links in emails go, and the logins that have no other page to go back to. |
+| `apps.<name>.config-dir` |  | Where the CLI writes the app's configuration, from unobase.yaml's folder: a frontend's config.json (unobase frontend-config), e.g. ../frontend/public; the config.yaml that the backend or the fullstack app reads (unobase backend-config), e.g. ../backend, or the build's folder. |
+| `apps.<name>.auth-client-id` |  | External mode: a frontend's own client at the login server, when it isn't the backend's (auth.external.client-id). Its config.json has it, and the backend takes the back-channel logouts of its users. |
+| `apps.<name>.port` | When its type is backend or fullstack | The backend's: the port it listens on, on its machine or in its container (url is its public address). From 0 to 65535. |
+| `apps.<name>.max-body-size-kb` | When its type is backend or fullstack | The backend's: the largest request body accepted, in KB (1024 is 1 MB), on the framework's routes. Your own routes have your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
+| `apps.<name>.function-timeout-seconds` | When its type is backend or fullstack | The backend's: how long a query may run, in seconds: a SQL function called at /api/rpc, or one of db.transaction in your routes. Past it, PostgreSQL stops it, and it changed nothing (504). Longer work is a background job. From 1 to 3600. |
+| `apps.<name>.client-address-header` |  | The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit. |
+| `apps.<name>.emails.<email>` |  | With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom ([email.md](../features/email.md)). For ub-verification, ub-password-reset, ub-email-login, ub-account-exists, ub-email-change. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
-| `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url is allowed already. A list. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
 | `db.name` | Yes | The database. |
@@ -241,7 +282,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.email-login.enabled` |  | Login with a code sent by email ([passwordless.md](../auth/passwordless.md)). Not written: off. |
 | `auth.email-login.signup` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
 | `auth.passkeys.enabled` |  | Passkeys ([passwordless.md](../auth/passwordless.md)). Not written: off. |
-| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: frontend.url's host or a parent domain. |
+| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: the host of the frontend's url or a parent domain. |
 | `auth.passkeys.rp-name` | When auth.passkeys.enabled is true | The app's name devices show. |
 | `auth.two-factor.enabled` |  | Two-factor authentication ([two-factor.md](../auth/two-factor.md)). Not written: off. |
 | `auth.two-factor.issuer` | When auth.two-factor.enabled is true | The name authenticator apps show. |
@@ -250,7 +291,6 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.external.issuer` | When auth.mode is external | The login server's issuer, where its discovery document is. |
 | `auth.external.audience` | When auth.mode is external | The tokens must be made for this API. |
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
-| `auth.external.other-client-ids` |  | This app's other public clients at the login server, e.g. its admin page's: a back-channel logout of theirs counts too. A list. |
 | `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role. |
 | `auth.external.scope` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
 | `auth.providers.<provider>.client-id` |  | Login with a provider ([social-login.md](../auth/social-login.md) lists them, e.g. google): the OAuth client's id. |
@@ -277,54 +317,60 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.smtp.username` |  | The SMTP account. Not written: no login. |
 | `email.smtp.password` |  | The SMTP account's password: ${…}. |
 | `email.smtp.security` | When email.smtp.host is written | starttls (port 587), tls (port 465) or none (e.g. Mailpit). One of: `starttls`, `tls`, `none`. |
-| `email.templates.verification.subject` |  | Single-line subject without template variables. |
-| `email.templates.verification.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.verification.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.verification.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.password-reset.subject` |  | Single-line subject without template variables. |
-| `email.templates.password-reset.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.password-reset.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.password-reset.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.email-login.subject` |  | Single-line subject without template variables. |
-| `email.templates.email-login.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ code }}. |
-| `email.templates.email-login.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}. |
-| `email.templates.email-login.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.passkey-added.subject` |  | Single-line subject without template variables. |
-| `email.templates.passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
-| `email.templates.passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
-| `email.templates.passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.provider-linked.subject` |  | Single-line subject without template variables. |
-| `email.templates.provider-linked.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}. |
-| `email.templates.provider-linked.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}. |
-| `email.templates.provider-linked.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.two-factor-enabled.subject` |  | Single-line subject without template variables. |
-| `email.templates.two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.two-factor-enabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.two-factor-disabled.subject` |  | Single-line subject without template variables. |
-| `email.templates.two-factor-disabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.two-factor-disabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.two-factor-disabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.recovery-code-used.subject` |  | Single-line subject without template variables. |
-| `email.templates.recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
-| `email.templates.recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
-| `email.templates.recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.account-exists.subject` |  | Single-line subject without template variables. |
-| `email.templates.account-exists.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.account-exists.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.account-exists.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.password-changed.subject` |  | Single-line subject without template variables. |
-| `email.templates.password-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.email-change.subject` |  | Single-line subject without template variables. |
-| `email.templates.email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
-| `email.templates.email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
-| `email.templates.email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.account-deleted.subject` |  | Single-line subject without template variables. |
-| `email.templates.account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
-| `email.templates.account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-verification.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-verification.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-verification.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-verification.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-password-reset.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-password-reset.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-reset.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-reset.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-email-login.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-email-login.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
+| `email.built-in.ub-email-login.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}, {{ appUrl }}. |
+| `email.built-in.ub-email-login.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-passkey-added.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
+| `email.built-in.ub-passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}, {{ appUrl }}. |
+| `email.built-in.ub-passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-provider-linked.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-provider-linked.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
+| `email.built-in.ub-provider-linked.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ providerName }}, {{ appUrl }}. |
+| `email.built-in.ub-provider-linked.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-two-factor-enabled.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-enabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-two-factor-disabled.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-two-factor-disabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-disabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-two-factor-disabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-recovery-code-used.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
+| `email.built-in.ub-recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}, {{ appUrl }}. |
+| `email.built-in.ub-recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-account-exists.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-account-exists.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-exists.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-exists.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-password-changed.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-password-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-email-change.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
+| `email.built-in.ub-email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}, {{ appUrl }}. |
+| `email.built-in.ub-email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.built-in.ub-account-deleted.subject` |  | Single-line subject without template variables. |
+| `email.built-in.ub-account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ appUrl }}. |
+| `email.built-in.ub-account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.custom.<name>.overrides` |  | Your own email, under a name of yours ([email.md](../features/email.md)): the built-in one that it replaces, for the apps that use it (apps.&lt;name&gt;.emails). Not written: a new email, which your code sends. One of: `ub-verification`, `ub-password-reset`, `ub-email-login`, `ub-account-exists`, `ub-email-change`. |
+| `email.custom.<name>.app` |  | Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one. |
+| `email.custom.<name>.subject` |  | Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}. |
+| `email.custom.<name>.text` |  | Your own email's plain text. |
+| `email.custom.<name>.html` |  | Your own email's HTML, written here. |
+| `email.custom.<name>.html-file` |  | Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml. |
 | `storage.type` | Yes | Where files go: local (disk) or s3. One of: `local`, `s3`. |
 | `storage.max-file-size-mb` | Yes | The largest file accepted, in MB. From 1 to 1024. |
 | `storage.allowed-types` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list. |
@@ -340,6 +386,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `storage.s3.create-bucket` |  | s3: create the buckets when they don't exist, and let anyone read the public one. Not written: off. |
 | `realtime.retention-hours` | Yes | How long saved messages are kept, for apps that come back after a disconnect. From 1 to 8760. |
 | `jobs.concurrency` | Yes | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
+| `jobs.timeout-seconds` | Yes | How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. From 1 to 86400. |
 | `jobs.retention-days` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
 | `push.public-key` |  | Push notifications ([push.md](../features/push.md)): the public key, from npx web-push generate-vapid-keys. Not written: off. |
 | `push.private-key` | When push.public-key is written | Its private key: ${…}. |
@@ -405,4 +452,4 @@ There are no profiles: a project branches on `config.environment` and `config.de
 
 ## The frontend
 
-The frontend reads its settings **at startup** from `config.json` (`backendUrl`, `storageUrl`, `defaultLocale`, `authClientId`, `devMode`), which `unobase frontend-config` writes, so one build serves every environment. See [client.md](client.md#runtime-configuration-configjson) and [deployment.md](../deploy/README.md#the-frontend).
+The frontend reads its settings **at startup** from `config.json` (`app`, `backendUrl`, `storageUrl`, `defaultLocale`, `authClientId`, `devMode`), which `unobase frontend-config` writes, so one build serves every environment. See [client.md](client.md#runtime-configuration-configjson) and [deployment.md](../deploy/README.md#the-frontend).
