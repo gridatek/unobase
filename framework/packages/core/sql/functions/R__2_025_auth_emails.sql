@@ -27,6 +27,7 @@ $$;
 -- given, null for none: with a default, a call without it would match these functions' former version too, which a backend
 -- being replaced still calls.
 -- valid_for: how long the link or the code works.
+-- Urgent: someone waits for it, before a newsletter's thousands.
 -- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
     kind text, recipient text, link text, subject text, body text, details jsonb DEFAULT '{}',
@@ -54,14 +55,14 @@ BEGIN
                 INTO custom_subject, custom_body, custom_html
                 USING kind, link, details || jsonb_build_object('to', recipient);
             IF custom_subject IS NOT NULL THEN
-                RETURN ub.enqueue_email(recipient, custom_subject, custom_body, custom_html, valid_for => valid_for);
+                RETURN ub.enqueue_email(recipient, custom_subject, custom_body, custom_html, valid_for => valid_for, urgent => true);
             END IF;
         EXCEPTION WHEN OTHERS THEN
             RAISE WARNING 'ub.auth_email failed for %, so the default text is sent: %', kind, SQLERRM;
         END;
     END IF;
     RETURN ub.enqueue_email(recipient, subject, body, NULL,
-        jsonb_build_object('kind', kind, 'link', link) || details, valid_for);
+        jsonb_build_object('kind', kind, 'link', link) || details, valid_for, urgent => true);
 END
 $$;
 

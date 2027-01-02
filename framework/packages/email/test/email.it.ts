@@ -595,6 +595,23 @@ test("a mistake in ub.auth_email doesn't stop the email: the default text is sen
   }
 });
 
+test("the accounts' emails are urgent, in the project's words too; the app's own are not", async () => {
+  const to = address();
+  const send = () => db.asSystem((sql) => sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, NULL)`);
+  await db.asSystem((sql) => sql`SELECT ub.send_email(${to}, 'Our news', 'Text')`);
+  await send();
+  await database.owner`
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
+    LANGUAGE sql AS $$ SELECT 'My words', 'Text', NULL::text $$`;
+  try {
+    await send();
+  } finally {
+    await database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
+  }
+  const rows = await database.owner`SELECT payload ->> 'subject' AS subject, urgent FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`;
+  assert.deepEqual(rows.map((r) => [r.subject, r.urgent]), [['Our news', false], ['Your login code', true], ['My words', true]]);
+});
+
 test("an email whose link or code no longer works isn't sent, nor tried again", async () => {
   const user = { id: randomUUID(), email: address() };
   const link = 'https://example.com';

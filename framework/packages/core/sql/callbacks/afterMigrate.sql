@@ -68,7 +68,7 @@ BEGIN
 
     -- No password, token or key. Of the jobs, not what they were given: an email's has its link or its code.
     GRANT SELECT ON ub.users, ub.files, ub.events, ub.presence, ub.schedules, ub.audit_log TO ub_reader;
-    GRANT SELECT (id, kind, run_as, user_id, status, attempts, max_attempts, run_at, last_error, created_at, finished_at)
+    GRANT SELECT (id, kind, run_as, user_id, status, attempts, max_attempts, run_at, urgent, last_error, created_at, finished_at)
         ON ub.jobs TO ub_reader;
 
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO fn_tables

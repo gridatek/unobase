@@ -16,9 +16,10 @@ END
 $$;
 
 -- Shared validation for complete messages and auth emails with optional worker template data. valid_for: how long the
--- email's link or code works; the worker doesn't send it later.
+-- email's link or code works; the worker doesn't send it later. urgent: before the emails that aren't.
 CREATE OR REPLACE FUNCTION ub.enqueue_email(
-    recipient text, subject text, body text, html text, auth jsonb DEFAULT NULL, valid_for interval DEFAULT NULL)
+    recipient text, subject text, body text, html text, auth jsonb DEFAULT NULL, valid_for interval DEFAULT NULL,
+    urgent boolean DEFAULT false)
 RETURNS bigint
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -35,7 +36,7 @@ BEGIN
     -- 12 attempts, over about 2 hours and a half: a mail server can be away longer than the default's 75 seconds.
     RETURN ub.enqueue_job('send_email', jsonb_strip_nulls(jsonb_build_object(
         'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth,
-        'validUntil', now() + valid_for)), max_attempts => 12);
+        'validUntil', now() + valid_for)), max_attempts => 12, urgent => urgent);
 END
 $$;
 

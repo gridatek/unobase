@@ -156,7 +156,7 @@ function message(work: () => unknown): string {
 async function sent() {
   const [row] = await db.owner`
     SELECT (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'payload', payload, 'run_as', run_as, 'user_id', user_id,
-              'later', run_at > now() + interval '1 minute', 'unique_key', unique_key, 'max_attempts', max_attempts) ORDER BY id), '[]') FROM ub.jobs) AS jobs,
+              'later', run_at > now() + interval '1 minute', 'unique_key', unique_key, 'max_attempts', max_attempts, 'urgent', urgent) ORDER BY id), '[]') FROM ub.jobs) AS jobs,
            (SELECT coalesce(jsonb_agg(jsonb_build_object('channel', channel, 'event', event, 'payload', payload) ORDER BY id), '[]') FROM ub.events) AS events`;
   return row as unknown as { jobs: Record<string, unknown>[]; events: Record<string, unknown>[] };
 }
@@ -198,8 +198,8 @@ test('each function does what the one of SQL does, as the caller', async () => {
     ['enqueueJob', ['report', { id: 1, tags: ['a'] }], (sql) => sql`SELECT ub.enqueue_job('report', '{"id": 1, "tags": ["a"]}') AS value`],
     [
       'enqueueJob',
-      ['report', { id: 2 }, { runAt: later, uniqueKey: 'report:2', maxAttempts: 3 }],
-      (sql) => sql`SELECT ub.enqueue_job('report', '{"id": 2}', run_at => ${later}, unique_key => 'report:2', max_attempts => 3) AS value`,
+      ['report', { id: 2 }, { runAt: later, uniqueKey: 'report:2', maxAttempts: 3, urgent: true }],
+      (sql) => sql`SELECT ub.enqueue_job('report', '{"id": 2}', run_at => ${later}, unique_key => 'report:2', max_attempts => 3, urgent => true) AS value`,
     ],
     ['publish', ['news', 'told'], (sql) => sql`SELECT ub.publish('news', 'told') AS value`],
     ['publish', ['news', 'told', { id: 1 }], (sql) => sql`SELECT ub.publish('news', 'told', '{"id": 1}') AS value`],

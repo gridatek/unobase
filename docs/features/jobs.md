@@ -24,8 +24,9 @@ PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
 | `kind` | Which handler runs it: at most 59 lowercase letters, digits and `_`, starting with a letter (its SQL handler's name, `job_<kind>`, has PostgreSQL's 63 at most) |
 | `payload` | JSON, at most 64 KB. Keep it small: ids, not copies of rows |
 | `run_at` | Not before this time. Default: now |
-| `unique_key` | One job waits per key: enqueuing it again does nothing and returns the waiting job's id ([more](#one-job-per-key)) |
+| `unique_key` | One job waits per key. Enqueuing it again returns the waiting job's id and can make it urgent ([more](#one-job-per-key)) |
 | `max_attempts` | Default 5 (tried for about 75 seconds), from 1 to 100 |
+| `urgent` | `true`: it goes before the jobs that aren't ([what goes first](#what-goes-first)). Default: `false` |
 
 `ub.enqueue_job` returns the job's id. Requests can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
 
@@ -39,6 +40,8 @@ await ub.enqueueJob('rebuild_report', { project_id: id }, {
   uniqueKey: `report:${id}`,
   maxAttempts: 3,
 });
+
+await ub.enqueueJob('send_code', { user_id: user.id }, { urgent: true });
 ```
 
 The same function, with the same rules. Inside a `ub.db.transaction`, the job is kept with the change, or not at all ([`ub` in Node](../get-started/backend.md#ub-in-node)).
@@ -47,9 +50,17 @@ The same function, with the same rules. Inside a `ub.db.transaction`, the job is
 
 With a `unique_key`, a report changed ten times is rebuilt once, and always with the last change:
 
-- **While a job with the key waits,** no other is enqueued. The waiting one can't start before your transaction ends, so it sees your change. Another transaction that enqueues the same key waits for yours too: keep them short.
+- **While a job with the key waits,** no other is enqueued. Passing `urgent => true` makes the waiting job urgent. It keeps its original payload and start time. The waiting job can't start before your transaction ends, so it sees your change. Another transaction that enqueues the same key waits for yours too: keep them short.
 - **While one runs,** another is enqueued: the running one may have read its data before your change. It starts when the first is finished, never beside it.
 - **If the running one fails** and another waits, it isn't retried: the newer one runs instead.
+
+### What goes first
+
+1. **The urgent jobs:** those someone waits for. The [accounts' emails](../auth/authentication.md) are urgent (a login code, a new password), and so are yours with `urgent => true`. Keep it for these: when everything is urgent, nothing is.
+2. **Then the kinds take turns.** Ten thousand notifications don't hold up a report: when a place is free, it goes to the kind that has the fewest jobs running. When only one kind waits, it has every place.
+3. **Of a kind,** the oldest.
+
+Going first doesn't stop what runs: when every place has a long job, an urgent one waits until one ends. Raise `jobs.concurrency` if you have many of those.
 
 ## Who the job runs as
 
@@ -164,9 +175,9 @@ In Node, `await ub.scheduleJob('nightly_cleanup', '0 3 * * *', 'delete_old_draft
 
 ## How it works
 
-- **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V6__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
+- **Tables:** `ub.jobs` and `ub.schedules` (framework migrations `V6__create_jobs.sql` and `V19__urgent_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
 - **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.extend_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.unhandled_kinds`, `ub.cleanup_jobs`), called by `framework/packages/jobs/src/worker.ts`.
-- **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job, and one that is locked doesn't hold up the others. Each claim is counted in `ub.jobs.claims`, never reset: whoever has the last one has the job. `attempts` starts again when a failed job is run again.
+- **Claiming:** one job after the other, by an index in the order they go: as fast with 100,000 waiting as with ten. `FOR UPDATE SKIP LOCKED`: instances never take the same job, and one that is locked doesn't hold up the others. Each claim is counted in `ub.jobs.claims`, never reset: whoever has the last one has the job. `attempts` starts again when a failed job is run again.
 - **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules. Old finished jobs are deleted when an instance starts, then every hour.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 

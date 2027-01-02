@@ -176,6 +176,7 @@ PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello,
 
 - Both return the job's id and refuse invalid input (`22023`): an address that isn't one, a subject with a line break, no body, an unknown user.
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… 12 attempts over about 2 hours and a half), then kept as `failed` with the error. An authentication email whose link or code has ended meanwhile (15 minutes for a login code) isn't sent: `Not sent: its link or code no longer works`.
+- **The accounts' emails go first** (a login code, a new password), before a newsletter's thousands and the other jobs ([what goes first](jobs.md#what-goes-first)).
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
 - It takes a finished text, from `format()` in SQL or your own renderer in code. For a template in `unobase.yaml`, [`ub.send_template`](#custom-emails).
 - **From Node,** the same functions, with the same arguments ([below](#sending-from-node)). The job kind `send_email` is the framework's: don't register a handler for it.
