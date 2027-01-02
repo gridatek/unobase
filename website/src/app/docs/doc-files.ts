@@ -30,6 +30,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/deploy/README.md': () => import('../../../../docs/deploy/README.md'),
   'docs/deploy/backend-oracle-cloud.md': () => import('../../../../docs/deploy/backend-oracle-cloud.md'),
   'docs/deploy/backups.md': () => import('../../../../docs/deploy/backups.md'),
+  'docs/deploy/copy-production.md': () => import('../../../../docs/deploy/copy-production.md'),
   'docs/deploy/email-provider.md': () => import('../../../../docs/deploy/email-provider.md'),
   'docs/deploy/frontend-cloudflare.md': () => import('../../../../docs/deploy/frontend-cloudflare.md'),
   'docs/deploy/hosted-postgres.md': () => import('../../../../docs/deploy/hosted-postgres.md'),

@@ -48,7 +48,7 @@ Unobase is the PostgreSQL-first backend framework for Node.js. Follow the [quick
 ## Deploy
 
 - [Deployment](deploy/README.md) — guides, not tooling: the frontend's `config.json` and the API on the same origin or its own (CORS)
-- Guides: [hosted PostgreSQL](deploy/hosted-postgres.md), [backups and recovery](deploy/backups.md), [the backend on Oracle Cloud](deploy/backend-oracle-cloud.md), [the frontend on Cloudflare](deploy/frontend-cloudflare.md), [files on R2](deploy/storage-r2.md), [the mail server](deploy/email-provider.md), [seeing what it does, with OpenTelemetry](deploy/opentelemetry.md)
+- Guides: [hosted PostgreSQL](deploy/hosted-postgres.md), [backups and recovery](deploy/backups.md), [a copy of production on your machine](deploy/copy-production.md), [the backend on Oracle Cloud](deploy/backend-oracle-cloud.md), [the frontend on Cloudflare](deploy/frontend-cloudflare.md), [files on R2](deploy/storage-r2.md), [the mail server](deploy/email-provider.md), [seeing what it does, with OpenTelemetry](deploy/opentelemetry.md)
 
 ## Contributing
 
