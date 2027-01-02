@@ -9,11 +9,9 @@
     "lib": ["esnext", "dom", "dom.iterable"],
     "module": "preserve",
     "moduleResolution": "bundler",
-    "types": ["node", "vite/client", "@react-router/node"],
+    "types": ["node", "vite/client"],
     // Unobase's packages are TypeScript here, not compiled.
-    "allowImportingTsExtensions": true,
-    // React Router's types of each page (`./+types/…`).
-    "rootDirs": [".", "./.react-router/types"]
+    "allowImportingTsExtensions": true
   },
-  "include": ["*.ts", "api", "app", ".react-router/types"]
+  "include": ["*.ts", "api", "app"]
 }

@@ -1,6 +1,4 @@
-import { useRouteLoaderData } from 'react-router';
+import { useLoaderData } from '@tanstack/react-router';
 
-import type { loader } from './root';
-
-/** Who is logged in, as the server read it for this page; undefined for a visitor. */
-export const useUser = () => useRouteLoaderData<typeof loader>('root')?.user;
+/** The same user the server read for this page. */
+export const useUser = () => useLoaderData({ from: '__root__' });

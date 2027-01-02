@@ -1,14 +1,10 @@
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 
 import type { Post } from '../api/posts';
-import type { Route } from './+types/posts-page';
-import { callApi } from './call-api.server';
-
-export const loader = ({ request }: Route.LoaderArgs) => callApi<Post[]>(request, '/api/posts');
 
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
-export default function PostsPage({ loaderData: posts }: Route.ComponentProps) {
+export default function PostsPage({ posts }: { posts: Post[] }) {
   return (
     <>
       <title>The blog</title>
@@ -16,7 +12,7 @@ export default function PostsPage({ loaderData: posts }: Route.ComponentProps) {
       <ul>
         {posts.map((post) => (
           <li key={post.slug}>
-            <Link to={`/posts/${post.slug}`}>{post.title}</Link>{' '}
+            <Link to="/posts/$slug" params={{ slug: post.slug }}>{post.title}</Link>{' '}
             <time dateTime={post.published_at}>{date.format(new Date(post.published_at))}</time>
           </li>
         ))}

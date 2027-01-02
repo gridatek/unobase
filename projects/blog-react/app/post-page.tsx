@@ -1,16 +1,11 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 
 import type { Post } from '../api/posts';
-import type { Route } from './+types/post-page';
-import { callApi } from './call-api.server';
 import { useReady } from './use-ready';
 import { useUser } from './use-user';
 
-export const loader = ({ request, params }: Route.LoaderArgs) =>
-  callApi<Post>(request, `/api/posts/${encodeURIComponent(params.slug)}`);
-
-export default function PostPage({ loaderData: post }: Route.ComponentProps) {
+export default function PostPage({ post }: { post: Post }) {
   const user = useUser();
   const ready = useReady();
   const navigate = useNavigate();
@@ -21,7 +16,7 @@ export default function PostPage({ loaderData: post }: Route.ComponentProps) {
     try {
       const { client } = await import('./clients');
       await client.delete(`/api/posts/${post.slug}`);
-      await navigate('/');
+      await navigate({ to: '/' });
     } catch (error) {
       setProblem((error as Error).message);
     }
@@ -34,7 +29,7 @@ export default function PostPage({ loaderData: post }: Route.ComponentProps) {
       <p>{post.body}</p>
       {user?.roles.includes('author') && post.author_id === user.id && (
         <footer>
-          <Link to={`/posts/${post.slug}/edit`}>Edit</Link>
+          <Link to="/posts/$slug/edit" params={{ slug: post.slug }}>Edit</Link>
           <button type="button" disabled={!ready} onClick={remove}>
             Delete
           </button>

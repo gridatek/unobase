@@ -12,19 +12,12 @@
       "dependsOn": ["client:build"],
       "inputs": ["production", "^production"],
       "outputs": ["{projectRoot}/build"],
-      "options": { "command": "react-router build", "cwd": "projects/blog-react" }
-    },
-    "typegen": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": ["default"],
-      "outputs": ["{projectRoot}/.react-router"],
-      "options": { "command": "react-router typegen", "cwd": "projects/blog-react" }
+      "options": { "command": "vite build", "cwd": "projects/blog-react" }
     },
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "dependsOn": ["client:build", "typegen"],
+      "dependsOn": ["client:build"],
       "inputs": ["default", "^default"],
       "options": { "command": "tsc -p tsconfig.json", "cwd": "projects/blog-react" }
     },
@@ -32,13 +25,13 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "dependsOn": ["client:build", "blog-react-unobase:backend-config"],
-      "options": { "command": "react-router dev projects/blog-react --port 11000 --strictPort" }
+      "options": { "command": "vite --port 11000 --strictPort", "cwd": "projects/blog-react" }
     },
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
       "dependsOn": ["client:build", "blog-react-unobase:up", "blog-react-unobase:backend-config"],
-      "options": { "command": "react-router dev projects/blog-react --port 11000 --strictPort" }
+      "options": { "command": "vite --port 11000 --strictPort", "cwd": "projects/blog-react" }
     }
   }
 }

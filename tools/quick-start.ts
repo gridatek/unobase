@@ -94,6 +94,7 @@ function follow(file: string, from: string, to?: string): void {
       if (path.endsWith('.sql')) assert.ok(existsSync(written), `${path}: not what unobase new made`);
       mkdirSync(dirname(written), { recursive: true });
       if (language === 'yaml' && existsSync(written)) change(written, code!);
+      else if (path === '.gitignore' && existsSync(written)) writeFileSync(written, '\n' + code!, { flag: 'a' });
       else writeFileSync(written, code!);
       continue;
     }
@@ -159,7 +160,7 @@ try {
   });
   follow('docs/get-started/first-table.md', '## In the database', '## Next');
   stop();
-  follow('README.md', '### 6. One folder to deploy', '### Your own stack');
+  follow('README.md', '### 6. One folder to deploy', '## In a monorepo');
   await shows(browser, 'Hello Ada');
   await sends('Hello Ada');
   await shows(browser, 'Log in', '/notes');

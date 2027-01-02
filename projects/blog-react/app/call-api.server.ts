@@ -1,13 +1,11 @@
-import { data } from 'react-router';
+import { appendResponseHeader, getRequest } from '@tanstack/react-start/server';
 
 import { api } from '../api';
 
-/** The API, in the same process, as whoever asks for the page: their cookies go with it. */
-export async function callApi<T>({ url, headers, signal }: Request, path: string) {
+/** Read in process with the visitor's cookies and pass any renewed session back on the page. */
+export async function readApi(path: string) {
+  const { url, headers, signal } = getRequest();
   const response = await api.fetch(new Request(new URL(path, url), { headers, signal }));
-  // The page answers the same status (root.tsx, ErrorBoundary).
-  if (!response.ok) throw data(null, { status: response.status });
-  // A session in use is renewed now and then: its new cookie goes back with the page.
-  const cookies = response.headers.getSetCookie().map((cookie): [string, string] => ['set-cookie', cookie]);
-  return data((await response.json()) as T, { headers: cookies });
+  for (const cookie of response.headers.getSetCookie()) appendResponseHeader('set-cookie', cookie);
+  return response;
 }

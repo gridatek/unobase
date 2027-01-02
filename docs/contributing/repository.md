@@ -39,12 +39,12 @@ projects/shop/                   One of the company's apps, logging in on accoun
 projects/helpdesk/               Another app logging in on accounts: tickets, realtime channels, its agents (backend in Fastify)
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
-projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged
+projects/react/                  A TanStack Start app with Better Auth UI's login, settings, organization and admin pages, unchanged
 projects/dashboard/              The dashboard of a project and its environments, in Angular with semantic components
 projects/meta-dashboard/         The dashboards of several projects on one page, logging in on accounts
 projects/game/                   A game in plain TypeScript: guests play, anyone watches, the backend checks each move
 projects/blog/                   A blog in Angular, rendered on the server (SSR): its pages and its API are one Node.js app
-projects/blog-react/             The same blog in React, rendered on the server by React Router
+projects/blog-react/             The same blog in React, rendered on the server by TanStack Start
 website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 

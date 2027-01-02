@@ -1,16 +1,14 @@
-import { useNavigate } from 'react-router';
+import { useNavigate } from '@tanstack/react-router';
 
 import type { Post } from '../api/posts';
-import type { Route } from './+types/write-page';
-import { callApi } from './call-api.server';
 import { Form, type Written } from './form';
+import { useReady } from './use-ready';
 import { useUser } from './use-user';
 
 /** At /posts/:slug/edit, the post to change; at /write, a new one. */
-export const loader = ({ request, params }: Route.LoaderArgs) =>
-  params.slug ? callApi<Post>(request, `/api/posts/${encodeURIComponent(params.slug)}`) : null;
-
-export default function WritePage({ loaderData: post }: Route.ComponentProps) {
+export default function WritePage({ post }: { post?: Post }) {
+  // Hydration can reset server-rendered fields to their initial values.
+  const ready = useReady();
   const user = useUser();
   const navigate = useNavigate();
   const title = post ? 'Edit' : 'Write';
@@ -20,7 +18,7 @@ export default function WritePage({ loaderData: post }: Route.ComponentProps) {
     const { slug } = post
       ? await client.put<Post>(`/api/posts/${post.slug}`, { title, body })
       : await client.post<Post>('/api/posts', { title, body });
-    await navigate(`/posts/${slug}`);
+    await navigate({ to: '/posts/$slug', params: { slug } });
   }
 
   return (
@@ -34,10 +32,10 @@ export default function WritePage({ loaderData: post }: Route.ComponentProps) {
       ) : (
         <Form button={post ? 'Save' : 'Publish'} send={save}>
           <label>
-            Title <input name="title" defaultValue={post?.title} required />
+            Title <input disabled={!ready} name="title" defaultValue={post?.title} required />
           </label>
           <label>
-            Text <textarea name="body" rows={10} defaultValue={post?.body} required />
+            Text <textarea disabled={!ready} name="body" rows={10} defaultValue={post?.body} required />
           </label>
         </Form>
       )}
