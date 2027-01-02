@@ -26,12 +26,12 @@ projects/demo/                   Example project built with Unobase (a folder; e
   ├── unobase/                    Unobase configuration and SQL in one Nx project:
   │   ├── db/                    the project's SQL: migrations (with their policies), functions, seeds
   │   ├── emails/                the emails' HTML
-  │   ├── translations/          their texts, one file per locale
+  │   │   └── translations/      app and email texts, one file per locale
   │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)
   ├── backend/                   The backend app (Hono), with @unobase/core and the features, and its
-  │                              config.yaml (written by backend-config)
+  │                              config.yaml (settings and templates) and translations/ (from unobase build)
   ├── frontend/                  Angular app
   └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/contributing/limits.md)
@@ -40,7 +40,8 @@ projects/helpdesk/               Another app logging in on accounts: tickets, re
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
 projects/react/                  A React app with Better Auth UI's login, settings, organization and admin pages, unchanged
-projects/angular/                An Angular app with settings and admin pages of its own, made with semantic components
+projects/dashboard/              The dashboard of a project and its environments, in Angular with semantic components
+projects/meta-dashboard/         The dashboards of several projects on one page, logging in on accounts
 projects/game/                   A game in plain TypeScript: guests play, anyone watches, the backend checks each move
 projects/blog/                   A blog in Angular, rendered on the server (SSR): its pages and its API are one Node.js app
 projects/blog-react/             The same blog in React, rendered on the server by React Router
@@ -54,9 +55,9 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **TypeScript:** builds and typechecks every project, its tests too.
 - **Backend:** every project's unit tests, and integration tests (the migration checksums, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
-- **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout.
+- **Company apps:** `accounts`, `shop`, `helpdesk`, `partner` and `meta-dashboard`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, a role given with an app's admin routes, back-channel logout, the dashboards of the shop and the helpdesk, and the page that lists them.
 - **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
-- **Angular:** `projects/angular`, the same way: its accounts, settings, notes, files and admin pages.
+- **Dashboard:** `projects/dashboard`, the same way: its environments, its pages, the login and the user's own account.
 - **Game:** `projects/game`, the same way: its players and its visitors in several browsers, and players who cheat.
 - **Blogs:** `projects/blog` and `projects/blog-react`, each its one server: its pages without JavaScript, then in the browser, its API, accounts, those an admin makes for the team, and writing, changing and deleting a post.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
@@ -67,11 +68,11 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 ```bash
 npm ci
 npx nx run demo-unobase:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
-npx nx run demo-backend:serve      # backend-config, then the backend on http://localhost:10101
+npx nx run demo-backend:serve      # backend-config and unobase build, then the backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-The example frontends' `public/config.json` is written from their `unobase.yaml` (`frontend.config-dir`) by `<project>-unobase:frontend-config`, which their `serve` and `build` run first; it is git-ignored.
+The example frontends' `public/config.json` is written from their `unobase.yaml` (its app's `config-dir`) by `<project>-unobase:frontend-config`, which their `serve` and `build` run first; it is git-ignored.
 
 After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](../get-started/cli.md) (`npx unobase help` in `projects/demo/unobase/`); the Nx targets just call it.
 

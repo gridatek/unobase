@@ -28,7 +28,7 @@
           "UB_DEV_MODE": "true"
         }
       },
-      "dependsOn": ["demo-unobase:backend-config"]
+      "dependsOn": ["demo-unobase:backend-config", "demo-unobase:build"]
     },
     "typecheck": {
       "executor": "nx:run-commands",
@@ -42,7 +42,7 @@
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["demo-unobase:up", "demo-unobase:backend-config"],
+      "dependsOn": ["demo-unobase:up", "demo-unobase:backend-config", "demo-unobase:build"],
       "options": {
         "command": "node --watch src/main.ts",
         "cwd": "projects/demo/backend",

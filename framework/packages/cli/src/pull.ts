@@ -6,7 +6,7 @@
  * values, and never sends the real ones. The copy is made in a database of its own, which takes the place of this
  * machine's once it is whole: when something fails, nothing has changed.
  */
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -240,6 +240,7 @@ async function makePlan(sql: Sql, project: Project, environment: string): Promis
         if (!ours?.asTheyAre.includes(column.column) && mayBePersonal(column)) {
           (missing[name] ??= {})[column.column] = proposal(column, id);
         }
+        asTheyAre.push(column.column);
         values.set(column.column, quote(column.column));
       } else if (value === column.column) {
         asTheyAre.push(column.column);
@@ -317,7 +318,7 @@ function question(plan: Plan, project: Project, environment: string, source: Rec
   ];
   const width = Math.max(...lines.map(([what]) => what.length));
   return [
-    `A copy of ${environment}'s database on this machine, without its personal data:`,
+    `A copy of ${environment}'s database on this machine. Check the columns copied as they are for personal data.`,
     ...lines.filter(([, value]) => value).map(([what, value]) => `  ${what.padEnd(width)}  ${value}`),
     'Type yes to go on: ',
   ].join('\n');
@@ -339,13 +340,12 @@ async function agreed(text: string): Promise<boolean> {
 /** The copy, in a database next to this machine's, which then takes its name. */
 async function copyOver(from: Sql, plan: Plan, project: Project): Promise<void> {
   const name = project.env['db.name']!;
-  // A name in PostgreSQL has at most 63 bytes.
-  const temporary = `${name.slice(0, 48)}_unobase_pull`;
+  // Never reuse a name or drop a database left by another run.
+  const temporary = `unobase_pull_${randomUUID().replaceAll('-', '')}`;
+  const previous = `${temporary}_previous`;
   const copy: Project = { ...project, env: { ...project.env, 'db.name': temporary } };
   const server = await connect({ ...project.env, 'db.name': 'postgres' });
   try {
-    // What an interrupted one left.
-    await server.unsafe(`DROP DATABASE IF EXISTS ${quote(temporary)} WITH (FORCE)`);
     await server.unsafe(`CREATE DATABASE ${quote(temporary)}`);
     try {
       console.log(`Making ${plan.version === null ? 'the tables' : `the tables, as of V${plan.version}`}…`);
@@ -353,13 +353,20 @@ async function copyOver(from: Sql, plan: Plan, project: Project): Promise<void> 
       await copyRows(from, plan, copy);
       // What isn't there yet: the functions, the seeds, and this branch's migrations, on these rows.
       await migrate(copy, 'local');
+      // Both names change together. A connection racing the rename can stop the swap, leaving the original in place.
+      await server.begin(async (sql) => {
+        await sql`SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = ${name} AND pid <> pg_backend_pid()`;
+        await sql.unsafe(`ALTER DATABASE ${quote(name)} RENAME TO ${quote(previous)}`);
+        await sql.unsafe(`ALTER DATABASE ${quote(temporary)} RENAME TO ${quote(name)}`);
+      });
     } catch (e) {
       await server.unsafe(`DROP DATABASE IF EXISTS ${quote(temporary)} WITH (FORCE)`);
       throw e;
     }
-    // The backend, if it runs, is cut off, and connects again.
-    await server.unsafe(`DROP DATABASE ${quote(name)} WITH (FORCE)`);
-    await server.unsafe(`ALTER DATABASE ${quote(temporary)} RENAME TO ${quote(name)}`);
+    // The copy is live even if the old database cannot be removed.
+    await server.unsafe(`DROP DATABASE ${quote(previous)} WITH (FORCE)`).catch((e: Error) => {
+      warn(`The previous local database ${previous} remains: ${e.message}`);
+    });
   } finally {
     await server.end();
   }

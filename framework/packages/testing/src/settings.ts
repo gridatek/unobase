@@ -3,11 +3,12 @@
  * (docs/get-started/configuration.md), so each test starts from these and changes what it checks.
  */
 export const TEST_SETTINGS: Readonly<Record<string, string>> = {
-  'frontend.url': 'https://app.example.com',
-  'backend.url': 'https://app.example.com',
-  'backend.port': '3000',
-  'backend.max-body-size-kb': '1024',
-  'backend.function-timeout-seconds': '30',
+  url: 'https://app.example.com',
+  port: '3000',
+  'max-body-size-kb': '1024',
+  'function-timeout-seconds': '30',
+  'main-frontend': 'web',
+  'frontends.web.url': 'https://app.example.com',
   'db.host': 'localhost',
   'db.port': '5432',
   'db.name': 'demo',
@@ -26,5 +27,6 @@ export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   'storage.local.path': 'data/storage',
   'realtime.retention-hours': '24',
   'jobs.concurrency': '2',
+  'jobs.timeout-seconds': '900',
   'jobs.retention-days': '7',
 };

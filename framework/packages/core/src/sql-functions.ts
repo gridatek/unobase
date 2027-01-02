@@ -1,6 +1,8 @@
 import type postgres from 'postgres';
 
 import type { PoolDb, TransactionSql } from './db.ts';
+import { DOCS } from './docs.ts';
+import { checkCustomEmail, type EmailTexts } from './email-templates.ts';
 
 /**
  * The functions of SQL's `ub`, by the same names: `ub.send_email()` is `ub.sendEmail()`. PostgreSQL checks the arguments,
@@ -29,6 +31,13 @@ export interface SqlFunctions {
   sendEmail(recipient: string, subject: string, body: string, html?: string): Promise<number>;
   /** Sends an email to a user, by id. Null, and nothing sent: their address was made up at signup. */
   sendEmailToUser(userId: string, subject: string, body: string, html?: string): Promise<number | null>;
+  /**
+   * Sends one of your own emails, `email.custom.<name>` in unobase.yaml, once the change is saved: with these values, in
+   * this locale (none: `default-locale`). The job's id. (docs/features/email.md)
+   */
+  sendTemplate(recipient: string, template: string, values?: TemplateValues, locale?: string | null): Promise<number>;
+  /** Sends one of your own emails to a user, by id, in their locale. Null, and nothing sent: their address was made up at signup. */
+  sendTemplateToUser(userId: string, template: string, values?: TemplateValues): Promise<number | null>;
   /** A user's locale, as the app gave it, e.g. `fr`. Null: it never did. (docs/features/translations.md) */
   userLocale(userId: string): Promise<string | null>;
   /** Adds a background job, which runs once the change is saved. Its id. (docs/features/jobs.md) */
@@ -60,6 +69,9 @@ export interface SqlFunctions {
   revokeRole(userId: string, role: string): Promise<void>;
 }
 
+/** What an email's template has as `{{ name }}`. */
+export type TemplateValues = Readonly<Record<string, string | number>>;
+
 /** The last arguments of `ub.enqueue_job()`, which SQL gives by name too. */
 export interface JobOptions {
   /** Not before this time. Default: now. */
@@ -68,6 +80,8 @@ export interface JobOptions {
   uniqueKey?: string;
   /** From 1 to 100. Default: 5. */
   maxAttempts?: number;
+  /** Someone waits for it: it goes before the jobs that aren't urgent. Default: false. */
+  urgent?: boolean;
 }
 
 /** An entry of the audit log (docs/database/audit-log.md). In its values, a whole number past 2^53 is its text. */
@@ -104,13 +118,21 @@ const exactJson = {
 
 type Query = (sql: TransactionSql) => Promise<{ value?: unknown }[]>;
 
-export function sqlFunctions(db: PoolDb): SqlFunctions {
+export function sqlFunctions(db: PoolDb, emails: EmailTexts): SqlFunctions {
   const asCaller = async <T>(name: string, query: Query) => (await db.joined(`ub.${name}()`, query))[0]!.value as T;
   const asAnyone = (query: Query) => db.joined(null, query);
   const asSystem = async <T>(query: Query) => (await db.asSystem(query))[0]!.value as T;
   // A missing argument is null: PostgreSQL says which one it wants. postgres.js would refuse `undefined` without a name.
   const given = <T>(value: T | undefined): T | null => value ?? null;
   const json = (sql: TransactionSql, payload: object) => sql.json(payload as postgres.JSONValue);
+  /** A mistake is an error now; from SQL, which doesn't know the templates, it is the job's, by the same rule. */
+  const checkTemplate = (name: string, template: string, values: TemplateValues) => {
+    try {
+      checkCustomEmail(emails, template, values);
+    } catch (e) {
+      throw new Error(`ub.${name}(): ${(e as Error).message} (${DOCS}/features/email.md)`);
+    }
+  };
 
   return {
     claimUpload: (fileId, bucket, applicationOwned = false) =>
@@ -131,9 +153,17 @@ export function sqlFunctions(db: PoolDb): SqlFunctions {
       asCaller('sendEmail', (sql) => sql`SELECT ub.send_email(${given(recipient)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
     sendEmailToUser: (userId, subject, body, html) =>
       asCaller('sendEmailToUser', (sql) => sql`SELECT ub.send_email_to_user(${given(userId)}, ${given(subject)}, ${given(body)}, ${given(html)}) AS value`),
-    enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5 } = {}) =>
+    sendTemplate: async (recipient, template, values = {}, locale) => {
+      checkTemplate('sendTemplate', template, values);
+      return asCaller('sendTemplate', (sql) => sql`SELECT ub.send_template(${given(recipient)}, ${template}, ${json(sql, values)}, ${given(locale)}) AS value`);
+    },
+    sendTemplateToUser: async (userId, template, values = {}) => {
+      checkTemplate('sendTemplateToUser', template, values);
+      return asCaller('sendTemplateToUser', (sql) => sql`SELECT ub.send_template_to_user(${given(userId)}, ${template}, ${json(sql, values)}) AS value`);
+    },
+    enqueueJob: (kind, payload = {}, { runAt, uniqueKey, maxAttempts = 5, urgent = false } = {}) =>
       asCaller('enqueueJob', (sql) => sql`
-        SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}) AS value`),
+        SELECT ub.enqueue_job(${given(kind)}, ${json(sql, payload)}, ${given(runAt)}, ${given(uniqueKey)}, ${maxAttempts}, ${urgent}) AS value`),
     sendPush: (userId, title, body, url) =>
       asCaller('sendPush', (sql) => sql`SELECT ub.send_push(${given(userId)}, ${given(title)}, ${given(body)}, ${given(url)}) AS value`),
     publish: async (channel, event, payload = {}) => {

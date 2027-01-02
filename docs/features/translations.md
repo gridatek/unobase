@@ -6,8 +6,8 @@
 |---|---|---|
 | Your app's pages | You | In your app, with the library you like (i18next, Angular's own…) |
 | Errors | You | In your app, by the error's [`code`](../get-started/client.md): it doesn't change, the message is in English |
-| [Emails](#the-emails) | You | On the server, in `translations/`, one file per locale: nobody has the app open when they are sent |
-| [Pages your server writes](#pages-from-a-template-engine), with a template engine | You | On the server, in `translations/` too |
+| [Emails](#the-emails) | You | On the server, in `emails/translations/`, one file per locale: nobody has the app open when they are sent |
+| [Pages your server writes](#pages-from-a-template-engine), with a template engine | You | On the server, in `emails/translations/` too |
 | [Content](#content-a-blog-in-several-languages): a blog's posts, a shop's products | Your users, while the app runs | In the database, one row per locale |
 
 ## The app's locale
@@ -53,19 +53,33 @@ export const authClient = createAuthClient({
 });
 ```
 
+## Reuse the folder in your app
+
+Run `npx unobase build` in `unobase/`. It copies the entire `emails/translations/` folder to `translations/`, beside the backend’s [`config.yaml`](../get-started/backend.md#its-emails-and-translations), preserving file names, subfolders and file contents. Your app can use the JSON directly, with or without email templates.
+
+For example, from `backend/src/main.ts` you can read the original French texts with Node.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const french = JSON.parse(await readFile(new URL('../translations/fr.json', import.meta.url), 'utf8'));
+```
+
+Unobase checks the top-level `<locale>.json` files. Put files for another library in a subfolder such as `emails/translations/client/` to use that library’s own format. Edit the source folder in `unobase/` and rebuild to refresh the copies.
+
 ## The emails
 
 ```text
 unobase/
 ├── unobase.yaml
-├── emails/                the templates, once
-│   └── verification.html
-└── translations/          the texts, one file per locale
-    ├── en.json
-    └── fr.json
+└── emails/
+    ├── verification.html      the templates, once
+    └── translations/          the texts, one file per locale
+        ├── en.json
+        └── fr.json
 ```
 
-`{{ t.button }}` in a template is the email's text of that name, in the user's locale:
+`{{ t.button }}` in a template is the email's text of that name, in the user's locale. Each email's texts are where `unobase.yaml` has its template, `email.built-in.ub-verification`:
 
 ```html
 <!-- unobase/emails/verification.html -->
@@ -78,10 +92,14 @@ unobase/
 
 ```json
 {
-  "verification": {
-    "subject": "Confirmez votre adresse",
-    "intro": "Confirmez que {{ to }} est bien votre adresse.",
-    "button": "Confirmer mon adresse"
+  "email": {
+    "built-in": {
+      "ub-verification": {
+        "subject": "Confirmez votre adresse",
+        "intro": "Confirmez que {{ to }} est bien votre adresse.",
+        "button": "Confirmer mon adresse"
+      }
+    }
   }
 }
 ```
@@ -89,35 +107,42 @@ unobase/
 ```yaml
 # unobase/unobase.yaml
 email:
-  templates:
-    verification:
+  built-in:
+    ub-verification:
       subject: "{{ t.subject }}"
       text: "{{ t.intro }} {{ link }}"
       html-file: emails/verification.html
 ```
 
-- **To add a language,** add its file, e.g. `translations/es.json`: the templates don't change. Then run `npx unobase backend-config` and restart the backend.
-- **The names are yours**, under each email's name in [the list](email.md#authentication-email-templates). A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
-- **Each file has the same texts.** One that is missing stops `unobase backend-config`, with its name: `translations/fr.json: verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
+- **To add a language,** add its file, e.g. `emails/translations/es.json`. Run `npx unobase build` and restart the backend. When you first add the folder, run `npx unobase backend-config` too so that `config.yaml` names it.
+- **The texts' names are yours** (`intro`, `button`), under [the email's](email.md#built-in-emails). [The email that an app uses instead](email.md#a-different-email-for-each-app) has its own, under `email.custom`. A text can use that email's variables (`{{ to }}`, `{{ code }}`…), except in the subject. It is text, not HTML: `<b>` shows as `<b>`.
+- **Each file has the same texts.** One that is missing stops `unobase build`, with its name: `emails/translations/fr.json: email.built-in.ub-verification.button is missing`. So no email is half in one language: with `{{ t.… }}`, the `subject` and the `text` are required too, as the built-in ones are in English.
 - **A region's file has only what differs:** `fr-CA.json` with one text takes the others from `fr.json`.
 - **Which file:** the user's locale (`fr-CA`), else its language (`fr`), else `default-locale`. `{{ locale }}` is the one used.
 - **A login code asked without an account** is in the browser's language: nobody could say another one yet.
-- **An email without a template** is Unobase's own, in English.
+- **A built-in email without a template** has its default text, in English.
 
 **In SQL,** [`ub.auth_email`](../auth/authentication.md#email-texts) gets the user's locale: `details ->> 'locale'`, null if your app never said.
 
-**Your own emails** take finished texts. In Node, from the same files, under a name of yours:
+**Your custom emails** work the same: [a template under a name of yours](email.md#custom-emails) in `email.custom`, its texts there too in each file: `email.custom.project-ready`. `ub.sendTemplateToUser` (in SQL, `ub.send_template_to_user`) writes it in the user's locale:
 
-```ts
-const t = ub.texts('project-ready', await ub.userLocale(ownerId), { project: 'Website' });
-await ub.sendEmailToUser(ownerId, t.subject, t.body);
+```yaml
+email:
+  custom:
+    project-ready:
+      subject: '{{ t.subject }}'      # "{{ project }} is ready": a value may be in a text too
+      text: '{{ t.body }}'
 ```
 
-SQL doesn't read the files: choose the text with `CASE ub.user_locale(owner_id) WHEN 'fr' THEN … ELSE … END`, or enqueue a [job](jobs.md) that Node handles.
+```ts
+await ub.sendTemplateToUser(ownerId, 'project-ready', { project: 'Website' });
+```
+
+For an email that another renderer writes, [`ub.texts('email.custom.project-ready', locale)`](#pages-from-a-template-engine) gives its texts in Node.
 
 ## Pages from a template engine
 
-Your server may write its pages itself, with Handlebars, Nunjucks, EJS… It works as the emails: one template per page, and its texts in the same files, under a name of yours.
+Your server may write its pages itself, with Handlebars, Nunjucks, EJS… It works as the emails: one template per page, and its texts in the same files, under a name of yours, next to `email`.
 
 ```json
 {

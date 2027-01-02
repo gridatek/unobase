@@ -243,7 +243,7 @@ describe('unobase pull', () => {
       const asked = refusal(pull, answer);
       assert.match(asked, new RegExp(`live at localhost:${port}`));
       assert.match(asked, new RegExp(`${LOCAL} at localhost:${port}.*deleted`));
-      assert.match(asked, /as it is.*public\.categories \(title\)/i);
+      assert.match(asked, /as it is.*public\.categories \(id, parent_id, title\)/i);
       assert.match(asked, /empty.*public\.page_views/i);
       assert.match(asked, /not in production.*public\.page_vews/i);
       assert.match(asked, /Nothing was changed/);
@@ -253,6 +253,8 @@ describe('unobase pull', () => {
   });
 
   test("a copy that can't be made: why, and this machine's database is as it was", async () => {
+    // An unrelated database with the name an earlier version used for its temporary copy.
+    await read('postgres', `CREATE DATABASE ${LOCAL}_unobase_pull`);
     const before = await databases();
     const fails = async (config: string, why: RegExp) => {
       settings(config);
@@ -267,6 +269,7 @@ describe('unobase pull', () => {
     await fails(REPLACED.replace("'Customer ' || id", 'Customer'), /^unobase: public\.customers: .*does not exist.*'text'/);
     // Its rows are named by the orders'.
     await fails(REPLACED.replace('page_views', 'page_views\n    - public.customers'), /public\.orders.*foreign key/s);
+    await read('postgres', `DROP DATABASE ${LOCAL}_unobase_pull`);
   });
 
   test('the copy: every row, nothing personal, and what this branch adds to it', async () => {

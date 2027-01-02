@@ -54,18 +54,18 @@ A row of another table can't name one that isn't copied: the copy fails, and say
 Before it changes anything, it says what it reads, what it deletes, what gets new values and what is copied as it is:
 
 ```
-A copy of production's database on this machine, without its personal data:
+A copy of production's database on this machine. Check the columns copied as they are for personal data.
   Read only        shop at db.example.com:5432 (production)
   Replaced         shop at localhost:10202 (this machine): everything in it is deleted
   New values       public.customers (name, email, phone), ub.files (name, store), ub.users (name, email, image…)
-  Copied as it is  public.products (title)
+  Copied as it is  public.customers (id), public.products (id, title), ub.users (id, email_verified…)
   Left empty       public.page_views, passwords, sessions, jobs and all that Unobase keeps besides users and files
 Type yes to go on:
 ```
 
-- **The real values aren't sent.** Production's server puts the new ones in the rows as it reads them, so your machine never has a customer's name, not even for a moment.
+- **Review every column under "Copied as it is"**, including numbers and dates. Those values arrive unchanged. For columns you replace, the source server evaluates your SQL before sending the results. Check that the expressions remove the data you intended to leave behind.
 - **It can't write in production:** the transaction is read-only, and no option copies the other way. Settings that name the same database twice are refused.
-- **All or nothing.** The copy is made next to your database, and takes its place at the end. If something fails, yours is as it was.
+- **The swap is atomic.** The command builds a separate database, then renames both databases in a single transaction. If the swap fails, your original keeps its name. Once the swap succeeds, the command removes the old database and warns if cleanup fails.
 - **Your branch's migrations run on it.** The tables are first made as production has them; then come the migrations that aren't there yet, your functions and your local seeds. A migration that production's rows would refuse fails here first.
 - **Production must have run your files:** when it is ahead of your branch, it says which migrations are missing. `git pull` first.
 

@@ -19,5 +19,5 @@ export { type AsUserOptions, type Db, type Sql, type TransactionSql } from './db
 export { type RowChange } from './sql-functions.ts';
 export { ApiError, type ErrorBody } from './errors.ts';
 export { type RateLimitPeriod } from './rate-limit.ts';
-export { type JobOptions, type SqlFunctions } from './sql-functions.ts';
+export { type JobOptions, type SqlFunctions, type TemplateValues } from './sql-functions.ts';
 export { type Texts } from './translations.ts';

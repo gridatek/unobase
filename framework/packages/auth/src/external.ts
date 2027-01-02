@@ -142,7 +142,7 @@ export class ExternalAuth implements Sessions {
     } catch (e) {
       if (e instanceof errors.JWTClaimValidationFailed && e.claim === 'aud') {
         console.warn(
-          `Unobase: refused the login server's logout of the client ${e.payload.aud}: if it is this app's, add it to auth.external.other-client-ids`,
+          `Unobase: refused the login server's logout of the client ${e.payload.aud}: if it is one of this project's frontends', write it there: apps.<name>.auth-client-id`,
         );
       }
       throw ApiError.badRequest('invalid_request', 'Invalid logout token');

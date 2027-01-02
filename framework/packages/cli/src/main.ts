@@ -11,6 +11,7 @@ import { DOCS } from '@unobase/core/settings';
 import { createFile, type FileKind } from './files.ts';
 import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { backendConfig } from './backend-config.ts';
+import { build } from './build.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { mcp } from './mcp.ts';
@@ -46,10 +47,11 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         backend and its migrations run with; what they require must be there
   backend-config [--env <name>]
-                        Write the backend's config.yaml in backend.config-dir: an environment's settings (default
-                        local), \${…} as written
+                        Write config.yaml with the environment's settings and email templates, including HTML.
+                        Defaults to local and keeps \${…} for the backend to resolve at startup.
+  build                 Check templates and copy emails/translations/ to each backend config-dir.
   frontend-config [--env <name>]
-                        Write the frontend's config.json in frontend.config-dir: an environment's backendUrl,
+                        Write each frontend's config.json in its app's config-dir: an environment's backendUrl,
                         storageUrl (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data: the database and the uploaded files
@@ -80,6 +82,7 @@ const COMMANDS: Record<string, { options?: string[]; arguments?: true }> = {
   types: { options: ['out', 'check'] },
   config: { options: ['env', 'format'] },
   'backend-config': { options: ['env'] },
+  build: {},
   'frontend-config': { options: ['env'] },
   down: {},
   'db-reset': {},
@@ -184,9 +187,16 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }
+    case 'build': {
+      for (const file of build(project())) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
+      return 0;
+    }
     case 'frontend-config': {
-      const file = frontendConfig(project(), values.env);
-      console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      for (const file of frontendConfig(project(), values.env)) {
+        console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      }
       return 0;
     }
     case 'init': {

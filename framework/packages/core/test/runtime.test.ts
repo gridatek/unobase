@@ -227,7 +227,7 @@ test('a test server closes its runtime even when a stop hook fails', async () =>
   const { listenHttp } = await import('@unobase/testing');
   let closed = false;
   const runtime = await createUnobase({
-    settings: { ...settings, 'backend.port': '0' },
+    settings: { ...settings, port: '0' },
     features: [{
       name: 'worker',
       stop() { throw new Error('stop failed'); },

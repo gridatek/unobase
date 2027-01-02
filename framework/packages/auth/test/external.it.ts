@@ -29,6 +29,7 @@ function externalEnv(): Record<string, string> {
     'auth.external.issuer': provider.issuer,
     'auth.external.audience': AUDIENCE,
     'auth.external.client-id': 'demo-web',
+    // Its dashboard, with its own client at the login server.
     'auth.external.other-client-ids': 'demo-admin',
     'auth.external.roles-claim': 'realm_access.roles',
     'auth.external.scope': 'openid email profile',

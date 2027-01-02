@@ -47,6 +47,34 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 ```
 
+In the settings, two [apps](configuration.md#the-apps) in place of the one `unobase init` wrote:
+
+```yaml
+# unobase/unobase.yaml
+apps:
+  web:
+    type: frontend
+    url: https://my-app.example.com       # yours
+    config-dir: ../frontend/public        # where unobase frontend-config writes its config.json
+  api:
+    type: backend
+    url: https://my-app.example.com       # the same: the frontend's host forwards /api
+    port: ${PORT:3000}
+    max-body-size-kb: 1024
+    function-timeout-seconds: 30
+    config-dir: ../backend                # where unobase backend-config writes its config.yaml
+```
+
+```yaml
+# unobase/unobase-local.yaml
+apps:
+  web:
+    url: http://localhost:10100
+  api:
+    url: http://localhost:10100           # the same: the frontend's dev server forwards /api
+    port: 10101
+```
+
 Dev mode, for your machine only, and what stays out of Git:
 
 ```ini
@@ -59,6 +87,7 @@ UB_DEV_MODE=true
 node_modules/
 backend/.env
 backend/config.yaml
+backend/translations/
 frontend/public/config.json
 ```
 
@@ -87,13 +116,13 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   server: {
-    port: 10100, // frontend.url, in unobase/unobase-local.yaml
-    proxy: { '/api': { target: 'http://localhost:10101', ws: true } }, // backend.port
+    port: 10100, // apps.web.url, in unobase/unobase-local.yaml
+    proxy: { '/api': { target: 'http://localhost:10101', ws: true } }, // apps.api.port
   },
 });
 ```
 
-In `unobase/unobase.yaml`, uncomment `config-dir: ../frontend/public` under `frontend:`. It is where the backend's address is written for the frontend:
+The backend's address, written for the frontend in its `config-dir`:
 
 ```bash
 cd ../unobase
@@ -106,8 +135,7 @@ cd ../frontend
 import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 
-const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
-const client = createClient({ backendUrl, storageUrl });
+const client = createClient(await loadConfig()); // config.json, next to index.html
 const authClient = createAuthClient(client.authOptions); // accounts and logins: Better Auth's own client
 
 const me = { email: 'me@example.com', password: 'a-long-password' };
@@ -139,8 +167,7 @@ import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import type { Database } from './types';
 
-const { backendUrl, storageUrl } = await loadConfig();
-const client = createClient<Database>({ backendUrl, storageUrl });
+const client = createClient<Database>(await loadConfig());
 const authClient = createAuthClient(client.authOptions);
 
 const me = { email: 'me@example.com', password: 'a-long-password' };
