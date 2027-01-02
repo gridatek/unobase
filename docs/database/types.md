@@ -66,7 +66,7 @@ A shorter name for your app is a line of TypeScript: `export type Project = Tabl
   CREATE OR REPLACE VIEW public.order_lines WITH (security_invoker = true) AS …
   ```
 
-  **`security_invoker = true` matters:** without it, a view reads the tables with its owner's rights, and their policies don't protect the rows.
+  **`security_invoker = true` matters:** without it, a view reads the tables with its owner's rights, and their policies don't protect the rows ([views](database-structure.md#views)).
 - **`SETOF` is always a list,** with `ROWS 1` too.
 - **A function's result** is typed without `null`, though a SQL function can always answer it. For **a row or none**, declare it `RETURNS SETOF`: the answer is an array, empty when there is none. In dev mode, the backend's log names a function that answers `null` ([openapi.md](openapi.md#hints)).
 - **An argument** never takes `null` in the types. Give it `DEFAULT NULL`, and leave it out of the call.

@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { createClient } from '@unobase/client';
+import { createClient, type FrontendConfig } from '@unobase/client';
 
 import type { Database, Tables } from './types';
 
@@ -8,9 +8,9 @@ export type { User } from '@unobase/client';
 export type Ticket = Tables<'ticket_details'>;
 export type Message = Tables<'conversation'>;
 
-/** The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). */
-export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
-  factory: () => '',
+/** `config.json` (read in main.ts, docs/deploy/README.md): this app's name, and where the backend is. */
+export const CONFIG = new InjectionToken<Partial<FrontendConfig>>('CONFIG', {
+  factory: () => ({}),
 });
 
 /**
@@ -21,6 +21,6 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
 export class Api {
   readonly client = createClient<Database>({
     auth: 'external',
-    backendUrl: inject(BACKEND_URL),
+    ...inject(CONFIG),
   });
 }

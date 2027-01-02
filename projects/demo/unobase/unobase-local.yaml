@@ -3,11 +3,12 @@
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
-frontend:
-  url: http://localhost:10100 # the frontend
-backend:
-  url: http://localhost:10100 # the same: the frontend forwards /api
-  port: 10101
+apps:
+  web:
+    url: http://localhost:10100 # the frontend
+  api:
+    url: http://localhost:10100 # the same: the frontend forwards /api
+    port: 10101
 db:
   host: localhost
   port: 10102
@@ -19,7 +20,7 @@ auth:
   cookie-secure: false # plain HTTP here
   rate-limit:
     enabled: false # this machine's browsers, and the E2E's, share one address
-  # Passkeys (docs/auth/passwordless.md). They belong to frontend.url's host (or rp-id, a parent domain): changing it later
+  # Passkeys (docs/auth/passwordless.md). They belong to the frontend's host (or rp-id, a parent domain): changing it later
   # makes every passkey useless.
   passkeys:
     rp-id: localhost

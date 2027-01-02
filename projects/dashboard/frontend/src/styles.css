@@ -1,0 +1,16 @@
+@import url('@angular/cdk/a11y-prebuilt.css');
+@import url('@angular/cdk/overlay-prebuilt.css');
+/* Tailwind scans this frontend only (not the whole repository), and the two sources below. */
+@import 'tailwindcss' source('..');
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
+@import '@semantic-components/styles/reduced-motion.css';
+@import '@semantic-components/styles/scrollbar.css';
+@import '@semantic-components/styles/nova/scrollbar-variables.css';
+@import './theme.css';
+
+/* The library and your style (its file only): Tailwind skips node_modules.
+   node_modules is at the repository's root. */
+@source '../../../../node_modules/@semantic-components/ui';
+@source '../../../../node_modules/@semantic-components/styles/fesm2022/semantic-components-styles-nova.mjs';

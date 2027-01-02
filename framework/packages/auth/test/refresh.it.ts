@@ -123,14 +123,14 @@ test("a @max-body-size-kb that isn't one size: the function keeps the setting's 
     for (const name of Object.keys(comments)) await db.owner.unsafe(`DROP FUNCTION fn.${name}()`);
   }
   const not = (name: string, line: string) =>
-    `Unobase: fn.${name}: "${line}" is not the hint: write @max-body-size-kb and a number of KB (1 to 102400), alone on one line; the function keeps backend.max-body-size-kb`;
+    `Unobase: fn.${name}: "${line}" is not the hint: write @max-body-size-kb and a number of KB (1 to 102400), alone on one line; the function keeps max-body-size-kb`;
   assert.deepEqual(warnings.sort(), [
     'Unobase: fn.size_get: @max-body-size-kb limits nothing: the function only answers GET, which has no body',
     not('size_indented', ' @max-body-size-kb 5'),
     not('size_name', '@max-body-size 5'),
     not('size_none', '@max-body-size-kb'),
     not('size_over', '@max-body-size-kb 102401'),
-    'Unobase: fn.size_twice: @max-body-size-kb is written 2 times: keep one; until then, the function keeps backend.max-body-size-kb',
+    'Unobase: fn.size_twice: @max-body-size-kb is written 2 times: keep one; until then, the function keeps max-body-size-kb',
     not('size_unit', '@max-body-size-kb 10mb'),
     not('size_zero', '@max-body-size-kb 0'),
   ]);

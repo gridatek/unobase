@@ -128,7 +128,7 @@ Who may do what:
 - **Only `true` lets in.** To refuse, answer `false`, or ask for a role: `ub.hasRoleOrThrow('admin')`. The other channels keep working.
 - **It is asked again every 30 seconds** for each channel someone is in, and someone it now refuses is out. Keep it to a role or a short query, without calling another service.
 - **Compare the id itself,** `id = ${id}`, so that the query uses the table's index, which `'project:' || id = ${channel}` can't. Check first that a uuid is one, as above: PostgreSQL fails on any other text, which is an error, not a refusal.
-- **A rule that fails** (a typo in a name), or that takes longer than `backend.function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal. Nobody joins meanwhile, and who is already in stays.
+- **A rule that fails** (a typo in a name), or that takes longer than the backend's `function-timeout-seconds`, is an error, `internal_error`, in the backend's log: not a refusal. Nobody joins meanwhile, and who is already in stays.
 - **Names:** letters, digits, `_` and `-`, in parts separated by `:`. `project:*` is `project:42`, not `project:42:chat`, and `user` can't be listed.
 - **The first that has the name counts,** as with routes: `room:staff` goes before `room:*`. The backend refuses to start with one that would never be used, or that nobody could join.
 
@@ -254,7 +254,7 @@ export const room: RealtimeChannel = {
 
 - **The player who sent it gets the answer too,** as everyone in the channel.
 - **An error is a route's** (an `ApiError`, `ub.hasRoleOrThrow`, a `RAISE` in SQL): only the app that sent the message receives it, in `channel.onError`, with its code and message. Any other error is `internal_error`, in the backend's log.
-- **One after the other,** for each connection: an app's messages keep their order, when you `await`. Keep it short: past `backend.function-timeout-seconds`, it is an error.
+- **One after the other,** for each connection: an app's messages keep their order, when you `await`. Keep it short: past the backend's `function-timeout-seconds`, it is an error.
 - **`ub` answers for the user who sent it.** The session isn't read again for each message, to stay fast: a logout elsewhere, or a role taken away, counts within 30 seconds in `ub.hasRole`, and at once in SQL.
 - **Several backend instances:** the players of a room may be on different ones. Keep what they share in the database, not in a variable.
 - **Not for the `user` channel,** between a user's own devices.

@@ -20,7 +20,7 @@ await authClient.revokeOtherSessions();
 await authClient.deleteUser({ password });
 ```
 
-[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) has these pages ready made for React: `projects/react` uses them. For Angular, `projects/angular` has a settings page to copy (`frontend/src/app/settings/`).
+[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) has these pages ready made for React: `projects/react` uses them. For Angular, `projects/dashboard` has them on one page, to copy (`frontend/src/app/my-account/`).
 
 In [external mode](external-auth.md), the login server has the accounts: these answer 404.
 
@@ -53,4 +53,4 @@ user_id uuid REFERENCES ub.users (id) ON DELETE SET NULL
 
 ## The emails
 
-Each has a default text and [its template](../features/email.md#authentication-email-templates): `password-changed`, `email-change` and `account-deleted`, [in the user's language](../features/translations.md) if you translate it.
+Each has a default text and [its template](../features/email.md#built-in-emails): `ub-password-changed`, `ub-email-change` and `ub-account-deleted`, [in the user's language](../features/translations.md) if you translate it.

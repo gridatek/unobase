@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * A frontend on another origin (docs/deploy/README.md): the backend's CORS answers for the allowed origins, frontend.url's
- * (when not backend.url's) and those of cors-origins. Runs when E2E_CORS_ORIGIN names one of them (CI: the frontend's in
- * the S3 jobs, where the browser tests run on a separate origin; elsewhere one listed in cors-origins).
+ * A frontend on another origin (docs/deploy/README.md): the backend's CORS answers for the allowed origins, those of the
+ * project's frontends. Runs when E2E_CORS_ORIGIN names one of them (CI: the demo's in the S3 jobs, where the browser
+ * tests run on a separate origin; elsewhere another frontend's, added to its settings).
  */
 
 const ALLOWED = process.env['E2E_CORS_ORIGIN'];
@@ -27,7 +27,7 @@ test('preflight: 204 with methods and headers for an allowed origin, 403 otherwi
   expect(ok.headers()['access-control-allow-origin']).toBe(ALLOWED);
   expect(ok.headers()['access-control-allow-credentials']).toBe('true');
   expect(ok.headers()['access-control-allow-methods']).toBe('GET, QUERY, POST, PUT, PATCH, DELETE');
-  expect(ok.headers()['access-control-allow-headers']).toBe('Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
+  expect(ok.headers()['access-control-allow-headers']).toBe('Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Unobase-App, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
 
   const refused = await preflight(OTHER);
   expect(refused.status()).toBe(403);

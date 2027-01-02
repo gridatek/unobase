@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+
+import { emailLink, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
+import { ADMIN, button, field, logIn, logOut, open, PASSWORD, signUp } from './pages';
+
+const NEW_PASSWORD = 'another-horse-battery';
+
+test('logging out while a list loads: the login, not as a session that ended elsewhere', async ({ page }) => {
+  await logIn(page, ADMIN);
+  await expect(page.getByTestId('users')).toBeVisible();
+  // The unlucky order: the list is refused before the logout is answered, and who is logged in is known last.
+  const refused = page.waitForResponse((response) => response.status() === 401);
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  await page.route('**/api/admin/**', async (route) => {
+    await ended;
+    await route.continue();
+  });
+  await page.route('**/api/auth/sign-out', async (route) => {
+    const response = await route.fetch();
+    end();
+    await refused;
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/auth/get-session', async (route) => {
+    await page.waitForURL('**/login');
+    await route.continue();
+  });
+  await open(page, 'Files');
+  await open(page, 'Jobs');
+
+  await logOut(page);
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('logging out without a connection: still logged in, and told so', async ({ page }) => {
+  const email = await signUp(page);
+  await page.route('**/api/auth/sign-out', (route) => route.abort());
+  await button(page, 'Log out').click();
+  await expect(page.getByText('No connection to the server. Try again.')).toBeVisible();
+  await expect(page.getByTestId('current-user')).toHaveText(email);
+  await expect(page).toHaveURL(/:\d+\/$/);
+
+  await page.unroute('**/api/auth/sign-out');
+  await logOut(page);
+});
+
+test('a page asks for a login, then opens', async ({ page }) => {
+  const email = await signUp(page);
+  await logOut(page);
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Faccount$/);
+  await field(page, 'Email').fill(email);
+  await field(page, 'Password').fill(PASSWORD);
+  await button(page, 'Log in').click();
+  await expect(page).toHaveURL(/\/account$/);
+});
+
+test('a refused login says why, and can be sent again as it is', async ({ page }) => {
+  const email = await signUp(page);
+  await logOut(page);
+  await logIn(page, email, 'not-the-password');
+  await expect(page.getByRole('alert')).toHaveText('Invalid email or password');
+  const again = page.waitForResponse('**/api/auth/sign-in/email');
+  await button(page, 'Log in').click();
+  expect((await again).status()).toBe(401);
+});
+
+test('a form checked before it is sent', async ({ page }) => {
+  await page.goto('/login');
+  await field(page, 'Email').fill('not an address');
+  await button(page, 'Log in').click();
+  await expect(page.getByText('This is not an email address')).toBeVisible();
+  await expect(page.getByText('Your password is needed')).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a forgotten password: the link of the email, a new one', async ({ page }) => {
+  test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
+  const email = await signUp(page);
+  await logOut(page);
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await field(page, 'Email').fill(email);
+  await button(page, 'Send the link').click();
+  await expect(page.getByText(`If ${email} has an account`)).toBeVisible();
+
+  await page.goto(await emailLink(email, 'Reset your password', 2));
+  await expect(page).toHaveURL(/\/reset-password\?token=/);
+  await field(page, 'New password').fill(NEW_PASSWORD);
+  await button(page, 'Change the password').click();
+  await expect(page).toHaveURL(/\/login$/);
+  await logIn(page, email, NEW_PASSWORD);
+  await expect(page.getByTestId('current-user')).toHaveText(email);
+});

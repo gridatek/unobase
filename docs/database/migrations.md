@@ -174,5 +174,5 @@ The app login's password is set by `beforeMigrate.sql` from `${ub:app_password}`
 
 - **E2E:** `unobase up` migrates before the backends start, as in development, with Flyway's command line; CI's new project migrates with the image too.
 - **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `unobase/db/` folder), then the app. The same Flyway version and settings, so the tests migrate the way production does.
-- **The commands** (`framework/packages/cli/test/commands.it.ts`): `up`, `migrate` and `db-reset` on a builder's projects, with Docker: another project's name or ports, a migration edited, deleted or numbered too low, a table without row-level security, a changed password, no database, no Docker.
+- **The commands** (`framework/packages/cli/test/commands.it.ts`): `up`, `migrate` and `db-reset` on a builder's projects, with Docker: another project's name or ports, a migration edited, deleted or numbered too low, a table without row-level security, a view that reads past it, a changed password, no database, no Docker.
 - **Startup check tests:** an app started on a database with a pending script must refuse to start, and say which script.
