@@ -46,6 +46,8 @@ What is measured is sent once a minute, and the rest when the backend stops with
 - **Better Auth's work,** for the logins and the sessions.
 - **What your code calls** with `fetch`: another API, S3. The packages of step 1 see it by themselves.
 
+**From a user to their trace:** the request has its number in `unobase.request.id`, the same as in the answer and in the log ([`requestId`](../get-started/backend.md#the-error-a-user-tells-you-about-requestid)).
+
 **A trace for each job,** `job send_email`: one for each attempt, with what its handler did.
 
 **Numbers over time:**

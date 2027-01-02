@@ -4,7 +4,7 @@
  * nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 
 import {
   createNodesFromFiles,
@@ -23,6 +23,8 @@ export interface UnobaseNxOptions {
   dbResetTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
+  /** Only when the backend's config-dir is known in the project and its environments. */
+  buildTargetName?: string;
   /** Only when unobase.yaml says where the types go (types.out). */
   typesTargetName?: string;
   typesCheckTargetName?: string;
@@ -39,7 +41,8 @@ const TARGETS = {
   migrate: ['unobase migrate', "Applies the framework's SQL, then unobase/db/, to the database"],
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
-  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), the settings it reads"],
+  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (its app's config-dir), including email templates"],
+  build: ['unobase build', "Checks email templates and copies emails/translations/ beside the backend's config.yaml"],
   types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
   typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes each frontend's config.json in its app's config-dir"],
@@ -54,6 +57,7 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   dbReset: 'db-reset',
   config: 'config',
   backendConfig: 'backend-config',
+  build: 'build',
   types: 'types',
   typesCheck: 'types-check',
   frontendConfig: 'frontend-config',
@@ -76,6 +80,18 @@ function appSettings(block: unknown, path = ''): [string, string][] {
     .map(([key, value]): [string, unknown] => [path === '' ? key : `${path}.${key}`, value])
     .filter(([key]) => /^apps(\.|$)/.test(key))
     .flatMap(([key, value]) => appSettings(value, key));
+}
+
+/**
+ * The outputs of `unobase build` in the backend's config-dir of each environment.
+ * None when Nx can't know them all (a variable, a folder outside the workspace): cached, they would not be restored.
+ */
+function buildOutputs(root: string, written: [string, string][]): string[] {
+  const servers = new Set(written.filter(([key, value]) => key.endsWith('.type') && value !== 'frontend').map(([key]) => key.replace(/type$/, 'config-dir')));
+  const folders = written.filter(([key]) => servers.has(key)).map(([, folder]) => folder);
+  const files = [...new Set(folders.map((folder) => posix.join(root, folder, 'translations')))]
+    .filter((file) => file !== posix.join(root, 'emails/translations'));
+  return folders.some((folder) => folder.includes('${') || posix.isAbsolute(folder)) || files.some((file) => file.startsWith('../')) ? [] : files;
 }
 
 /** The Nx project of one unobase.yaml (`file`, from the workspace's root). */
@@ -103,11 +119,17 @@ export function unobaseProject(
   if (written.some(([key]) => frontends.has(key))) {
     keys.push('frontendConfig');
   }
+  const contents = buildOutputs(root, written);
+  if (contents.length > 0) {
+    keys.push('build');
+  }
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
     const [command, description] = TARGETS[key];
     targets[targetName(key, options)] = {
       executor: 'nx:run-commands',
+      // What it writes depends on the Unobase folder only, and on the command's version, which Nx counts itself.
+      ...(key === 'build' && { cache: true, inputs: ['{projectRoot}/**/*'], outputs: contents.map((file) => `{workspaceRoot}/${file}`) }),
       options: { command, cwd: root },
       metadata: { description, technologies: ['unobase'] },
     };

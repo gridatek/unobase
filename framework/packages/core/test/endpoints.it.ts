@@ -547,7 +547,7 @@ describe('rpc', () => {
     let logged = 0;
     // A request's error only: the two backends' background work may log too.
     console.error = (...args: unknown[]) => {
-      if (/^Unobase: POST \/(api\/rpc|custom)\/\w+ failed: /.test(String(args[0]))) logged++;
+      if (/^Unobase: POST \/(api\/rpc|custom)\/\w+ failed \(request \w+\): /.test(String(args[0]))) logged++;
       else log(...args);
     };
     /** Status, code, message and constraint, and whether the backend logged it. */
@@ -558,7 +558,9 @@ describe('rpc', () => {
         headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
       });
-      return { status: response.status, ...((await response.json()) as object), logged: logged > before };
+      const { requestId, ...body } = (await response.json()) as { requestId?: string };
+      assert.equal(requestId !== undefined, logged > before, 'a number when the log has a line for it');
+      return { status: response.status, ...body, logged: logged > before };
     };
     try {
       const client: Record<string, [status: number, error: string]> = {
@@ -669,7 +671,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
 
   before(async () => {
     cors = await start({
-      env: { ...db.env(), 'storage.local.path': storageDir, frontends: `http://localhost:10100,${APP}` },
+      env: { ...db.env(), 'storage.local.path': storageDir, 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': APP },
     });
   });
 
@@ -741,7 +743,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
     assert.equal(ok.status, 204);
     assert.equal(ok.headers.get('access-control-allow-origin'), APP);
     assert.equal(ok.headers.get('access-control-allow-methods'), 'GET, QUERY, POST, PUT, PATCH, DELETE');
-    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
+    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, Idempotency-Key, If-None-Match, If-Range, Range, Tus-Resumable, Unobase-App, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response');
     assert.equal(ok.headers.get('access-control-max-age'), '3600');
 
     const refused = await preflight(OTHER);

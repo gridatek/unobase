@@ -38,7 +38,7 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   assert.equal(shop.targets['backend-config'].options.command, 'unobase backend-config');
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
   assert.equal(shop.targets.up.continuous, undefined);
-  // Nothing cached: each one acts on the database or Docker.
+  // None cached: each one acts on the database or Docker, or writes a file that the environment changes.
   assert.ok(Object.values(shop.targets).every((target: any) => target.cache === undefined));
   assert.equal(shop.targets.migrate.metadata.technologies[0], 'unobase');
 });
@@ -63,6 +63,30 @@ test("types and types-check when unobase.yaml has types.out; target names from t
   ]);
   assert.deepEqual(billing.targets['db-types'].options, { command: 'unobase types', cwd: 'billing/db' });
   assert.equal(billing.targets['types-check'].options.command, 'unobase types --check');
+});
+
+test("build caches only translations/ for each environment", async () => {
+  const build = async (yaml: string, files: Record<string, string> = {}) => {
+    write('apps/mail/unobase/unobase.yaml', `project: mail\n${yaml}`);
+    for (const [name, text] of Object.entries(files)) write(`apps/mail/unobase/${name}`, text);
+    return (await projects(['apps/mail/unobase/unobase.yaml']))['apps/mail/unobase'].targets.build;
+  };
+  const web = 'apps:\n  web:\n    type: fullstack\n    config-dir: ../build\n  admin:\n    type: frontend\n    config-dir: ../admin\n';
+  const { executor, cache, inputs, outputs, options } = await build(`${web}environments:\n  staging:\n    apps:\n      web:\n        config-dir: ../../../dist/mail\n`, {
+    'unobase-local.yaml': 'apps.web.config-dir: ..\n',
+    'unobase-test.yaml': 'db:\n  name: test\n',
+  });
+  assert.deepEqual({ executor, cache, inputs, options }, {
+    executor: 'nx:run-commands',
+    cache: true,
+    inputs: ['{projectRoot}/**/*'],
+    options: { command: 'unobase build', cwd: 'apps/mail/unobase' },
+  });
+  assert.deepEqual(outputs, ['{workspaceRoot}/apps/mail/build/translations', '{workspaceRoot}/dist/mail/translations', '{workspaceRoot}/apps/mail/translations']);
+  // A folder Nx can't know, or none: no target, rather than one that restores nothing.
+  assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ${OUT:..}\n' }), undefined);
+  assert.equal(await build(web, { 'unobase-local.yaml': 'apps.web.config-dir: ../../../../elsewhere\n' }), undefined);
+  assert.equal(await build('apps:\n  web:\n    type: fullstack\n', { 'unobase-local.yaml': '' }), undefined);
 });
 
 test("frontend-config when a frontend has a config-dir: its config.json, in the Unobase folder", async () => {

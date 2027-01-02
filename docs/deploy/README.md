@@ -12,13 +12,15 @@ The [quick start](../../README.md)'s app is one Node.js server, which renders th
 build/
   server/        what runs: the API, and the pages it renders
   client/        what the browser downloads (Angular: browser/)
-  config.yaml    the settings, no secret
+  config.yaml    settings and email templates, including HTML
+  translations/  a copy of your emails/translations folder, if present
 ```
 
 ```bash
 npm run build
 cd unobase
-npx unobase backend-config --env production   # config.yaml, in the build: after it, a build can empty its folder
+npx unobase build                             # translations/ in the build folder
+npx unobase backend-config --env production   # config.yaml, there too
 UB_ENV=production npx unobase migrate         # the database, before the new version starts
 ```
 
@@ -29,7 +31,7 @@ node server/index.js    # Angular: server/server.mjs
 ```
 
 - **The server needs only Node.js:** no `npm install`, no source, no `unobase/` folder. The packages are in the build: Angular puts them there unless `externalDependencies` lists them, Vite with `noExternal: true` for the server (`vite.config.ts`). A package with a compiled part (`sharp`…) can't be: install that one on the server.
-- **Where `config.yaml` goes** is the app's `config-dir`, the build's folder here. The server finds it one folder above its main script, whichever folder it starts in.
+- **Where the generated files go** is the app's `config-dir`, the build's folder here. The server finds them one folder above its main script, whichever folder it starts in.
 - **Uploaded files stay out of this folder,** which each deployment replaces: a bucket, or with `storage.type: local` an absolute `storage.local.path` (`/var/lib/blog/files`).
 
 ## Guides
@@ -47,6 +49,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 | Guide | Covers |
 |---|---|
 | [Backups and recovery](backups.md) | Daily copies, restoring files and jobs, and a local backup before resetting |
+| [A copy of production on your machine](copy-production.md) | `unobase pull`: its database without the personal data, what takes its place, an account that only reads, through SSH |
 | [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups and restoring one |
 | [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, HTTPS with a Cloudflare Tunnel, the Dockerfile, the settings, files on R2, building and restarting from GitHub Actions |
 | [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker that forwards `/api` to the backend, `config.json`, the custom domain, deploying from GitHub Actions |
@@ -56,7 +59,7 @@ browser ──> https://app.example.com       Cloudflare Worker: the frontend's 
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones. The guides are a starting point: another host for any piece changes only that piece. They are written for the project of [frontend and backend apart](../get-started/frontend-and-backend-apart.md), which CI deploys as they say, with stand-ins for the hosts (`tools/deploy-guide.ts`).
 
-**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)): the backend reads only that file. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
+**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed. The deploy workflow writes the backend's `config.yaml` from them before starting or building the backend, `npx unobase backend-config --env production` in the Unobase folder ([backend.md](../get-started/backend.md#its-settings-configyaml)). Run `npx unobase build` to include [`translations/`](../get-started/backend.md#its-emails-and-translations) beside it. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, the backend's and the migration's apart, after checking that nothing required is missing and that no address is still an example's ([configuration.md](../get-started/configuration.md#who-reads-it)). How you set them is up to you: a file with `docker run --env-file` or systemd's `EnvironmentFile=`, a platform's secrets… Unobase only reads the variables it starts with ([configuration.md](../get-started/configuration.md#variables-name)). No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
 
 ## The frontend
 
@@ -65,9 +68,10 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
 ```json
-{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "defaultLocale": "en", "authClientId": "", "devMode": false }
+{ "app": "web", "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "defaultLocale": "en", "authClientId": "", "devMode": false }
 ```
 
+- `app`: its name in `unobase.yaml`: with several frontends, the links in the emails its users ask for [open it](../features/email.md#a-different-email-for-each-app). Empty: the main one.
 - `backendUrl` empty (`""`): the backend is on the page's own origin.
 - `storageUrl` sets the base for `client.storage.publicUrl(path)`. If empty, the client uses the backend's public file route. The backend builds [profile picture URLs](../features/storage.md#example-a-profile-picture) using its own `storage.public-url` setting.
 - `defaultLocale`: the project's `default-locale` ([translations.md](../features/translations.md)).
@@ -77,13 +81,13 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
-| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, before the build: from `unobase.yaml`'s backend's `url`, `storage.public-url` and its app's `auth-client-id`, in its `config-dir` ([cli.md](../get-started/cli.md#running-a-project)). One build for several environments: after it, in the build's folder ([client.md](../get-started/client.md#runtime-configuration-configjson)) |
+| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, before the build: from `unobase.yaml`'s backend's `url`, `storage.public-url`, its app's name and `auth-client-id`, in its `config-dir` ([cli.md](../get-started/cli.md#running-a-project)). One build for several environments: after it, in the build's folder ([client.md](../get-started/client.md#runtime-configuration-configjson)) |
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 
 - **Not in Git:** the file in your working folder is your machine's (`localhost`). Each deployment writes its own ([client.md](../get-started/client.md#runtime-configuration-configjson)).
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
-- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
+- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient(config)`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
 ## Where the API is: two ways
 
@@ -123,7 +127,7 @@ What the backend answers (`cors.ts`):
 | Request | Answer |
 |---|---|
 | From an allowed origin | `Access-Control-Allow-Origin: <origin>` and `Access-Control-Allow-Credentials: true`, on every response, errors included |
-| Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin | `204`, with `Access-Control-Allow-Methods: GET, QUERY, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: Accept, Authorization, Content-Type, If-None-Match, If-Range, Range, Tus-Resumable, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response`, `Access-Control-Max-Age: 3600`. Answered before the login check. |
+| Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin | `204`, with `Access-Control-Allow-Methods: GET, QUERY, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: Accept, Authorization, Content-Type, Idempotency-Key, If-None-Match, If-Range, Range, Tus-Resumable, Unobase-App, Upload-Length, Upload-Metadata, Upload-Offset, X-Captcha-Response`, `Access-Control-Max-Age: 3600`. Answered before the login check. |
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
 | Anything else (same origin, other origins, no `Origin`) | Without CORS headers: the browser blocks other origins from reading the answer. From another origin, the session cookie is ignored |
 
@@ -173,7 +177,7 @@ A larger pool isn't faster by itself: most calls take a few milliseconds of a co
 | `POST /api/rpc/hello waited 10 s for a connection`, or `jobs waited…` | Every connection was held: look for the slow calls above. The first that waited is named, a call or background work |
 | `PostgreSQL at … has no connection left for this backend` | The database takes fewer than your backends ask for. The backend works with those it has: lower `db.pool-size`, or allow more |
 | `cannot reach PostgreSQL at …`, `… refused the connection` | The database is down, or its settings changed |
-| `POST /api/rpc/buy failed: PostgresError: …` | A bug, with its place in the SQL or the code, and its cause |
+| `POST /api/rpc/buy failed (request 6f1b2f3e9a04): PostgresError: …` | A bug, with its place in the SQL or the code, and its cause. The number is [the one the user saw](../get-started/backend.md#the-error-a-user-tells-you-about-requestid) |
 
 The first four are said once a minute at most, each with how many times it happened since. A line names the call without its query (`?…`), which may hold private values.
 

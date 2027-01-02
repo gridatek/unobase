@@ -6,8 +6,8 @@ import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 import type { Database } from '../types';
 import { external } from './environments';
 
-/** Where the backend is (unobase frontend-config writes it). */
-const { backendUrl } = await loadConfig();
+/** This app's name, and where the backend is (unobase frontend-config writes it). */
+const config = await loadConfig();
 
 let refused = () => {};
 /** Called when a call is refused for its session (401), whichever client made it. */
@@ -32,7 +32,7 @@ const reach: typeof fetch = async (input, init) => {
  * The admin's endpoints, and the project's SQL functions, as the logged-in user. `unobase.external`: the login on the
  * company's login server, null when the project has the accounts.
  */
-export const unobase = createClient<Database>({ backendUrl, fetch: reach, ...(external && { auth: 'external' as const }) });
+export const unobase = createClient<Database>({ ...config, fetch: reach, ...(external && { auth: 'external' as const }) });
 
 /** Accounts and logins: Better Auth's own client, on the same session. In external mode, `getSession()` alone. */
 export const authClient = createAuthClient({

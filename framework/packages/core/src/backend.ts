@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,7 +19,7 @@ import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import { type Texts, translatedTexts } from './translations.ts';
 import { type SqlFunctions, sqlFunctions } from './sql-functions.ts';
-import { describeRequest, hideAddress, loadOpenTelemetry, recordingErrors } from './telemetry.ts';
+import { describeRequest, hideAddress, loadOpenTelemetry, numberRequest, recordingErrors } from './telemetry.ts';
 import { callerState, type Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -31,7 +32,7 @@ export interface FeatureContext extends CurrentUserFunctions, SqlFunctions {
   config: UnobaseConfig;
   db: Db;
   /**
-   * The texts of `name` in `translations/` (docs/features/translations.md), for a page or an email the backend writes: in
+   * The texts of `name` in `emails/translations/` (docs/features/translations.md), for a page or an email the backend writes: in
    * this locale (`fr-CA`, then `fr`), else in `default-locale`. `values` replace their `{{ … }}`. They are texts: the
    * template engine escapes them.
    */
@@ -132,6 +133,7 @@ export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
+   * It includes email templates. `unobase build` copies emails/translations/ beside it.
    * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
    * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
    * `backend/dist/main.js`), wherever it runs from.
@@ -259,7 +261,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   const unwatch = watchConnections(config);
   const backend: FeatureContext = {
     ...currentUserFunctions(db.sql),
-    ...sqlFunctions(db),
+    ...sqlFunctions(db, config),
     config,
     db,
     texts: (name, locale, values) => translatedTexts(config, name, locale, values),
@@ -329,10 +331,15 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
     c.state.address = () => addressOf(c);
+    const reads = ['GET', 'HEAD', 'QUERY'].includes(c.req.method);
+    if (!reads) c.state.sent = () => ({ to: `${c.req.method} ${c.req.path}${c.req.url.search}`, key: c.req.header('Idempotency-Key') });
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
-    const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
+    const signal = reads ? request.signal : undefined;
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
     const run = <T>(work: () => T): T => runAsCaller(db, c.state, limits, work);
+    c.state.requestId = requestNumber(c.req.header('X-Request-Id'));
+    c.header('X-Request-Id', c.state.requestId);
+    numberRequest(c.state.requestId);
     // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).
     const response = await run(() => backend.app.dispatch(c, recordingErrors(onError)));
     if (response) describeRequest(c);
@@ -374,6 +381,11 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   };
 
   return Object.assign(backend, { handle, start, stop, close });
+}
+
+/** A number for a request: the one its proxy gave, if it can go in a line of the log, else a new one. Short: people copy it. */
+function requestNumber(given = ''): string {
+  return /^[\w.:+/=-]{8,128}$/.test(given) ? given : randomUUID().slice(-12);
 }
 
 /** Unique names, and what each feature needs comes before it. */

@@ -67,22 +67,43 @@ url: http://localhost:10101
 port: 10101
 max-body-size-kb: 1024
 function-timeout-seconds: 30
-frontends:                       # who may call it; the first: the links in emails
-  - http://localhost:10100
-  - http://localhost:10108
+main-frontend: web
+frontends:                       # who may call it
+  web:
+    url: http://localhost:10100
+  dashboard:
+    url: http://localhost:10108
 db:
   host: localhost
   port: 10102
 # … the rest as in unobase.yaml
 ```
 
-It is the file of one app: its settings are at the top, without `apps` nor its name, then the addresses of the [frontends](configuration.md#the-apps), the one with `main: true` first. One server for the pages and the API has no `frontends`: its own address.
+It is the file of one app: its settings are at the top, without `apps` nor its name, then which [frontend](configuration.md#the-apps) has `main: true`, and each by its name, with its address. One server for the pages and the API has no `frontends`: its own address.
 
 Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of Git: it is generated, for one environment, and in Git it would be your machine's. It never has the migrations' account (`db.migration-user`), the tables' owner, whom row-level security doesn't bind. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. For a deployment, `npx unobase backend-config --env production` writes the same file with production's settings, where the backend is built or started, usually in its workflow ([deployment.md](../deploy/README.md#guides)); it starts with `UB_ENV=production`.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)), [checked](#its-types-checked) apart; a build step of your own works too.
 - **Settings in code:** `mountUnobase(app, { settings: { port: '8080' } })`, by key as in `config.yaml`, over the file's (`'db.pool-size'` for one in a section). A key that isn't a setting is refused.
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
+
+### Its emails and translations
+
+Run `npx unobase backend-config` in `unobase/` to include your [email templates](../features/email.md) and their HTML in the backend’s `config.yaml`. If you have [translations](../features/translations.md), run `npx unobase build` to copy the folder to each backend `config-dir`.
+
+```text
+backend/
+├── config.yaml     environment settings and email templates
+└── translations/   copied from unobase/emails/translations/
+    ├── en.json
+    └── fr.json
+```
+
+- Edit the files in `unobase/`. Keep the generated copies out of Git.
+- Define templates in `email.built-in` or `email.custom` in `unobase.yaml`. For a value that varies by environment, use a variable like `subject: "${EMAIL_PREFIX:}Your new password"`. The backend fills it in at startup.
+- Your app can read any file in `translations/` directly, even if you have no email templates. Unobase loads the top-level locale JSON files for emails and `ub.texts()`.
+- Run `npx unobase backend-config` after changing templates or HTML. Run it when adding or removing the translations folder too, so it updates `translations-dir`.
+- After changing translation files, run `npx unobase build`. Restart the backend after either command. In deployment, run both after your app's build if that build empties the output folder. [Nx caches the translation folder](cli.md#nx).
 
 ### Its types, checked
 
@@ -251,6 +272,44 @@ Two routes with the same name and period share the count. For two limits, call i
 
 The logins and signups have [their own limits](../auth/login-server.md#limits-per-address), in `unobase.yaml`. No limit stops an attack from many addresses at once: that is the work of what is in front of your backend (Cloudflare, your host).
 
+### A call sent twice: `Idempotency-Key`
+
+A phone loses its network just after the order. The app has an error, and can't know whether the order was placed: sent again, there may be two; not sent, there may be none. A double click does the same. With a key, the app sends it again without a doubt:
+
+```ts
+const key = crypto.randomUUID(); // once for this order: when the form opens, not at each click
+await client.rpc('place_order', { product_id }, { key });
+```
+
+The function has nothing to do for it. The first call runs it; another one with the same key gets the same answer, and the function doesn't run.
+
+- **The key is the `Idempotency-Key` header,** at most 255 characters, so any client can send it. A call without one costs nothing more.
+- **Its answer is kept with what it changed,** in the same transaction: both, or neither. A call that failed, or was stopped halfway, kept nothing, so the next one runs.
+- **Two at the same moment:** the second waits for the first, and gets its answer.
+- **For each user.** Someone else's key is another one. A visitor has none: `400 key_needs_login`, because nothing says that two visitors are the same.
+- **For one call.** The same key with other arguments, or for another function, is refused: `422 key_reused`.
+- **For a day,** in `ub.call_answers`. The calls that follow delete the older ones.
+- **`GET` and `QUERY`** only read, so a key changes nothing for them.
+
+In a route of yours, `ub.db.once` is a [transaction](#custom-endpoints) that does the same. First what the request asks, which must be the same when it is sent again:
+
+```ts
+app.post('/api/orders', async (c) => {
+  const { productId } = await c.req.json();
+  const order = await ub.db.once({ productId }, async (sql) => {
+    const [row] = await sql`INSERT INTO public.orders (user_id, product_id) VALUES (ub.user_id(), ${productId}) RETURNING id`;
+    await ub.enqueueJob('send_receipt', { order_id: row!.id });
+    return row;
+  });
+  return c.json(order);
+});
+```
+
+- **Once in a route:** its result is kept as JSON, and given so each time: a `Date` is its text.
+- **Only what the transaction does is done once:** its changes, its jobs and its emails. A payment at another service isn't undone when the transaction fails: give that service the same key, most take one.
+
+A [job](../features/jobs.md#one-job-per-key) has a key of its own.
+
 ### Arguments and results
 
 PostgreSQL reads the arguments' values, and writes the result. An argument takes the JSON of its type:
@@ -312,6 +371,26 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/api/rp
 
 A constraint's error also has its name, `{"error": "conflict", "message": …, "constraint": "projects_name_key"}`, so a frontend can say which value is taken without reading the message ([client.md](client.md)). Name the constraints it checks: `name text CONSTRAINT projects_name_key UNIQUE`. Not null has none: PostgreSQL only names the column, in the message. Its `DETAIL` is never sent: it may hold the whole row.
 
+### The error a user tells you about: `requestId`
+
+In production, a bug answers `Internal error` and nothing else, on purpose: the cause is in the log. So that you find the line of the user who writes to you, each request has a number, in its answer and in the log:
+
+```text
+Unobase: POST /api/rpc/place_order failed (request 6f1b2f3e9a04): PostgresError: …
+```
+
+The app shows it ([`requestId`](client.md#something-went-wrong-requestid)), and you search the log for it.
+
+- **Every answer** has it in the `X-Request-Id` header, your routes' too. The body has it in `requestId` only when the log says more than the answer: a 500, or a 504.
+- **In your own lines:** `ub.requestId()`, in a route and in what it calls. It is null in a job and in a script, so a logger can always ask.
+
+  ```ts
+  console.warn(`No stock left for ${product} (request ${ub.requestId()})`);
+  ```
+- **Your proxy's number** is used when it sends one in `X-Request-Id`: 8 to 128 letters, digits and `. _ : + / = -`. Any client can send one too, so it helps to search, and proves nothing.
+- **In NestJS,** your bugs are logged and answered by Nest: put `ub.requestId()` in your logger. The answer has the header.
+- **With [OpenTelemetry](../deploy/opentelemetry.md),** the request's span has it, `unobase.request.id`: the number leads to the trace.
+
 ### Custom endpoints
 
 The [native startup](#native-startup) examples use the same request API as the demo in `projects/demo/backend/src/main.ts`. After installing the Hono middleware, add application routes in Hono.
@@ -352,18 +431,21 @@ app.get('/api/project-stats', async (c) => {
 | `ub.is_authenticated()`, `ub.is_anonymous()` | `ub.isAuthenticated()`, `ub.isAnonymous()` |
 | `ub.has_role('admin')`, `ub.has_role_or_throw('admin')` | `ub.hasRole('admin')`, `ub.hasRoleOrThrow('admin')` |
 | `ub.two_factor()` | `ub.twoFactor()` |
+| | `ub.requestId()`: the request's number, for your lines in the log ([above](#the-error-a-user-tells-you-about-requestid)) |
 | `ub.claim_upload(id, bucket, application_owned)`, `ub.public_path(id)`, `ub.thumbnail_path(id)` | `ub.claimUpload(id, bucket, applicationOwned)`, `ub.publicPath(id)`, `ub.thumbnailPath(id)` ([storage](../features/storage.md#logical-buckets)) |
 | `ub.temporary_url(id, seconds)` | `ub.temporaryUrl(id, seconds)` ([links to private files](../features/storage.md#temporary-links)) |
 | `ub.public_url(id)`, `ub.thumbnail_url(id)` | `ub.publicUrl(id)`, `ub.thumbnailUrl(id)` ([displaying images](../features/storage.md#example-a-profile-picture)) |
 | `ub.user_locale(id)` | `ub.userLocale(id)` ([translations](../features/translations.md#the-users-locale)) |
 | `ub.send_email(…)`, `ub.send_email_to_user(…)` | `ub.sendEmail(…)`, `ub.sendEmailToUser(…)` ([emails](../features/email.md#sending-from-node)) |
+| `ub.send_template(…)`, `ub.send_template_to_user(…)` | `ub.sendTemplate(…)`, `ub.sendTemplateToUser(…)` ([your templates](../features/email.md#custom-emails)) |
 | `ub.send_push(…)` | `ub.sendPush(…)` ([push notifications](../features/push.md#sending)) |
-| `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts })` ([jobs](../features/jobs.md#enqueue-from-node)) |
+| `ub.enqueue_job(…)` | `ub.enqueueJob(kind, payload, { runAt, uniqueKey, maxAttempts, urgent })` ([jobs](../features/jobs.md#enqueue-from-node)) |
 | `ub.publish(…)`, `ub.notify_user(…)` | `ub.publish(…)`, `ub.notifyUser(…)` ([realtime](../features/realtime.md#saved-or-not)) |
 | `ub.broadcast(…)`, `ub.recheck_channel(…)` | `ub.broadcast(…)`, `ub.recheckChannel(…)` ([realtime](../features/realtime.md#sending-from-the-backend)) |
 | `ub.schedule_job(…)`, `ub.unschedule_job(…)` | `ub.scheduleJob(…)`, `ub.unscheduleJob(…)` |
 | `ub.row_history(table, key)`, `ub.impersonated_by()` | `ub.rowHistory(table, key)`, `ub.impersonatedBy()` ([audit log](../database/audit-log.md)) |
 | `ub.grant_role(…)`, `ub.revoke_role(…)` | `ub.grantRole(…)`, `ub.revokeRole(…)` |
+| | `ub.db.once(args, work)`: a transaction that a request sent twice runs once ([above](#a-call-sent-twice-idempotency-key)) |
 | `fn.create_project('Website')`, a function of yours | `ub.db.fn.create_project({ project_name: 'Website' })` ([below](#your-sql-functions-ubdbfn)) |
 
 ```ts
@@ -682,7 +764,7 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 1. **Read the [changelog](../../CHANGELOG.md)**, from your version to the new one: what to change in your SQL, your code and `unobase.yaml`.
 2. **Install every `@unobase/*` package at the new version, all at once**, the frontend's client too: they are released together, with one version. If one stays behind (0.12 beside 0.13), npm keeps two versions of `@unobase/core` and says nothing: `npm ls @unobase/core` should show only one.
 3. **`npx unobase migrate`:** the framework's new SQL, then yours. Before 1.0, a version may need a new database instead, and the changelog says so ([why](../database/migrations.md#the-frameworks-sql)): locally `npx unobase db-reset`, **which deletes the data** (the database and the files), then `npx unobase up`.
-4. **`npx unobase backend-config`, then `npx unobase types`**, your type check and your tests.
+4. **`npx unobase backend-config`, `npx unobase build`, then `npx unobase types`**, your type check and your tests.
 
 In production, your [deploy workflow](../deploy/README.md) migrates the database, then deploys the backend and the frontend.
 

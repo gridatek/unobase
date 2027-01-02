@@ -56,6 +56,13 @@ auth:
     issuer: Unobase with React
 email:                             # a real SMTP server: its variables
   from: ${REACT_EMAIL_FROM}
+  custom:
+    invitation:                    # its own: ub.sendTemplate in backend/src/main.ts
+      subject: Join {{ organization }}
+      text: |
+        You are invited to join {{ organization }}:
+
+        {{ appUrl }}/auth/accept-invitation?invitationId={{ id }}
   smtp:
     host: ${REACT_SMTP_HOST}
     port: ${REACT_SMTP_PORT:587}
@@ -71,4 +78,5 @@ realtime:
   retention-hours: 24          # events kept for clients to resume
 jobs:
   concurrency: 2               # jobs run at once by each backend
+  timeout-seconds: 900         # a job that takes longer is stopped, and tried again
   retention-days: 7            # done and failed jobs kept

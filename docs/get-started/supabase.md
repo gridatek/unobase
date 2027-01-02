@@ -39,7 +39,7 @@ $$;
 
 - **A login first:** without one, the call is refused before any SQL runs ([`@public`](backend.md#who-may-call-public) opens a function).
 - **No complex policies:** the rules are in the functions, as ordinary SQL. One simple policy per table stays recommended, as a second lock.
-- **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without row-level security, answers everyone's rows. That is why we recommend the second lock, and why `unobase migrate` names the tables without row-level security, as Supabase's Security Advisor does ([whose rows](../auth/authentication.md#whose-rows)).
+- **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without row-level security, answers everyone's rows. That is why we recommend the second lock, and why `unobase migrate` names the tables without row-level security and the [views that read past it](../database/database-structure.md#views), as Supabase's Security Advisor does ([whose rows](../auth/authentication.md#whose-rows)).
 
 You can work this way with Supabase too: its tables in a schema the API doesn't expose, and only functions in the one it exposes. Unobase makes it the only way.
 
@@ -87,7 +87,7 @@ There is no migration tool. The ideas carry over, the names change:
 | `auth.uid()` | `ub.user_id()` |
 | A policy `TO authenticated` | No `TO`, and `ub.is_authenticated()` in its condition: without it, `USING (true)` lets visitors read the rows too |
 | A policy `TO anon` | No `TO`, and `ub.is_anonymous()` in its condition if it's only for visitors |
-| `auth.users` | `ub.users` |
+| `auth.users` | `ub.users`. [Bring your users](../auth/existing-users.md#from-supabase), with their passwords |
 | `supabase.auth.signInAnonymously()` | `authClient.signIn.anonymous()`, with [the plugin](../auth/plugins.md#guests) |
 | A policy on `realtime.messages` | `authorize`, of the channel, [in your backend's list](../features/realtime.md#channels) |
 | A public Realtime channel | `public: true` there: [anyone listens](../features/realtime.md#public-channels), and `authorize` says who sends |

@@ -35,7 +35,7 @@ export function portsInUse(ports: number[], wait = 0): number[] {
   const script = `
     import { createServer } from 'node:net';
     const [wait, ...ports] = process.argv.slice(1).map(Number);
-    const until = Date.now() + wait;
+    const until = performance.now() + wait;
     const taken = (port, address) => new Promise((done) => {
       const server = createServer();
       server.once('error', (e) => done(e.code !== 'EADDRNOTAVAIL'));
@@ -49,9 +49,10 @@ export function portsInUse(ports: number[], wait = 0): number[] {
       return busy;
     };
     let busy = await inUse(ports);
-    while (busy.length > 0 && Date.now() < until) {
-      await new Promise((done) => setTimeout(done, 100));
-      busy = await inUse(busy);
+    while (busy.length > 0 && performance.now() < until) {
+      await new Promise((done) => setTimeout(done, Math.min(100, until - performance.now())));
+      // Another port may have been taken while we waited.
+      busy = await inUse(ports);
     }
     console.log(JSON.stringify(busy));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, String(wait), ...ports.map(String)], {

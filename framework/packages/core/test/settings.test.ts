@@ -231,9 +231,9 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
       'unobase.yaml: environments.production.auth.passkeys: a section (enabled, rp-id, rp-name), not a value',
       'unobase.yaml: environments.production.storage.s3: a section (endpoint, region, bucket, public-bucket, access-key, secret-key, path-style, create-bucket), not a value',
       'unobase.yaml: environments.production.apps.web.url: one value, not a list',
-      'unobase.yaml: environments.production.apps.web.prot: unknown setting (apps.web: type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header)',
+      'unobase.yaml: environments.production.apps.web.prot: unknown setting (apps.web: type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, emails)',
       "unobase.yaml: environments.production.apps.Dashboard: an app's name has lowercase letters, digits and dashes",
-      'unobase.yaml: environments.production.apps.api: a section (type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header), not a value',
+      'unobase.yaml: environments.production.apps.api: a section (type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header, emails), not a value',
       'unobase.yaml: environments.shared: an environment is named like its db/seeds/<name>/ folder (not shared)',
     ],
   );
@@ -244,6 +244,22 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     ],
     'image/*',
   );
+});
+
+test("an environment cannot change or clear the email an app uses, even with dotted keys", () => {
+  const key = 'apps.web.emails.ub-password-reset';
+  const shared = { project: 'shop', [key]: 'reset' };
+  for (const value of ['other', '']) {
+    const inline = { [key]: value };
+    const file = { apps: { web: { emails: { 'ub-password-reset': value } } } };
+    const errors = problems(() =>
+      checkProjectFile({ ...shared, environments: { local: inline } }, 'unobase.yaml', [{ file: 'unobase-staging.yml', data: file }]),
+    );
+    assert.deepEqual(errors.map((error) => error.split(': the same in every environment')[0]), [
+      `unobase.yaml: environments.local.${key}`,
+      `unobase-staging.yml: ${key}`,
+    ]);
+  }
 });
 
 test("unobase.yaml: the app's settings, every environment's; an environment's file changes what differs", () => {
@@ -419,6 +435,7 @@ environments:
     'storage.s3.path-style',
     'realtime.retention-hours',
     'jobs.concurrency',
+    'jobs.timeout-seconds',
     'jobs.retention-days',
   ]);
 });
@@ -477,6 +494,7 @@ ${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: 
       retention-hours: 24
     jobs:
       concurrency: 2
+      timeout-seconds: 900
       retention-days: 7
 `;
     // local in unobase.yaml, staging in its own file: either way, as Spring Boot's application-<profile>.yaml.
@@ -563,7 +581,14 @@ test('the schema: every setting, by section', () => {
   const apps = block['properties'].apps;
   assert.deepEqual(apps.properties, {});
   assert.ok(new RegExp(apps.propertyNames.pattern).test('dashboard'));
-  assert.deepEqual(Object.keys(apps.additionalProperties.properties), 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header'.split(', '));
+  const own = 'type, url, main, config-dir, auth-client-id, port, max-body-size-kb, function-timeout-seconds, client-address-header'.split(', ');
+  assert.deepEqual(Object.keys(apps.additionalProperties.properties), own);
+  // The emails: the same in every environment, so in unobase.yaml only.
+  const shared = schema.properties as unknown as Record<string, any>;
+  assert.deepEqual(Object.keys(shared['apps'].additionalProperties.properties), [...own, 'emails']);
+  assert.deepEqual([shared['email'], block['properties'].email].map((email) => Object.keys(email.properties)), [['from', 'smtp', 'built-in', 'custom'], ['from', 'smtp']]);
+  const names = new RegExp(shared['email'].properties.custom.propertyNames.pattern);
+  assert.deepEqual(['new-order', 'ubiquity', 'ub-welcome'].filter((name) => names.test(name)), ['new-order', 'ubiquity']);
   assert.equal(apps.additionalProperties.additionalProperties, false);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.
@@ -598,6 +623,32 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
   );
 });
 
+test('config.yaml includes email templates and loads texts from translations/', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-assets-'));
+  try {
+    const config = join(dir, 'config.yaml');
+    const email = 'email:\n  custom:\n    order:\n      subject: ${SUBJECT}\n      text: |\n        Hello\n        {{ order }}\n';
+    writeFileSync(config, email);
+    assert.equal(fileSettings(config, { SUBJECT: 'Order' })['email.custom.order.subject'], 'Order');
+    const folder = join(dir, 'translations');
+    writeFileSync(config, 'port: 3000\ntranslations-dir: translations\n' + email);
+    assert.deepEqual(problems(() => fileSettings(config, { SUBJECT: 'Order' })), [`${folder} is missing. Run npx unobase build in the Unobase folder.`]);
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'en.json'), '{');
+    assert.match(problems(() => fileSettings(config, { SUBJECT: 'Order' }))[0]!, /translations\/en\.json: not valid JSON/);
+    writeFileSync(join(folder, 'en.json'), '{"home":{"title":"${AS_WRITTEN}"}}');
+    assert.deepEqual(fileSettings(config, { SUBJECT: 'Order' }), {
+      port: '3000',
+      'email.custom.order.subject': 'Order',
+      'email.custom.order.text': 'Hello\n{{ order }}\n',
+      translations: '{"en":{"home":{"title":"${AS_WRITTEN}"}}}',
+    });
+    assert.deepEqual(problems(() => fileSettings(config, {})), [`email.custom.order.subject: \${SUBJECT} is not set (${config})`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("config.yaml, the backend's own file (unobase backend-config): one environment's settings, its ${…} from the variables", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-yaml-'));
   try {
@@ -609,8 +660,10 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
         'url: https://api.shop.example.com',
         'port: ${PORT:3000}',
         'frontends:',
-        '  - ${SHOP_URL:https://shop.example.com}',
-        '  - https://admin.shop.example.com',
+        '  web:',
+        '    url: ${SHOP_URL:https://shop.example.com}',
+        '  dashboard:',
+        '    url: https://admin.shop.example.com',
         'auth:',
         '  secret: ${SHOP_AUTH_SECRET}',
         'storage:',
@@ -622,7 +675,7 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     const variables = fileSettings(file, { SHOP_AUTH_SECRET: 'a-secret' });
     assert.equal(variables['url'], 'https://api.shop.example.com');
     assert.equal(variables['port'], '3000');
-    assert.equal(variables['frontends'], 'https://shop.example.com,https://admin.shop.example.com');
+    assert.deepEqual([variables['frontends.web.url'], variables['frontends.dashboard.url']], ['https://shop.example.com', 'https://admin.shop.example.com']);
     assert.equal(variables['auth.secret'], 'a-secret');
     // A relative folder counts from the file's folder: the one unobase.yaml's means.
     assert.equal(variables['storage.local.path'], join(dir, 'unobase', 'data', 'storage'));
@@ -631,7 +684,7 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     // A missing variable is named; unobase.yaml's own keys aren't settings here.
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     // Nor its apps: the backend is one of them, its settings at the top, whatever its name.
-    const own = `url, port, max-body-size-kb, function-timeout-seconds, client-address-header, frontends, ${SECTIONS.replace('apps, ', '')}`;
+    const own = `url, port, max-body-size-kb, function-timeout-seconds, client-address-header, main-frontend, frontends, ${SECTIONS.replace('apps, ', '')}`;
     writeFileSync(file, 'project: shop\napps:\n  api:\n    port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
       `${file}: project: unknown setting (the settings: ${own})`,

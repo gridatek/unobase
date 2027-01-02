@@ -72,6 +72,16 @@ A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USI
 - **`not_json`:** something else than the API answered, most often the frontend's own page: `backendUrl` is wrong, or the proxy doesn't forward `/api`.
 - **No answer at all** (no network, the backend is down) is `fetch`'s own error, a `TypeError`, not a `UnobaseError`.
 
+### Something went wrong: `requestId`
+
+A bug in the backend is an `internal_error`, without its cause. `requestId` is the number to look for in [the backend's log](backend.md#the-error-a-user-tells-you-about-requestid):
+
+```ts
+if (e instanceof UnobaseError && e.requestId) show(`Something went wrong. Tell us this number: ${e.requestId}`);
+```
+
+It is there only when the log says more than the message. An error that you wrote (`Out of stock`) has none.
+
 ### Too many calls: `retryAfter`
 
 Past [a function's limit](backend.md#how-many-calls-rate-limit), the error is a `too_many_requests`, with the seconds to wait:
@@ -79,6 +89,25 @@ Past [a function's limit](backend.md#how-many-calls-rate-limit), the error is a 
 ```ts
 if (e instanceof UnobaseError && e.retryAfter) show(`Try again in ${e.retryAfter} seconds`);
 ```
+
+### Sending a call again: `key`
+
+Without an answer, the app can't know whether the call did its work. With a `key`, last, it can send it again: the work is done once, and each call has the first one's answer ([how](backend.md#a-call-sent-twice-idempotency-key)). It never does so by itself.
+
+```tsx
+const [key, setKey] = useState(() => crypto.randomUUID()); // for this order
+
+async function order() {
+  try {
+    await client.rpc('place_order', { product_id }, { key });
+    setKey(crypto.randomUUID()); // the next one is another order
+  } catch (e) {
+    show(e instanceof UnobaseError ? e.message : 'No network: try again'); // the same key, so never two orders
+  }
+}
+```
+
+`client.post('/api/orders', order, { key })` too, on a route that uses `ub.db.once`. For logged-in users only.
 
 ### Cancelling a call: `signal`
 
@@ -101,11 +130,11 @@ await client.get('/api/project-stats', { signal: AbortSignal.timeout(5000) }); /
 Accounts and logins are [Better Auth's](../auth/better-auth.md), with its own client. `client.authOptions` puts both clients on one session:
 
 ```ts
-import { createClient } from '@unobase/client';
+import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client'; // or better-auth/react, /vue, /svelte, /solid
 import { twoFactorClient } from 'better-auth/client/plugins';
 
-export const client = createClient({ backendUrl });
+export const client = createClient(await loadConfig()); // config.json, below
 export const authClient = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
 
 await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Ada' });
@@ -146,12 +175,13 @@ apps:
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
 
-const { backendUrl, storageUrl, defaultLocale, devMode } = await loadConfig(); // /config.json
-const client = createClient({ backendUrl, storageUrl });
+const config = await loadConfig(); // /config.json
+const client = createClient(config);
 ```
 
 - The file is read at the site's root, whichever of the app's pages is opened, without caching. An app in a folder (`example.com/shop/`): where the page's `<base href>` says (Angular's `--base-href`), or at the address you give: `loadConfig(import.meta.env.BASE_URL + 'config.json')` with Vite. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, so the client calls the backend on the same origin and uses it for `client.storage.publicUrl(path)`. URLs returned by the API already use the backend's `storage.public-url` setting.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
+- `app`: this app's name in `unobase.yaml`, which the client sends with a login or a password reset: with several frontends, the links in the emails its users ask for open it, with [the emails it uses](../features/email.md#a-different-email-for-each-app). Without `config.json`: `createClient({ app: 'dashboard', backendUrl })`.
 - `defaultLocale`: the project's `default-locale`, for your pages to start in the same language as the emails ([translations.md](../features/translations.md)). Empty when it isn't written.
 - `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the frontend among your [apps](configuration.md#the-apps) (the backend allows its address); across sites, use token mode.

@@ -1,14 +1,15 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { Db, UnobaseConfig } from '@unobase/core';
-import { browserLocale, canonicalLocale, logError, type Sql, warnSeldom } from '@unobase/core/internal';
+import { browserLocale, canonicalLocale, logError, ofRequest, type Sql, warnSeldom } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
+import { askingApp } from './asking-app.ts';
 import { named, withNames } from './names.ts';
-import { passwords } from './passwords.ts';
+import { passwords, type VerifyOldPassword } from './passwords.ts';
 import { OIDC_PROVIDER, socialProviders } from './providers.ts';
 import {
   type AuthEvents, authRules, isBanned, PASSWORD_LOCK, PASSWORD_LOGINS, type RequestSession,
@@ -65,6 +66,8 @@ const LOCALE = {
 export interface BetterAuthParts {
   /** The project's plugins (docs/auth/plugins.md). */
   plugins?: readonly BetterAuthPlugin[];
+  /** Checks the passwords of the users brought over (docs/auth/existing-users.md). */
+  verifyOldPassword?: VerifyOldPassword | undefined;
   /** Serve what an admin does with the users, `/admin/*`: where the admin feature is (docs/features/admin.md). */
   admin?: boolean;
 }
@@ -106,7 +109,8 @@ export function createBetterAuth(
       // Apple sends the user back with a POST from its own page.
       ...(providers.apple ? ['https://appleid.apple.com'] : []),
     ],
-    // Errors of a provider login without an errorCallbackURL: the frontend's login page, ?error=<code>.
+    // Errors of a provider's login that isn't known (any more), so neither is its app: the main one's login page,
+    // ?error=<code>. The others go to the asking app's (rules.ts).
     // Those that aren't Better Auth's (no database, a bug): thrown, and answered as the backend's others.
     onAPIError: { errorURL: `${config.appUrl}/login`, throw: true },
     telemetry: { enabled: false },
@@ -114,7 +118,7 @@ export function createBetterAuth(
       level: 'error',
       log: (_level, message, ...more) => {
         const error = more.find((e) => e instanceof Error);
-        if (error) logError('auth', error);
+        if (error) logError(`auth${ofRequest()}`, error);
         else warnSeldom(`auth ${message}`, `auth: ${message}`);
       },
     },
@@ -178,7 +182,7 @@ export function createBetterAuth(
       autoSignIn: !auth.requireVerifiedEmail,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      password: passwords,
+      password: passwords(db, parts.verifyOldPassword),
       ...rules.emailAndPassword,
     },
     emailVerification: rules.emailVerification,
@@ -205,12 +209,13 @@ export function createBetterAuth(
               resendStrategy: 'rotate',
               disableSignUp: !auth.emailLoginSignup,
               sendVerificationOTP: async ({ email, otp }, ctx) => {
-                const link = `${config.appUrl}/email-login?${new URLSearchParams({ email, code: otp })}`;
+                const app = await askingApp(config, { headers: ctx?.headers });
+                const link = `${app.url}/email-login?${new URLSearchParams({ email, code: otp })}`;
                 // Without an account, the app had nowhere to say the locale: the browser's.
                 const locale = browserLocale(ctx?.headers?.get('accept-language'), Object.keys(config.translations));
                 await db.sql`
                   SELECT ub.send_email_login_email(${email}, ${link}, ${otp},
-                    CASE WHEN NOT EXISTS (SELECT FROM ub.users WHERE email = ${email}) THEN CAST(${locale} AS text) END)`;
+                    CASE WHEN NOT EXISTS (SELECT FROM ub.users WHERE email = ${email}) THEN CAST(${locale} AS text) END, ${app.name})`;
               },
             }),
           ]

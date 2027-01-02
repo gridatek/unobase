@@ -62,7 +62,7 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
     out: resolve(project.unobase, value(`apps.${app}.config-dir`), 'config.json'),
     // External mode: a frontend's own client at the login server. Empty: the backend's (GET /api/auth/config), never
     // copied here, so it can't go stale.
-    config: { ...shared, authClientId: value(`apps.${app}.auth-client-id`), devMode: dev },
+    config: { app, ...shared, authClientId: value(`apps.${app}.auth-client-id`), devMode: dev },
   }));
   if (problems.length > 0) throw new CliError(problems.join('\n'));
   for (const { out, config } of files) {

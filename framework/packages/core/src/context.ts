@@ -2,7 +2,7 @@ import type { AsUserOptions, Db, Sql } from './db.ts';
 import { ApiError } from './errors.ts';
 import type { RequestState } from './http/context.ts';
 import { countCall, isRateLimit, type RateLimitPeriod } from './rate-limit.ts';
-import { requestState, runAs } from './running.ts';
+import { currentRequestId, requestState, runAs } from './running.ts';
 
 /** The logged-in user of a request. */
 export interface CurrentUser {
@@ -32,6 +32,12 @@ export interface CurrentUserFunctions {
   /** The session passed a second step: a two-factor code, or a passkey (docs/auth/two-factor.md). */
   twoFactor(): boolean;
 
+  /**
+   * The request's number, for your own lines in the log: the one in its answer's `X-Request-Id`. Null outside a request
+   * (a job, a script), where a line can be written too.
+   */
+  requestId(): string | null;
+
   /** The logged-in user, or null for a visitor, who only reaches the routes of `publicRoutes`. */
   getCurrentUser(): CurrentUser | null;
   /** The id of the admin who is acting as this user (docs/features/admin.md), or null. */
@@ -59,6 +65,7 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
     isAnonymous: () => state('isAnonymous()').user === null,
     twoFactor: () => state('twoFactor()').twoFactorPassed,
     impersonatedBy: () => state('impersonatedBy()').impersonatedBy,
+    requestId: () => currentRequestId(pool) ?? null,
     getCurrentUser: () => state('getCurrentUser()').user,
     getCurrentUserOrThrow: () => getCurrentUserOrThrow(state('getCurrentUserOrThrow()')),
     hasRole: (role) => hasRole(state('hasRole()'), role),

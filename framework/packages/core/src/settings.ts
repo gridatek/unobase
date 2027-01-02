@@ -20,17 +20,19 @@
  * The catalog below lists every setting: the editor schema and the docs come from it. The backend's own file,
  * config.yaml, has the same keys but its app's, at the top ({@link BACKEND_SETTINGS}).
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
-import { APP_NAME, APP_TYPES, appNames, catalogKey, EACH_APP, isServer } from './apps.ts';
+import { APP_NAME, APP_TYPES, catalogKey, EACH_APP, EACH_CUSTOM_EMAIL, EACH_FRONTEND, isServer } from './apps.ts';
 import { DOCS } from './docs.ts';
-import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
+import { ASKED_EMAILS, BUILT_IN_EMAILS, type BuiltInEmail, CUSTOM_EMAIL_NAME, GIVEN } from './email-templates.ts';
+import { namesUnder } from './names.ts';
 import { oauthProviders } from './login-providers.ts';
 
 export { catalogKey, readApps } from './apps.ts';
+export { namesUnder } from './names.ts';
 export { DOCS } from './docs.ts';
 export { readEmailTemplates } from './email-templates.ts';
 export { readTranslations } from './translations.ts';
@@ -131,12 +133,28 @@ const SMTP = { required: written('email.smtp.host') };
 const PUSH = { required: written('push.public-key') };
 const S3 = { required: is('storage.type', 's3') };
 
+/** One of Unobase's emails. */
+function builtInEmail(name: BuiltInEmail): Setting[] {
+  const prefix = `email.built-in.${name}`;
+  const fields = [...new Set([...BUILT_IN_EMAILS[name], ...GIVEN])].map((v) => `{{ ${v} }}`).join(', ');
+  return [
+    s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
+    s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
+    s(`${prefix}.html`, 'string', `Inline HTML. Supports ${fields}.`),
+    s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
+  ];
+}
+
+/** The emails that an app uses in place of Unobase's: a name each, of one in `email.custom`. */
+const usedEmails = (app: string): Setting[] =>
+  ASKED_EMAILS.map((name) => s(`${app}.emails.${name}`, 'string', `The email that this app's users get in place of email.built-in.${name}: its name in email.custom (docs/features/email.md).`));
+
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
   s(
     'default-locale',
     'string',
-    "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with a translations/ folder.",
+    "The whole app's locale when a user has none, e.g. en or fr-CA: of the emails, and in the frontend's config.json (docs/features/translations.md). Required with an emails/translations/ folder.",
   ),
   s(
     'apps.<name>.type',
@@ -188,6 +206,13 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "The backend's, behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's; behind a proxy, all its visitors then share one limit.",
   ),
+  ...usedEmails(EACH_APP).map((setting) => ({
+    ...setting,
+    family: {
+      key: `${EACH_APP}.emails.<email>`,
+      description: `With several frontends, the email that this one's users get in place of a built-in one: its name in email.custom (docs/features/email.md). For ${ASKED_EMAILS.join(', ')}.`,
+    },
+  })),
   s(
     'migrate.runner',
     'string',
@@ -321,16 +346,13 @@ export const SETTINGS: readonly Setting[] = [
     values: ['starttls', 'tls', 'none'],
   }),
 
-  ...Object.entries(AUTH_EMAIL_VARIABLES).flatMap(([name, variables]) => {
-    const prefix = `email.templates.${name}`;
-    const fields = variables.map((v) => `{{ ${v} }}`).join(', ');
-    return [
-      s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
-      s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
-      s(`${prefix}.html`, 'string', `Inline HTML. Supports ${fields}.`),
-      s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
-    ];
-  }),
+  ...(Object.keys(BUILT_IN_EMAILS) as BuiltInEmail[]).flatMap(builtInEmail),
+  s(`${EACH_CUSTOM_EMAIL}.overrides`, 'string', 'Your own email, under a name of yours (docs/features/email.md): the built-in one that it replaces, for the apps that use it (apps.<name>.emails). Not written: a new email, which your code sends.', { values: ASKED_EMAILS }),
+  s(`${EACH_CUSTOM_EMAIL}.app`, 'string', "Your new email, sent with ub.sendTemplate or ub.send_template: the app it opens, one of the frontends, whose address is {{ appUrl }}. Not written: the main one."),
+  s(`${EACH_CUSTOM_EMAIL}.subject`, 'string', "Your own email's subject, on one line. It and the text are required. All three support the values it is sent with, {{ to }}, {{ appUrl }} and {{ t.… }}."),
+  s(`${EACH_CUSTOM_EMAIL}.text`, 'string', "Your own email's plain text."),
+  s(`${EACH_CUSTOM_EMAIL}.html`, 'string', "Your own email's HTML, written here."),
+  s(`${EACH_CUSTOM_EMAIL}.html-file`, 'string', "Your own email's HTML: an .html file in the Unobase folder, relative to unobase.yaml."),
 
   s('storage.type', 'string', 'Where files go: local (disk) or s3.', { ...ALWAYS, values: ['local', 's3'] }),
   s('storage.max-file-size-mb', 'integer', 'The largest file accepted, in MB.', {
@@ -366,6 +388,11 @@ export const SETTINGS: readonly Setting[] = [
     minimum: 0,
     maximum: 100,
   }),
+  s('jobs.timeout-seconds', 'integer', 'How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free.', {
+    ...ALWAYS,
+    minimum: 1,
+    maximum: 86_400,
+  }),
   s('jobs.retention-days', 'integer', 'Done and failed jobs are deleted after this many days.', {
     ...ALWAYS,
     minimum: 1,
@@ -392,7 +419,7 @@ export const SETTINGS: readonly Setting[] = [
 
 /**
  * Keys the code gives, never unobase.yaml: the project's db/ folder (for the startup check), and its translations by
- * locale, as JSON (unobase backend-config puts the translations/ folder in config.yaml).
+ * locale, as JSON read from translations/.
  */
 export const CODE_KEYS: readonly string[] = ['db.location', 'translations'];
 
@@ -408,7 +435,9 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
     const { required, ...setting } = SETTINGS.find((each) => each.key === `${EACH_APP}.${key}`)!;
     return { ...setting, key, ...(required && { required: true }) };
   }),
-  s('frontends', 'list', 'The addresses whose pages may call it, the first the one where the links in emails go. Not written: its own, one server for the pages and the API.'),
+  s('main-frontend', 'string', 'The name of the main one, where the links in emails go and the logins that have no other page to go back to: the app with main: true.'),
+  s(`${EACH_FRONTEND}.url`, 'string', "A frontend's address, by the app's name: its pages may call it. None written: its own, one server for the pages and the API.", ALWAYS),
+  ...usedEmails(EACH_FRONTEND),
   ...SETTINGS.filter((setting) => !isEachApp(setting)).flatMap((setting) =>
     setting.key === 'auth.external.client-id'
       ? [setting, s('auth.external.other-client-ids', 'list', "The frontends' own clients at the login server: a back-channel logout of theirs counts too.")]
@@ -416,10 +445,21 @@ export const BACKEND_SETTINGS: readonly Setting[] = [
   ),
 ];
 
-/** A problem of the backend with a setting that is its app's in unobase.yaml, the file to change: that key said too. */
+/** One of an email's template, or the email that an app uses: in unobase.yaml or in the backend's file. */
+export const isTemplateKey = (key: string): boolean => /^email\.(built-in|custom)\.|^(apps|frontends)\.[^.]+\.emails\./.test(key);
+
+/**
+ * A problem of the backend, with what to change: the key in unobase.yaml of a setting that is its app's there. For a text,
+ * the command too: the backend reads a copy of emails/translations/, which can be older than the builder's file.
+ */
 export function withProjectKey(problem: string): string {
+  if (/\btranslations\/\S+\.json\b/.test(problem)) {
+    return `${problem}. This is the backend's copy: after a change, run npx unobase build in the Unobase folder`;
+  }
+  const frontend = /^frontends(\.\S+?)(?=:? )/.exec(problem);
+  if (frontend) return `${problem} (apps${frontend[1]} in ${CONFIG_FILE})`;
+  if (problem.startsWith('main-frontend ')) return `${problem} (main: true in its app, in ${CONFIG_FILE})`;
   const key = /^[a-z-]+(?= )/.exec(problem)?.[0] ?? '';
-  if (key === 'frontends') return `${problem} (each frontend's url in ${CONFIG_FILE})`;
   return BACKEND_KEYS.includes(key) ? `${problem} (${EACH_APP}.${key} in ${CONFIG_FILE})` : problem;
 }
 
@@ -435,22 +475,32 @@ export function codeSettingsProblems(settings: Record<string, unknown>): string[
   });
 }
 
-/** The catalog for these settings: an app's (`apps.<name>.url`) once for each app they name, by its key. */
-export function namedSettings(variables: Env): Setting[] {
-  const each = SETTINGS.filter(isEachApp);
-  const named = appNames(variables).flatMap((name) => {
-    const own = (key: string) => key.replace(EACH_APP, `apps.${name}`);
-    return each.map((setting): Setting => {
-      const { required } = setting;
-      return {
-        ...setting,
-        key: own(setting.key),
-        ...(typeof required === 'object' && { required: { ...required, test: (read: Read) => required.test((key) => read(own(key))) } }),
-      };
+/**
+ * The catalog for these settings: one under a name of the builder's (an app's `apps.<name>.url`, their own email's
+ * `email.custom.<name>.text`) once for each name they have, by its key.
+ *
+ * @param catalog the backend's file has its own ({@link BACKEND_SETTINGS})
+ */
+export function namedSettings(variables: Env, catalog: readonly Setting[] = SETTINGS): Setting[] {
+  const done = new Set<string>();
+  return catalog.flatMap((setting): Setting[] => {
+    const [section, rest] = setting.key.split('.<name>.') as [string, string?];
+    if (rest === undefined) return [setting];
+    if (done.has(section)) return [];
+    done.add(section);
+    const each = catalog.filter(({ key }) => key.startsWith(`${section}.<name>.`));
+    return namesUnder(variables, section).flatMap((name) => {
+      const own = (key: string) => key.replace(`${section}.<name>`, `${section}.${name}`);
+      return each.map((one): Setting => {
+        const { required } = one;
+        return {
+          ...one,
+          key: own(one.key),
+          ...(typeof required === 'object' && { required: { ...required, test: (read: Read) => required.test((key) => read(own(key))) } }),
+        };
+      });
     });
   });
-  const first = SETTINGS.findIndex(isEachApp);
-  return [...SETTINGS.slice(0, first), ...named, ...SETTINGS.slice(first).filter((setting) => !isEachApp(setting))];
 }
 
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
@@ -502,6 +552,11 @@ export interface ProjectFile {
    * frontend's and backend's, or one a monorepo shares).
    */
   types?: { out?: string[] };
+  /**
+   * `unobase pull` (docs/deploy/copy-production.md): by table (`public.customers`) and column, the SQL that takes its
+   * place in the copy, and the tables left empty.
+   */
+  pull?: { replace: Record<string, Record<string, string>>; empty: string[] };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -572,7 +627,7 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'types', 'environments'];
+  const known = ['project', 'types', 'pull', 'environments'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (!known.includes(key)) settings[key] = value;
@@ -601,6 +656,30 @@ export function checkProjectFile(
       }
     }
   }
+  const pull = data['pull'];
+  let pullFile: ProjectFile['pull'];
+  if (pull !== undefined) {
+    if (!isMap(pull)) fail('pull must be a map: replace, empty');
+    else {
+      pullFile = { replace: {}, empty: [] };
+      for (const key of Object.keys(pull)) {
+        if (key !== 'replace' && key !== 'empty') fail(`pull: unknown key "${key}" (replace, empty)`);
+      }
+      const replace = empty(pull['replace']) ? {} : pull['replace'];
+      if (!isMap(replace)) fail('pull.replace must be a map of tables: public.customers…');
+      else {
+        for (const [table, columns] of Object.entries(replace)) {
+          if (!isMap(columns) || !Object.values(columns).every((value) => typeof value === 'string' && value !== '')) {
+            fail(`pull.replace.${table} must be a map of columns, each with the SQL that takes its place (null for none)`);
+          } else pullFile.replace[table] = columns as Record<string, string>;
+        }
+      }
+      const tables = empty(pull['empty']) ? [] : pull['empty'];
+      if (!Array.isArray(tables) || !tables.every((table) => typeof table === 'string')) {
+        fail('pull.empty must be a list of tables: public.page_views…');
+      } else pullFile.empty = tables as string[];
+    }
+  }
   const environments: Record<string, Record<string, unknown>> = {};
   const sources: Record<string, string> = {};
   const file = basename(path);
@@ -615,7 +694,12 @@ export function checkProjectFile(
       say('must be a map of settings (apps, db, auth…)');
       return;
     }
-    for (const problem of flatten(block).problems) say(problem, true);
+    const { variables, cleared, problems } = flatten(block);
+    for (const problem of problems) say(problem, true);
+    // The build writes the emails once, for every environment.
+    for (const key of [...Object.keys(variables), ...cleared].filter(isTemplateKey)) {
+      say(`${key}: the same in every environment: in ${CONFIG_FILE}, with a variable (\${NAME:default}) for a value that differs`, true);
+    }
     if (name !== 'local' && !empty(block['services'])) say("services: local only (this machine's services)", true);
     environments[name] = block;
     sources[name] = source;
@@ -645,6 +729,7 @@ export function checkProjectFile(
     file: basename(path),
     project: project as string,
     ...(typesFile ? { types: typesFile } : {}),
+    ...(pullFile ? { pull: pullFile } : {}),
     settings,
     environments,
     sources,
@@ -661,23 +746,22 @@ interface Catalog {
   top: string;
 }
 
-function catalogOf(settings: readonly Setting[], top: string, keyOf = (path: string) => path): Catalog {
+function catalogOf(settings: readonly Setting[], top: string): Catalog {
   const byKey = new Map(settings.map((setting) => [setting.key, setting]));
   const sections = new Set(settings.flatMap(({ key }) => key.split('.').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('.'))));
   return {
-    find: (path) => byKey.get(keyOf(path)),
-    isSection: (path) => sections.has(keyOf(path)),
+    find: (path) => byKey.get(catalogKey(path)),
+    isSection: (path) => sections.has(catalogKey(path)),
     under: (section) => {
-      const prefix = section === '' ? '' : `${keyOf(section)}.`;
+      const prefix = section === '' ? '' : `${catalogKey(section)}.`;
       return [...new Set(settings.filter(({ key }) => key.startsWith(prefix)).map(({ key }) => key.slice(prefix.length).split('.')[0]!))];
     },
     top,
   };
 }
 
-/** unobase.yaml's: an app's settings, whatever its name. */
-const PROJECT = catalogOf(SETTINGS, 'the sections', catalogKey);
-/** config.yaml's. */
+/** unobase.yaml's. */
+const PROJECT = catalogOf(SETTINGS, 'the sections');
 const BACKEND = catalogOf(BACKEND_SETTINGS, 'the settings');
 
 /**
@@ -708,7 +792,7 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       } else if (
         /[\r\n]/.test(value) &&
         setting.key !== 'auth.providers.apple.private-key' &&
-        !/^email\.templates\.[a-z-]+\.(text|html)$/.test(path)
+        !(isTemplateKey(path) && /\.(text|html)$/.test(path))
       ) {
         problems.push(`${path}: one line only`);
       } else {
@@ -726,8 +810,9 @@ function flatten(block: Record<string, unknown>, catalog = PROJECT): {
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
-    if (parent === 'apps' && catalog === PROJECT) {
-      problems.push(`${path}: an app's name has lowercase letters, digits and dashes`);
+    const named = { apps: "an app's name", 'email.custom': "an email's name" }[parent];
+    if (named && catalog.isSection(`${parent}.<name>`)) {
+      problems.push(`${path}: ${named} has lowercase letters, digits and dashes`);
       return;
     }
     problems.push(
@@ -786,7 +871,8 @@ export function placeholders(project: ProjectFile, name: string): { name: string
  * An environment's settings, by key: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
  * what isn't written isn't set.
  *
- * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
+ * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings). An
+ *   email's are always: only the backend fills them in, when it starts.
  */
 export function environmentSettings(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
   const variables = asWritten(project, name);
@@ -798,6 +884,7 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
   const problems: string[] = [];
   if (env !== null) {
     for (const [variable, value] of Object.entries(variables)) {
+      if (isTemplateKey(variable)) continue;
       const resolved = resolvePlaceholders(value, env);
       variables[variable] = resolved.value;
       for (const ref of resolved.missing) {
@@ -813,11 +900,7 @@ export function environmentSettings(project: ProjectFile, name: string, env: Env
 const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
 
-/**
- * config.yaml's settings ({@link BACKEND_SETTINGS}): checked as an environment's block, `${…}` taken from `env`, a
- * relative storage folder from the file's folder. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
- * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
- */
+/** Resolve settings and email templates together. Locale files are relative to config.yaml. */
 function configFileSettings(path: string, env: Env): Record<string, string> {
   let data: unknown;
   try {
@@ -826,7 +909,7 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
     throw new ConfigError([`${path}: ${(e as Error).message}`]);
   }
   if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (url, port, db, auth…)`]);
-  const { translations, ...settings } = data;
+  const { 'translations-dir': translations, ...settings } = data;
   const { variables, problems } = flatten(settings, BACKEND);
   if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
   const missing: string[] = [];
@@ -838,9 +921,34 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   if (missing.length > 0) throw new ConfigError(missing);
   const storage = variables['storage.local.path'];
   if (storage) variables['storage.local.path'] = resolve(dirname(path), storage);
-  // Texts, not settings: a ${…} in one stays as written.
-  if (translations !== undefined) variables['translations'] = JSON.stringify(translations);
+  if (translations !== undefined) {
+    if (typeof translations !== 'string' || !translations) throw new ConfigError([`${path}: translations-dir must be a path`]);
+    const folder = resolve(dirname(path), translations);
+    if (!existsSync(folder)) throw new ConfigError([`${folder} is missing. Run npx unobase build in the Unobase folder.`]);
+    const locales = readTranslationFiles(folder);
+    if (Object.keys(locales).length) variables['translations'] = JSON.stringify(locales);
+  }
   return variables;
+}
+
+/** Only top-level locale files belong to Unobase. Other files are available to the app. */
+export function readTranslationFiles(folder: string): Record<string, unknown> {
+  try {
+    const files = readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+      .map((entry) => entry.name).sort();
+    return Object.fromEntries(files.map((file) => {
+      const text = readFileSync(join(folder, file), 'utf8');
+      try {
+        return [file.slice(0, -'.json'.length), JSON.parse(text)];
+      } catch (error) {
+        throw new ConfigError([`emails/translations/${file}: not valid JSON (${(error as Error).message})`]);
+      }
+    }));
+  } catch (error) {
+    if (error instanceof ConfigError) throw error;
+    throw new ConfigError([(error as Error).message]);
+  }
 }
 
 /** The only variables the framework reads from the environment, besides the files' `${…}`. */
@@ -858,7 +966,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
 
 /**
  * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
- * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
+ * environment's, its `${…}` from `env`, with email templates and the translation files from unobase build.
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {
   const name = basename(path);
@@ -917,7 +1025,7 @@ export function configSchema(): Record<string, unknown> {
     required: ['project'],
     properties: {
       // The app's settings: every setting but this machine's services.
-      ...(blockSchema(false)['properties'] as Record<string, unknown>),
+      ...(blockSchema(false, true)['properties'] as Record<string, unknown>),
       project: {
         description:
           "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
@@ -934,6 +1042,25 @@ export function configSchema(): Record<string, unknown> {
             description:
               "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
             oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
+          },
+        },
+      },
+      pull: {
+        description:
+          "unobase pull: what takes the personal data's place when an environment's database is copied to this machine (docs/deploy/copy-production.md).",
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          replace: {
+            description:
+              "By table (public.customers), then by column: the SQL that takes its place, run on the environment's server. A text is in single quotes ('Customer'), null for none, the column's own name to copy it as it is.",
+            type: ['object', 'null'],
+            additionalProperties: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean', 'null'] } },
+          },
+          empty: {
+            description: 'The tables whose rows are not copied (public.page_views).',
+            type: ['array', 'null'],
+            items: { type: 'string' },
           },
         },
       },
@@ -961,17 +1088,18 @@ export function environmentSchema(): Record<string, unknown> {
   });
 }
 
-/** An environment's block in the schema: every setting, the local services' only in local. */
-function blockSchema(local: boolean): Record<string, unknown> {
+/** An environment's block in the schema: every setting but the emails, the local services' only in local. */
+function blockSchema(local: boolean, emails = false): Record<string, unknown> {
   const section = (): Record<string, unknown> => ({ type: ['object', 'null'], additionalProperties: false, properties: {} });
   const block = section();
-  for (const setting of SETTINGS.filter((s) => local || !s.local)) {
+  for (const setting of SETTINGS.filter((s) => (local || !s.local) && (emails || !isTemplateKey(s.key)))) {
     const parts = setting.key.split('.');
     let node = block;
     for (const part of parts.slice(0, -1)) {
-      // An app: the same settings, whatever its name.
+      // An app, or an email of the builder's: the same settings, whatever its name.
       if (part === '<name>') {
-        node['propertyNames'] = { pattern: APP_NAME.source };
+        const names = setting.key.startsWith(EACH_CUSTOM_EMAIL) ? CUSTOM_EMAIL_NAME : APP_NAME;
+        node['propertyNames'] = { pattern: names.source };
         node = (node['additionalProperties'] ||= section()) as Record<string, unknown>;
         continue;
       }

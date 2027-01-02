@@ -112,7 +112,8 @@ export function frameworkTests(
         'function-timeout-seconds': '3',
         'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
-        frontends: `http://localhost:10100,${ORIGIN}`,
+        'frontends.web.url': 'http://localhost:10100',
+        'frontends.dashboard.url': ORIGIN,
       },
       features: [auth(), rpc(), storage(), realtime()],
       publicRoutes: ['/custom/open/:name', '/custom/who'],
@@ -494,9 +495,12 @@ export function frameworkTests(
   test(`${framework}: a bug's route is in the log, without its query; a database lost meanwhile is a 503`, async (t) => {
     if (framework !== 'NestJS') {
       const logged = t.mock.method(console, 'error', () => {});
-      assert.equal((await call('/custom/crash?token=secret')).status, 500);
+      const crashed = await call('/custom/crash?token=secret');
+      assert.equal(crashed.status, 500);
+      const number = crashed.headers.get('X-Request-Id');
+      assert.equal((await json(crashed)).requestId, number);
       const [line] = logged.mock.calls.map((c) => String(c.arguments[0]).split('\n')[0]);
-      assert.equal(line, 'Unobase: GET /custom/crash failed: Error: secret detail');
+      assert.equal(line, `Unobase: GET /custom/crash failed (request ${number}): Error: secret detail`);
     }
     t.mock.method(console, 'warn', () => {});
     const working = call('/custom/work/20');
@@ -525,6 +529,13 @@ export function frameworkTests(
       assert.ok(status >= 400 && status < 500, `${request}: ${status}`);
     }
     assert.deepEqual(logged.mock.calls.map((c) => c.arguments.map(String).join(' ')), []);
+  });
+
+  test(`${framework}: every answer has its request's number`, async () => {
+    const paths = ['/custom/me', '/custom/boom', '/custom/nothing', '/custom/crash', '/api/auth/get-session', '/api/rpc/no_such_function'];
+    const numbers = await Promise.all(paths.map(async (path) => (await call(path)).headers.get('X-Request-Id')));
+    for (const [i, number] of numbers.entries()) assert.match(number ?? 'none', /^[0-9a-f]{12}$/, paths[i]);
+    assert.equal(new Set(numbers).size, paths.length);
   });
 
   test(`${framework}: CORS on the framework's and the project's routes`, async () => {

@@ -293,7 +293,7 @@ describe('arguments', () => {
     });
     assert.deepEqual(lines, []);
     const endless = await logged(async () => assert.equal((await call('endless', { n: 1 }))[0], 500));
-    assert.match(endless.join('\n'), /POST \/api\/rpc\/endless failed: .*stack depth limit exceeded/);
+    assert.match(endless.join('\n'), /POST \/api\/rpc\/endless failed \(request \w+\): .*stack depth limit exceeded/);
   });
 
   test('GET: a parameter that is no list is given once; an unknown one is refused, whatever its name', async () => {
@@ -322,7 +322,7 @@ test("GET's errors: kept by no shared cache for a user, apart by session, as its
   // Not the other methods, which no cache keeps.
   assert.deepEqual(await headers('box', { method: 'POST' }), [400, null, null]);
   // Next to the one of cross-origin requests.
-  const cors = await start({ env: { ...db.env(), frontends: 'http://localhost:10100,https://other.example.com' } });
+  const cors = await start({ env: { ...db.env(), 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': 'https://other.example.com' } });
   try {
     assert.deepEqual(await headers('search', {}, cors), [200, 'private', `Origin, ${vary}`]);
     assert.deepEqual(await headers('order_of?id=5', {}, cors), [404, 'private', `Origin, ${vary}`]);
@@ -338,17 +338,17 @@ describe('how long a function may run', () => {
 
   test('past function-timeout-seconds: stopped, nothing changed, said in the log', async () => {
     const hasty = await start({ env: { ...db.env(), 'function-timeout-seconds': '1' } });
+    let number: string | undefined;
     try {
       const began = performance.now();
       const lines = await logged(async () => {
-        assert.deepEqual(await call('slow', { seconds: 20 }, hasty), [
-          504,
-          { error: 'timeout', message: 'slow took more than 1 second: it was stopped, and changed nothing' },
-        ]);
+        const [status, { requestId, ...body }] = await call('slow', { seconds: 20 }, hasty);
+        assert.deepEqual([status, body], [504, { error: 'timeout', message: 'slow took more than 1 second: it was stopped, and changed nothing' }]);
+        number = requestId;
       });
       assert.ok(performance.now() - began < 5000);
       assert.deepEqual(lines, [
-        'Unobase: fn.slow took more than 1 second (function-timeout-seconds): make it faster, or a background job (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)',
+        `Unobase: fn.slow (request ${number}) took more than 1 second (function-timeout-seconds): make it faster, or a background job (https://github.com/gridatek/unobase/blob/main/docs/features/jobs.md)`,
       ]);
       assert.equal(await visits(), 0);
       // The connection's next call has the whole time again, as the others of the backend.

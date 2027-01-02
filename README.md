@@ -236,6 +236,7 @@ node_modules/
 .react-router/
 build/
 config.yaml
+/translations/
 .env
 ```
 

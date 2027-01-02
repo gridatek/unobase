@@ -258,8 +258,8 @@ auth:
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, a deployment sends no email
 #   from: ${p.name} <no-reply@example.com>
-#   templates:
-#     verification:
+#   built-in:
+#     ub-verification:
 #       subject: Welcome to ${p.name}
 #       text: "Confirm your address at {{ link }}"
 #       html-file: emails/verification.html   # or use html: | for inline HTML
@@ -278,6 +278,7 @@ realtime:
   retention-hours: 24          # saved messages kept for apps that come back
 jobs:
   concurrency: 2               # jobs run at once by each backend
+  timeout-seconds: 900         # a job that takes longer is stopped, and tried again
   retention-days: 7            # done and failed jobs kept
 `;
 }

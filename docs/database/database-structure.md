@@ -131,6 +131,27 @@ unobase: warning: public.plans, public.tags: no row-level security: a function t
 - **Only the tables requests can reach:** not the framework's, an extension's, or another app's in the same database.
 - **It sees whether row-level security is on, not what the policies say.**
 
+#### Views
+
+**A view reads past the policies of its tables,** unless it says otherwise: PostgreSQL reads them as the view's owner, the migration account, whom policies don't stop. The table is protected, and a function that reads the view and forgets its `WHERE` still answers everyone's rows. Write `security_invoker = true` in each view, and its tables are read as whoever calls:
+
+```sql
+CREATE OR REPLACE VIEW public.order_lines WITH (security_invoker = true) AS
+SELECT …
+```
+
+`unobase migrate` names the views that don't say, with their tables that have policies:
+
+```text
+unobase: warning: public.order_lines (public.orders): a view reads its tables past their policies: a function that forgets its WHERE answers everyone's rows: write it WITH (security_invoker = true), or security_invoker = false for rows that everyone may read (…)
+```
+
+- **Where to write it:** in the view's file when it is a repeatable one; otherwise in a new migration, `ALTER VIEW public.order_lines SET (security_invoker = true)`.
+- **Rows that are everyone's** (a ranking, how many orders a product has): write `security_invoker = false`, and the warning stops. Choose its columns with care: a function can read them for anyone, and change them too when the view is a simple one, whatever the policies say.
+- **A view over another view:** each says it for the tables it names itself. Only those to change are named.
+- **A view that reads the framework's tables** (`ub.users`) can't be `true`: requests have no rights on them. For an address, use [`ub.user_email`](../auth/authentication.md#a-users-email-address); for a name, a table of yours.
+- **A materialized view** has no policies, and no such option: it keeps a copy of everyone's rows. It isn't named, since nothing can be written in it: put in it only what everyone may read, or filter it in each function.
+
 ### `seeds/` — development and test data (repeatable, never in production)
 
 | Folder | Loaded in | Purpose |
@@ -172,10 +193,11 @@ What `ub` holds:
 | [Auth](../auth/authentication.md) | Better Auth's: `users`, `sessions`, `accounts`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `has_role_or_throw()`, `email_verified()`, `user_email()`, `user_locale()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `claim_upload()`, `public_path()`, `thumbnail_path()`, `public_url()`, `thumbnail_url()` |
 | [Your functions' limits](../get-started/backend.md#how-many-calls-rate-limit) | `call_counts` | none: `@rate-limit` in a comment |
+| [A call sent twice](../get-started/backend.md#a-call-sent-twice-idempotency-key) | `call_answers` | none: the call's `Idempotency-Key` |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()`, `broadcast()`, `publish_changes()`, `recheck_channel()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
 | [Push notifications](../features/push.md) | `push_subscriptions`, `push_key`; each notification is a job | `send_push()` |
-| [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()` |
+| [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()`, `send_template()`, `send_template_to_user()` |
 | [Audit log](audit-log.md) | `audit_log` | `audit_changes()`, `row_history()`, `impersonated_by()` |
 | [Migrations](migrations.md#the-frameworks-sql) | `flyway_schema_history`, the framework's own | |
 

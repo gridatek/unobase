@@ -1,11 +1,11 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { createClient, type UnobaseClient } from '@unobase/client';
+import { createClient, type FrontendConfig, type UnobaseClient } from '@unobase/client';
 
 export type { User } from '@unobase/client';
 
-/** The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md): its own address, on the same site. */
-export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
-  factory: () => '',
+/** `config.json` (read in main.ts, docs/deploy/README.md): this app's name, and where the backend is. */
+export const CONFIG = new InjectionToken<Partial<FrontendConfig>>('CONFIG', {
+  factory: () => ({}),
 });
 
 /** Better Auth's client answers `{ data, error }`: the data, or the error thrown. */
@@ -25,6 +25,6 @@ export async function answer<A extends { data: unknown; error: { message?: strin
 export class Api {
   readonly client: UnobaseClient = createClient({
     auth: 'cookie',
-    backendUrl: inject(BACKEND_URL),
+    ...inject(CONFIG),
   });
 }

@@ -60,8 +60,8 @@ auth:
     required-roles: [admin]
 email:                             # a real SMTP server: its variables
   from: ${DEMO_EMAIL_FROM}
-  templates:
-    verification:                  # its texts: translations/ (docs/features/translations.md)
+  built-in:
+    ub-verification:               # its texts: emails/translations/ (docs/features/translations.md)
       subject: "{{ t.subject }}"
       text: |
         {{ t.intro }}
@@ -85,4 +85,5 @@ realtime:
   retention-hours: 24
 jobs:
   concurrency: 2
+  timeout-seconds: 900
   retention-days: 7

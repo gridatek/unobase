@@ -211,8 +211,31 @@ test("a value of another window (an iframe's) is written as JSON does", async ()
   assert.equal(last.sent, '{"a":1,"of":{"seats":2},"list":[3]}');
 });
 
+test("an error the backend's log says more of: the request's number", async () => {
+  const answers = [{ error: 'internal_error', message: 'Internal error', requestId: '6f1b2f3e9a04' }, { error: 'function_error', message: 'Out of stock' }];
+  const client = createClient({ fetch: async () => Response.json(answers.shift(), { status: 500, headers: { 'X-Request-Id': '6f1b2f3e9a04' } }) });
+  await assert.rejects(client.rpc('place_order'), { name: 'UnobaseError', code: 'internal_error', requestId: '6f1b2f3e9a04' });
+  // Not when the message says it all: nothing to look for in the log.
+  await assert.rejects(client.rpc('place_order'), { code: 'function_error', requestId: undefined });
+});
+
 test('too many calls: the error says in how many seconds to try again', async () => {
   const body = { error: 'too_many_requests', message: 'Too many calls: try again in 12 seconds', retryAfter: 12 };
   const client = createClient({ fetch: async () => Response.json(body, { status: 429 }) });
   await assert.rejects(client.rpc('contact'), { status: 429, code: 'too_many_requests', retryAfter: 12 });
+});
+
+test('a key makes a call that can be sent again: its header, with rpc and on your own routes', async () => {
+  const sent: (string | null)[] = [];
+  const client = createClient({
+    fetch: async (_url, init) => {
+      sent.push(new Headers(init?.headers).get('Idempotency-Key'));
+      return Response.json(null);
+    },
+  });
+  await client.rpc('place_order', { product: 'book' }, { key: 'a' });
+  await client.post('/api/orders', { product: 'book' }, { key: 'b' });
+  await client.send('DELETE', '/api/orders/1', undefined, { key: 'c', headers: { 'X-Mine': '1' } });
+  await client.rpc('place_order', { product: 'book' });
+  assert.deepEqual(sent, ['a', 'b', 'c', null]);
 });

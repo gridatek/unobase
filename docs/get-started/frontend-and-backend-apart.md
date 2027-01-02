@@ -87,6 +87,7 @@ UB_DEV_MODE=true
 node_modules/
 backend/.env
 backend/config.yaml
+backend/translations/
 frontend/public/config.json
 ```
 
@@ -134,8 +135,7 @@ cd ../frontend
 import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 
-const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
-const client = createClient({ backendUrl, storageUrl });
+const client = createClient(await loadConfig()); // config.json, next to index.html
 const authClient = createAuthClient(client.authOptions); // accounts and logins: Better Auth's own client
 
 const me = { email: 'me@example.com', password: 'a-long-password' };
@@ -167,8 +167,7 @@ import { createClient, loadConfig } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
 import type { Database } from './types';
 
-const { backendUrl, storageUrl } = await loadConfig();
-const client = createClient<Database>({ backendUrl, storageUrl });
+const client = createClient<Database>(await loadConfig());
 const authClient = createAuthClient(client.authOptions);
 
 const me = { email: 'me@example.com', password: 'a-long-password' };

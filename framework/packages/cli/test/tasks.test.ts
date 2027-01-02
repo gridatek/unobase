@@ -56,6 +56,7 @@ environments:
       retention-hours: 24
     jobs:
       concurrency: 2
+      timeout-seconds: 900
       retention-days: 7
   staging:
     apps:
@@ -114,6 +115,7 @@ environments:
       '  email.from                         ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
       '  jobs.concurrency                   2',
       '  jobs.retention-days                7',
+      '  jobs.timeout-seconds               900',
       '  realtime.retention-hours           24',
       '  storage.local.path                 data/storage',
       '  storage.max-file-size-mb           10',
@@ -156,4 +158,11 @@ test('types in unobase.yaml: out, a file or a list of files, and nothing else', 
   assert.throws(check('project: shop\ntypes:\n  out: []\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  spec: ../openapi.yaml\n'), /types: unknown key "spec" \(out\)/);
+  // A personal column forgotten by a mistake in pull would be copied.
+  assert.throws(check('project: shop\npull:\n  replaced: {}\n'), /pull: unknown key "replaced" \(replace, empty\)/);
+  assert.throws(check('project: shop\npull:\n  replace: [public.customers]\n'), /pull\.replace must be a map of tables/);
+  assert.throws(check('project: shop\npull:\n  replace:\n    public.customers: [name]\n'), /pull\.replace\.public\.customers must be a map of columns/);
+  assert.throws(check('project: shop\npull:\n  replace:\n    public.customers:\n      name:\n'), /pull\.replace\.public\.customers must be a map of columns, each with the SQL/);
+  assert.throws(check('project: shop\npull:\n  empty: public.page_views\n'), /pull\.empty must be a list of tables/);
+  assert.doesNotThrow(check('project: shop\npull:\n  replace:\n    public.customers:\n      phone: null\n  empty:\n'));
 });

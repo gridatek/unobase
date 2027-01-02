@@ -10,6 +10,8 @@ export interface RequestState {
   user: CurrentUser | null;
   /** The browser's address, for the limits of a visitor. None: not a request (a realtime message). */
   address?: () => string;
+  /** What was asked for (`POST /api/orders`), and its `Idempotency-Key` if it has one. None: a request that only reads. */
+  sent?: () => { to: string; key: string | undefined };
   /** The request's session passed a second step: a two-factor code or a passkey (docs/auth/two-factor.md). */
   twoFactorPassed: boolean;
   /** One of the user's roles requires a second step that the session hasn't passed. */
@@ -18,6 +20,8 @@ export interface RequestState {
   tokenRoles: string[] | null;
   /** The id of the admin who is acting as the user (docs/features/admin.md), or null. */
   impersonatedBy: string | null;
+  /** The request's number, in its answer and in the log. None: not a request (a realtime message). */
+  requestId?: string;
 }
 
 /** What a response's body can be. */

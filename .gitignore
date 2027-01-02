@@ -50,9 +50,11 @@ Thumbs.db
 # Screenshots pasted into the working folder (e.g. for Claude Code)
 /img.png
 
-# Written by unobase backend-config (nx serve writes it first)
+# Written by unobase backend-config and unobase build (nx serve writes them first)
 projects/*/backend/config.yaml
 projects/blog*/api/config.yaml
+projects/*/backend/translations/
+projects/blog*/api/translations/
 
 # React Router's build, and its types of each page
 projects/blog-react/build/
