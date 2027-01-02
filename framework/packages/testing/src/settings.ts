@@ -27,5 +27,6 @@ export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   'storage.local.path': 'data/storage',
   'realtime.retention-hours': '24',
   'jobs.concurrency': '2',
+  'jobs.timeout-seconds': '900',
   'jobs.retention-days': '7',
 };

@@ -385,6 +385,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `storage.s3.create-bucket` |  | s3: create the buckets when they don't exist, and let anyone read the public one. Not written: off. |
 | `realtime.retention-hours` | Yes | How long saved messages are kept, for apps that come back after a disconnect. From 1 to 8760. |
 | `jobs.concurrency` | Yes | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
+| `jobs.timeout-seconds` | Yes | How long a job may take, in seconds. Past it, the attempt fails and is tried again, and its place is free. From 1 to 86400. |
 | `jobs.retention-days` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
 | `push.public-key` |  | Push notifications ([push.md](../features/push.md)): the public key, from npx web-push generate-vapid-keys. Not written: off. |
 | `push.private-key` | When push.public-key is written | Its private key: ${…}. |

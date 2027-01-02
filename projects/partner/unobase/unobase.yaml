@@ -55,4 +55,5 @@ realtime:
   retention-hours: 24
 jobs:
   concurrency: 2
+  timeout-seconds: 900
   retention-days: 7

@@ -435,6 +435,7 @@ environments:
     'storage.s3.path-style',
     'realtime.retention-hours',
     'jobs.concurrency',
+    'jobs.timeout-seconds',
     'jobs.retention-days',
   ]);
 });
@@ -493,6 +494,7 @@ ${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: 
       retention-hours: 24
     jobs:
       concurrency: 2
+      timeout-seconds: 900
       retention-days: 7
 `;
     // local in unobase.yaml, staging in its own file: either way, as Spring Boot's application-<profile>.yaml.

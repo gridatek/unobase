@@ -57,7 +57,7 @@ async function startWorker(
   email = smtp(mailpit.getMappedPort(1025)),
   log?: (line: string) => unknown,
 ): Promise<JobWorker> {
-  const worker = new JobWorker(db, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
+  const worker = new JobWorker(db, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, timeoutSeconds: 60, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
   worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
   await worker.start();
