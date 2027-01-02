@@ -330,8 +330,10 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
     c.state.address = () => addressOf(c);
+    const reads = ['GET', 'HEAD', 'QUERY'].includes(c.req.method);
+    if (!reads) c.state.sent = () => ({ to: `${c.req.method} ${c.req.path}${c.req.url.search}`, key: c.req.header('Idempotency-Key') });
     // Nobody waits for what it reads: stopped. A change isn't: its code may have done a part of it elsewhere (a payment).
-    const signal = ['GET', 'HEAD', 'QUERY'].includes(c.req.method) ? request.signal : undefined;
+    const signal = reads ? request.signal : undefined;
     const limits = { timeoutSeconds: config.functionTimeoutSeconds, signal, name: requestName({ method: c.req.method, url: c.req.path }) };
     const run = <T>(work: () => T): T => runAsCaller(db, c.state, limits, work);
     // The framework's routes too: they call the project's code (the emails of Better Auth's plugins).

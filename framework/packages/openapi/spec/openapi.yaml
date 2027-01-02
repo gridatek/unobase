@@ -1286,6 +1286,17 @@ components:
       description: "The session's token, for `Authorization: Bearer`"
       schema: { type: string }
 
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Makes the call safe to send again: with the same key, the function runs once, and each call has the first one's
+        answer. Kept a day, for the logged-in user. The same key for another call is a 422
+      schema: { type: string, minLength: 1, maxLength: 255 }
+      example: 6f1c6a4e-0c0e-4b7a-9a55-3a8f3c1f2b10
+
   responses:
     Unauthorized:
       description: '`unauthorized`: not logged in, or a Bearer token the backend refuses (expired, invalid, or of a session that ended)'
@@ -1306,7 +1317,8 @@ components:
       description: |
         `invalid_body` (not a JSON object, or nested too deeply), `unknown_argument`, `missing_argument`,
         `invalid_input` (a value of another type than its argument's, named, or that a constraint refuses), `function_error` (`RAISE EXCEPTION` in the function) or the
-        function's own code (`USING ERRCODE = 'SH001'`: `SH001`)
+        function's own code (`USING ERRCODE = 'SH001'`: `SH001`); with an `Idempotency-Key`, `invalid_key` (empty, or over 255
+        characters) or `key_needs_login` (a visitor has none)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1337,6 +1349,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     AdminTimeout:
       description: '`timeout`: a query took more than `function-timeout-seconds`; it was stopped'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    FunctionKeyReused:
+      description: '`key_reused`: this `Idempotency-Key` was already used for another call'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1496,10 +1513,13 @@ components:
         - invalid_body
         - invalid_id
         - invalid_input
+        - invalid_key
         - invalid_part
         - invalid_request
         - invalid_status
         - invalid_before
+        - key_needs_login
+        - key_reused
         - method_not_allowed
         - missing_argument
         - missing_file

@@ -24,6 +24,10 @@ COMMENT ON TABLE ub.presence IS 'Who is in each realtime channel. See docs/featu
 COMMENT ON TABLE ub.call_counts
     IS 'How many calls each user or visitor made, until resets_at (@rate-limit). See docs/get-started/backend.md.';
 
+COMMENT ON TABLE ub.call_answers
+    IS 'What the calls with an Idempotency-Key answered, for a day: sent again, they get it. See docs/get-started/backend.md.';
+COMMENT ON COLUMN ub.call_answers.call IS 'A hash of what was called and its arguments: the key is refused for another call.';
+
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';
 COMMENT ON COLUMN ub.jobs.claims

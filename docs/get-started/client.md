@@ -80,6 +80,25 @@ Past [a function's limit](backend.md#how-many-calls-rate-limit), the error is a 
 if (e instanceof UnobaseError && e.retryAfter) show(`Try again in ${e.retryAfter} seconds`);
 ```
 
+### Sending a call again: `key`
+
+Without an answer, the app can't know whether the call did its work. With a `key`, last, it can send it again: the work is done once, and each call has the first one's answer ([how](backend.md#a-call-sent-twice-idempotency-key)). It never does so by itself.
+
+```tsx
+const [key, setKey] = useState(() => crypto.randomUUID()); // for this order
+
+async function order() {
+  try {
+    await client.rpc('place_order', { product_id }, { key });
+    setKey(crypto.randomUUID()); // the next one is another order
+  } catch (e) {
+    show(e instanceof UnobaseError ? e.message : 'No network: try again'); // the same key, so never two orders
+  }
+}
+```
+
+`client.post('/api/orders', order, { key })` too, on a route that uses `ub.db.once`. For logged-in users only.
+
 ### Cancelling a call: `signal`
 
 Every call takes the [`signal`](https://developer.mozilla.org/docs/Web/API/AbortSignal) that `fetch` does, last: a search the user types over, a page they left. The call then fails with an `AbortError`, and a SQL function still running is stopped.

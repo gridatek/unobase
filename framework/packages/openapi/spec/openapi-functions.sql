@@ -320,7 +320,10 @@ SELECT CAST(jsonb_build_object(
                        m.method,
                        CASE WHEN m.method = 'get'
                             THEN (o.operation - 'requestBody' - 'x-max-body-size-kb') #- CAST('{responses,413}' AS text[]) || jsonb_build_object('parameters', o.query_parameters)
-                            ELSE o.operation END
+                            WHEN m.method = 'query' THEN o.operation
+                            -- Sent again with its key (Idempotency-Key): what changes data only.
+                            ELSE jsonb_set(o.operation, CAST('{responses,422}' AS text[]), '{"$ref": "#/components/responses/FunctionKeyReused"}')
+                                 || CAST('{"parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}]}' AS jsonb) END
                        || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '.' || m.method END)
                      ) AS operations
               FROM jsonb_array_elements_text(CAST(CAST($1 AS text) AS jsonb) -> o.name -> 'methods') WITH ORDINALITY AS m(method, pos)

@@ -606,6 +606,12 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual([post['x-rate-limit'], get['x-rate-limit'], 'x-rate-limit' in remove], ['5/minute', '5/minute', false]);
   assert.deepEqual([get.responses['429'], '429' in remove.responses], [{ $ref: '#/components/responses/FunctionTooManyRequests' }, false]);
   assert.doesNotMatch(get.description, /rate-limit/);
+  // Sent again with its key: on the methods that change data.
+  const key = { $ref: '#/components/parameters/IdempotencyKey' };
+  assert.deepEqual([post.parameters, remove.parameters, get.parameters.some((p: any) => p.$ref)], [[key], [key], false]);
+  assert.deepEqual([post.responses['422'], '422' in get.responses], [{ $ref: '#/components/responses/FunctionKeyReused' }, false]);
+  assert.equal(doc.components.parameters.IdempotencyKey.name, 'Idempotency-Key');
+  assert.ok(doc.components.responses.FunctionKeyReused);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 

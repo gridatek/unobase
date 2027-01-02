@@ -198,6 +198,12 @@ export interface ClientOptions {
 export interface CallOptions {
   /** Cancels the call, which then fails with an `AbortError`; a SQL function still running is stopped. */
   signal?: AbortSignal | undefined;
+  /**
+   * Makes a call that changes data safe to send again: with the same key, it does its work once, and has the first
+   * one's answer. `crypto.randomUUID()`, made once for each thing to do, not for each click. For a logged-in user, on a
+   * SQL function or a route that uses `ub.db.once`.
+   */
+  key?: string | undefined;
 }
 
 /** What {@link UnobaseClient.send} takes. */
@@ -381,7 +387,7 @@ export class UnobaseClient<D = AnyDatabase> {
     const path = `/api/rpc/${encodeURIComponent(name)}`;
     const method = options?.method ?? 'POST';
     const signal = options?.signal;
-    if (method !== 'GET') return this.request(method, path, args ?? {}, { signal });
+    if (method !== 'GET') return this.request(method, path, args ?? {}, { signal, key: options?.key });
     // GET: the arguments in the query string, with the values the other methods send, an array as its name repeated.
     const query = new URLSearchParams();
     const given = parseNumbersAsText(toJson(args ?? {}, true) ?? 'null'); // undefined: a toJSON() gave it
@@ -445,8 +451,8 @@ export class UnobaseClient<D = AnyDatabase> {
   }
 
   /** Sends a request and returns the raw response; throws {@link UnobaseError} if it is not 2xx. */
-  async send(method: string, path: string, body?: RequestBody, { signal, headers: added }: SendOptions = {}): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json', ...added };
+  async send(method: string, path: string, body?: RequestBody, { signal, key, headers: added }: SendOptions = {}): Promise<Response> {
+    const headers: Record<string, string> = { Accept: 'application/json', ...(key !== undefined && { 'Idempotency-Key': key }), ...added };
     let payload: BodyInit | undefined;
     if (body instanceof FormData || body instanceof Blob) {
       payload = body;
