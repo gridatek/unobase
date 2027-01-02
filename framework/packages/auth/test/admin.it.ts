@@ -26,7 +26,7 @@ before(async () => {
   db = await startDatabase();
   const env = {
     ...db.env(),
-    'frontend.url': APP,
+    'frontends.web.url': APP,
     'auth.email-login.enabled': 'true',
     'auth.email-login.signup': 'true',
     'auth.two-factor.enabled': 'true',
@@ -126,6 +126,31 @@ test('the last admin stays one: with their role, and their account', async () =>
     await db.owner`UPDATE ub.users SET banned = false WHERE banned`;
   }
   assert.equal(await code(setRole('editor')), null, 'not the last');
+});
+
+test('the read_tables role comes from SQL only, and an admin without it takes no account that has it', async () => {
+  const { id, email } = await newUser();
+  const setRole = (by: Device, role: string[]) => by.auth.admin.setRole({ userId: id, role: role as unknown as 'admin' });
+  const refused = 'YOU_ARE_NOT_ALLOWED_TO_CHANGE_USERS_ROLE';
+  assert.equal(await code(setRole(admin, ['user', 'read_tables'])), refused);
+  assert.equal(await code(admin.auth.admin.updateUser({ userId: id, data: { role: 'read_tables' } })), refused);
+  const create = admin.auth.admin.createUser({ email: `new-${randomUUID()}@example.com`, name: '', role: ['read_tables'] as unknown as 'admin' });
+  assert.equal(await code(create), refused);
+
+  await db.owner`SELECT ub.grant_role(${id}, 'read_tables')`;
+  assert.equal(await code(setRole(admin, ['editor', 'read_tables'])), null, 'the whole list is written: they had it');
+  const password = (by: Device, newPassword: string) => by.auth.admin.setUserPassword({ userId: id, newPassword });
+  const address = (by: Device) => by.auth.admin.updateUser({ userId: id, data: { email: `taken-${randomUUID()}@example.com` } });
+  assert.equal(await code(password(admin, NEW_PASSWORD)), 'YOU_ARE_NOT_ALLOWED_TO_SET_USERS_PASSWORD');
+  assert.equal(await code(address(admin)), 'YOU_ARE_NOT_ALLOWED_TO_UPDATE_USERS');
+  assert.equal(await code(signIn(email)), null, 'their password is still theirs');
+
+  const reader = await newAdmin();
+  await db.owner`SELECT ub.grant_role(${reader.id}, 'read_tables')`;
+  assert.equal(await code(password(reader.browser, NEW_PASSWORD)), null, 'an admin who has it too');
+  assert.equal(await code(address(reader.browser)), null);
+  assert.equal(await code(setRole(admin, ['editor'])), null, 'taken away');
+  assert.equal(await code(password(admin, PASSWORD)), null);
 });
 
 test("a list that can't be read is an error, not an empty one", async () => {

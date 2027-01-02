@@ -65,7 +65,7 @@ export function currentUserFunctions(pool: Sql): CurrentUserFunctions {
     isAnonymous: () => state('isAnonymous()').user === null,
     twoFactor: () => state('twoFactor()').twoFactorPassed,
     impersonatedBy: () => state('impersonatedBy()').impersonatedBy,
-    requestId: () => currentRequestId() ?? null,
+    requestId: () => currentRequestId(pool) ?? null,
     getCurrentUser: () => state('getCurrentUser()').user,
     getCurrentUserOrThrow: () => getCurrentUserOrThrow(state('getCurrentUserOrThrow()')),
     hasRole: (role) => hasRole(state('hasRole()'), role),
@@ -103,6 +103,9 @@ export function getCurrentUserOrThrow(state: RequestState): CurrentUser {
 export function hasRole(state: RequestState, role: string): boolean {
   return state.user?.roles.includes(role) ?? false;
 }
+
+/** Reads every table of the project, with the admin role (docs/features/admin.md, "The tables"). From SQL only: no route gives it. */
+export const READ_TABLES_ROLE = 'read_tables';
 
 /**
  * Nothing for a user with this role: else a 401 `unauthorized` (not logged in) or 403 `forbidden` error. For project

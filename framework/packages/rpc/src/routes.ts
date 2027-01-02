@@ -1,5 +1,5 @@
 import { ApiError, type Db } from '@unobase/core';
-import { countCall, DOCS, errorBody, type Router, sqlOptions } from '@unobase/core/internal';
+import { countCall, DOCS, errorBody, keyedCall, type Router, sqlOptions } from '@unobase/core/internal';
 
 import { type Arguments, callFunction, type DatabaseError, jsonArguments } from './call.ts';
 import { isVoid, RPC_METHODS, type RpcFunction } from './function.ts';
@@ -17,6 +17,8 @@ import type { FunctionRegistry } from './registry.ts';
  * (`?n=2&tags=a&tags=b`). The call runs as the current user, whom `ub.user_id()` gives (null for an anonymous visitor):
  * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL reads the values and writes the
  * result as JSON: numbers stay exact.
+ *
+ * Sent again with its `Idempotency-Key`, a call that changes data has the first one's answer, and the function doesn't run.
  *
  * A call runs `timeoutSeconds` at most (504), and as long as its caller waits for it.
  */
@@ -79,6 +81,7 @@ export function rpcRoutes(
           ),
         fn,
         args,
+        keyedCall(c.state, args.json),
       );
     } catch (error) {
       // Nobody waits for the answer: PostgreSQL stopped the function, or it never started.
@@ -98,7 +101,7 @@ export function rpcRoutes(
       if (e.code === '57014' && e.routine === 'ProcessInterrupts') {
         const time = `${timeoutSeconds} second${timeoutSeconds === 1 ? '' : 's'}`;
         console.warn(
-          `Unobase: fn.${name} (request ${c.state.requestId}) took more than ${time} (backend.function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
+          `Unobase: fn.${name} (request ${c.state.requestId}) took more than ${time} (function-timeout-seconds): make it faster, or a background job (${DOCS}/features/jobs.md)`,
         );
         const late = new ApiError(504, 'timeout', `${name} took more than ${time}: it was stopped, and changed nothing`);
         late.logged = true;

@@ -24,12 +24,18 @@ COMMENT ON TABLE ub.presence IS 'Who is in each realtime channel. See docs/featu
 COMMENT ON TABLE ub.call_counts
     IS 'How many calls each user or visitor made, until resets_at (@rate-limit). See docs/get-started/backend.md.';
 
+COMMENT ON TABLE ub.call_answers
+    IS 'What the calls with an Idempotency-Key answered, for a day: sent again, they get it. See docs/get-started/backend.md.';
+COMMENT ON COLUMN ub.call_answers.call IS 'A hash of what was called and its arguments: the key is refused for another call.';
+
 COMMENT ON TABLE ub.jobs
     IS 'Background jobs, enqueued with ub.enqueue_job() and run by the backends. See docs/features/jobs.md.';
 COMMENT ON COLUMN ub.jobs.claims
     IS 'How many times a backend took it. Never reset, unlike attempts: whoever has the last one has the job.';
 COMMENT ON COLUMN ub.jobs.locked_until
     IS 'While running: the lease, extended by its instance. After it, another instance takes the job again.';
+COMMENT ON COLUMN ub.jobs.urgent
+    IS 'Someone waits for it: it goes before the jobs that aren''t. The accounts'' emails are.';
 COMMENT ON COLUMN ub.jobs.unique_key
     IS 'At most one pending job and one running per key: the pending one starts after the running one.';
 

@@ -224,3 +224,18 @@ test('too many calls: the error says in how many seconds to try again', async ()
   const client = createClient({ fetch: async () => Response.json(body, { status: 429 }) });
   await assert.rejects(client.rpc('contact'), { status: 429, code: 'too_many_requests', retryAfter: 12 });
 });
+
+test('a key makes a call that can be sent again: its header, with rpc and on your own routes', async () => {
+  const sent: (string | null)[] = [];
+  const client = createClient({
+    fetch: async (_url, init) => {
+      sent.push(new Headers(init?.headers).get('Idempotency-Key'));
+      return Response.json(null);
+    },
+  });
+  await client.rpc('place_order', { product: 'book' }, { key: 'a' });
+  await client.post('/api/orders', { product: 'book' }, { key: 'b' });
+  await client.send('DELETE', '/api/orders/1', undefined, { key: 'c', headers: { 'X-Mine': '1' } });
+  await client.rpc('place_order', { product: 'book' });
+  assert.deepEqual(sent, ['a', 'b', 'c', null]);
+});

@@ -16,7 +16,9 @@ import {
   environmentFile,
   environmentPlace,
   environmentSettings,
+  isTemplateKey,
   type ProjectFile,
+  readApps,
   readProjectFile,
 } from '@unobase/core/settings';
 import { parseDocument } from 'yaml';
@@ -54,6 +56,14 @@ export function readConfig(unobase: string): Config {
   }
 }
 
+/** The project's apps, from an environment's settings; a CliError naming the file and what is wrong with them. */
+export function projectApps(settings: Record<string, string>, place: string): ReturnType<typeof readApps> {
+  const problems: string[] = [];
+  const apps = readApps(settings, problems);
+  if (problems.length > 0) throw new CliError(`${place}: ${problems.join('\n  ')}`);
+  return apps;
+}
+
 /**
  * The local environment's settings, as variables, as the backend gets them: as written in the files, `${…}` from this
  * machine's variables.
@@ -76,7 +86,7 @@ export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.e
  * RFC 2606). A CliError naming each; `keys`: only these.
  */
 export function checkAddresses(settings: Record<string, string>, place: string, keys = Object.keys(settings)): void {
-  const examples = keys.filter((key) => !key.startsWith('email.templates.') && /\bexample\.(com|org|net)\b/i.test(settings[key] ?? ''));
+  const examples = keys.filter((key) => !isTemplateKey(key) && /\bexample\.(com|org|net)\b/i.test(settings[key] ?? ''));
   if (examples.length === 0) return;
   throw new CliError(
     `${place}: still an example's address, write yours:\n${examples.map((key) => `  ${key}: ${settings[key]}`).join('\n')}`,

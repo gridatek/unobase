@@ -32,7 +32,7 @@ before(async () => {
   let ran: (id: string | null) => void;
   inJob = new Promise((resolve) => (ran = resolve));
   server = await start({
-    env: { ...db.env(), 'backend.function-timeout-seconds': '1' },
+    env: { ...db.env(), 'function-timeout-seconds': '1' },
     features: [auth(), rpc(), jobs({ handlers: { look: async () => ran(ub.requestId()) } })],
     publicRoutes: ['/shop/bug', '/shop/slow', '/shop/number'],
     configure: (app, backend) => {
@@ -95,7 +95,7 @@ test('what the log says more of: the same number in the answer, its header and t
   const expected: [path: string, line: (number: string) => string][] = [
     ['/api/rpc/broken', (n) => `Unobase: POST /api/rpc/broken failed (request ${n}): PostgresError: division by zero (22012)`],
     ['/shop/bug', (n) => `Unobase: GET /shop/bug failed (request ${n}): Error: no price`],
-    ['/api/rpc/slow', (n) => `Unobase: fn.slow (request ${n}) took more than 1 second (backend.function-timeout-seconds)`],
+    ['/api/rpc/slow', (n) => `Unobase: fn.slow (request ${n}) took more than 1 second (function-timeout-seconds)`],
     ['/shop/slow', (n) => `Unobase: GET /shop/slow (request ${n}): a query took too long and was stopped`],
   ];
   for (const [path, line] of expected) {

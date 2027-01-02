@@ -95,7 +95,7 @@ const options: AuthOptions = {
 };
 const settings = () => ({
   ...db.env(),
-  'frontend.url': APP,
+  'frontends.web.url': APP,
   'auth.two-factor.enabled': 'true',
   'auth.two-factor.issuer': 'localhost',
   'auth.two-factor.required-roles': 'auditor',

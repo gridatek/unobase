@@ -21,8 +21,9 @@ export function runAs<T>(what: Running, work: () => T): T {
 }
 
 /** The number of the request being answered, if any: a job, a script and a realtime message have none. */
-export function currentRequestId(): string | undefined {
-  return running.getStore()?.state?.requestId;
+export function currentRequestId(pool?: Sql): string | undefined {
+  const now = running.getStore();
+  return pool && now?.pool !== pool ? undefined : now?.state?.requestId;
 }
 
 /** For a line in the log, which can be written anywhere: `(request 6f1b2f3e9a04)`, or nothing. */

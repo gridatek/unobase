@@ -42,7 +42,7 @@ afterEach(async () => {
 
 const startServer = (env: Record<string, string> = {}) =>
   start({
-    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '1', ...env },
+    env: { ...database.env(), port: '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '1', ...env },
   });
 
 const url = (path: string) => `http://localhost:${server.port}${path}`;
@@ -77,7 +77,7 @@ async function withBuckets() {
   } });
   server = await start({
     env: {
-      ...database.env(), 'backend.port': '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2',
+      ...database.env(), port: '0', 'storage.local.path': dir, 'storage.max-file-size-mb': '2',
       'storage.public-url': 'https://cdn.example.com/files/',
     },
     features: allFeatures().map(feature => feature.name === 'storage' ? configured : feature),
@@ -218,7 +218,7 @@ test("a private file for others too: who the bucket's rule lets in, as the one w
     },
   });
   server = await start({
-    env: { ...database.env(), 'backend.port': '0', 'storage.local.path': dir },
+    env: { ...database.env(), port: '0', 'storage.local.path': dir },
     features: allFeatures().map((feature) => (feature.name === 'storage' ? configured : feature)),
   });
   const [ada, bob, eve] = [await signup(), await signup(), await signup()];
@@ -424,7 +424,7 @@ test('a file the browser already has: not sent again, and a download goes on onl
 test('an app on another origin asks for a part of a file, and reads which one it got', async () => {
   const origin = 'https://app.example.com';
   await server.close();
-  server = await startServer({ 'cors-origins': origin });
+  server = await startServer({ 'frontends.web.url': 'http://localhost:10100', 'frontends.dashboard.url': origin });
   const owner = await signup();
   const { id } = await owner.upload();
   const path = `/api/storage/files/${id}`;

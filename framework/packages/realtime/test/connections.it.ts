@@ -277,7 +277,7 @@ test('a rule that fails, or never ends: an error, not a refusal; the socket goes
     assert.equal((await a.next()).code, 'internal_error');
     a.send({ type: 'join', channel: 'room:fine' });
     assert.equal((await a.next()).type, 'joined');
-  }, { 'backend.function-timeout-seconds': '1' });
+  }, { 'function-timeout-seconds': '1' });
 });
 
 test('ub.broadcast: to everyone in the channel, on every instance, once each, and nobody else; nothing is stored', async () => {
@@ -378,7 +378,7 @@ test("onMessage: its errors are a route's, for the sender; the socket goes on", 
     assert.equal((await answer('mistake'))[0], 'internal_error');
     assert.equal((await answer('endless'))[0], 'internal_error');
     assert.equal(await answer('fine'), 'message');
-  }, { 'backend.function-timeout-seconds': '1' });
+  }, { 'function-timeout-seconds': '1' });
 });
 
 test('ub.recheckChannel: whoever the rule refuses now is out at once, whatever their instance; the others stay', async () => {
@@ -519,7 +519,7 @@ test('the session cookie logs in, from the app\'s own origins only', async () =>
   same.send({ type: 'ping' });
   assert.equal((await same.next()).type, 'pong');
 
-  // frontend.url's page, whose host forwards /api under another Host.
+  // the frontend's page, whose host forwards /api under another Host.
   const forwarded = new RealtimeSocket(server.port, { Cookie: alice.cookie, Origin: server.config.appUrl });
   await forwarded.opened();
   assert.equal((await forwarded.next()).type, 'ready');

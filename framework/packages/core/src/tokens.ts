@@ -40,8 +40,8 @@ export function hasBearer(c: Context): boolean {
 
 /**
  * Whether the session cookie counts: when the page asking is the app's. A browser sends it for any page of the same
- * site, another subdomain's too (SameSite=Lax compares sites, not origins). The app's origins: `frontend.url`'s,
- * `backend.url`'s, `cors-origins`' and the address asked (`host`). No `Origin`: a link, or no browser.
+ * site, another subdomain's too (SameSite=Lax compares sites, not origins). The app's origins: the frontends', the
+ * backend's and the address asked (`host`). No `Origin`: a link, or no browser.
  */
 export function cookieCounts(
   origin: string | null | undefined,

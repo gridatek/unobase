@@ -102,6 +102,30 @@ export async function blockedByHistory(
   return { framework, project: await blocked(locations(dbLocation, environment), HISTORY_TABLE) };
 }
 
+/**
+ * How far a database is, for `unobase pull`: the last of the project's migrations it ran (null: none), and those it ran
+ * that aren't in these files, the framework's and the project's: a newer release's, which Flyway ignores.
+ */
+export async function migratedUpTo(
+  sql: Sql,
+  dbLocation: string,
+  environment: string,
+  frameworkSql: string = FRAMEWORK_SQL,
+): Promise<{ version: string | null; withoutFile: string[] }> {
+  const ran = async (table: string) =>
+    (await history(sql, table)).filter(({ version, type, success }) => version !== null && success && type !== 'SCHEMA' && type !== 'BASELINE');
+  const without = (folders: string[], rows: readonly AppliedMigration[]) => {
+    const files = new Set(findScripts(folders).filter((s) => s.kind === 'versioned').map((s) => versionKey(s.version!)));
+    return rows.filter((row) => !files.has(versionKey(row.version!))).map((row) => row.script);
+  };
+  const framework = await ran(FRAMEWORK_HISTORY_TABLE);
+  const project = await ran(HISTORY_TABLE);
+  return {
+    version: project.map((row) => row.version!).sort(compareVersions).at(-1) ?? null,
+    withoutFile: [...without([join(frameworkSql, 'migrations')], framework), ...without(locations(dbLocation, environment), project)],
+  };
+}
+
 /** The rows of a history table; fails when there is none (never migrated). */
 async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
   try {
@@ -326,9 +350,9 @@ export async function stillPublicFunctions(sql: Sql, dbLocation: string, environ
   return rows.map((row) => row.name).filter((name) => created.has(name) && !open.has(name));
 }
 
-/** The tables requests have rights on (afterMigrate.sql), but an extension's: `c` in pg_class, `n` its schema. */
-const reachedByRequests = (sql: Sql) => sql`
-  c.relkind IN ('r', 'p')
+/** The tables or views requests have rights on (afterMigrate.sql), but an extension's: `c` in pg_class, `n` its schema. */
+const reachedByRequests = (sql: Sql, kind: 'tables' | 'views' = 'tables') => sql`
+  c.relkind IN ${kind === 'tables' ? sql`('r', 'p')` : sql`('v')`}
     AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
     AND has_schema_privilege('ub_caller', n.oid, 'USAGE')
     AND has_table_privilege('ub_caller', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
@@ -350,6 +374,36 @@ export async function tablesWithoutRowSecurity(sql: Sql): Promise<string[]> {
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE ${reachedByRequests(sql)} AND NOT c.relrowsecurity
+    ORDER BY n.nspname, c.relname`;
+  return rows.map((row) => row.name);
+}
+
+/**
+ * The views requests have rights on that read their tables as their owner, whom the policies don't stop: a function that
+ * forgets its WHERE answers everyone's rows, though the table is protected (docs/database/database-structure.md, "Views").
+ * Not one written with `security_invoker = false`: it says so on purpose. Nor a view over such a view: PostgreSQL reads a
+ * table as the view that names it says, so only that one is to change. Materialized views have neither the option nor
+ * policies: nothing to write in them.
+ *
+ * @param sql a connection pool (the catalogs are readable by any account)
+ * @returns `schema.view (its tables with policies)` of each as SQL writes it, sorted
+ */
+export async function viewsPastPolicies(sql: Sql): Promise<string[]> {
+  const rows = await sql<{ name: string }[]>`
+    SELECT format('%I.%I (%s)', n.nspname, c.relname, string_agg(DISTINCT format('%I.%I', tn.nspname, t.relname), ', ')) AS name
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_roles owner ON owner.oid = c.relowner
+    -- The tables its query names: its rule's dependencies.
+    JOIN pg_rewrite r ON r.ev_class = c.oid AND r.ev_type = '1'
+    JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid AND d.refclassid = 'pg_class'::regclass
+    JOIN pg_class t ON t.oid = d.refobjid AND t.relkind IN ('r', 'p') AND t.relrowsecurity
+    JOIN pg_namespace tn ON tn.oid = t.relnamespace
+    WHERE ${reachedByRequests(sql, 'views')}
+      AND NOT EXISTS (SELECT 1 FROM pg_options_to_table(c.reloptions) o WHERE o.option_name = 'security_invoker')
+      -- Whom the policies don't stop, as PostgreSQL decides it.
+      AND (owner.rolsuper OR owner.rolbypassrls OR (NOT t.relforcerowsecurity AND pg_has_role(owner.oid, t.relowner, 'USAGE')))
+    GROUP BY n.nspname, c.relname
     ORDER BY n.nspname, c.relname`;
   return rows.map((row) => row.name);
 }

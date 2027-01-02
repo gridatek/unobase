@@ -29,13 +29,15 @@ $$;
 -- Enqueues a job, run after the transaction commits (never if it rolls back), as whoever enqueued it: the logged-in
 -- user, an anonymous visitor, or the application account (system). Returns the job's id; with a unique_key, while a job
 -- with that key is pending, returns that job's id and enqueues nothing. One already running may have read its data
--- before the caller's change: another is enqueued, and starts after it.
+-- before the caller's change: another is enqueued, and starts after it. urgent: someone waits for it, so it goes before
+-- the jobs that aren't.
 CREATE OR REPLACE FUNCTION ub.enqueue_job(
     kind         text,
     payload      jsonb       DEFAULT '{}',
     run_at       timestamptz DEFAULT now(),
     unique_key   text        DEFAULT NULL,
-    max_attempts integer     DEFAULT 5
+    max_attempts integer     DEFAULT 5,
+    urgent       boolean     DEFAULT false
 )
 RETURNS bigint
 LANGUAGE plpgsql
@@ -65,13 +67,13 @@ BEGIN
         RAISE EXCEPTION 'ub.enqueue_job: unknown role %', caller_role USING ERRCODE = '42501';
     END IF;
 
-    -- The update changes nothing, but locks the waiting job until the caller's transaction ends: started before, it
-    -- wouldn't see the change it is enqueued for.
-    INSERT INTO ub.jobs (kind, payload, run_as, user_id, run_at, unique_key, max_attempts)
+    -- The update locks the waiting job until the caller's transaction ends: started before, it wouldn't see the change it
+    -- is enqueued for.
+    INSERT INTO ub.jobs AS waiting (kind, payload, run_as, user_id, run_at, unique_key, max_attempts, urgent)
     VALUES (enqueue_job.kind, enqueue_job.payload, job_run_as, job_user, coalesce(enqueue_job.run_at, now()),
-            enqueue_job.unique_key, enqueue_job.max_attempts)
+            enqueue_job.unique_key, enqueue_job.max_attempts, enqueue_job.urgent)
     ON CONFLICT (unique_key, status) WHERE status IN ('pending', 'running')
-        DO UPDATE SET unique_key = EXCLUDED.unique_key
+        DO UPDATE SET urgent = waiting.urgent OR EXCLUDED.urgent
     RETURNING id INTO job_id;
     -- Wakes the backends at commit (identical notifications of one transaction are merged).
     PERFORM pg_notify('unobase_jobs', '');
@@ -83,11 +85,20 @@ $$;
 -- any kind with a SQL handler ub.job_<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
 -- stopped) are taken again, or failed when no attempt is left. Instances never take the same job (SKIP LOCKED), and a
 -- job waits while another with its unique key runs.
-CREATE OR REPLACE FUNCTION ub.claim_jobs(kinds text[], how_many integer, lease_seconds integer DEFAULT 300)
+--
+-- The urgent ones go first. Then the kinds take turns, so that ten thousand of one don't hold up the others: the kind with
+-- the fewest running, then the one this instance took the longest ago (recent: those it took, the last one at the end).
+-- Of a kind, the oldest. Each step reads a few entries of jobs_due_idx, however many jobs wait.
+CREATE OR REPLACE FUNCTION ub.claim_jobs(
+    kinds text[], how_many integer, lease_seconds integer DEFAULT 300, recent text[] DEFAULT '{}')
 RETURNS SETOF ub.jobs
-LANGUAGE sql
+LANGUAGE plpgsql
 SET search_path = pg_catalog
 AS $$
+DECLARE
+    job_id bigint;
+    turn   record;
+BEGIN
     UPDATE ub.jobs
     SET status = 'failed', finished_at = now(), locked_until = NULL,
         last_error = 'Not finished before its lease ended (its instance stopped)'
@@ -95,21 +106,53 @@ AS $$
         SELECT id FROM ub.jobs WHERE status = 'running' AND locked_until < now() AND attempts >= max_attempts
         FOR UPDATE SKIP LOCKED);
 
-    UPDATE ub.jobs j
-    SET status = 'running', attempts = j.attempts + 1, claims = j.claims + 1, locked_until = now() + make_interval(secs => lease_seconds)
-    FROM (
-        SELECT c.id FROM ub.jobs c
-        WHERE ((c.status = 'pending' AND c.run_at <= now() AND NOT EXISTS (
-                   SELECT 1 FROM ub.jobs r WHERE r.unique_key = c.unique_key AND r.status = 'running'))
-               -- With no attempt left, it was locked above: failed the next time.
-               OR (c.status = 'running' AND c.locked_until < now() AND c.attempts < c.max_attempts))
+    FOR place IN 1 .. how_many LOOP
+        -- With no attempt left, it was locked above: failed the next time.
+        SELECT c.id INTO job_id FROM ub.jobs c
+        WHERE c.status = 'running' AND c.locked_until < now() AND c.attempts < c.max_attempts
           AND (c.kind = ANY (kinds) OR to_regprocedure('ub.job_' || c.kind || '(jsonb)') IS NOT NULL)
-        ORDER BY c.run_at, c.id
-        LIMIT how_many
-        FOR UPDATE OF c SKIP LOCKED
-    ) due
-    WHERE j.id = due.id
-    RETURNING j.*;
+        ORDER BY c.urgent DESC, c.run_at, c.id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED;
+
+        IF job_id IS NULL THEN
+            FOR turn IN
+                -- The oldest of each kind, from one kind to the next in the index.
+                WITH RECURSIVE oldest AS (
+                    (SELECT j.urgent, j.kind, j.run_at, j.id FROM ub.jobs j
+                     WHERE j.status = 'pending'
+                     ORDER BY j.urgent, j.kind, j.run_at, j.id LIMIT 1)
+                    UNION ALL
+                    SELECT following.* FROM oldest o CROSS JOIN LATERAL (
+                        SELECT j.urgent, j.kind, j.run_at, j.id FROM ub.jobs j
+                        WHERE j.status = 'pending' AND (j.urgent, j.kind) > (o.urgent, o.kind)
+                        ORDER BY j.urgent, j.kind, j.run_at, j.id LIMIT 1) following
+                )
+                SELECT o.urgent, o.kind FROM oldest o
+                WHERE o.run_at <= now()
+                  AND (o.kind = ANY (kinds) OR to_regprocedure('ub.job_' || o.kind || '(jsonb)') IS NOT NULL)
+                ORDER BY o.urgent DESC,
+                         (SELECT count(*) FROM ub.jobs r WHERE r.status = 'running' AND r.kind = o.kind),
+                         array_position(recent, o.kind) NULLS FIRST, o.run_at, o.id
+            LOOP
+                SELECT c.id INTO job_id FROM ub.jobs c
+                WHERE c.status = 'pending' AND c.urgent = turn.urgent AND c.kind = turn.kind AND c.run_at <= now()
+                  AND NOT EXISTS (SELECT 1 FROM ub.jobs r WHERE r.unique_key = c.unique_key AND r.status = 'running')
+                ORDER BY c.run_at, c.id
+                LIMIT 1
+                FOR UPDATE OF c SKIP LOCKED;
+                EXIT WHEN job_id IS NOT NULL;
+            END LOOP;
+        END IF;
+        EXIT WHEN job_id IS NULL;
+
+        RETURN QUERY UPDATE ub.jobs j
+            SET status = 'running', attempts = j.attempts + 1, claims = j.claims + 1,
+                locked_until = now() + make_interval(secs => lease_seconds)
+            WHERE j.id = job_id
+            RETURNING j.*;
+    END LOOP;
+END
 $$;
 
 -- A claim (ub.jobs.claims, as ub.claim_jobs returned it) says whose the job is, not its attempt: those start again when a

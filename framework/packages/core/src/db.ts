@@ -8,6 +8,7 @@ import { expectedDateTime } from './date-times.ts';
 import { DOCS } from './docs.ts';
 import { ApiError } from './errors.ts';
 import { CONNECTION_WAIT_SECONDS, warnSeldom } from './log.ts';
+import { keyedCall, once } from './once.ts';
 import { whatRuns } from './running.ts';
 
 export type Sql = postgres.Sql;
@@ -53,10 +54,16 @@ export interface Db {
    * Runs `work` as the request's caller: `ub.user_id()` is the logged-in user, null for a visitor. In a job, as who it runs
    * as. Inside another one, it is part of it. Elsewhere (a script, the startup) nobody is calling: `asSystem`.
    *
-   * In a request, each query runs `backend.function-timeout-seconds` at most (a 504), and a request that only reads (GET,
+   * In a request, each query runs `function-timeout-seconds` at most (a 504), and a request that only reads (GET,
    * QUERY) is stopped when its caller leaves.
    */
   transaction<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
+  /**
+   * {@link transaction}, once for the request's `Idempotency-Key`: sent again with it, the request gets the result of the
+   * first one, and `work` doesn't run. The result is kept as JSON, and always given so. `args`: what the request asks;
+   * the same key with others is refused (422 `key_reused`). Without a key, and in a job: a transaction like another.
+   */
+  once<T>(args: object, work: (sql: TransactionSql) => Promise<T>): Promise<T>;
   /**
    * Runs `work` as the given user (an anonymous visitor if `userId` is null), with what SQL knows of a session
    * ({@link AsUserOptions}). For the request's caller: {@link transaction}, which knows them.
@@ -260,6 +267,16 @@ export function dbFor(sql: Sql, storageUrl?: string, backendUrl?: string): PoolD
   return {
     sql,
     transaction: (work) => asCaller('ub.db.transaction()', work),
+    once: async (args, work) => {
+      const asks = 'ub.db.once()';
+      const { state } = whatRuns(asks, sql);
+      const call = state && keyedCall(state, JSON.stringify(args));
+      const answer = await asCaller(asks, (tx) => {
+        const run = async () => JSON.stringify(await work(tx)) ?? null; // undefined: nothing, which JSON doesn't write
+        return call ? once(tx, call, run) : run();
+      });
+      return answer === null ? undefined : JSON.parse(answer);
+    },
     fn: databaseFunctions((name) => Promise.reject(new Error(`Unobase: ub.db.fn.${name}() needs the rpc feature: add rpc() to the features`))),
     joined: (asks, work) => {
       const open = current.getStore();

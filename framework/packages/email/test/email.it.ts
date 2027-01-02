@@ -14,7 +14,6 @@ import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
 import { APP_PASSWORD, APP_USER, type Database, start, startDatabase } from '@unobase/testing';
 
-import type { UnobaseConfig } from '../../core/src/config.ts';
 import { type Db, dbFor } from '../../core/src/db.ts';
 import { createMailer, SEND_EMAIL, sendEmailHandler } from '../../email/src/mailer.ts';
 import { JobWorker } from '../../jobs/src/worker.ts';
@@ -48,7 +47,7 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.stop()));
 });
 
-const smtp = (port: number): UnobaseConfig['email'] => ({
+const smtp = (port: number): Parameters<typeof createMailer>[0] => ({
   from: FROM,
   smtp: { host: mailpit.getHost(), port, username: '', password: '', security: 'none' },
 });
@@ -58,7 +57,7 @@ async function startWorker(
   email = smtp(mailpit.getMappedPort(1025)),
   log?: (line: string) => unknown,
 ): Promise<JobWorker> {
-  const worker = new JobWorker(db, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
+  const worker = new JobWorker(db, database.pool(APP_USER, APP_PASSWORD, 1), { concurrency: 2, timeoutSeconds: 60, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
   worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
   await worker.start();
@@ -125,7 +124,7 @@ test("without email(), the backend's log says that the accounts' emails wait", a
   assert.match(said[0]!, /a forgotten password.* wait until .*docs\/features\/email\.md/);
 });
 
-test('auth templates render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
+test('built-in emails with a template render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
   const server = await start({
     env: {
       ...database.env(),
@@ -133,31 +132,31 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.templates.verification.subject': 'Welcome',
-      'email.templates.verification.text': '{{to}}',
-      'email.templates.verification.html': '<a href="{{ link }}">Verify</a>',
-      'email.templates.password-reset.subject': 'Reset',
-      'email.templates.password-reset.text': '{{ link }}',
-      'email.templates.email-login.subject': 'Sign in',
-      'email.templates.email-login.text': '{{ code }} or {{ link }}',
-      'email.templates.passkey-added.subject': 'New passkey',
-      'email.templates.passkey-added.text': '{{ passkeyName }}',
-      'email.templates.provider-linked.subject': 'New login provider',
-      'email.templates.provider-linked.text': '{{ providerName }}',
-      'email.templates.two-factor-enabled.subject': 'Enabled',
-      'email.templates.two-factor-enabled.text': '{{ link }}',
-      'email.templates.two-factor-disabled.subject': 'Disabled',
-      'email.templates.two-factor-disabled.text': '{{ link }}',
-      'email.templates.recovery-code-used.subject': 'Recovery',
-      'email.templates.recovery-code-used.text': '{{ codesLeft }} left',
-      'email.templates.account-exists.subject': 'Exists',
-      'email.templates.account-exists.text': '{{ link }}',
-      'email.templates.password-changed.subject': 'Changed',
-      'email.templates.password-changed.text': '{{ link }}',
-      'email.templates.email-change.subject': 'New address',
-      'email.templates.email-change.text': '{{ to }} to {{ newEmail }}',
-      'email.templates.account-deleted.subject': 'Deleted',
-      'email.templates.account-deleted.text': '{{ link }}',
+      'email.built-in.ub-verification.subject': 'Welcome',
+      'email.built-in.ub-verification.text': '{{to}}',
+      'email.built-in.ub-verification.html': '<a href="{{ link }}">Verify</a>',
+      'email.built-in.ub-password-reset.subject': 'Reset',
+      'email.built-in.ub-password-reset.text': '{{ link }}',
+      'email.built-in.ub-email-login.subject': 'Sign in',
+      'email.built-in.ub-email-login.text': '{{ code }} or {{ link }}',
+      'email.built-in.ub-passkey-added.subject': 'New passkey',
+      'email.built-in.ub-passkey-added.text': '{{ passkeyName }}',
+      'email.built-in.ub-provider-linked.subject': 'New login provider',
+      'email.built-in.ub-provider-linked.text': '{{ providerName }}',
+      'email.built-in.ub-two-factor-enabled.subject': 'Enabled',
+      'email.built-in.ub-two-factor-enabled.text': '{{ link }}',
+      'email.built-in.ub-two-factor-disabled.subject': 'Disabled',
+      'email.built-in.ub-two-factor-disabled.text': '{{ link }}',
+      'email.built-in.ub-recovery-code-used.subject': 'Recovery',
+      'email.built-in.ub-recovery-code-used.text': '{{ codesLeft }} left',
+      'email.built-in.ub-account-exists.subject': 'Exists',
+      'email.built-in.ub-account-exists.text': '{{ link }}',
+      'email.built-in.ub-password-changed.subject': 'Changed',
+      'email.built-in.ub-password-changed.text': '{{ link }}',
+      'email.built-in.ub-email-change.subject': 'New address',
+      'email.built-in.ub-email-change.text': '{{ to }} to {{ newEmail }}',
+      'email.built-in.ub-account-deleted.subject': 'Deleted',
+      'email.built-in.ub-account-deleted.text': '{{ link }}',
     },
     features: [auth(), jobs(), email()],
   });
@@ -173,16 +172,16 @@ test('auth templates render in the worker, including SQL-only notifications and 
   const { user } = (await signup.json()) as { user: { id: string; email: string } };
   const link = 'https://example.com/account';
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
-    await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link}, NULL)`;
+    await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234', NULL, NULL)`;
     await sql`SELECT ub.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
     await sql`SELECT ub.send_provider_linked_email(${user.email}, ${link}, 'GitHub')`;
     await sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
-    await sql`SELECT ub.send_account_exists_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_account_exists_email(${user.email}, ${link}, NULL)`;
     await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
-    await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+    await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example', NULL)`;
     await sql`SELECT ub.send_account_deleted_email(${user.email}, ${link})`;
     await sql`SELECT ub.send_email(${user.email}, 'Export', 'Ready')`;
   });
@@ -213,36 +212,38 @@ test('auth templates render in the worker, including SQL-only notifications and 
   t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)'));
   const other = address();
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link})`;
-    await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link})`;
+    await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link}, NULL)`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link}, NULL)`;
   });
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
 
 /** One template per email, and a file of texts per locale (translations/), as unobase backend-config gives them. */
+/** A translation file with the texts of built-in emails, where unobase.yaml has their templates. */
+const builtIn = (emails: object) => ({ email: { 'built-in': emails } });
 const TRANSLATED = {
   'default-locale': 'en',
   translations: JSON.stringify({
-    en: {
-      verification: { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
-      'email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
-      'account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
-    },
-    fr: {
-      verification: { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
-      'email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
-      'account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
-    },
+    en: builtIn({
+      'ub-verification': { subject: 'Confirm your address', intro: 'Is {{ to }} yours?', button: 'Yes' },
+      'ub-email-login': { subject: 'Your code', code: 'Your code: {{ code }}' },
+      'ub-account-deleted': { subject: 'Goodbye', intro: 'Your account is deleted' },
+    }),
+    fr: builtIn({
+      'ub-verification': { subject: 'Confirmez votre adresse', intro: "L'adresse {{ to }} est <la vôtre> ?", button: 'Oui' },
+      'ub-email-login': { subject: 'Votre code', code: 'Votre code : {{ code }}' },
+      'ub-account-deleted': { subject: 'Au revoir', intro: 'Votre compte est supprimé' },
+    }),
     // Only what differs from fr.
-    'fr-CA': { verification: { button: 'Oui, certain' } },
+    'fr-CA': builtIn({ 'ub-verification': { button: 'Oui, certain' } }),
   }),
-  'email.templates.verification.subject': '{{ t.subject }}',
-  'email.templates.verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
-  'email.templates.verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
-  'email.templates.email-login.subject': '{{ t.subject }}',
-  'email.templates.email-login.text': '{{ t.code }}',
-  'email.templates.account-deleted.subject': '{{ t.subject }}',
-  'email.templates.account-deleted.text': '{{ t.intro }}',
+  'email.built-in.ub-verification.subject': '{{ t.subject }}',
+  'email.built-in.ub-verification.text': '{{ t.intro }} {{ t.button }}: {{ link }}',
+  'email.built-in.ub-verification.html': '<p lang="{{ locale }}">{{ t.intro }}</p><a href="{{ link }}">{{ t.button }}</a>',
+  'email.built-in.ub-email-login.subject': '{{ t.subject }}',
+  'email.built-in.ub-email-login.text': '{{ t.code }}',
+  'email.built-in.ub-account-deleted.subject': '{{ t.subject }}',
+  'email.built-in.ub-account-deleted.text': '{{ t.intro }}',
 };
 
 test("an authentication email is in the user's locale: one template, a file of texts per locale", async (t) => {
@@ -335,8 +336,8 @@ test("a template changes only what it has, and only the backend's own emails: a 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
-      'email.templates.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
-      'email.templates.two-factor-enabled.subject': 'Hello',
+      'email.built-in.ub-passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+      'email.built-in.ub-two-factor-enabled.subject': 'Hello',
     },
     features: [auth(), jobs(), email()],
   });
@@ -364,13 +365,190 @@ test("a template changes only what it has, and only the backend's own emails: a 
   );
 });
 
+/** The builder's own emails, in two languages, and the one that a dashboard uses in place of Unobase's. */
+const OWN = {
+  'default-locale': 'en',
+  translations: JSON.stringify({
+    en: {
+      email: {
+        // One name, two emails: each has its texts.
+        'built-in': { 'ub-email-login': { subject: 'Your code' } },
+        custom: {
+          'new-order': { subject: 'Order {{ order }}', see: 'See order {{ order }} of {{ customer }}' },
+          late: { subject: 'Your order is late', body: 'Order {{ order }} is late' },
+          'email-login': { subject: 'Ours' },
+          'admin-login': { subject: 'Dashboard login' },
+        },
+      },
+    },
+    fr: {
+      email: {
+        'built-in': { 'ub-email-login': { subject: 'Votre code' } },
+        custom: {
+          'new-order': { subject: 'Commande {{ order }}', see: 'Voir la commande {{ order }} de {{ customer }}' },
+          // More values than in English.
+          late: { subject: '{{ customer }}, votre commande', body: 'La commande {{ order }} arrive dans {{ days }} jours' },
+          'email-login': { subject: 'Le nôtre' },
+          'admin-login': { subject: 'Connexion au tableau de bord' },
+        },
+      },
+    },
+  }),
+  'email.custom.new-order.subject': '{{ t.subject }}',
+  'email.custom.new-order.app': 'dashboard',
+  'email.custom.new-order.text': '{{ t.see }}: {{ appUrl }}/orders/{{ order }}',
+  'email.custom.new-order.html': '<p lang="{{ locale }}">{{ t.see }}</p>',
+  'email.custom.late.subject': '{{ t.subject }}',
+  'email.custom.late.text': '{{ t.body }}',
+  'email.custom.hello.subject': 'Hello {{ name }}',
+  'email.custom.hello.text': 'Hello {{ name }}, at {{ to }}: {{ appUrl }}/hello',
+  // The name of one of Unobase's: another email.
+  'email.custom.email-login.subject': '{{ t.subject }}',
+  'email.custom.email-login.text': 'For {{ name }}',
+  'email.custom.admin-login.overrides': 'ub-email-login',
+  'email.custom.admin-login.subject': '{{ t.subject }}',
+  'email.custom.admin-login.text': '{{ code }} for {{ to }}, at {{ appUrl }}: {{ link }}',
+  'email.built-in.ub-email-login.subject': '{{ t.subject }}',
+  'email.built-in.ub-email-login.text': 'Login code: {{ code }}',
+  'email.built-in.ub-email-login.html': '<a href="{{ appUrl }}">{{ code }}</a>',
+  'email.built-in.ub-passkey-added.text': '{{ passkeyName }}: {{ appUrl }}/account',
+  'frontends.dashboard.url': 'https://admin.example.com',
+  'frontends.dashboard.emails.ub-email-login': 'admin-login',
+};
+/** The main app's address, in the tests' database settings. */
+const MAIN = 'http://localhost:10100';
+const withOwnEmails = () =>
+  start({
+    env: {
+      ...database.env(),
+      'email.from': FROM,
+      'email.smtp.host': mailpit.getHost(),
+      'email.smtp.port': String(mailpit.getMappedPort(1025)),
+      'email.smtp.security': 'none',
+      ...OWN,
+    },
+    features: [auth(), jobs(), email()],
+  });
+
+test("ub.send_template and ub.sendTemplate: the builder's own email, by its name, its values and its locale", async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const [sql, node, french] = [address(), address(), address()];
+  const order = { order: 1042, customer: '<Ada>' };
+  await db.asSystem((tx) => tx`SELECT ub.send_template(${sql}, 'new-order', ${tx.json(order)})`);
+  await server.db.asSystem(async () => {
+    assert.equal(typeof (await server.sendTemplate(node, 'new-order', order)), 'number');
+    await server.sendTemplate(french, 'new-order', order, 'fr-CA');
+  });
+  for (const to of [sql, node]) {
+    const [mail] = await inbox(to);
+    assert.deepEqual(
+      [mail!.Subject, mail!.Text.trim(), mail!.HTML.trim()],
+      ['Order 1042', 'See order 1042 of <Ada>: https://admin.example.com/orders/1042', '<p lang="en">See order 1042 of &lt;Ada&gt;</p>'],
+    );
+  }
+  const [mail] = await inbox(french);
+  assert.deepEqual([mail!.Subject, mail!.HTML.trim()], ['Commande 1042', '<p lang="fr">Voir la commande 1042 de &lt;Ada&gt;</p>']);
+
+  // To a user, in their locale, from a request too: the job runs as whoever asks.
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
+  await db.asUser((await newUser()).id, (tx) => tx`SELECT ub.send_template_to_user(${user.id}, 'new-order', ${tx.json(order)})`);
+  await server.db.asSystem(async () => {
+    // Unobase gives the app's address, as the recipient's: never the sender's.
+    await server.sendTemplateToUser(user.id, 'hello', { name: 'Ada', appUrl: 'https://elsewhere.example.com' });
+    await server.sendTemplateToUser(user.id, 'late', { order: 7, days: 2, customer: 'Ada' });
+    await server.sendTemplateToUser(user.id, 'email-login', { name: 'Ada' });
+  });
+  const received = await inbox(user.email, 4);
+  assert.deepEqual(received.map((one) => one.Subject).sort(), ['Ada, votre commande', 'Commande 1042', 'Hello Ada', 'Le nôtre']);
+  assert.equal(received.find((one) => one.Subject === 'Hello Ada')!.Text.trim(), `Hello Ada, at ${user.email}: ${MAIN}/hello`);
+  // An address made up at signup: nobody reads it.
+  const guest = randomUUID();
+  await database.owner`INSERT INTO ub.users (id, name, email, email_verified) VALUES (${guest}, '', ${`${guest}@guest.placeholder.invalid`}, false)`;
+  assert.equal(await server.db.asSystem(() => server.sendTemplateToUser(guest, 'hello', { name: 'Guest' })), null);
+});
+
+test('SQL template values keep every digit of a bigint and a decimal through delivery', async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const to = address();
+  const reader = await newUser();
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub.send_template(${to}, 'new-order', jsonb_build_object('order', 9007199254740993::bigint, 'customer', 'Ada'))`;
+    await sql`SELECT ub.send_template_to_user(${reader.id}, 'hello', jsonb_build_object('name', 123456789012345.678901::numeric))`;
+  });
+  const [order] = await inbox(to);
+  assert.equal(order!.Subject, 'Order 9007199254740993');
+  assert.equal(order!.Text.trim(), 'See order 9007199254740993 of Ada: https://admin.example.com/orders/9007199254740993');
+  assert.equal((await inbox(reader.email))[0]!.Subject, 'Hello 123456789012345.678901');
+});
+
+test('a wrong name or value: the same rule in Node, at once, and in SQL, by the job, whoever reads the email', async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const to = address();
+  // English, the default: what only the French text needs is asked for too, as the sender doesn't know who reads which.
+  const reader = await newUser();
+  for (const [template, values, problem] of [
+    ['new-ordr', {}, 'no "new-ordr" in email.custom (new-order, late, hello, email-login)'],
+    ['ub-verification', {}, 'no "ub-verification" in email.custom (new-order, late, hello, email-login)'],
+    // An override is Unobase's to send, whatever its values.
+    ['admin-login', { code: '001234', link: 'https://example.com' }, '"admin-login" overrides ub-email-login: Unobase sends it, when a user asks from an app that uses it'],
+    ['new-order', { order: 1 }, 'new-order needs "customer", a text or a number'],
+    ['new-order', { order: null, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
+    ['new-order', { order: true, customer: 'Ada' }, 'new-order needs "order", a text or a number'],
+    ['late', { order: 1, customer: 'Ada' }, 'late needs "days", a text or a number'],
+    ['late', { order: 1, days: 2, customer: 'Ada\nBcc: eve@example.com' }, 'late needs "customer" on one line: it is in the subject'],
+  ] as [string, Record<string, string | number>, string][]) {
+    const said = (name: string) => ({ message: `ub.${name}(): ${problem} (https://github.com/gridatek/unobase/blob/main/docs/features/email.md)` });
+    await assert.rejects(server.db.asSystem(() => server.sendTemplate(to, template, values)), said('sendTemplate'));
+    await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(reader.id, template, values)), said('sendTemplateToUser'));
+    // SQL doesn't know the templates: the job says it, and tries again, as another backend may have it.
+    const [job] = await db.asSystem((tx) => tx<{ id: string }[]>`SELECT ub.send_template_to_user(${reader.id}, ${template}, ${tx.json(values)}) AS id`);
+    assert.equal(await failure(job!.id), problem);
+  }
+  // The subject as it is sent: known once it is written, whoever asked for it.
+  const asked = await server.db.asSystem(() => server.sendTemplateToUser(reader.id, 'hello', { name: 'a'.repeat(993) }));
+  assert.equal(await failure(String(asked)), 'hello: its subject must have 1 to 998 characters');
+  await assert.rejects(server.db.asSystem(() => server.sendTemplateToUser(randomUUID(), 'hello', { name: 'Ada' })), /No such user/);
+  await assert.rejects(server.db.asSystem(() => server.sendTemplate('not an address', 'hello', { name: 'Ada' })), /Invalid email address/);
+  assert.equal((await queued(to)).length, 0);
+});
+
+test('an app that names an email of the builder\'s: its users get that one, as it is written; {{ appUrl }} is the app that asked, or the main one', async (t) => {
+  const server = await withOwnEmails();
+  t.after(() => server.close());
+  const ask = (to: string, app: string | null) =>
+    db.asSystem((tx) => tx`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, ${app})`);
+  const user = await newUser();
+  await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
+  // No HTML of its own: none, not the built-in email's.
+  const dashboard = (to: string) => ['', `001234 for ${to}, at https://admin.example.com: https://example.com`];
+  const builtIn = () => [`<a href="${MAIN}">001234</a>`, 'Login code: 001234'];
+  for (const [to, app, subject, rest] of [
+    [address(), 'dashboard', 'Dashboard login', dashboard],
+    [user.email, 'dashboard', 'Connexion au tableau de bord', dashboard],
+    [address(), 'web', 'Your code', builtIn],
+    [address(), null, 'Your code', builtIn],
+  ] as const) {
+    await ask(to, app);
+    const [mail] = await inbox(to);
+    assert.deepEqual([mail!.Subject, mail!.HTML.trim(), mail!.Text.trim()], [subject, ...rest(to)]);
+  }
+  // A notice is every app's.
+  const to = address();
+  await db.asSystem((tx) => tx`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`);
+  assert.equal((await inbox(to))[0]!.Text.trim(), `My phone: ${MAIN}/account`);
+});
+
 const queued = async (to: string) =>
   (await database.owner`SELECT id, payload FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`) as unknown as {
     id: string;
     payload: { subject: string; text: string; validUntil?: string };
   }[];
 
-test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address, the locale", async (t) => {
+test("ub.auth_email gets what the templates do: the address, the code, the passkey's and the provider's names, the codes left, the new address, the locale, the app that asked", async (t) => {
   await database.owner`
     CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT kind, CAST(details AS text), NULL::text $$`;
@@ -379,21 +557,21 @@ test("ub.auth_email gets what the templates do: the address, the code, the passk
   const user = await newUser();
   await database.owner`UPDATE ub.users SET locale = 'fr' WHERE id = ${user.id}`;
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234')`;
+    await sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, 'dashboard')`;
     await sql`SELECT ub.send_passkey_added_email(${to}, 'https://example.com', 'My phone')`;
     await sql`SELECT ub.send_provider_linked_email(${to}, 'https://example.com', 'GitHub')`;
     await sql`SELECT ub.send_recovery_code_used_email(${to}, 'https://example.com', 3)`;
-    await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example')`;
+    await sql`SELECT ub.send_email_change_email(${to}, 'https://example.com', 'ada@new.example', NULL)`;
     await sql`SELECT ub.send_account_deleted_email(${to}, 'https://example.com')`;
     await sql`SELECT ub.send_password_changed_email(${user.email}, 'https://example.com')`;
   });
   assert.equal(JSON.parse((await queued(user.email))[0]!.payload.text).locale, 'fr');
   assert.deepEqual(Object.fromEntries((await queued(to)).map(({ payload }) => [payload.subject, JSON.parse(payload.text)])), {
-    email_login: { to, code: '001234', locale: null },
+    email_login: { to, code: '001234', locale: null, app: 'dashboard' },
     passkey_added: { to, passkeyName: 'My phone', locale: null },
     provider_linked: { to, providerName: 'GitHub', locale: null },
     recovery_code_used: { to, codesLeft: 3, locale: null },
-    email_change: { to, newEmail: 'ada@new.example', locale: null },
+    email_change: { to, newEmail: 'ada@new.example', locale: null, app: null },
     account_deleted: { to, locale: null },
   });
 });
@@ -417,15 +595,32 @@ test("a mistake in ub.auth_email doesn't stop the email: the default text is sen
   }
 });
 
+test("the accounts' emails are urgent, in the project's words too; the app's own are not", async () => {
+  const to = address();
+  const send = () => db.asSystem((sql) => sql`SELECT ub.send_email_login_email(${to}, 'https://example.com', '001234', NULL, NULL)`);
+  await db.asSystem((sql) => sql`SELECT ub.send_email(${to}, 'Our news', 'Text')`);
+  await send();
+  await database.owner`
+    CREATE FUNCTION ub.auth_email(kind text, link text, details jsonb) RETURNS TABLE(subject text, body text, html text)
+    LANGUAGE sql AS $$ SELECT 'My words', 'Text', NULL::text $$`;
+  try {
+    await send();
+  } finally {
+    await database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, jsonb)');
+  }
+  const rows = await database.owner`SELECT payload ->> 'subject' AS subject, urgent FROM ub.jobs WHERE payload ->> 'to' = ${to} ORDER BY id`;
+  assert.deepEqual(rows.map((r) => [r.subject, r.urgent]), [['Our news', false], ['Your login code', true], ['My words', true]]);
+});
+
 test("an email whose link or code no longer works isn't sent, nor tried again", async () => {
   const user = { id: randomUUID(), email: address() };
   const link = 'https://example.com';
   const send = () =>
     db.asSystem(async (sql) => {
-      await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
-      await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
-      await sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${link})`;
-      await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example')`;
+      await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234', NULL, NULL)`;
+      await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link}, NULL)`;
+      await sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${link}, NULL)`;
+      await sql`SELECT ub.send_email_change_email(${user.email}, ${link}, 'ada@new.example', NULL)`;
       await sql`SELECT ub.send_password_changed_email(${user.email}, ${link})`;
     });
   await send();

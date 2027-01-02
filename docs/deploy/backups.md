@@ -2,6 +2,8 @@
 
 A usable copy includes the PostgreSQL dump, the contents of both file stores and the app version and configuration that read them. Save secrets separately. Keep the backup private and encrypted, and rehearse a restore on an isolated server with no outbound mail or webhooks.
 
+To work on production's data at home, don't restore a backup there: [`unobase pull`](copy-production.md) copies the database without the personal data, the passwords and the jobs.
+
 ## Before restarting workers
 
 **An email can be sent twice.** If the dump contained a waiting email, sending it after the dump does not change the copy. Starting workers on the restored database sends it again. The same applies to payments, webhooks and other external actions. A job that was running can be claimed again when its lease expires if it has attempts left. A schedule whose next run is past can also fire.

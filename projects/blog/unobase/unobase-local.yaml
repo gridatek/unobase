@@ -4,12 +4,11 @@
 # projects never share one).
 # https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md
 
-frontend:
-  url: http://localhost:10900
-backend:
-  url: http://localhost:10900    # the same server
-  port: 10900
-  config-dir: ../api             # for the development server
+apps:
+  web:
+    url: http://localhost:10900
+    port: 10900
+    config-dir: ../api             # for the development server
 db:
   host: localhost
   port: 10902
