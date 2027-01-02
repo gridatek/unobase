@@ -2,10 +2,13 @@ import { useNavigate } from '@tanstack/react-router';
 
 import type { Post } from '../api/posts';
 import { Form, type Written } from './form';
+import { useReady } from './use-ready';
 import { useUser } from './use-user';
 
 /** At /posts/:slug/edit, the post to change; at /write, a new one. */
 export default function WritePage({ post }: { post?: Post }) {
+  // Hydration can reset server-rendered fields to their initial values.
+  const ready = useReady();
   const user = useUser();
   const navigate = useNavigate();
   const title = post ? 'Edit' : 'Write';
@@ -29,10 +32,10 @@ export default function WritePage({ post }: { post?: Post }) {
       ) : (
         <Form button={post ? 'Save' : 'Publish'} send={save}>
           <label>
-            Title <input name="title" defaultValue={post?.title} required />
+            Title <input disabled={!ready} name="title" defaultValue={post?.title} required />
           </label>
           <label>
-            Text <textarea name="body" rows={10} defaultValue={post?.body} required />
+            Text <textarea disabled={!ready} name="body" rows={10} defaultValue={post?.body} required />
           </label>
         </Form>
       )}

@@ -27,16 +27,16 @@ Build a **TanStack Start** app in TypeScript. TanStack Router loads the page, Ta
 
 You'll need **Node 26 or later** and **Docker**. The commands use port 10100. If `unobase init` picks another port, use the one in `unobase/unobase-local.yaml` throughout.
 
-### 1. Create the app
+### 1. Your app
 
 ```bash
-npx @tanstack/cli@latest create my-app --blank -y --package-manager npm
+npx --yes @tanstack/cli@latest create my-app --blank -y --package-manager npm
 cd my-app
 npm install @tanstack/react-query @unobase/core @unobase/auth @unobase/rpc @unobase/client @unobase/hono hono @hono/node-server
 npm pkg set "scripts.dev=vite --port 10100 --strictPort" "scripts.start=node build/server/index.js" "scripts.typecheck=tsc --noEmit"
 ```
 
-### 2. Configure Unobase
+### 2. Its Unobase folder
 
 ```bash
 npm install -D @unobase/cli
@@ -48,6 +48,7 @@ npx unobase init
 Add this top-level setting to `unobase.yaml` so your routes can use the database types.
 
 ```yaml
+# unobase/unobase.yaml
 types:
   out: ../src/types.ts
 ```
@@ -57,6 +58,7 @@ The `apps.web` settings already put `config.yaml` in the project root for develo
 Add these lines to the app's `.gitignore` to keep generated settings and builds out of Git.
 
 ```ini
+# .gitignore
 /config.yaml
 /translations/
 /build/
@@ -97,7 +99,7 @@ npx unobase migrate
 npx unobase types         # writes src/types.ts
 cd ..                     # back in your app
 ```
-### 4. Serve the API and pages together
+### 4. The API and the server
 
 Create the API in a server-only module. During development, close the previous database connections when Vite reloads the module.
 
@@ -205,7 +207,7 @@ export default defineConfig(({ command }) => {
 });
 ```
 
-### 5. Load the page
+### 5. The page
 
 Create a typed client for both parts of the app. A browser navigation calls `/api` on the same origin. On the first request, the server calls the API in process.
 
@@ -220,7 +222,36 @@ export const getClient = createIsomorphicFn()
   .client(async () => createClient<Database>());
 ```
 
-In `src/routes/__root.tsx`, replace `createRootRoute` in the import with `createRootRouteWithContext`. Add `import type { QueryClient } from '@tanstack/react-query'` and change the line that starts the route to `export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({`. Keep the starter's document and styles.
+Replace the starter's root route so TanStack Router knows the type of the query cache.
+
+```tsx
+// src/routes/__root.tsx
+import type { QueryClient } from '@tanstack/react-query';
+import { createRootRouteWithContext, HeadContent, Scripts } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import styles from '../styles.css?url';
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  head: () => ({ links: [{ rel: 'stylesheet', href: styles }] }),
+  shellComponent: Document,
+});
+
+function Document({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+```
 
 Replace `src/router.tsx` so each server request gets its own query cache.
 
